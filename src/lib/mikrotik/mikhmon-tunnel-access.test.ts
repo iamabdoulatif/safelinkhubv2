@@ -215,11 +215,39 @@ describe("MikHmon tunnel access repair", () => {
 
   it("ne touche à rien quand la règle vise déjà le bon conteneur", async () => {
     const { calls, client } = routerWithForeignMikhmon({
-      existingNat: { ".id": "*nat", "to-addresses": "172.20.0.5" },
+      existingNat: {
+        ".id": "*nat",
+        chain: "dstnat",
+        "dst-port": "8089",
+        protocol: "tcp",
+        action: "dst-nat",
+        "to-addresses": "172.20.0.5",
+        "to-ports": "80",
+      },
     });
     await ensureMikhmonTunnelAccess(client as never);
     assert.equal(calls.filter((w) => w[0] === "/ip/firewall/nat/set").length, 0);
     assert.equal(calls.filter((w) => w[0] === "/ip/firewall/nat/add").length, 0);
+  });
+
+  it("normalise une ancienne règle NAT qui porte encore le mauvais port", async () => {
+    const { calls, client } = routerWithForeignMikhmon({
+      existingNat: {
+        ".id": "*nat",
+        chain: "dstnat",
+        "dst-port": "8088",
+        protocol: "tcp",
+        action: "dst-nat",
+        "to-addresses": "172.20.0.5",
+        "to-ports": "80",
+      },
+    });
+    await ensureMikhmonTunnelAccess(client as never);
+
+    const retarget = calls.find((w) => w[0] === "/ip/firewall/nat/set");
+    assert.ok(retarget);
+    assert.ok(retarget.includes("=dst-port=8089"));
+    assert.ok(retarget.includes("=action=dst-nat"));
   });
 
   it("garde l'adresse par défaut quand aucun conteneur ne ressemble à MikHmon", async () => {

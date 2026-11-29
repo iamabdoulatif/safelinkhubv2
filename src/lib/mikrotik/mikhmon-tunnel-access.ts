@@ -207,11 +207,20 @@ async function ensureMikhmonTunnelNat(client: RouterOSClient, containerIp: strin
   const existing = await client.talk(commands.findExisting).catch(() => [] as Sentence[]);
   const rule = existing[0];
   if (rule?.[".id"]) {
-    // Une règle qui existe mais vise la mauvaise adresse est PIRE que pas de
-    // règle : elle donne l'illusion d'un accès configuré. On la redresse.
-    if (String(rule["to-addresses"] ?? "") !== containerIp) {
+    // Une règle qui existe mais porte un ancien port/protocole/cible est PIRE
+    // que pas de règle : elle donne l'illusion d'un accès configuré et laisse
+    // le relais tomber sur le WebFig du routeur (404) au lieu du conteneur.
+    // On réécrit tous les champs contractuels, pas seulement l'adresse.
+    if (
+      String(rule["chain"] ?? "") !== "dstnat" ||
+      String(rule["dst-port"] ?? "") !== "8089" ||
+      String(rule.protocol ?? "") !== "tcp" ||
+      String(rule.action ?? "") !== "dst-nat" ||
+      String(rule["to-addresses"] ?? "") !== containerIp ||
+      String(rule["to-ports"] ?? "") !== "80"
+    ) {
       await client.talk(commands.retarget(rule[".id"]));
-      log?.push(`OK: dst-nat MikHmon redirigé vers ${containerIp}`);
+      log?.push(`OK: dst-nat MikHmon normalisé vers ${containerIp}:80`);
     }
     return;
   }
@@ -257,9 +266,16 @@ async function ensureMikhmonTunnelFirewall(
     const existing = await client.talk(commands.findExisting).catch(() => [] as Sentence[]);
     const rule = existing[0];
     if (rule?.[".id"]) {
-      if (String(rule["dst-address"] ?? "") !== containerIp) {
+      if (
+        String(rule.chain ?? "") !== "forward" ||
+        String(rule.action ?? "") !== "accept" ||
+        String(rule.protocol ?? "") !== "tcp" ||
+        String(rule["in-interface"] ?? "") !== tunnelInterface ||
+        String(rule["dst-address"] ?? "") !== containerIp ||
+        String(rule["dst-port"] ?? "") !== "80"
+      ) {
         await client.talk(commands.retarget(rule[".id"])).catch(() => {});
-        log?.push(`OK: filtre MikHmon (${tunnelInterface}) redirigé vers ${containerIp}`);
+        log?.push(`OK: filtre MikHmon (${tunnelInterface}) normalisé vers ${containerIp}:80`);
       }
       continue;
     }

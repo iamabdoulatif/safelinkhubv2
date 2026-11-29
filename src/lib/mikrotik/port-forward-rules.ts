@@ -73,10 +73,14 @@ export function getMikhmonTunnelNatCommands(containerIp = MIKHMON_DEFAULT_CONTAI
       "?action=dst-nat",
       `?comment=${MIKHMON_TUNNEL_NAT_COMMENT}`,
     ],
-    /** Redresse une règle existante qui viserait la mauvaise adresse. */
+    /** Redresse une règle existante, y compris les anciens port/protocole. */
     retarget: (id: string) => [
       "/ip/firewall/nat/set",
       `=numbers=${id}`,
+      "=chain=dstnat",
+      `=dst-port=${TUNNEL_ACCESS_PORT}`,
+      "=protocol=tcp",
+      "=action=dst-nat",
       `=to-addresses=${containerIp}`,
       `=to-ports=${MIKHMON_CONTAINER_PORT}`,
     ],
@@ -108,7 +112,12 @@ export function getMikhmonTunnelFirewallCommands(
     retarget: (id: string) => [
       "/ip/firewall/filter/set",
       `=numbers=${id}`,
+      "=chain=forward",
+      "=action=accept",
+      "=protocol=tcp",
+      `=in-interface=${tunnelInterface}`,
       `=dst-address=${containerIp}`,
+      "=dst-port=80",
     ],
     add: [
       "/ip/firewall/filter/add",
