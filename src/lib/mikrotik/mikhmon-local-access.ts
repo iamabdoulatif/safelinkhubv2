@@ -31,6 +31,8 @@ const NAT_COMMENT = "Docker NAT"; // même commentaire que l'auto-setup
 const WG_COMMENT = "MikHmon local";
 const WG_CONTAINER_COMMENT = "MikHmon container";
 const PRE_HOTSPOT_COMMENT = "MikHmon local pre-hotspot";
+const HOTSPOT_INTERFACE_LIST = "slh-hotspot";
+const LOCAL_FORWARD_COMMENT = "MikHmon local forward";
 
 export type MikhmonLocalAccessResult = {
   gateway: string | null;
@@ -40,6 +42,20 @@ export type MikhmonLocalAccessResult = {
   preHotspotNatAdded: boolean;
   note?: string;
 };
+
+async function setIfDifferent(
+  client: RouterOSClient,
+  path: string,
+  row: Row | undefined,
+  fields: Record<string, string>,
+  timeoutMs: number,
+): Promise<boolean> {
+  if (!row?.[".id"]) return false;
+  const changed = Object.entries(fields).some(([key, value]) => String(row[key] ?? "") !== value);
+  if (!changed) return false;
+  await client.talk([`${path}/set`, `=numbers=${row[".id"]}`, ...Object.entries(fields).map(([key, value]) => `=${key}=${value}`)], timeoutMs);
+  return true;
+}
 
 /** Passerelle du hotspot (ex. « 10.0.0.1 ») : interface du serveur hotspot → son IP. */
 async function hotspotGateway(client: RouterOSClient, timeoutMs: number): Promise<string | null> {
@@ -92,6 +108,16 @@ export async function ensureMikhmonLocalAccess(
       `=comment=${NAT_COMMENT}`,
     ], timeoutMs);
     natAdded = true;
+  } else {
+    natAdded = await setIfDifferent(client, "/ip/firewall/nat", nat[0], {
+      chain: "dstnat",
+      "dst-address": gateway,
+      "dst-port": port,
+      protocol: "tcp",
+      action: "dst-nat",
+      "to-addresses": containerIp,
+      "to-ports": "80",
+    }, timeoutMs);
   }
 
   // 2) Règle hotspot : accepter le port 8087 avant authentification.
@@ -100,7 +126,8 @@ export async function ensureMikhmonLocalAccess(
     .catch(() => [] as Row[]))
     .filter((r) => r["dst-port"] === port);
   let walledGardenAdded = false;
-  if (wg.length === 0) {
+  const gatewayWalledGarden = wg.find((r) => r["dst-address"] === gateway) ?? wg[0];
+  if (!gatewayWalledGarden) {
     await client.talk([
       "/ip/hotspot/walled-garden/ip/add",
       "=protocol=tcp",
@@ -110,6 +137,13 @@ export async function ensureMikhmonLocalAccess(
       `=comment=${WG_COMMENT}`,
     ], timeoutMs);
     walledGardenAdded = true;
+  } else {
+    walledGardenAdded = await setIfDifferent(client, "/ip/hotspot/walled-garden/ip", gatewayWalledGarden, {
+      protocol: "tcp",
+      "dst-address": gateway,
+      "dst-port": port,
+      action: "accept",
+    }, timeoutMs);
   }
 
   // 3) Règle hotspot : accepter l'IP DU CONTENEUR (destination après NAT). Sans
@@ -119,7 +153,8 @@ export async function ensureMikhmonLocalAccess(
     .catch(() => [] as Row[]))
     .filter((r) => r["dst-address"] === containerIp);
   let containerWalledGardenAdded = false;
-  if (wgContainer.length === 0) {
+  const containerWalledGardenRule = wgContainer[0];
+  if (!containerWalledGardenRule) {
     await client.talk([
       "/ip/hotspot/walled-garden/ip/add",
       `=dst-address=${containerIp}`,
@@ -127,6 +162,11 @@ export async function ensureMikhmonLocalAccess(
       `=comment=${WG_CONTAINER_COMMENT}`,
     ], timeoutMs);
     containerWalledGardenAdded = true;
+  } else {
+    containerWalledGardenAdded = await setIfDifferent(client, "/ip/hotspot/walled-garden/ip", containerWalledGardenRule, {
+      "dst-address": containerIp,
+      action: "accept",
+    }, timeoutMs);
   }
 
   // 4) dst-nat 8087 → conteneur:80 DANS LA CHAÎNE pre-hotspot. C'EST le correctif
@@ -153,6 +193,43 @@ export async function ensureMikhmonLocalAccess(
       `=comment=${PRE_HOTSPOT_COMMENT}`,
     ], timeoutMs);
     preHotspotNatAdded = true;
+  } else {
+    preHotspotNatAdded = await setIfDifferent(client, "/ip/firewall/nat", preHotspot[0], {
+      chain: "pre-hotspot",
+      "dst-address": gateway,
+      "dst-port": port,
+      protocol: "tcp",
+      action: "dst-nat",
+      "to-addresses": containerIp,
+      "to-ports": "80",
+    }, timeoutMs);
+  }
+
+  // Le durcissement du pare-feu peut avoir été appliqué avant l'ouverture
+  // locale, ou une ancienne règle DROP peut être restée au-dessus. Reposer une
+  // exception en tête rend l'accès fiable même sur les routeurs déjà traités.
+  const filters = await client
+    .talk(["/ip/firewall/filter/print", "?chain=forward"], timeoutMs)
+    .catch(() => [] as Row[]);
+  const localForward = filters.find((r) => r.comment === LOCAL_FORWARD_COMMENT);
+  const filterFields = {
+    chain: "forward",
+    "in-interface-list": HOTSPOT_INTERFACE_LIST,
+    protocol: "tcp",
+    "dst-address": containerIp,
+    "dst-port": "80",
+    action: "accept",
+  };
+  if (localForward) {
+    await setIfDifferent(client, "/ip/firewall/filter", localForward, filterFields, timeoutMs);
+  } else {
+    const firstStatic = filters.find((r) => r.dynamic !== "true");
+    await client.talk([
+      "/ip/firewall/filter/add",
+      ...Object.entries(filterFields).map(([key, value]) => `=${key}=${value}`),
+      `=comment=${LOCAL_FORWARD_COMMENT}`,
+      ...(firstStatic?.[".id"] ? [`=place-before=${firstStatic[".id"]}`] : []),
+    ], timeoutMs);
   }
 
   return { gateway, natAdded, walledGardenAdded, containerWalledGardenAdded, preHotspotNatAdded };
