@@ -6,15 +6,14 @@ import { Check } from "lucide-react";
 import { savePaymentGateway } from "@/lib/payment-gateways/actions";
 import type { Provider } from "@/lib/payment-gateways/providers";
 
-// Paystack/Genius Pay/PawaPay logos are full wordmarks (icon + brand name
-// baked in, or a pure text logo for PawaPay) — shown alone, no separate
+// Paystack/Genius Pay/PawaPay/SasPay logos are full wordmarks (icon + brand
+// name baked in, or a pure text logo for PawaPay) — shown alone, no separate
 // label needed.
-// null = pas de logo embarqué → on affiche le libellé texte (cas SasPay).
 const LOGOS: Record<Provider, { src: string; width: number; height: number; standalone: boolean } | null> = {
   paystack: { src: "/Paystack.png", width: 1354, height: 626, standalone: true },
   genius_pay: { src: "/geniuspay.svg", width: 712, height: 205, standalone: true },
   pawapay: { src: "/pawapay.svg", width: 714, height: 153, standalone: true },
-  saspay: null,
+  saspay: { src: "/saspay.jpeg", width: 409, height: 123, standalone: true },
 };
 
 const LABELS: Record<Provider, string> = {
