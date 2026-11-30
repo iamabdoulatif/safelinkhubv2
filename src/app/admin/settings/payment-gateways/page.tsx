@@ -36,9 +36,9 @@ export default async function PaymentGatewaysPage() {
 
       <h2 className="mt-8 font-display text-lg font-bold text-ink">Passerelles marchandes</h2>
       <p className="mt-1 text-sm text-ink-soft">
-        Paystack, Genius Pay et PawaPay sont des agrégateurs : chacun couvre déjà
-        Wave, Orange Money, Moov Money, MTN MoMo et carte bancaire en interne —
-        inutile de configurer ces canaux séparément.
+        Paystack, Genius Pay, PawaPay et SasPay sont des agrégateurs : chacun
+        couvre déjà Wave, Orange Money, Moov Money, MTN MoMo et carte bancaire en
+        interne — inutile de configurer ces canaux séparément.
       </p>
 
       <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -65,11 +65,12 @@ export default async function PaymentGatewaysPage() {
       </Suspense>
 
       <p className="mt-6 border border-line bg-clay px-4 py-3 text-xs leading-5 text-ink rounded-xl">
-        Les clés sont chiffrées au repos. <strong>Genius Pay</strong> est branché
-        au portail captif : une fois activé avec vos clés, l&apos;achat d&apos;un
-        forfait déclenche un vrai paiement, puis le code d&apos;accès est créé sur
-        le routeur et envoyé par SMS. Paystack et PawaPay restent des maquettes
-        d&apos;interface (aucun débit) tant que leurs API ne sont pas branchées.
+        Les clés sont chiffrées au repos. <strong>Genius Pay</strong> et{" "}
+        <strong>SasPay</strong> sont branchés au portail captif : une fois activés
+        avec vos clés, l&apos;achat d&apos;un forfait déclenche un vrai paiement,
+        puis le code d&apos;accès est créé sur le routeur et envoyé par SMS.
+        Paystack et PawaPay restent des maquettes d&apos;interface (aucun débit)
+        tant que leurs API ne sont pas branchées.
       </p>
     </div>
   );
