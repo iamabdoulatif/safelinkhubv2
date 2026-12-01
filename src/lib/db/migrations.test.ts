@@ -35,6 +35,7 @@ describe("registre des migrations", () => {
   // l'autre reposerait un piège de dérive de schéma.
   const MIRRORS: Record<string, string> = {
     "0031_devices_per_voucher": "add-devices-per-voucher.sql",
+    "0032_portal_flow_version": "add-portal-flow-version.sql",
     "0030_site_members": "create-site-members.sql",
     "0029_routers_site_id": "add-routers-site-id.sql",
     "0028_sites": "create-sites.sql",

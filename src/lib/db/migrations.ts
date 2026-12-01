@@ -432,4 +432,5 @@ create index if not exists site_members_org_user_idx on site_members (org_id, us
   // « Appareils par code » : shared-users appliqué aux profils vendables.
   // Miroir : scripts/add-devices-per-voucher.sql.
   { id: "0031_devices_per_voucher", sql: `alter table organizations add column if not exists devices_per_voucher integer not null default 1;` },
+  { id: "0032_portal_flow_version", sql: `alter table routers add column if not exists portal_flow_version text;` },
 ];
