@@ -225,9 +225,9 @@ describe("renderPackageFile", () => {
     const scripts = [...body.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     const flow = scripts.find((s) => s.includes("SMS_ON")) ?? "";
     assert.ok(flow.length > 0, "drapeau SMS injecté");
-    // Vrai par défaut : sans réponse du serveur, on garde le parcours avec code.
-    assert.ok(flow.includes("var SMS_ON = true;"), "prudent tant qu'on ne sait pas");
-    assert.ok(flow.includes("d.smsEnabled === false"), "mis à jour par /plans");
+    // Faux par défaut : vérification SMS désactivée sur tout le SaaS → la page
+    // affiche « Payer » et paie direct, sans flash « Recevoir le code ».
+    assert.ok(flow.includes("var SMS_ON = false;"), "pas de code par défaut");
     assert.ok(flow.includes("if(!SMS_ON){"), "l'étape du code est sautée");
     assert.doesNotThrow(() => new Function(flow), "script toujours syntaxiquement valide");
   });

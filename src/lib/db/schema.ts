@@ -255,6 +255,10 @@ export const routers = pgTable("routers", {
   // skin). Persisté pour ne déposer+redémarrer qu'UNE fois par version, sans
   // rejouer un redémarrage à chaque déploiement. Voir mikhmon-auto-update.ts.
   mikhmonUiVersion: text("mikhmon_ui_version"),
+  // Flux de paiement du portail déjà baqué dans login.html. Persisté pour ne
+  // re-pousser le portail (bouton « Payer » direct, sans code SMS) qu'UNE fois
+  // par routeur et par version, au fil des synchros. Voir portal-flow-sync.ts.
+  portalFlowVersion: text("portal_flow_version"),
   // Null = jamais relevé (routeur jamais synchronisé depuis ce correctif).
   // Distinguer « pas de conteneur » (relevé, image nulle) de « pas encore vu ».
   mikhmonSeenAt: timestamp("mikhmon_seen_at"),
