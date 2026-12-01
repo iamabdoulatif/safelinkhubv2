@@ -231,6 +231,14 @@ export async function provisionCloudMikhmon(input: {
     `-v ${shellArg(`${cloudVolumeFor(containerName)}:/src/src`)}`,
     `--network ${shellArg(traefikNetwork)}`,
     `--publish ${shellArg(`127.0.0.1:${localPort}:80`)}`,
+    /* Serveur web intégré de PHP en MULTI-WORKER. Sans ça (`php -S` mono-thread
+       par défaut), un seul appel RouterOS lent — l'API MikroTik grimpe au-delà
+       de 30 s en charge hotspot — fige l'unique worker et TOUT le panneau répond
+       en 504 (RUBEN-HSPT). Plusieurs workers gardent la page vivante pendant
+       qu'un appel traîne. PHP ≥ 7.4 lit cette variable ; une image plus ancienne
+       l'ignore sans dommage. Le chien de garde du cron reste le filet pour un
+       panneau quand même figé. */
+    `-e ${shellArg("PHP_CLI_SERVER_WORKERS=4")}`,
     `--label ${shellArg("traefik.enable=true")}`,
     `--label ${shellArg(`traefik.docker.network=${traefikNetwork}`)}`,
     `--label ${shellArg(`traefik.http.routers.${routerLabel}.rule=Host(\`${domain}\`)`)}`,
@@ -443,6 +451,58 @@ export async function sweepOrphanCloudMikhmon(
       await run(`${DOCKER} rm -f ${shellArg(nom)} 2>/dev/null || true`);
     }
     return orphelins;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * CHIEN DE GARDE des panneaux MikHmon cloud : relance ceux qui sont « Up » mais
+ * ne répondent plus.
+ *
+ * L'image sert MikHmon avec le serveur web intégré de PHP (`php -S`), qui est
+ * MONO-THREAD : une seule requête à la fois. Le tableau de bord sonde le routeur
+ * (API RouterOS) par le tunnel toutes les quelques secondes ; si un de ces
+ * appels se bloque — tunnel coupé en plein vol, socket API resté à moitié
+ * ouvert, lecture sans fin — l'unique worker reste figé dessus et TOUTES les
+ * requêtes suivantes attendent indéfiniment. Le conteneur reste « Up » (process
+ * vivant, jamais redémarré), mais chaque visite expire en 504. Observé sur
+ * RUBEN-HSPT : panneau gelé ~22 h, sans rien pour le détecter ni le relancer.
+ *
+ * On sonde donc la RACINE `/` de chaque conteneur depuis le relais avec un
+ * court délai. Elle répond par une redirection (302) SANS toucher au routeur :
+ * un code HTTP = serveur vivant ; aucune réponse = worker figé → on relance. La
+ * session vit dans le volume : le redémarrage ne perd rien et ne retélécharge
+ * rien. Idempotent (ne relance que le figé), sûr, et SOIGNE AUSSI les conteneurs
+ * déjà en place (pas besoin de les recréer). Appelé par le cron de santé.
+ *
+ * Renvoie les noms relancés. Ne lève jamais.
+ */
+export async function restartWedgedCloudMikhmon(
+  run: CloudRunner = (command) => runOnRelay(command, 90_000),
+): Promise<string[]> {
+  try {
+    // Tout en UN SEUL aller-retour SSH : liste les conteneurs cloud en marche,
+    // sonde la racine de chacun sur son port publié, relance les muets.
+    // `docker port <c> 80` → « 127.0.0.1:20003 » ; on en tire le port.
+    const script =
+      `for c in $(${DOCKER} ps --filter name=${CLOUD_CONTAINER_PREFIX} --format '{{.Names}}'); do ` +
+      `p=$(${DOCKER} port "$c" 80 2>/dev/null | grep -oE '[0-9]+$' | head -1); ` +
+      `[ -z "$p" ] && continue; ` +
+      // On se fie au CODE DE SORTIE de curl, pas à son texte : curl rend 0 pour
+      // TOUTE réponse HTTP (302/401/500…) et non-0 sur timeout/refus de
+      // connexion — exactement « le serveur a répondu » vs « figé/mort ». (Se
+      // fier au corps piégeait : un timeout imprime « 000 » ET « || echo 000 »
+      // ajoutait « 000 » → « 000000 », qui n'égalait jamais « 000 ».)
+      `if curl -s -o /dev/null -m 5 "http://127.0.0.1:$p/"; then :; ` +
+      `else ${DOCKER} restart "$c" >/dev/null 2>&1 && echo "restarted $c"; fi; ` +
+      `done`;
+    const out = await run(`sh -c ${shellArg(script)}`);
+    return out
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith("restarted "))
+      .map((l) => l.slice("restarted ".length));
   } catch {
     return [];
   }
