@@ -873,12 +873,12 @@ const PORTAL_PAY_SCRIPT = `(function(){
   // priment sur ceux cuits dans la page (SLH_PLANS, repli hors-ligne / walled-
   // garden pas encore ouvert). Voir fetchLivePlans + endpoint /plans.
   var LIVE_PLANS = null;
-  // Passerelle SMS de l organisation. VRAI par defaut : tant qu on ne sait pas,
-  // on garde le parcours avec code, et c est le serveur qui tranche (il repond
-  // "sms_unavailable" et le portail saute l etape). Passe a FAUX des que /plans
-  // repond que la passerelle est decochee -> la page ne promet plus un SMS qui
-  // ne partira pas, et n a plus besoin d appeler /otp/send pour l apprendre.
-  var SMS_ON = true;
+  // Verification du numero par code SMS DESACTIVEE sur tout le SaaS
+  // (2026-12-01). FAUX par defaut : le portail affiche "Payer" et lance le
+  // paiement des le numero saisi, sans aucun aller-retour de code, meme si
+  // /plans n est pas encore joignable (plus de flash "Recevoir le code").
+  // /plans confirme smsEnabled:false ; rien ne le repasse a VRAI.
+  var SMS_ON = false;
   function slhPlans(){
     if(LIVE_PLANS && LIVE_PLANS.length) return LIVE_PLANS;
     return (window.SLH_PLANS && window.SLH_PLANS.length) ? window.SLH_PLANS : [];
