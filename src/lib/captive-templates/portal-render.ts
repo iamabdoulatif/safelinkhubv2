@@ -79,5 +79,7 @@ export async function buildPortalVars(opts: {
     serial,
     countryIso2: iso2,
     dialCode,
+    accountLogin: template.packageAccountLogin,
+    accountLoginTitle: template.packageAccountLoginTitle,
   };
 }
