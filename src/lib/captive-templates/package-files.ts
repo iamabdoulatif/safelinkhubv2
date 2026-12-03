@@ -569,7 +569,10 @@ export function contentTypeForPath(relativePath: string) {
  * org's live Forfaits ({{PLANS_HTML}} for the SafeLinkHub card family,
  * {{PRICE_CARDS_HTML}} for the SafeLink Africa / Yahya one), and
  * {{SUPPORT_PHONE}} / {{SUPPORT_PHONE_TEL}} / {{SUPPORT_WHATSAPP}} with
- * the template's support contact.
+ * the template's support contact, and {{ACCOUNT_LOGIN_HTML}} with the
+ * optional « compte » login space (identifiant + mot de passe, activé par
+ * `packageAccountLogin` dans le SaaS ; vide si désactivé) — voir
+ * renderAccountLoginHtml.
  */
 // Script de paiement UNIVERSEL injecté dans chaque login.html au rendu, quel
 // que soit le portail (bundled OU importé). Un listener délégué en phase
