@@ -332,6 +332,8 @@ export async function updatePackageTemplateBranding(
     supportPhone: string;
     vendors: PackageVendor[];
     backgroundImage?: string | null;
+    accountLogin?: boolean;
+    accountLoginTitle?: string | null;
   },
 ) {
   const session = await getSession();
@@ -372,6 +374,8 @@ export async function updatePackageTemplateBranding(
       packageSupportPhone: branding.supportPhone.trim() || null,
       packageVendors: vendors,
       packageBackgroundImage: backgroundImage,
+      packageAccountLogin: Boolean(branding.accountLogin),
+      packageAccountLoginTitle: branding.accountLoginTitle?.trim() || null,
       updatedAt: new Date(),
     })
     .where(eq(captiveTemplates.id, templateId));
@@ -506,6 +510,8 @@ export async function duplicateCaptiveTemplate(templateId: string) {
     packageSupportWhatsapp: existing.packageSupportWhatsapp,
     packageSupportPhone: existing.packageSupportPhone,
     packageVendors: existing.packageVendors,
+    packageAccountLogin: existing.packageAccountLogin,
+    packageAccountLoginTitle: existing.packageAccountLoginTitle,
   });
 
   revalidatePath("/admin/settings/captive-templates");

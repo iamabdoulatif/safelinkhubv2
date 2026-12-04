@@ -433,4 +433,12 @@ create index if not exists site_members_org_user_idx on site_members (org_id, us
   // Miroir : scripts/add-devices-per-voucher.sql.
   { id: "0031_devices_per_voucher", sql: `alter table organizations add column if not exists devices_per_voucher integer not null default 1;` },
   { id: "0032_portal_flow_version", sql: `alter table routers add column if not exists portal_flow_version text;` },
+  // Espace « compte » (identifiant + mot de passe) du portail « package »,
+  // affiché à côté du formulaire code d'accès, + son titre personnalisable.
+  // Injectés dans {{ACCOUNT_LOGIN_HTML}} au rendu. Miroir : scripts/add-captive-template-account-login.sql.
+  { id: "0033_captive_template_account_login", sql: `
+alter table captive_templates
+  add column if not exists package_account_login boolean not null default false,
+  add column if not exists package_account_login_title text;
+`.trim() },
 ];

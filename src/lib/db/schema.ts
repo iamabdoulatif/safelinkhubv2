@@ -553,6 +553,12 @@ export const captiveTemplates = pgTable("captive_templates", {
   // Bandeau/image de fond personnalisable par org : data: URL base64 plafonnée,
   // injectée dans {{PORTAL_BANNER_HTML}} au rendu (vide = aucune image).
   packageBackgroundImage: text("package_background_image"),
+  // Espace « compte » (identifiant + mot de passe) affiché à côté du formulaire
+  // code d'accès : pour les utilisateurs hotspot RouterOS créés avec un login.
+  // Injecté dans {{ACCOUNT_LOGIN_HTML}} au rendu (off = aucun espace compte).
+  packageAccountLogin: boolean("package_account_login").notNull().default(false),
+  // Titre affiché au-dessus de l'espace compte (null = libellé par défaut).
+  packageAccountLoginTitle: text("package_account_login_title"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

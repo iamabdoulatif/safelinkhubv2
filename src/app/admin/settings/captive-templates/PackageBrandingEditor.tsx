@@ -51,6 +51,8 @@ export default function PackageBrandingEditor({
     Array.isArray(template.packageVendors) ? (template.packageVendors as Vendor[]) : [],
   );
   const [backgroundImage, setBackgroundImage] = useState(template.packageBackgroundImage ?? "");
+  const [accountLogin, setAccountLogin] = useState(Boolean(template.packageAccountLogin));
+  const [accountLoginTitle, setAccountLoginTitle] = useState(template.packageAccountLoginTitle ?? "");
 
   async function onPickImage(file: File | undefined) {
     if (!file) return;
@@ -73,6 +75,8 @@ export default function PackageBrandingEditor({
         supportPhone,
         vendors,
         backgroundImage: backgroundImage || null,
+        accountLogin,
+        accountLoginTitle: accountLoginTitle || null,
       });
       if (res?.error) setError(res.error);
       else {
@@ -158,6 +162,38 @@ export default function PackageBrandingEditor({
           <p className="text-xs text-ink-soft">
             Laissez vide pour ne pas afficher ce moyen de contact sur la page de connexion.
           </p>
+        </div>
+
+        <div className="mt-5 rounded-lg border border-line-soft p-3">
+          <label className="flex cursor-pointer items-start gap-2">
+            <input
+              type="checkbox"
+              checked={accountLogin}
+              onChange={(e) => setAccountLogin(e.target.checked)}
+              className="mt-0.5 h-4 w-4"
+            />
+            <span>
+              <span className="block text-sm font-medium text-ink">
+                Espace « compte » (identifiant + mot de passe)
+              </span>
+              <span className="mt-0.5 block text-xs text-ink-soft">
+                Affiche, à côté du formulaire code d&apos;accès, un espace de connexion pour les
+                utilisateurs disposant d&apos;un identifiant et d&apos;un mot de passe (comptes
+                hotspot créés sur le routeur).
+              </span>
+            </span>
+          </label>
+          {accountLogin && (
+            <div className="mt-3">
+              <label className="mb-1 block text-sm font-medium text-ink">Titre de l&apos;espace compte</label>
+              <input
+                value={accountLoginTitle}
+                onChange={(e) => setAccountLoginTitle(e.target.value)}
+                placeholder="Connexion par compte"
+                className="w-full rounded-lg border border-line-soft px-3 py-2 text-sm placeholder:text-ink-soft focus:border-ink"
+              />
+            </div>
+          )}
         </div>
 
         <div className="mt-5">
