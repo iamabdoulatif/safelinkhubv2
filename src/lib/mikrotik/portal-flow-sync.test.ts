@@ -27,7 +27,7 @@ describe("self-heal du flux de paiement du portail", () => {
 
   it("ne marque QUE sur succès de la re-pose", async () => {
     const src = await lire("./portal-flow-sync.ts");
-    // Le tampon suit immédiatement le test de succès de installTemplateOnRouter.
+    // Le tampon suit immédiatement le test de succès de installTemplateForOrg.
     assert.match(src, /if \(!\("error" in res\) \|\| !res\.error\) await stamp\(\)/);
   });
 
@@ -39,10 +39,10 @@ describe("self-heal du flux de paiement du portail", () => {
 
   it("réutilise l'installation éprouvée, en import DYNAMIQUE (pas de cycle)", async () => {
     const src = await lire("./portal-flow-sync.ts");
-    assert.match(src, /await import\("@\/lib\/captive-templates\/actions"\)/);
-    assert.match(src, /installTemplateOnRouter\(routerId, verdict\.templateId, \{ orgId: router\.orgId \}\)/);
+    assert.match(src, /await import\("@\/lib\/captive-templates\/install-on-router"\)/);
+    assert.match(src, /installTemplateForOrg\(routerId, verdict\.templateId, router\.orgId\)/);
     // Jamais en import statique : romprait le cycle router-sync → … → router-sync.
-    assert.doesNotMatch(src, /^import .*captive-templates\/actions/m);
+    assert.doesNotMatch(src, /^import .*captive-templates\/(actions|install-on-router)/m);
     assert.doesNotMatch(src, /^import .*\.\/router-sync/m);
   });
 

@@ -8,6 +8,7 @@ import { routerBackups, routerRestoreJobs, routers } from "@/lib/db/schema";
 import { getSession } from "@/lib/auth/session";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { installTemplateOnRouter } from "@/lib/captive-templates/actions";
+import { installTemplateForOrg } from "@/lib/captive-templates/install-on-router";
 import {
   captureRouterBackup,
   listOrgBackups,
@@ -356,7 +357,7 @@ async function runRestoreJob(
     let portal: { installed: boolean; templateName?: string | null; error?: string } | undefined;
     const templateId = plan ? plan.portal.templateId : null;
     if (templateId) {
-      const install = await installTemplateOnRouter(targetRouterId, templateId, { orgId });
+      const install = await installTemplateForOrg(targetRouterId, templateId, orgId);
       portal =
         install && "error" in install && install.error
           ? { installed: false, error: install.error }
