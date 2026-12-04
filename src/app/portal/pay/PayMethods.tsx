@@ -20,7 +20,7 @@
 
 import { useEffect, useState } from "react";
 import type { PortalTheme } from "@/lib/portal/theme";
-import { isCaptiveBrowser, isWaveCheckout, wavePayHref } from "@/lib/portal/browser-href";
+import { isCaptiveBrowser, waveQrHref } from "@/lib/portal/browser-href";
 import styles from "../PortalExperience.module.css";
 
 type Method = { id: string; label: string; logo: string };
@@ -97,7 +97,7 @@ export default function PayMethods({
     const sp = new URLSearchParams(window.location.search);
     const readyOrder = sp.get("wave");
     const readyCheckout = sp.get("wcu");
-    if (readyOrder && readyCheckout && isWaveCheckout(readyCheckout)) {
+    if (readyOrder && readyCheckout && waveQrHref(readyCheckout)) {
       setWavePrep({ orderId: readyOrder, checkoutUrl: readyCheckout, lane: true });
       return;
     }
@@ -111,7 +111,7 @@ export default function PayMethods({
     })
       .then((r) => r.json())
       .then((d: { orderId?: string; checkoutUrl?: string; lane?: boolean }) => {
-        if (alive && d.orderId && d.checkoutUrl && isWaveCheckout(d.checkoutUrl)) {
+        if (alive && d.orderId && d.checkoutUrl && waveQrHref(d.checkoutUrl)) {
           if (d.lane === true) {
             // La fenêtre Wi-Fi iOS ne revérifie la connexion (✕ → ✓) qu'au
             // CHARGEMENT d'une page. Tant que ✓ n'est pas affiché, un tap sur
@@ -306,8 +306,8 @@ export default function PayMethods({
         return;
       }
       if (win && !win.closed) {
-        // Wave : le lien pay.wave.com ouvre l'app (sa page fait wave://capture).
-        win.location.href = wavePayHref(data.checkoutUrl) ?? data.checkoutUrl;
+        // Wave : le lien qr.pay.wave.com (lien universel) ouvre l'app directement.
+        win.location.href = waveQrHref(data.checkoutUrl) ?? data.checkoutUrl;
         // GeniusPay v3 ne redirige PAS vers success_url après paiement (le client
         // reste bloqué sur geniuspay.ci). On envoie donc l'onglet D'ORIGINE (sur
         // notre domaine, derrière le walled-garden) sonder le statut : c'est CE
@@ -315,7 +315,7 @@ export default function PayMethods({
         // code — indépendamment du retour de geniuspay.ci.
         window.location.assign(paidUrl);
       } else {
-        window.location.assign(wavePayHref(data.checkoutUrl) ?? data.checkoutUrl); // fenêtre bloquée → même fenêtre
+        window.location.assign(waveQrHref(data.checkoutUrl) ?? data.checkoutUrl); // fenêtre bloquée → même fenêtre
       }
     } catch (e) {
       if (win && !win.closed) win.close();
@@ -407,12 +407,10 @@ export default function PayMethods({
       {menuOpen && !busy ? (
         <ul className={styles.selectMenu} role="listbox" aria-labelledby="slh-pay-label">
           {METHODS.map((m) => {
-            const waveLink = m.id === "wave" && wavePrep ? wavePayHref(wavePrep.checkoutUrl) : null;
+            const waveLink = m.id === "wave" && wavePrep ? waveQrHref(wavePrep.checkoutUrl) : null;
             if (waveLink) {
-              // Vrai lien touché : iOS propose « Ouvrir dans Chrome », puis
-              // pay.wave.com ouvre l'app Wave (sa page fait wave://capture).
-              // On ne passe PAS par qr.pay.wave.com : il affiche un QR à scanner,
-              // inutile sur le téléphone qui paie — l'app ne s'ouvre jamais.
+              // Vrai lien universel touché : iOS propose « Ouvrir dans Chrome »,
+              // puis qr.pay.wave.com ouvre l'app Wave.
               return (
                 <li key={m.id} role="option" aria-selected={false}>
                   <a href={waveLink} className={styles.selectOption} onClick={() => { onWaveLinkTap(); setMenuOpen(false); }}>

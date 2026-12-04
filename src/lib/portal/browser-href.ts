@@ -23,26 +23,15 @@ export function waveAppHref(checkoutUrl: string): string | null {
   }
 }
 
-/** Vrai si c'est un checkout Wave (pay.wave.com ou qr.pay.wave.com). */
-export function isWaveCheckout(checkoutUrl: string): boolean {
-  try {
-    const h = new URL(checkoutUrl).hostname;
-    return h === "pay.wave.com" || h === "qr.pay.wave.com";
-  } catch {
-    return false;
-  }
-}
-
-/** Le checkout sur pay.wave.com — la page qui OUVRE l'app Wave (elle fait
- * `location.href = 'wave://capture/<url>'`). Touché à la main, iOS propose
- * « Ouvrir dans Chrome » puis l'app démarre. On force pay.wave.com : l'hôte
- * qr.pay.wave.com affiche une page À SCANNER (un QR), inutile sur le téléphone
- * qui paie lui-même et qui n'ouvre donc jamais l'app. null hors checkout Wave. */
-export function wavePayHref(checkoutUrl: string): string | null {
+/** Le même checkout sur qr.pay.wave.com — lien universel Wave (/c/* dans son
+ * apple-app-site-association) : touché à la main, iOS peut le confier
+ * directement à l'app, sans passer par le schéma wave: que la fenêtre Wi-Fi
+ * captive refuse. null si ce n'est pas un checkout Wave. */
+export function waveQrHref(checkoutUrl: string): string | null {
   try {
     const u = new URL(checkoutUrl);
     if (u.hostname !== "pay.wave.com" && u.hostname !== "qr.pay.wave.com") return null;
-    u.hostname = "pay.wave.com";
+    u.hostname = "qr.pay.wave.com";
     return u.toString();
   } catch {
     return null;
