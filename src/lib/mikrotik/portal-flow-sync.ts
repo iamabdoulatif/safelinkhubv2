@@ -89,8 +89,8 @@ export async function reconcilePortalFlowOnce(routerId: string): Promise<void> {
 
   // Import dynamique : évite le cycle router-sync → portal-flow-sync → actions
   // → router-sync (actions importe connectToRouter de router-sync).
-  const { installTemplateOnRouter } = await import("@/lib/captive-templates/actions");
-  const res = await installTemplateOnRouter(routerId, verdict.templateId, { orgId: router.orgId });
+  const { installTemplateForOrg } = await import("@/lib/captive-templates/install-on-router");
+  const res = await installTemplateForOrg(routerId, verdict.templateId, router.orgId);
 
   // On ne marque QUE sur succès. Échec (routeur injoignable, hotspot absent,
   // hiccup) : pas de marque → repris à la prochaine synchro réussie.
