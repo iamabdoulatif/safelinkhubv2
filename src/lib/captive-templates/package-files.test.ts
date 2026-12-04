@@ -339,3 +339,31 @@ describe("renderPackageFile", () => {
   });
 });
 
+describe("renderPackageFile — espace compte ({{ACCOUNT_LOGIN_HTML}})", () => {
+  const withPlaceholder: PackageFile = {
+    path: "login.html",
+    encoding: "utf8",
+    content: "<html><body><form name=\"login\"></form>{{ACCOUNT_LOGIN_HTML}}</body></html>",
+  };
+
+  it("n'émet rien quand l'espace compte est désactivé", () => {
+    const off = renderPackageFile(withPlaceholder, { ssid: "X", accountLogin: false }).toString("utf8");
+    assert.ok(!off.includes("{{ACCOUNT_LOGIN_HTML}}"), "placeholder toujours substitué");
+    assert.ok(!off.includes("account-login-form"), "aucun formulaire compte quand désactivé");
+  });
+
+  it("émet le formulaire compte (identifiant + mot de passe) quand activé", () => {
+    const on = renderPackageFile(withPlaceholder, {
+      ssid: "X",
+      accountLogin: true,
+      accountLoginTitle: "Abonnés",
+    }).toString("utf8");
+    assert.ok(on.includes('id="account-login-form"'), "formulaire compte présent");
+    assert.ok(on.includes('name="username"') && on.includes('type="password"'), "champs identifiant + mot de passe");
+    assert.ok(on.includes("Abonnés"), "titre personnalisé injecté");
+    // Le hachage CHAP ne doit partir que si une fonction md5 est présente, et
+    // sans recopier l'identifiant dans le mot de passe (sémantique compte).
+    assert.ok(on.includes("$(if chap-id)") && on.includes("doAccountLogin"), "logique CHAP préservée");
+  });
+});
+

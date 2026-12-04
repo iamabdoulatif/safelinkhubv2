@@ -176,3 +176,19 @@ describe("RouterOSClient.talkBatch — commandes taguées", () => {
     ]);
   });
 });
+
+describe("RouterOSClient — pas de flux orphelin (sshd relais saturé, 04/12/2026)", () => {
+  it("routeur muet : le timeout du login détruit le flux du tunnel", async () => {
+    const mute = new Duplex({ read() {}, write(_c, _e, cb) { cb(); } });
+    await assert.rejects(new RouterOSClient().connectViaStream(mute, "u", "p", 50));
+    assert.equal(mute.destroyed, true, "le canal SSH doit être fermé, pas seulement EOF");
+  });
+
+  it("close() détruit le flux", async () => {
+    const stream = fakeRouter(0, 64);
+    const client = new RouterOSClient();
+    await client.connectViaStream(stream, "u", "p", 1000);
+    client.close();
+    assert.equal(stream.destroyed, true);
+  });
+});

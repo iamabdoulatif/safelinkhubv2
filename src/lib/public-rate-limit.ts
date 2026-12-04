@@ -7,15 +7,21 @@ export const PUBLIC_SUBMISSION_WINDOW_MINUTES = 60;
 /* Cinq envois par heure conviennent à un formulaire, pas à une conversation :
    un échange normal avec l'assistant fait dix à vingt messages, et le compteur
    l'aurait coupé au milieu. Le seuil est donc par usage — la fenêtre, elle,
-   reste commune. */
+   reste commune.
+   Les seuils du portail sont PAR SITE, pas par personne : tous les clients
+   d'un hotspot sortent par l'IP WAN du routeur (NAT), et ceux en data mobile
+   par l'IP CGNAT de l'opérateur. Un achat consomme ~1 commande et 2 à 4
+   appels paiement (préparation Wave, choix du moyen, voie de paiement).
+   ponytail: plafond par IP partagée ; passer à IP+commande si un site
+   dépasse ~100 achats/h. */
 const PUBLIC_SUBMISSION_MAX_ATTEMPTS: Record<PublicSubmissionBucket, number> = {
   contact: 5,
   testimonial: 5,
-  recover: 5,
+  recover: 30,
   chat: 30,
-  portal_order: 10,
-  portal_payment: 10,
-  portal_sms: 3,
+  portal_order: 150,
+  portal_payment: 400,
+  portal_sms: 30,
 };
 const PUBLIC_SUBMISSION_PRUNE_AFTER_HOURS = 24;
 
