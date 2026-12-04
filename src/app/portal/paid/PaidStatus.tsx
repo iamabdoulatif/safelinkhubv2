@@ -9,7 +9,7 @@ import { AlertTriangle, Check, CheckCircle2, Copy, Loader2, MessageSquareText, P
 import { SLATE_PORTAL_THEME, portalCssVars, type PortalTheme } from "@/lib/portal/theme";
 import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
-import { isCaptiveBrowser, waveAppHref, waveQrHref } from "@/lib/portal/browser-href";
+import { isCaptiveBrowser, waveAppHref, wavePayHref } from "@/lib/portal/browser-href";
 
 type Phase = "loading" | "processing" | "fulfilled" | "failed";
 
@@ -57,13 +57,14 @@ export default function PaidStatus({
 }) {
   const [linkCopied, setLinkCopied] = useState(false);
   const waveHref = payUrl ? waveAppHref(payUrl) : null;
-  const waveQr = payUrl ? waveQrHref(payUrl) : null;
+  const waveOpen = payUrl ? wavePayHref(payUrl) : null;
   // Fenêtre « Wi-Fi captif » iOS : elle REFUSE toute adresse `wave:` (« la
   // redirection vers des adresses commençant par wave: est impossible »,
-  // RUE-NICOLAS 12/10/2026) — et donc aussi qr.pay.wave.com, qui fait la même
-  // redirection. Là, on ne tente rien : on guide vers ✓ puis SMS / Safari.
-  // Hors fenêtre captive (Safari, Chrome), un tap de moins : Wave s'ouvre
-  // d'office, comme le fait pay.wave.com.
+  // RUE-NICOLAS 12/10/2026). On n'auto-redirige donc PAS ici — on affiche un
+  // lien pay.wave.com TOUCHÉ (iOS propose « Ouvrir dans Chrome » → l'app) +
+  // consignes ✓ / SMS / Safari. (Jamais qr.pay.wave.com : page QR à scanner,
+  // inutile sur le téléphone qui paie.) Hors fenêtre captive (Safari, Chrome),
+  // un tap de moins : Wave s'ouvre d'office, comme le fait pay.wave.com.
   const [inCaptive, setInCaptive] = useState(true);
   useEffect(() => {
     const captive = isCaptiveBrowser(navigator.userAgent || "");
@@ -544,9 +545,9 @@ export default function PaidStatus({
                 <p style={{ margin: "0 0 10px", fontSize: "1.05rem", fontWeight: 800, textAlign: "center" }}>
                   Finissez dans l’app Wave
                 </p>
-                {waveQr ? (
+                {waveOpen ? (
                   <a
-                    href={waveQr}
+                    href={waveOpen}
                     style={{ display: "block", margin: "0 0 12px", padding: "15px 16px", border: `2px solid ${INK}`, borderRadius: 12, background: BRAND, color: INK, fontSize: "1.05rem", fontWeight: 800, textAlign: "center", textDecoration: "none", boxShadow: `4px 4px 0 ${INK}` }}
                   >
                     Ouvrir dans l’app Wave

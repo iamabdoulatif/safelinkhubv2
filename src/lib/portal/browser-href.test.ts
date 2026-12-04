@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isCaptiveBrowser, waveAppHref, waveQrHref } from "./browser-href";
+import { isCaptiveBrowser, isWaveCheckout, waveAppHref, wavePayHref } from "./browser-href";
 
 const IOS_CNA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 const IOS_SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
@@ -21,10 +21,24 @@ test("waveAppHref : schéma wave://capture pour pay.wave.com seulement", () => {
   assert.equal(waveAppHref("pas une url"), null);
 });
 
-test("waveQrHref : même checkout sur qr.pay.wave.com", () => {
+test("wavePayHref : force pay.wave.com (ouvre l'app), jamais le QR qr.pay.wave.com", () => {
+  // pay.wave.com reste pay.wave.com.
   assert.equal(
-    waveQrHref("https://pay.wave.com/c/cos-abc?a=1000&c=XOF"),
-    "https://qr.pay.wave.com/c/cos-abc?a=1000&c=XOF",
+    wavePayHref("https://pay.wave.com/c/cos-abc?a=1000&c=XOF"),
+    "https://pay.wave.com/c/cos-abc?a=1000&c=XOF",
   );
-  assert.equal(waveQrHref("https://checkout.paystack.com/x"), null);
+  // qr.pay.wave.com (page QR à scanner) est ramené à pay.wave.com.
+  assert.equal(
+    wavePayHref("https://qr.pay.wave.com/c/cos-abc?a=1000&c=XOF"),
+    "https://pay.wave.com/c/cos-abc?a=1000&c=XOF",
+  );
+  assert.equal(wavePayHref("https://checkout.paystack.com/x"), null);
+  assert.equal(wavePayHref("pas une url"), null);
+});
+
+test("isWaveCheckout : pay.wave.com et qr.pay.wave.com oui, le reste non", () => {
+  assert.equal(isWaveCheckout("https://pay.wave.com/c/cos-abc"), true);
+  assert.equal(isWaveCheckout("https://qr.pay.wave.com/c/cos-abc"), true);
+  assert.equal(isWaveCheckout("https://checkout.paystack.com/x"), false);
+  assert.equal(isWaveCheckout("pas une url"), false);
 });

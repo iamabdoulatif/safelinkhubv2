@@ -6,7 +6,7 @@ import { getDb } from "@/lib/db";
 import { organizations, packages, portalOrders } from "@/lib/db/schema";
 import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { openPaymentLaneForOrder } from "@/lib/portal/payment-lane-open";
-import { waveQrHref } from "@/lib/portal/browser-href";
+import { isWaveCheckout } from "@/lib/portal/browser-href";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 
 export function OPTIONS() {
@@ -19,7 +19,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const orderId = String(body.orderId ?? "").trim();
   const checkoutUrl = String(body.checkoutUrl ?? "").trim();
   // Le lien part par SMS au client : on n'accepte qu'un checkout Wave.
-  if (!orderId || !waveQrHref(checkoutUrl)) {
+  if (!orderId || !isWaveCheckout(checkoutUrl)) {
     return corsJson({ error: "Requête invalide." }, { status: 400 });
   }
 
