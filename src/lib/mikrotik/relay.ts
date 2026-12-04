@@ -530,7 +530,15 @@ export async function openRouterTunnel(
 
     log("requesting forwardOut (connexion relais mutualisée)");
     conn.forwardOut("127.0.0.1", 0, tunnelIp, port, (err, stream) => {
-      if (settled) return;
+      if (settled) {
+        // Canal ouvert APRÈS le timeout : personne ne le récupérera — le
+        // fermer, sinon il reste ouvert à vie sur le sshd du relais.
+        if (stream) {
+          log("late forwardOut after timeout — closing orphan channel");
+          try { stream.destroy(); } catch {}
+        }
+        return;
+      }
       if (err) {
         settled = true;
         clearTimeout(timer);
