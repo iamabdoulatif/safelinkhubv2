@@ -231,6 +231,11 @@ class RosConnection {
 
   close() {
     if (this.connected) this.socket.end();
+    // destroy, pas seulement end : sur un canal SSH du relais, end() n'envoie
+    // qu'un EOF — le canal (et son fd côté sshd) reste ouvert tant que le
+    // routeur ne ferme pas. Routeur muet = canal orphelin ; à 1024 le sshd
+    // relais refuse TOUT (« Channel open failure », 04/12/2026).
+    this.socket.destroy();
   }
 }
 
@@ -278,22 +283,26 @@ export class RouterOSClient {
     timeoutMs: number,
   ) {
     this.conn = conn;
+    // Toute sortie en erreur referme la connexion — y compris le TIMEOUT de
+    // readSentence (routeur muet), qui la laissait ouverte : l'appelant n'a
+    // pas encore de client à fermer, le flux du tunnel fuyait.
+    try {
+      conn.write(["/login", `=name=${username}`, `=password=${password}`]);
+      const reply = await conn.readSentence(timeoutMs);
 
-    conn.write(["/login", `=name=${username}`, `=password=${password}`]);
-    const reply = await conn.readSentence(timeoutMs);
-
-    if (reply[0] === "!trap") {
+      if (reply[0] === "!trap") {
+        const message = reply.find((w) => w.startsWith("=message="));
+        throw new Error(
+          message ? message.replace("=message=", "") : "RouterOS login failed",
+        );
+      }
+      if (reply[0] !== "!done") {
+        throw new Error("Unexpected RouterOS login response");
+      }
+    } catch (e) {
       conn.close();
       this.conn = null;
-      const message = reply.find((w) => w.startsWith("=message="));
-      throw new Error(
-        message ? message.replace("=message=", "") : "RouterOS login failed",
-      );
-    }
-    if (reply[0] !== "!done") {
-      conn.close();
-      this.conn = null;
-      throw new Error("Unexpected RouterOS login response");
+      throw e;
     }
   }
 
