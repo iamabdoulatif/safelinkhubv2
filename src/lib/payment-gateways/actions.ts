@@ -25,6 +25,7 @@ export async function listPaymentGateways() {
     merchantId: r.merchantId,
     enabled: r.enabled,
     hasApiKey: Boolean(r.apiKeyEncrypted),
+    hasApiKeyV4: Boolean(r.apiKeyV4Encrypted),
   }));
 }
 
@@ -54,6 +55,14 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
     .limit(1);
 
   const apiKeyEncrypted = apiKey ? encryptSecret(apiKey) : existing?.apiKeyEncrypted ?? null;
+  // Clé GeniusPay v4 (facultative) : vide = conserver ; « - » = effacer (retour
+  // au parcours v1 pour Orange/MTN/Moov).
+  const apiKeyV4 = provider === "genius_pay" ? String(formData.get("apiKeyV4") ?? "").trim() : "";
+  if (apiKeyV4 && apiKeyV4 !== "-" && !/^sk_(live|sandbox|test)_\S+$/.test(apiKeyV4)) {
+    return { error: "Clé v4 invalide : elle commence par sk_live_ (ou sk_sandbox_)." };
+  }
+  const apiKeyV4Encrypted =
+    apiKeyV4 === "-" ? null : apiKeyV4 ? encryptSecret(apiKeyV4) : existing?.apiKeyV4Encrypted ?? null;
   // Un changement de compte/clés rend le secret du webhook précédent invalide.
   // On l'efface pour qu'ensureOrgWebhook crée un endpoint signé sur le nouveau
   // compte, sans jamais accepter une signature d'un ancien marchand.
@@ -67,6 +76,7 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
       .set({
         merchantId: merchantId || null,
         apiKeyEncrypted,
+        apiKeyV4Encrypted,
         enabled,
         ...(geniusCredentialsChanged ? { webhookId: null, webhookSecretEncrypted: null } : {}),
         updatedAt: new Date(),
@@ -78,6 +88,7 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
       provider,
       merchantId: merchantId || null,
       apiKeyEncrypted,
+      apiKeyV4Encrypted,
       enabled,
     });
   }

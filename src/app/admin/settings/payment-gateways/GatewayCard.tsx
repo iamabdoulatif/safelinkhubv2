@@ -91,11 +91,13 @@ export default function GatewayCard({
   merchantId,
   enabled,
   hasApiKey,
+  hasApiKeyV4 = false,
 }: {
   provider: Provider;
   merchantId: string | null;
   enabled: boolean;
   hasApiKey: boolean;
+  hasApiKeyV4?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(savePaymentGateway, undefined);
   const [isEnabled, setIsEnabled] = useState(enabled);
@@ -195,6 +197,27 @@ export default function GatewayCard({
           />
           <p className="mt-1 text-xs text-ink-soft">{fields.keyHint}</p>
         </div>
+        {provider === "genius_pay" && (
+          <div>
+            <label className="mb-1 block text-xs font-medium text-ink-soft">
+              Clé API v4 (Orange · MTN · Moov){" "}
+              {hasApiKeyV4 && <span className="text-ok">(déjà enregistrée)</span>}
+            </label>
+            <input
+              name="apiKeyV4"
+              type="password"
+              placeholder={hasApiKeyV4 ? "••••••••••••" : "sk_live_… (facultatif)"}
+              autoComplete="off"
+              className="field w-full"
+            />
+            <p className="mt-1 text-xs text-ink-soft">
+              La clé secrète d&apos;une application de dash.geniuspay.ci (onglet Intégration). Avec elle,
+              le portail ouvre directement l&apos;app Orange Money, MTN MoMo ou Moov Money (ou envoie la
+              demande de code PIN / OTP) au lieu d&apos;une page web. Laissez vide pour conserver, « - »
+              pour l&apos;effacer.
+            </p>
+          </div>
+        )}
       </div>
 
       <button
