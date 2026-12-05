@@ -586,6 +586,9 @@ export const paymentGateways = pgTable("payment_gateways", {
   // v1 ci-dessus (refusée par la v4 : « API key is invalid »). Présente → le
   // portail encaisse Orange/MTN/Moov en v4 (deep_link vers l'app, OTP, push).
   apiKeyV4Encrypted: text("api_key_v4_encrypted"),
+  // Secret whsec_ du webhook de cette application v4 (dash.geniuspay.ci →
+  // Intégration → Webhooks), saisi par l'org. Signe X-GeniusPay-Signature.
+  webhookSecretV4Encrypted: text("webhook_secret_v4_encrypted"),
   enabled: boolean("enabled").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
