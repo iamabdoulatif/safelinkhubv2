@@ -419,7 +419,13 @@ async function provisionDockerStack(
       // auto-setup on an already-formatted stick must not reformat it —
       // that would wipe whatever's already pulled/cached — so this only
       // formats when the slot isn't already ext4.
-      if (usbDisk && usbDisk["file-system"] !== "ext4") {
+      // RouterOS expose le système de fichiers tantôt en `file-system`, tantôt
+      // en `fs` (7.19 : `/disk/print` ne renvoie QUE `fs=ext4`). Lire les deux —
+      // sinon une clé DÉJÀ en ext4 est vue comme non formatée et on relance un
+      // `/disk/format-drive` inutile qui EFFACERAIT son contenu. Le verify
+      // post-format plus bas lit déjà `?? fs` : on aligne le garde dessus.
+      const usbFsBefore = usbDisk?.["file-system"] ?? usbDisk?.fs;
+      if (usbDisk && usbFsBefore !== "ext4") {
         // Target the disk by its .id via =numbers=, like every other
         // action-on-an-item in this file (/container/start, /ip/service/set…).
         // format-drive does NOT take =slot= as a selector (that is only a
