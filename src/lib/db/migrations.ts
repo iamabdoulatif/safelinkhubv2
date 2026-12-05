@@ -444,9 +444,12 @@ alter table captive_templates
   // Clé GeniusPay v4 (application dash.geniuspay.ci) par org : ouvre l'app
   // Orange/MTN/Moov au portail. Miroir : scripts/add-payment-gateway-v4-key.sql.
   { id: "0034_payment_gateway_v4_key", sql: `alter table payment_gateways add column if not exists api_key_v4_encrypted text;` },
+  // Secret du webhook GeniusPay v4 par org (confirmation instantanée des
+  // paiements Orange/MTN/Moov). Miroir : scripts/add-payment-gateway-v4-webhook-secret.sql.
+  { id: "0035_payment_gateway_v4_webhook_secret", sql: `alter table payment_gateways add column if not exists webhook_secret_v4_encrypted text;` },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0035_portal_customers", sql: `
+  { id: "0036_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,
