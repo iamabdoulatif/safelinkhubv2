@@ -6,14 +6,15 @@
 // (push USSD : le client valide avec son code PIN sur le téléphone). La v1
 // (geniuspay-org.ts) ne renvoie qu'une URL de page web.
 //
-// Pas de webhook v4 ici (URL configurée à la main dans le tableau de bord) : la
-// confirmation passe par le sondage /status et la réconciliation (*/2 min).
+// Confirmation : webhook v4 signé (route /api/payments/geniuspay/v4/webhook,
+// URL + secret saisis par l'org) quand configuré ; sinon, et en filet, sondage
+// /status et réconciliation (*/2 min).
 //
 // Auth : `Authorization: Bearer sk_…` d'une APPLICATION dash.geniuspay.ci —
 // distincte de la paire v1 (pk/sk) que la v4 rejette (vérifié en prod le
 // 05/12/2026 : 401 « The provided API key is invalid »).
 
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { paymentGateways } from "@/lib/db/schema";
@@ -43,6 +44,62 @@ export async function getOrgGeniusV4Key(orgId: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** Secret whsec_ du webhook v4 de l'org (GeniusPay activé), sinon null. */
+export async function getOrgGeniusV4WebhookSecret(orgId: string): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ enc: paymentGateways.webhookSecretV4Encrypted })
+    .from(paymentGateways)
+    .where(
+      and(
+        eq(paymentGateways.orgId, orgId),
+        eq(paymentGateways.provider, "genius_pay"),
+        eq(paymentGateways.enabled, true),
+      ),
+    )
+    .limit(1);
+  if (!row?.enc) return null;
+  try {
+    return decryptSecret(row.enc);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Signature d'un webhook v4 (doc « Vérifier la signature ») : en-tête
+ * `X-GeniusPay-Signature: t=<ts>,v1=<hex>`, `t` = X-GeniusPay-Timestamp, de
+ * moins de 5 min ; v1 = HMAC-SHA256(secret, `${t}.` + corps BRUT) en hex.
+ * Pure (testée).
+ */
+export function verifyV4WebhookSignature(params: {
+  rawBody: string;
+  signatureHeader: string | null;
+  timestampHeader: string | null;
+  secret: string;
+  nowSec?: number;
+  toleranceSec?: number;
+}): boolean {
+  const { rawBody, signatureHeader, timestampHeader, secret } = params;
+  if (!signatureHeader || !timestampHeader || !secret) return false;
+  const parts = new Map(
+    signatureHeader.split(",").map((kv) => {
+      const i = kv.indexOf("=");
+      return [kv.slice(0, i).trim(), kv.slice(i + 1).trim()] as const;
+    }),
+  );
+  const t = parts.get("t");
+  const v1 = parts.get("v1");
+  if (!t || !v1 || t !== timestampHeader.trim()) return false;
+  const ts = Number(t);
+  if (!Number.isFinite(ts)) return false;
+  const now = params.nowSec ?? Math.floor(Date.now() / 1000);
+  if (Math.abs(now - ts) > (params.toleranceSec ?? 300)) return false;
+  const expected = createHmac("sha256", secret).update(`${t}.`).update(rawBody, "utf8").digest("hex");
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(v1, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /** Ce que le client doit faire pour valider le paiement. */

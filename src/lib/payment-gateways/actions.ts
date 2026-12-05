@@ -26,6 +26,7 @@ export async function listPaymentGateways() {
     enabled: r.enabled,
     hasApiKey: Boolean(r.apiKeyEncrypted),
     hasApiKeyV4: Boolean(r.apiKeyV4Encrypted),
+    hasWebhookSecretV4: Boolean(r.webhookSecretV4Encrypted),
   }));
 }
 
@@ -63,6 +64,17 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
   }
   const apiKeyV4Encrypted =
     apiKeyV4 === "-" ? null : apiKeyV4 ? encryptSecret(apiKeyV4) : existing?.apiKeyV4Encrypted ?? null;
+  // Secret du webhook v4 (whsec_…), même convention.
+  const webhookV4 = provider === "genius_pay" ? String(formData.get("webhookSecretV4") ?? "").trim() : "";
+  if (webhookV4 && webhookV4 !== "-" && !/^whsec_\S+$/.test(webhookV4)) {
+    return { error: "Secret webhook v4 invalide : il commence par whsec_." };
+  }
+  const webhookSecretV4Encrypted =
+    webhookV4 === "-"
+      ? null
+      : webhookV4
+        ? encryptSecret(webhookV4)
+        : existing?.webhookSecretV4Encrypted ?? null;
   // Un changement de compte/clés rend le secret du webhook précédent invalide.
   // On l'efface pour qu'ensureOrgWebhook crée un endpoint signé sur le nouveau
   // compte, sans jamais accepter une signature d'un ancien marchand.
@@ -77,6 +89,7 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
         merchantId: merchantId || null,
         apiKeyEncrypted,
         apiKeyV4Encrypted,
+        webhookSecretV4Encrypted,
         enabled,
         ...(geniusCredentialsChanged ? { webhookId: null, webhookSecretEncrypted: null } : {}),
         updatedAt: new Date(),
@@ -89,6 +102,7 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
       merchantId: merchantId || null,
       apiKeyEncrypted,
       apiKeyV4Encrypted,
+      webhookSecretV4Encrypted,
       enabled,
     });
   }

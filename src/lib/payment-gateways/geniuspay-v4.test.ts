@@ -1,6 +1,32 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { test } from "node:test";
-import { initiateV4Payment, mapV4Status, parseV4Initiate } from "./geniuspay-v4";
+import { initiateV4Payment, mapV4Status, parseV4Initiate, verifyV4WebhookSignature } from "./geniuspay-v4";
+
+// Webhook v4 : en-tête « t=<ts>,v1=<hex> », HMAC-SHA256(secret, `${t}.` + corps brut).
+const SECRET = "whsec_test_secret";
+const BODY = '{"event_type":"transaction.completed","transaction_ref":"abc","new_status":"completed"}';
+const sign = (t: number, body = BODY, secret = SECRET) =>
+  `t=${t},v1=${createHmac("sha256", secret).update(`${t}.`).update(body).digest("hex")}`;
+
+test("webhook v4 : signature valide acceptée", () => {
+  const t = 1_800_000_000;
+  assert.equal(
+    verifyV4WebhookSignature({ rawBody: BODY, signatureHeader: sign(t), timestampHeader: String(t), secret: SECRET, nowSec: t + 10 }),
+    true,
+  );
+});
+
+test("webhook v4 : corps modifié, mauvais secret, horodatage périmé ou incohérent → refusé", () => {
+  const t = 1_800_000_000;
+  const base = { signatureHeader: sign(t), timestampHeader: String(t), secret: SECRET, nowSec: t };
+  assert.equal(verifyV4WebhookSignature({ ...base, rawBody: BODY.replace("completed", "failed") }), false);
+  assert.equal(verifyV4WebhookSignature({ ...base, rawBody: BODY, secret: "whsec_autre" }), false);
+  assert.equal(verifyV4WebhookSignature({ ...base, rawBody: BODY, nowSec: t + 301 }), false);
+  assert.equal(verifyV4WebhookSignature({ ...base, rawBody: BODY, timestampHeader: String(t + 1) }), false);
+  assert.equal(verifyV4WebhookSignature({ ...base, rawBody: BODY, signatureHeader: null }), false);
+  assert.equal(verifyV4WebhookSignature({ ...base, rawBody: BODY, signatureHeader: `t=${t}` }), false);
+});
 
 test("deep_link → ouvrir l'app de l'opérateur (page web gardée en repli)", () => {
   const p = parseV4Initiate({

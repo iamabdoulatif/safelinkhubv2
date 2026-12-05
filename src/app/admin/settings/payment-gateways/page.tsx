@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { CreditCard } from "lucide-react";
 import { listPaymentGateways } from "@/lib/payment-gateways/actions";
+import { getSession } from "@/lib/auth/session";
 import { PROVIDERS } from "@/lib/payment-gateways/providers";
 import GatewayCard from "./GatewayCard";
 import ChannelPicker from "./ChannelPicker";
@@ -8,6 +9,12 @@ import GeniusBalanceCard from "./GeniusBalanceCard";
 
 export default async function PaymentGatewaysPage() {
   const gateways = await listPaymentGateways();
+  const session = await getSession();
+  const appBase = (process.env.NEXT_PUBLIC_APP_URL || "https://safelinkhub.io").replace(/\/+$/, "");
+  // URL à coller dans dash.geniuspay.ci → application → Intégration → Webhooks.
+  const webhookV4Url = session
+    ? `${appBase}/api/payments/geniuspay/v4/webhook?org=${session.orgId}`
+    : undefined;
   const byProvider = new Map(gateways.map((g) => [g.provider, g]));
   const enabledProviders = PROVIDERS.filter((p) => byProvider.get(p)?.enabled);
 
@@ -52,6 +59,8 @@ export default async function PaymentGatewaysPage() {
               enabled={g?.enabled ?? false}
               hasApiKey={g?.hasApiKey ?? false}
               hasApiKeyV4={g?.hasApiKeyV4 ?? false}
+              hasWebhookSecretV4={g?.hasWebhookSecretV4 ?? false}
+              webhookV4Url={webhookV4Url}
             />
           );
         })}

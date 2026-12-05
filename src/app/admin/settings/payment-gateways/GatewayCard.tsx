@@ -92,12 +92,17 @@ export default function GatewayCard({
   enabled,
   hasApiKey,
   hasApiKeyV4 = false,
+  hasWebhookSecretV4 = false,
+  webhookV4Url,
 }: {
   provider: Provider;
   merchantId: string | null;
   enabled: boolean;
   hasApiKey: boolean;
   hasApiKeyV4?: boolean;
+  hasWebhookSecretV4?: boolean;
+  /** URL du webhook v4 de l'org, à coller dans dash.geniuspay.ci. */
+  webhookV4Url?: string;
 }) {
   const [state, formAction, pending] = useActionState(savePaymentGateway, undefined);
   const [isEnabled, setIsEnabled] = useState(enabled);
@@ -215,6 +220,39 @@ export default function GatewayCard({
               le portail ouvre directement l&apos;app Orange Money, MTN MoMo ou Moov Money (ou envoie la
               demande de code PIN / OTP) au lieu d&apos;une page web. Laissez vide pour conserver, « - »
               pour l&apos;effacer.
+            </p>
+          </div>
+        )}
+        {provider === "genius_pay" && (
+          <div>
+            <label className="mb-1 block text-xs font-medium text-ink-soft">
+              Secret webhook v4{" "}
+              {hasWebhookSecretV4 && <span className="text-ok">(déjà enregistré)</span>}
+            </label>
+            <input
+              name="webhookSecretV4"
+              type="password"
+              placeholder={hasWebhookSecretV4 ? "••••••••••••" : "whsec_… (facultatif)"}
+              autoComplete="off"
+              className="field w-full"
+            />
+            {webhookV4Url && (
+              <>
+                <p className="mt-2 text-xs text-ink-soft">
+                  URL à renseigner dans dash.geniuspay.ci → votre application → Intégration → Webhooks :
+                </p>
+                <input
+                  readOnly
+                  value={webhookV4Url}
+                  onFocus={(e) => e.currentTarget.select()}
+                  aria-label="URL du webhook GeniusPay v4"
+                  className="field mt-1 w-full font-mono text-xs"
+                />
+              </>
+            )}
+            <p className="mt-1 text-xs text-ink-soft">
+              Confirme instantanément les paiements Orange / MTN / Moov (sinon : sous 2 minutes). Laissez
+              vide pour conserver, « - » pour l&apos;effacer.
             </p>
           </div>
         )}
