@@ -14,6 +14,7 @@ import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { getOrgGeniusCreds, createOrgPayment } from "@/lib/payment-gateways/geniuspay-org";
 import { getOrgSaspayCreds, createSaspayCharge, saspayNetwork } from "@/lib/payment-gateways/saspay";
 import { preselectPaiementPro } from "@/lib/payment-gateways/paiementpro";
+import { V4_PORTAL_METHODS, getOrgGeniusV4Key, initiateV4Payment } from "@/lib/payment-gateways/geniuspay-v4";
 import { getOrgDial } from "@/lib/portal/org-dial";
 import { countryForIntlPhone } from "@/lib/intl/countries";
 import { prewarmPortalVoucherProfile } from "@/lib/portal/fulfill";
@@ -157,6 +158,77 @@ export async function POST(
         ? await openPaymentLaneForOrder({ ...order, orgId: org.id, checkoutUrl: charge.checkoutUrl })
         : { lane: false, smsSent: false };
     return corsJson({ checkoutUrl: charge.checkoutUrl, lane, smsSent });
+  }
+
+  // ── Chemin GeniusPay v4 (Orange / MTN / Moov) ──────────────────────────────
+  // Avec la clé v4 de l'org, la v4 renvoie l'action client : deep_link (ouvre
+  // l'app de l'opérateur, comme Wave), OTP (Orange *144*82#) ou push (code PIN
+  // sur le téléphone). Échec → repli sur le parcours v1 (PaiementPro) plus bas.
+  const v4Key = V4_PORTAL_METHODS.has(methodRaw) ? await getOrgGeniusV4Key(org.id) : null;
+  if (v4Key) {
+    const [claim] = await db
+      .update(portalOrders)
+      .set({ status: "payment_initiating", claimedAt: new Date(), failureReason: null })
+      .where(
+        and(
+          eq(portalOrders.id, order.id),
+          eq(portalOrders.orgId, org.id),
+          eq(portalOrders.status, "pending"),
+          isNull(portalOrders.paymentReference),
+        ),
+      )
+      .returning({ id: portalOrders.id });
+    if (!claim) {
+      return corsJson({ error: "Cette commande est déjà en cours de paiement." }, { status: 409 });
+    }
+    void prewarmPortalVoucherProfile(order.id);
+    const v4Country =
+      countryForIntlPhone(order.phone.replace(/[^0-9]/g, ""))?.iso2 ?? (await getOrgDial(org.id)).iso2;
+    const paid = `${appUrl()}/portal/paid?orderId=${order.id}&slug=${encodeURIComponent(slug)}`;
+    const v4 = await initiateV4Payment(v4Key, {
+      reference: order.id,
+      amountFcfa: order.priceCents ?? 0,
+      countryCode: v4Country && v4Country !== "XX" ? v4Country : "CI",
+      method: methodRaw,
+      phone: order.phone,
+      description: `Forfait ${order.packageName ?? "WiFi"} — WiFi`,
+      successUrl: appendPortalTheme(paid, theme),
+      cancelUrl: appendPortalTheme(`${paid}&status=error`, theme),
+      metadata: { orderId: order.id, slug, kind: "portal" },
+    });
+    if (v4.ok) {
+      const [updated] = await db
+        .update(portalOrders)
+        .set({
+          provider: "geniuspay_v4",
+          paymentReference: v4.payment.transactionId,
+          status: "pending",
+          claimedAt: null,
+          failureReason: null,
+        })
+        .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")))
+        .returning({ id: portalOrders.id });
+      if (!updated) {
+        return corsJson({ error: "Paiement créé mais commande non mise à jour." }, { status: 500 });
+      }
+      const { action } = v4.payment;
+      return corsJson({
+        // Lien à toucher : l'app de l'opérateur, sinon sa page web. Vide pour
+        // OTP / push (rien à ouvrir : la page affiche la consigne).
+        checkoutUrl: action.kind === "app" || action.kind === "redirect" ? action.url : null,
+        fallbackUrl: v4.payment.checkoutUrl,
+        action,
+        lane: false,
+        smsSent: false,
+      });
+    }
+    console.error(
+      JSON.stringify({ level: "warn", msg: "portal v4 initiate failed, falling back to v1", orderId: order.id, method: methodRaw, error: v4.error }),
+    );
+    await db
+      .update(portalOrders)
+      .set({ status: "pending", claimedAt: null })
+      .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")));
   }
 
   const creds = await getOrgGeniusCreds(org.id);

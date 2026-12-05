@@ -21,6 +21,7 @@ import {
   portalThemeFromParams,
   portalThemeSearch,
 } from "@/lib/portal/theme";
+import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
 import PayMethods from "./PayMethods";
 import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
@@ -78,6 +79,7 @@ export default async function PortalPayPage({
       priceCents: portalOrders.priceCents,
       packageName: packages.name,
       orgSlug: organizations.slug,
+      orgId: portalOrders.orgId,
     })
     .from(portalOrders)
     .leftJoin(packages, eq(packages.id, portalOrders.packageId))
@@ -112,7 +114,12 @@ export default async function PortalPayPage({
         <p className={styles.planName}>{order.packageName ?? "Forfait Wi-Fi"}</p>
         <p className={styles.planPrice}>{fcfa(order.priceCents ?? 0)}</p>
       </div>
-      <PayMethods slug={slug} orderId={orderId} theme={theme} />
+      <PayMethods
+        slug={slug}
+        orderId={orderId}
+        theme={theme}
+        operatorsV4={Boolean(order.orgId && (await getOrgGeniusV4Key(order.orgId)))}
+      />
     </Shell>
   );
 }

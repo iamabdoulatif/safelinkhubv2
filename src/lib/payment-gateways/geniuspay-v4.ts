@@ -1,0 +1,204 @@
+// Client GeniusPay v4 (https://api.geniuspay.ci/v2 — doc : docs.geniuspay.ci).
+// Utilisé par le PORTAIL CAPTIF pour Orange Money / MTN MoMo / Moov Money : en
+// mode direct (payment_method), la v4 renvoie l'ACTION à faire côté client —
+// `deep_link` (ouvrir l'app de l'opérateur, comme le lien universel Wave),
+// `otp_required` (Orange : code généré par *144*82#, transmis par /otp) ou rien
+// (push USSD : le client valide avec son code PIN sur le téléphone). La v1
+// (geniuspay-org.ts) ne renvoie qu'une URL de page web.
+//
+// Pas de webhook v4 ici (URL configurée à la main dans le tableau de bord) : la
+// confirmation passe par le sondage /status et la réconciliation (*/2 min).
+//
+// Auth : `Authorization: Bearer sk_…` d'une APPLICATION dash.geniuspay.ci —
+// distincte de la paire v1 (pk/sk) que la v4 rejette (vérifié en prod le
+// 05/12/2026 : 401 « The provided API key is invalid »).
+
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { getDb } from "@/lib/db";
+import { paymentGateways } from "@/lib/db/schema";
+import { decryptSecret } from "@/lib/mikrotik/crypto";
+
+const BASE_URL = "https://api.geniuspay.ci/v2";
+
+/** Rails que le portail encaisse en v4 (Wave reste en v1 : son lien universel marche). */
+export const V4_PORTAL_METHODS = new Set(["orange_money", "mtn_money", "moov_money"]);
+
+/** Clé v4 (Bearer) de l'org si GeniusPay est activé et la clé renseignée, sinon null. */
+export async function getOrgGeniusV4Key(orgId: string): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ enc: paymentGateways.apiKeyV4Encrypted })
+    .from(paymentGateways)
+    .where(
+      and(
+        eq(paymentGateways.orgId, orgId),
+        eq(paymentGateways.provider, "genius_pay"),
+        eq(paymentGateways.enabled, true),
+      ),
+    )
+    .limit(1);
+  if (!row?.enc) return null;
+  try {
+    return decryptSecret(row.enc);
+  } catch {
+    return null;
+  }
+}
+
+/** Ce que le client doit faire pour valider le paiement. */
+export type V4NextAction =
+  | { kind: "app"; url: string } // deep_link : ouvrir l'app de l'opérateur
+  | { kind: "otp"; instructions: string } // saisir le code généré sur le téléphone
+  | { kind: "redirect"; url: string } // page de l'opérateur (checkout_url)
+  | { kind: "push" }; // rien à ouvrir : demande de code PIN reçue sur le téléphone
+
+export type V4Initiated = {
+  transactionId: string;
+  status: string;
+  action: V4NextAction;
+  /** Page web de repli (checkout_url), si fournie en plus du deep_link. */
+  checkoutUrl: string | null;
+};
+
+const DEFAULT_OTP_INSTRUCTIONS =
+  "Composez *144*82# sur votre téléphone Orange pour obtenir un code de paiement, puis saisissez-le ici.";
+
+function str(v: unknown): string | null {
+  return typeof v === "string" && v.trim() ? v.trim() : null;
+}
+
+/** Réponse JSON de la v4 → action client. Pure (testée). */
+export function parseV4Initiate(json: Record<string, unknown>): V4Initiated | null {
+  const d = (json.data && typeof json.data === "object" ? json.data : json) as Record<string, unknown>;
+  const transactionId = str(d.transaction_id) ?? str(d.id);
+  if (!transactionId) return null;
+  const status = (str(d.status) ?? "pending").toLowerCase();
+  const deepLink = str(d.deep_link);
+  const checkoutUrl = str(d.checkout_url) ?? str(d.payment_url);
+  let action: V4NextAction;
+  if (d.otp_required === true || status === "awaiting_otp") {
+    action = { kind: "otp", instructions: str(d.otp_instructions) ?? DEFAULT_OTP_INSTRUCTIONS };
+  } else if (deepLink) {
+    action = { kind: "app", url: deepLink };
+  } else if (checkoutUrl) {
+    action = { kind: "redirect", url: checkoutUrl };
+  } else {
+    action = { kind: "push" };
+  }
+  return { transactionId, status, action, checkoutUrl };
+}
+
+/** Statut v4 → vocabulaire du portail. Pure (testée). */
+export function mapV4Status(raw: string): "pending" | "completed" | "failed" | "unknown" {
+  const s = raw.toLowerCase();
+  if (s === "completed" || s === "succeeded" || s === "success") return "completed";
+  if (["pending", "pending_checkout", "initiated", "awaiting_otp", "processing"].includes(s)) return "pending";
+  if (["failed", "cancelled", "expired", "refunded", "partially_refunded"].includes(s)) return "failed";
+  return "unknown";
+}
+
+function errorMessage(json: Record<string, unknown> | null, status: number): string {
+  const e = json?.error ?? json?.message;
+  if (typeof e === "string" && e.trim()) return e;
+  if (e && typeof e === "object") {
+    const m = (e as Record<string, unknown>).message;
+    if (typeof m === "string" && m.trim()) return m;
+  }
+  return `Erreur GeniusPay v4 (${status}).`;
+}
+
+async function call(
+  key: string,
+  path: string,
+  init: { method: "GET" | "POST"; body?: unknown },
+  fetchImpl: typeof fetch,
+): Promise<{ ok: true; json: Record<string, unknown> } | { ok: false; error: string }> {
+  let res: Response;
+  try {
+    res = await fetchImpl(`${BASE_URL}${path}`, {
+      method: init.method,
+      headers: {
+        Authorization: `Bearer ${key}`,
+        Accept: "application/json",
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: init.body ? JSON.stringify(init.body) : undefined,
+      cache: "no-store",
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "GeniusPay injoignable." };
+  }
+  const text = await res.text().catch(() => "");
+  let json: Record<string, unknown> | null = null;
+  try {
+    json = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    /* non-JSON */
+  }
+  if (!res.ok || !json) return { ok: false, error: errorMessage(json, res.status) };
+  return { ok: true, json };
+}
+
+export async function initiateV4Payment(
+  key: string,
+  input: {
+    reference: string;
+    amountFcfa: number;
+    countryCode: string;
+    method: string;
+    phone: string;
+    description?: string;
+    successUrl?: string;
+    cancelUrl?: string;
+    metadata?: Record<string, string>;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true; payment: V4Initiated } | { ok: false; error: string }> {
+  const digits = input.phone.replace(/[^0-9]/g, "");
+  const r = await call(
+    key,
+    "/payments/initiate",
+    {
+      method: "POST",
+      body: {
+        reference: input.reference,
+        amount: Math.round(input.amountFcfa),
+        currency: "XOF",
+        country_code: input.countryCode,
+        idempotency_key: randomUUID(),
+        payment_method: input.method,
+        ...(digits ? { customer_phone: `+${digits}` } : {}),
+        ...(input.description ? { description: input.description } : {}),
+        ...(input.successUrl ? { success_url: input.successUrl } : {}),
+        ...(input.cancelUrl ? { cancel_url: input.cancelUrl } : {}),
+        ...(input.metadata ? { metadata: input.metadata } : {}),
+      },
+    },
+    fetchImpl,
+  );
+  if (!r.ok) return r;
+  const payment = parseV4Initiate(r.json);
+  return payment ? { ok: true, payment } : { ok: false, error: "Réponse GeniusPay v4 incomplète." };
+}
+
+export async function submitV4Otp(
+  key: string,
+  transactionId: string,
+  otp: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const r = await call(key, `/payments/${encodeURIComponent(transactionId)}/otp`, { method: "POST", body: { otp } }, fetchImpl);
+  return r.ok ? { ok: true } : r;
+}
+
+export async function getV4PaymentStatus(
+  key: string,
+  transactionId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true; status: "pending" | "completed" | "failed" | "unknown" } | { ok: false; error: string }> {
+  const r = await call(key, `/payments/${encodeURIComponent(transactionId)}/status`, { method: "GET" }, fetchImpl);
+  if (!r.ok) return r;
+  const d = (r.json.data && typeof r.json.data === "object" ? r.json.data : r.json) as Record<string, unknown>;
+  return { ok: true, status: mapV4Status(str(d.status) ?? "") };
+}

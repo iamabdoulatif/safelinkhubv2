@@ -51,6 +51,7 @@ export default async function PaymentGatewaysPage() {
               merchantId={g?.merchantId ?? null}
               enabled={g?.enabled ?? false}
               hasApiKey={g?.hasApiKey ?? false}
+              hasApiKeyV4={g?.hasApiKeyV4 ?? false}
             />
           );
         })}
