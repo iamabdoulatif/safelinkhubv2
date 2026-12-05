@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { initiateV4Payment, mapV4Status, parseV4Initiate } from "./geniuspay-v4";
+
+test("deep_link → ouvrir l'app de l'opérateur (page web gardée en repli)", () => {
+  const p = parseV4Initiate({
+    transaction_id: "tx-1",
+    status: "initiated",
+    deep_link: "https://app.operateur.example/pay/abc",
+    checkout_url: "https://operateur.example/checkout/abc",
+  });
+  assert.deepEqual(p?.action, { kind: "app", url: "https://app.operateur.example/pay/abc" });
+  assert.equal(p?.checkoutUrl, "https://operateur.example/checkout/abc");
+});
+
+test("awaiting_otp (Orange) → saisie du code, même si un lien est présent", () => {
+  const p = parseV4Initiate({ transaction_id: "tx-2", status: "awaiting_otp", otp_required: true, deep_link: "x://y" });
+  assert.equal(p?.action.kind, "otp");
+  assert.match((p?.action as { instructions: string }).instructions, /\*144\*82#/);
+  const custom = parseV4Initiate({ transaction_id: "tx-2", otp_required: true, otp_instructions: "Faites ceci" });
+  assert.deepEqual(custom?.action, { kind: "otp", instructions: "Faites ceci" });
+});
+
+test("ni lien ni OTP → push (code PIN sur le téléphone)", () => {
+  assert.deepEqual(parseV4Initiate({ transaction_id: "tx-3", status: "processing" })?.action, { kind: "push" });
+});
+
+test("checkout_url seul → page de l'opérateur ; réponse enveloppée dans data acceptée", () => {
+  const p = parseV4Initiate({ data: { transaction_id: "tx-4", checkout_url: "https://pay.example/c/1" } });
+  assert.deepEqual(p?.action, { kind: "redirect", url: "https://pay.example/c/1" });
+});
+
+test("réponse sans identifiant → null", () => {
+  assert.equal(parseV4Initiate({ status: "initiated" }), null);
+});
+
+test("statuts v4 → statuts du portail", () => {
+  assert.equal(mapV4Status("completed"), "completed");
+  for (const s of ["pending", "pending_checkout", "initiated", "awaiting_otp", "processing"]) {
+    assert.equal(mapV4Status(s), "pending", s);
+  }
+  for (const s of ["failed", "cancelled", "expired", "refunded"]) assert.equal(mapV4Status(s), "failed", s);
+  assert.equal(mapV4Status("disputed"), "unknown");
+});
+
+test("initiate : Bearer, mode direct, téléphone international, clé d'idempotence", async () => {
+  let seen: { url: string; init: RequestInit } | null = null;
+  const fakeFetch = (async (url: string, init: RequestInit) => {
+    seen = { url, init };
+    return new Response(JSON.stringify({ transaction_id: "tx-5", status: "initiated" }), { status: 201 });
+  }) as unknown as typeof fetch;
+
+  const r = await initiateV4Payment(
+    "sk_live_test",
+    { reference: "order-1", amountFcfa: 500, countryCode: "CI", method: "mtn_money", phone: "225 05 01 02 03 04" },
+    fakeFetch,
+  );
+  assert.equal(r.ok, true);
+  assert.ok(seen);
+  const { url, init } = seen as { url: string; init: RequestInit };
+  assert.equal(url, "https://api.geniuspay.ci/v2/payments/initiate");
+  assert.equal((init.headers as Record<string, string>).Authorization, "Bearer sk_live_test");
+  const body = JSON.parse(String(init.body));
+  assert.equal(body.payment_method, "mtn_money");
+  assert.equal(body.customer_phone, "+2250501020304");
+  assert.equal(body.amount, 500);
+  assert.equal(body.currency, "XOF");
+  assert.ok(body.idempotency_key);
+});
+
+test("initiate : erreur API remontée lisiblement", async () => {
+  const fakeFetch = (async () =>
+    new Response(JSON.stringify({ error: "The provided API key is invalid." }), { status: 401 })) as unknown as typeof fetch;
+  const r = await initiateV4Payment(
+    "sk_live_bad",
+    { reference: "o", amountFcfa: 500, countryCode: "CI", method: "orange_money", phone: "+2250700000000" },
+    fakeFetch,
+  );
+  assert.deepEqual(r, { ok: false, error: "The provided API key is invalid." });
+});

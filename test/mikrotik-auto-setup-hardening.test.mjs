@@ -252,6 +252,26 @@ test("le conteneur existant se voit RÉAFFIRMER son interface", async () => {
   assert.match(source, /\/interface\/i\.test\(containerUpdated\.error\)/);
 });
 
+test("le watchdog surveille le httpd de MikHmon, pas seulement le boot", async () => {
+  const source = await containerSetupSource();
+
+  // L'ancien MIKHMON_BOOT ne (re)démarrait qu'au boot et avec la forme
+  // positionnelle `/container/start [find ...]` — cassée sur ROS 7.19. Le
+  // watchdog doit : (1) tourner périodiquement (interval), pas juste au
+  // startup ; (2) SONDER le httpd via /tool/fetch, pour attraper un httpd mort
+  // dans un conteneur "running" ; (3) redémarrer en `number=` (7.19) avec repli
+  // positionnel. Et MIGRER l'ancien scheduler pour ne pas laisser deux filets.
+  assert.match(source, /=name=MIKHMON_WATCHDOG/);
+  assert.match(source, /"\/system\/scheduler\/remove", "=numbers=MIKHMON_BOOT"/);
+  assert.match(source, /=interval=00:02:00/);
+  assert.match(source, /\/tool\/fetch url="http:\/\/\$\{VETH_ADDRESS\.split\("\/"\)\[0\]\}\/admin\.php\?id=login"/);
+  // Redémarrage tolérant aux versions : number= d'abord, positionnel en repli.
+  assert.match(source, /\/container\/start number=\$mk/);
+  assert.match(source, /on-error=\{ :do \{ \/container\/start \$mk \}/);
+  // Et plus de forme positionnelle `[ /container/find ... ]` au démarrage.
+  assert.doesNotMatch(source, /\/container\/start \[\/container\/find/);
+});
+
 test("chaque scénario de stockage pose layer-dir sur SON stockage", async () => {
   const source = await readFile(
     new URL("../src/lib/mikrotik/container-setup.ts", import.meta.url),

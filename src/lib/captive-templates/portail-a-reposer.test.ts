@@ -74,7 +74,7 @@ describe("la réparation est atteignable depuis le routeur", () => {
        depuis la table packages. */
     const actions = await lire("./actions.ts");
     const bloc = actions.slice(actions.indexOf("export async function reposerPortailRouteur"));
-    assert.match(bloc, /installTemplateOnRouter\(routerId, verdict\.templateId/);
+    assert.match(bloc, /installTemplateForOrg\(routerId, verdict\.templateId/);
   });
 
   it("la repose vérifie l'appartenance du routeur", async () => {
@@ -85,5 +85,20 @@ describe("la réparation est atteignable depuis le routeur", () => {
       actions.indexOf("export async function assignTemplateToBridge"),
     );
     assert.match(bloc, /denyRouterForSession\(router, session\)/);
+  });
+
+  it("l'action exposée n'accepte AUCUN orgId de l'appelant (faille corrigée 04/12/2026)", async () => {
+    // Une server action exportée est un endpoint POST : un orgId en argument
+    // permettait d'installer un portail sur le routeur d'une autre org, même
+    // sans session. L'org vient de la session ; le cœur vit hors "use server".
+    const actions = await lire("./actions.ts");
+    assert.match(
+      actions,
+      /export async function installTemplateOnRouter\(routerId: string, templateId: string\) \{\n  const session = await getSession\(\);\n  if \(!session\) return/,
+    );
+    assert.doesNotMatch(actions, /export async function installTemplateForOrg/);
+    const coeur = await lire("./install-on-router.ts");
+    assert.doesNotMatch(coeur, /^["']use server["']/m);
+    assert.match(coeur, /export async function installTemplateForOrg\(/);
   });
 });

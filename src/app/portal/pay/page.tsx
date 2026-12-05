@@ -21,6 +21,7 @@ import {
   portalThemeFromParams,
   portalThemeSearch,
 } from "@/lib/portal/theme";
+import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
 import PayGate from "./PayGate";
 import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
@@ -113,6 +114,9 @@ export default async function PortalPayPage({
     .limit(1);
   const needsCustomer = !customer;
 
+  // Clé GeniusPay v4 présente → les apps opérateur (Orange/MTN/Moov) s'ouvrent.
+  const operatorsV4 = Boolean(order.orgId && (await getOrgGeniusV4Key(order.orgId)));
+
   return (
     <Shell>
       <p className={styles.eyebrow}>Achat Wi-Fi</p>
@@ -129,6 +133,7 @@ export default async function PortalPayPage({
         slug={slug}
         orderId={orderId}
         theme={theme}
+        operatorsV4={operatorsV4}
       />
     </Shell>
   );

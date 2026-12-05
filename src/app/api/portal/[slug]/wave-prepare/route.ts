@@ -96,10 +96,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
         )
       : Promise.resolve({ lane: false, smsSent: false }),
   ]);
-  const data = (await res.json()) as { checkoutUrl?: string; error?: string };
-  if (!res.ok || !data.checkoutUrl) {
+  const data = (await res.json()) as {
+    checkoutUrl?: string | null;
+    fallbackUrl?: string | null;
+    action?: { kind: string; url?: string; instructions?: string };
+    error?: string;
+  };
+  // GeniusPay v4 (Orange/MTN/Moov) : OTP et push n'ont PAS d'URL — l'action suffit.
+  if (!res.ok || (!data.checkoutUrl && !data.action)) {
     return corsJson({ error: data.error || "Préparation Wave impossible." }, { status: 422 });
   }
   const lane = laneRes.lane;
-  return corsJson({ orderId: copy.id, checkoutUrl: data.checkoutUrl, lane });
+  return corsJson({
+    orderId: copy.id,
+    checkoutUrl: data.checkoutUrl ?? null,
+    fallbackUrl: data.fallbackUrl ?? null,
+    action: data.action ?? null,
+    lane,
+  });
 }
