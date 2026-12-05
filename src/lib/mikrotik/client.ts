@@ -348,6 +348,29 @@ export class RouterOSClient {
       }
       if (type === "!re") results.push(parseReply(reply));
     }
+    // RouterOS 7.19.x rejette `=numbers=` sur les commandes /container/
+    // (start/stop/set/remove) — « unknown parameter numbers » — et veut le
+    // sélecteur SINGULIER `=number=`. Mais les firmwares ≤7.18 (le gros du
+    // parc) n'acceptent QUE `=numbers=` : on garde donc `=numbers=` en premier
+    // essai (comportement inchangé pour eux) et on ne bascule qu'ICI, quand le
+    // paramètre lui-même est refusé. Le trap a déjà consommé son !done
+    // terminal au-dessus, donc la connexion est saine pour ce ré-essai unique ;
+    // `=number=` ne re-matche pas, pas de boucle. Confirmé sur Chateau Pro ax,
+    // RouterOS 7.19.1 (install MikHmon GASSAMA_HPT).
+    if (
+      trapMessage !== null &&
+      /^\/container\//.test(words[0] ?? "") &&
+      /unknown parameter/i.test(trapMessage) &&
+      words.some((w) => w.startsWith("=numbers="))
+    ) {
+      return this.talk(
+        words.map((w) =>
+          w.startsWith("=numbers=") ? `=number=${w.slice("=numbers=".length)}` : w,
+        ),
+        timeoutMs,
+        includeDoneAttributes,
+      );
+    }
     if (trapMessage !== null) throw new Error(trapMessage);
     return results;
   }

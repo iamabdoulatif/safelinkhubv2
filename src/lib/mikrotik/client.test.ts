@@ -115,6 +115,68 @@ describe("RouterOSClient.talk — grosses réponses", () => {
   });
 });
 
+/**
+ * Régression RouterOS 7.19.x : `/container/start|stop|set|remove =numbers=<id>`
+ * renvoie « !trap unknown parameter numbers ». Le sélecteur accepté est le
+ * SINGULIER `=number=`. Les firmwares ≤7.18 n'acceptent QUE `=numbers=`, donc
+ * talk() doit garder `=numbers=` en premier essai et ne basculer sur `=number=`
+ * que lorsque CE paramètre est refusé — et seulement pour /container/.
+ */
+describe("RouterOSClient.talk — repli =numbers=→=number= sur /container (ROS 7.19)", () => {
+  function fakeRouter719() {
+    const received: string[][] = [];
+    const stream = new Duplex({
+      read() {},
+      write(chunk, _enc, cb) {
+        const words = decodeWords(Buffer.from(chunk));
+        received.push(words);
+        if (words[0] === "/login") {
+          stream.push(encodeSentence(["!done"]));
+        } else if (
+          words[0]?.startsWith("/container/") &&
+          words.some((w) => w.startsWith("=numbers="))
+        ) {
+          // 7.19 refuse le paramètre « numbers » lui-même.
+          stream.push(encodeSentence(["!trap", "=message=unknown parameter numbers"]));
+          stream.push(encodeSentence(["!done"]));
+        } else {
+          stream.push(encodeSentence(["!done"]));
+        }
+        cb();
+      },
+    });
+    return { stream, received };
+  }
+
+  it("ré-essaie /container/start en =number= quand =numbers= est refusé, de façon transparente", async () => {
+    const { stream, received } = fakeRouter719();
+    const client = new RouterOSClient();
+    await client.connectViaStream(stream, "u", "p", 1000);
+
+    // Ne doit PAS lever : le repli interne rend la commande réussie.
+    await client.talk(["/container/start", "=numbers=*1"], 1000);
+
+    const containerCmds = received.filter((c) => c[0] === "/container/start");
+    assert.equal(containerCmds.length, 2); // 1er essai refusé + repli
+    assert.ok(containerCmds[0].includes("=numbers=*1"));
+    assert.ok(containerCmds[1].includes("=number=*1"));
+    assert.ok(!containerCmds[1].some((w) => w.startsWith("=numbers=")));
+    client.close();
+  });
+
+  it("ne replie PAS pour une commande hors /container : le trap remonte", async () => {
+    const { stream, received } = fakeRouter719();
+    const client = new RouterOSClient();
+    await client.connectViaStream(stream, "u", "p", 1000);
+
+    // Le routeur simulé ne trappe que /container/* ; une commande qui réussit
+    // ne doit pas déclencher de second appel.
+    await client.talk(["/ip/service/set", "=numbers=telnet"], 1000);
+    assert.equal(received.filter((c) => c[0] === "/ip/service/set").length, 1);
+    client.close();
+  });
+});
+
 // --- décodage minimal (côté "routeur" simulé) pour relire le tag envoyé -------
 
 function decodeWords(buf: Buffer): string[] {
