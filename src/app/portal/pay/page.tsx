@@ -22,7 +22,7 @@ import {
   portalThemeSearch,
 } from "@/lib/portal/theme";
 import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
-import { resolvePortalGateway } from "@/lib/portal/router-gateway";
+import { availablePortalGateways, resolvePortalGateway } from "@/lib/portal/router-gateway";
 import PayMethods from "./PayMethods";
 import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
@@ -107,6 +107,8 @@ export default async function PortalPayPage({
   }
 
   const hasV4 = Boolean(order.orgId && (await getOrgGeniusV4Key(order.orgId)));
+  const gateway = order.orgId ? await resolvePortalGateway(order.orgId, order.routerId) : null;
+  const available = order.orgId ? await availablePortalGateways(order.orgId) : new Set();
 
   return (
     <Shell>
@@ -123,12 +125,13 @@ export default async function PortalPayPage({
         orderId={orderId}
         theme={theme}
         djamo={hasV4}
+        card={gateway !== "saspay" || available.has("genius_pay")}
         operatorsV4={Boolean(
           order.orgId &&
             (hasV4 ||
               // Zone SasPay : MTN/Moov y restent (push direct) → préparés au
               // tap, jamais d'avance (sinon push pour un opérateur non choisi).
-              (await resolvePortalGateway(order.orgId, order.routerId)) === "saspay"),
+              gateway === "saspay"),
         )}
       />
     </Shell>

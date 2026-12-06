@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { operatorGoesToGenius, pickPortalGateway, type PortalGateway } from "./router-gateway";
+import { operatorGoesToGenius, pickPortalGateway, portalRoute, type PortalGateway } from "./router-gateway";
 
 const set = (...g: PortalGateway[]) => new Set(g);
 
@@ -28,7 +28,21 @@ test("zone SasPay : Orange chez Genius Pay (app), MTN/Moov/Wave restent chez Sas
   const both = set("saspay", "genius_pay");
   assert.equal(operatorGoesToGenius("saspay", "orange_money", both), true);
   assert.equal(operatorGoesToGenius("saspay", "djamo", both), true);
+  assert.equal(operatorGoesToGenius("saspay", "card", both), true); // SasPay ne prend pas les cartes
   for (const m of ["mtn_money", "moov_money", "wave"]) assert.equal(operatorGoesToGenius("saspay", m, both), false);
   assert.equal(operatorGoesToGenius("saspay", "orange_money", set("saspay")), false);
   assert.equal(operatorGoesToGenius("genius_pay", "orange_money", both), false);
+});
+
+test("vue par moyen : ce que voit le client selon la zone", () => {
+  const both = set("saspay", "genius_pay");
+  assert.deepEqual(portalRoute("saspay", "wave", both, true), { via: "saspay", experience: "app" });
+  assert.deepEqual(portalRoute("saspay", "orange_money", both, true), { via: "genius_pay", experience: "app" });
+  assert.deepEqual(portalRoute("saspay", "orange_money", set("saspay"), false), { via: "saspay", experience: "code" });
+  assert.deepEqual(portalRoute("saspay", "mtn_money", both, true), { via: "saspay", experience: "push" });
+  assert.deepEqual(portalRoute("saspay", "card", both, true), { via: "genius_pay", experience: "card" });
+  assert.deepEqual(portalRoute("saspay", "card", set("saspay"), false), { via: "saspay", experience: "none" });
+  assert.deepEqual(portalRoute("genius_pay", "mtn_money", both, true), { via: "genius_pay", experience: "web" });
+  assert.deepEqual(portalRoute("genius_pay", "djamo", set("genius_pay"), false), { via: "genius_pay", experience: "none" });
+  assert.deepEqual(portalRoute(null, "wave", set(), false), { via: null, experience: "none" });
 });

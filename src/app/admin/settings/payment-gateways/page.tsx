@@ -3,10 +3,18 @@ import { CreditCard } from "lucide-react";
 import { listPaymentGateways } from "@/lib/payment-gateways/actions";
 import { getSession } from "@/lib/auth/session";
 import { PROVIDERS } from "@/lib/payment-gateways/providers";
+import { asc, eq } from "drizzle-orm";
+import { getDb } from "@/lib/db";
+import { routers } from "@/lib/db/schema";
+import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
+import {
+  availablePortalGateways,
+  pickPortalGateway,
+  type PortalGateway,
+} from "@/lib/portal/router-gateway";
 import GatewayCard from "./GatewayCard";
-import ChannelPicker from "./ChannelPicker";
+import PaymentRoutes from "./PaymentRoutes";
 import ZoneGateways from "./ZoneGateways";
-import { Suspense } from "react";
 
 export default async function PaymentGatewaysPage() {
   const gateways = await listPaymentGateways();
@@ -17,7 +25,25 @@ export default async function PaymentGatewaysPage() {
     ? `${appBase}/api/payments/geniuspay/v4/webhook?org=${session.orgId}`
     : undefined;
   const byProvider = new Map(gateways.map((g) => [g.provider, g]));
-  const enabledProviders = PROVIDERS.filter((p) => byProvider.get(p)?.enabled);
+
+  const [zoneRows, available, hasGeniusV4] = session
+    ? await Promise.all([
+        getDb()
+          .select({ id: routers.id, name: routers.name, chosen: routers.portalGateway })
+          .from(routers)
+          .where(eq(routers.orgId, session.orgId))
+          .orderBy(asc(routers.name)),
+        availablePortalGateways(session.orgId),
+        getOrgGeniusV4Key(session.orgId).then(Boolean),
+      ])
+    : [[], new Set<PortalGateway>(), false];
+  const zones = zoneRows.map((z) => ({ ...z, effective: pickPortalGateway(z.chosen, available) }));
+
+  // Une colonne par passerelle effectivement utilisée (sans zone : l'automatique).
+  const groupCount = new Map<PortalGateway | null, number>();
+  for (const z of zones) groupCount.set(z.effective, (groupCount.get(z.effective) ?? 0) + 1);
+  if (groupCount.size === 0) groupCount.set(pickPortalGateway(null, available), 0);
+  const groups = [...groupCount].map(([gateway, count]) => ({ gateway, count }));
 
   return (
     <div className="mx-auto max-w-4xl animate-fade-in-up">
@@ -40,8 +66,10 @@ export default async function PaymentGatewaysPage() {
       </div>
 
       <div className="mt-6">
-        <ChannelPicker enabledProviders={enabledProviders} />
+        <PaymentRoutes groups={groups} available={available} hasGeniusV4={hasGeniusV4} />
       </div>
+
+      <ZoneGateways zones={zones} available={[...available]} />
 
       <h2 className="mt-8 font-display text-lg font-bold text-ink">Passerelles marchandes</h2>
       <p className="mt-1 text-sm text-ink-soft">
@@ -69,10 +97,6 @@ export default async function PaymentGatewaysPage() {
           );
         })}
       </div>
-
-      <Suspense fallback={null}>
-        <ZoneGateways />
-      </Suspense>
 
       <p className="mt-8 text-sm text-ink-soft">
         Soldes GeniusPay et retraits des gains :{" "}

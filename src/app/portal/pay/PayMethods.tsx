@@ -87,6 +87,7 @@ export default function PayMethods({
   theme,
   operatorsV4 = false,
   djamo = false,
+  card = true,
 }: {
   slug: string;
   orderId: string;
@@ -96,8 +97,10 @@ export default function PayMethods({
   operatorsV4?: boolean;
   /** Djamo proposé (clé GeniusPay v4 de l'org présente). */
   djamo?: boolean;
+  /** Carte proposée (faux en zone SasPay sans Genius Pay : SasPay ne prend pas les cartes). */
+  card?: boolean;
 }) {
-  const methods = djamo ? METHODS : METHODS.filter((m) => m.id !== "djamo");
+  const methods = METHODS.filter((m) => (m.id !== "djamo" || djamo) && (m.id !== "card" || card));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [pageUrl, setPageUrl] = useState("");
