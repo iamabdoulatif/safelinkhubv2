@@ -159,6 +159,10 @@ export async function POST(
       phone: order.phone,
       description: `Forfait ${order.packageName ?? "WiFi"} — WiFi`,
       ...(otpReq ? { otp } : {}),
+      returnUrl: appendPortalTheme(
+        `${appUrl()}/portal/paid?orderId=${order.id}&slug=${encodeURIComponent(slug)}`,
+        theme,
+      ),
     });
     if (!charge.ok) {
       await db

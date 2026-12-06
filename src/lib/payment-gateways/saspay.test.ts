@@ -40,6 +40,15 @@ test("buildSaspaySoftpayBody pose XOF/CI, le réseau, le montant décimal et le 
   assert.equal(customer.first_name, "Client");
   const metadata = body.metadata as Record<string, unknown>;
   assert.equal(metadata.reference, "order-123");
+  assert.equal("return_url" in body, false);
+});
+
+test("buildSaspaySoftpayBody transmet return_url (retour du client après Wave)", () => {
+  const body = buildSaspaySoftpayBody(
+    { reference: "o", amountFcfa: 100, method: "wave", phone: "+2250700000000", description: "d", returnUrl: "https://safelinkhub.io/portal/paid?orderId=o" },
+    "wave_ci",
+  );
+  assert.equal(body.return_url, "https://safelinkhub.io/portal/paid?orderId=o");
 });
 
 test("Orange CI exige le code #144*82# avant la charge ; MTN/Moov/Wave non", () => {

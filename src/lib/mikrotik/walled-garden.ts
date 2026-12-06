@@ -72,6 +72,12 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
     hosts: ["saspay.me", "*.saspay.me"],
   },
   {
+    group: "PayDunya (via SasPay)",
+    description:
+      "SasPay encaisse Wave via PayDunya : après le paiement, le client passe par payment.paydunya.com (page de statut) avant de revenir au code. Derrière Cloudflare : autorisé par nom, jamais par adresse épinglée.",
+    hosts: ["paydunya.com", "payment.paydunya.com", "*.paydunya.com"],
+  },
+  {
     group: "PaiementPro",
     description:
       "Passerelle GeniusPay pour Orange, MTN et Moov (Côte d'Ivoire) : page sur www.paiementpro.net. Son formulaire MTN/Moov tourne en jQuery chargé depuis ajax.googleapis.com, cdnjs et code.jquery.com — sans eux il ne réagit pas (MTN bloqué, 13/10/2026).",
