@@ -76,9 +76,9 @@ export default function PayoutForm({ providers }: { providers: PayoutProviderId[
         {pending ? "Vérification…" : "Demander le retrait"}
       </button>
       <p className="mt-2 text-xs text-ink-soft">
-        Chaque retrait passe un contrôle antifraude puis une courte période de réserve pendant laquelle
-        vous pouvez l&apos;annuler. Hors zone FCFA, il est validé par notre équipe. Vous êtes prévenu
-        par e-mail à chaque étape.
+        Chaque retrait passe un contrôle antifraude, est validé par notre équipe, puis attend une
+        courte période de réserve pendant laquelle vous pouvez l&apos;annuler. Vous êtes prévenu par
+        e-mail à chaque étape.
       </p>
     </form>
   );

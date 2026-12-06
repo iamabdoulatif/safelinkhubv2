@@ -1,9 +1,8 @@
 // Flux de retrait des gains — partie serveur commune aux actions (demande,
 // annulation, approbation) et au cron d'exécution :
 //
-//   demande ─ MFA + KYC + score ─┬─ score élevé → awaiting_approval ─ superadmin ─┐
-//                                └──────────────────────────────────────────────┴→ scheduled
-//   scheduled ─ réserve (release_at, annulable) ─ cron → submitting → fournisseur
+//   demande ─ MFA + KYC + score → awaiting_approval ─ superadmin (TOUS) → scheduled
+//   scheduled ─ réserve (1 h ou 24 h selon le score, release_at, annulable) ─ cron → submitting → fournisseur
 //   (GeniusPay, PawaPay, SasPay ou Paystack — payout-providers.ts)
 //   → pending | processing ─ cron (relecture) → succeeded | failed | …
 //
