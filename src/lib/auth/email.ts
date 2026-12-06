@@ -234,3 +234,28 @@ export async function sendOrgInvitationEmail(
   });
   return !error;
 }
+
+/**
+ * Notification du flux de retrait (payout-flow.ts) : demande programmée, à
+ * approuver, versée, échouée, refusée. `lines` est du texte brut (échappé ici).
+ * Best-effort : false si Resend n'est pas configuré ou l'envoi échoue.
+ */
+export async function sendPayoutEmail(
+  to: string | string[],
+  subject: string,
+  title: string,
+  lines: string[],
+  ctaLabel: string,
+  ctaPath: string,
+): Promise<boolean> {
+  const resend = getResend();
+  if (!resend) return false;
+  const html = layout(
+    escapeHtml(title),
+    lines.map((l) => `<p style="font-size:15px;line-height:1.6">${escapeHtml(l)}</p>`).join(""),
+    ctaLabel,
+    `${appBaseUrl()}${ctaPath}`,
+  );
+  const { error } = await resend.emails.send({ from: getFrom(), to, subject: `SafeLinkHub — ${subject}`, html });
+  return !error;
+}

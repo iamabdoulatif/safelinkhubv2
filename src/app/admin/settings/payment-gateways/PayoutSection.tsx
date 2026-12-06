@@ -3,10 +3,16 @@ import { getPayoutPanel } from "@/lib/payment-gateways/payout-actions";
 import { PAYOUT_OPERATORS } from "@/lib/payment-gateways/geniuspay-payout";
 import { Table, Th, Tr, Td } from "@/components/ui/Table";
 import PayoutForm from "./PayoutForm";
+import CancelPayoutButton from "./CancelPayoutButton";
+
+const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" });
 
 const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(Math.round(n))} FCFA`;
 
 const STATUS: Record<string, { label: string; cls: string }> = {
+  awaiting_approval: { label: "En vérification", cls: "text-warn" },
+  scheduled: { label: "Programmé", cls: "text-ink" },
+  rejected: { label: "Refusé", cls: "text-err" },
   submitting: { label: "Envoi…", cls: "text-ink-soft" },
   pending: { label: "En cours", cls: "text-ink-soft" },
   processing: { label: "En cours", cls: "text-ink-soft" },
@@ -56,7 +62,18 @@ export default async function PayoutSection() {
                 </p>
               )}
             </div>
-            <PayoutForm operators={PAYOUT_OPERATORS.map((o) => ({ id: o.id, label: o.label }))} />
+            {panel.mfaEnabled ? (
+              <PayoutForm operators={PAYOUT_OPERATORS.map((o) => ({ id: o.id, label: o.label }))} />
+            ) : (
+              <div className="border border-warn bg-warn/10 p-4 text-sm text-ink rounded-xl">
+                <p className="font-semibold">Double authentification requise</p>
+                <p className="mt-1">
+                  Pour protéger vos gains, chaque retrait se confirme avec un code de votre application
+                  d&apos;authentification. Activez-la dans{" "}
+                  <a href="/admin/profile" className="underline">Profil → Sécurité</a>, puis revenez ici.
+                </p>
+              </div>
+            )}
           </div>
 
           {panel.payouts.length > 0 && (
@@ -75,7 +92,7 @@ export default async function PayoutSection() {
                   const st = STATUS[p.status] ?? { label: p.status, cls: "text-ink-soft" };
                   return (
                     <Tr key={p.id}>
-                      <Td>{p.createdAt.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</Td>
+                      <Td>{at(p.createdAt)}</Td>
                       <Td>
                         {PAYOUT_OPERATORS.find((o) => o.id === p.operator)?.label ?? p.operator} · {p.phone}
                       </Td>
@@ -83,7 +100,11 @@ export default async function PayoutSection() {
                       <Td numeric>{p.feeFcfa !== null ? fcfa(p.feeFcfa) : "—"}</Td>
                       <Td>
                         <span className={st.cls}>{st.label}</span>
+                        {p.status === "scheduled" && p.releaseAt && (
+                          <span className="block text-xs text-ink-soft">à partir du {at(p.releaseAt)}</span>
+                        )}
                         {p.failureReason && <span className="block text-xs text-ink-soft">{p.failureReason}</span>}
+                        {(p.status === "scheduled" || p.status === "awaiting_approval") && <CancelPayoutButton id={p.id} />}
                       </Td>
                     </Tr>
                   );
