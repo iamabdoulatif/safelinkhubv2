@@ -9,6 +9,15 @@ import { openPaymentLaneForOrder } from "@/lib/portal/payment-lane-open";
 import { waveQrHref } from "@/lib/portal/browser-href";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 
+function isSaspayCheckout(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && (u.hostname === "saspay.me" || u.hostname.endsWith(".saspay.me"));
+  } catch {
+    return false;
+  }
+}
+
 export function OPTIONS() {
   return corsPreflight();
 }
@@ -18,8 +27,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const orderId = String(body.orderId ?? "").trim();
   const checkoutUrl = String(body.checkoutUrl ?? "").trim();
-  // Le lien part par SMS au client : on n'accepte qu'un checkout Wave.
-  if (!orderId || !waveQrHref(checkoutUrl)) {
+  // Le lien part par SMS au client : on n'accepte qu'un checkout Wave
+  // (GeniusPay) ou SasPay (zone SasPay : SasPay fournit sa propre URL Wave).
+  if (!orderId || !(waveQrHref(checkoutUrl) || isSaspayCheckout(checkoutUrl))) {
     return corsJson({ error: "Requête invalide." }, { status: 400 });
   }
 
