@@ -150,38 +150,16 @@ export const fr = {
     done: "Routeur prêt à vendre",
   },
   payments: {
-    aria: "Encaissement mobile money",
+    aria: "Moyens de paiement et retraits",
     eyebrow: "Paiements",
-    titleA: "Les quatre opérateurs, ",
-    titleMark: "un seul flux",
-    lead: "Vos clients paient avec ce qu'ils ont déjà dans la poche. Vous ne gérez qu'un seul journal de recettes.",
-    preview: "Aperçu de la console",
-    example: "Exemple",
-    delivered: "Ticket délivré",
-    reconciled:
-      "Réconciliation automatique : chaque paiement est rattaché au forfait qu'il ouvre.",
-    operators: [
-      {
-        name: "Orange Money",
-        detail:
-          "Encaissement direct depuis le portail captif. Le forfait s'active dès la confirmation de l'opérateur, sans intervention.",
-      },
-      {
-        name: "MTN MoMo",
-        detail:
-          "Même parcours, même réconciliation. Chaque transaction est rapprochée du voucher qu'elle a payé.",
-      },
-      {
-        name: "Wave",
-        detail:
-          "Les frais réduits de Wave se répercutent sur votre marge : le montant net est celui qui remonte au tableau de bord.",
-      },
-      {
-        name: "Moov Money",
-        detail:
-          "Couverture complète des quatre opérateurs ivoiriens, sans agrégateur intermédiaire à rémunérer.",
-      },
-    ],
+    title: "Vos clients paient comme ils veulent.",
+    marker: "comme ils veulent",
+    lead: "Au portail Wi-Fi, le client choisit son moyen de paiement : l'app de son opérateur s'ouvre, il valide, son ticket s'active tout seul.",
+    collectTitle: "Encaissement au portail",
+    collectNote: "Mobile money, Djamo ou carte bancaire Visa / Mastercard (page sécurisée 3-D Secure).",
+    payoutTitle: "Retraits des organisateurs",
+    payoutNote: "Retirez vos gains quand vous voulez, vers votre mobile money ou votre carte Djamo (Visa).",
+    card: "Carte bancaire",
   },
   process: {
     aria: "Comment ça marche",

@@ -149,38 +149,16 @@ export const en: Dictionary = {
     done: "Router ready to sell",
   },
   payments: {
-    aria: "Mobile money collection",
+    aria: "Payment methods and withdrawals",
     eyebrow: "Payments",
-    titleA: "Four operators, ",
-    titleMark: "one single flow",
-    lead: "Your customers pay with what they already have in their pocket. You keep a single revenue ledger.",
-    preview: "Console preview",
-    example: "Example",
-    delivered: "Voucher sent",
-    reconciled:
-      "Automatic reconciliation: every payment is tied to the plan it unlocks.",
-    operators: [
-      {
-        name: "Orange Money",
-        detail:
-          "Collected straight from the captive portal. The plan activates as soon as the operator confirms, with no intervention.",
-      },
-      {
-        name: "MTN MoMo",
-        detail:
-          "Same journey, same reconciliation. Every transaction is matched to the voucher it paid for.",
-      },
-      {
-        name: "Wave",
-        detail:
-          "Wave's lower fees flow straight to your margin: the amount reaching your dashboard is the net one.",
-      },
-      {
-        name: "Moov Money",
-        detail:
-          "Full coverage of all four Ivorian operators, with no intermediary aggregator to pay.",
-      },
-    ],
+    title: "Your customers pay their way.",
+    marker: "their way",
+    lead: "On the Wi-Fi portal, customers pick how to pay: their operator's app opens, they confirm, and their voucher activates on its own.",
+    collectTitle: "Collected at the portal",
+    collectNote: "Mobile money, Djamo or Visa / Mastercard bank card (secure 3-D Secure page).",
+    payoutTitle: "Withdrawals for operators",
+    payoutNote: "Withdraw your earnings whenever you like, to your mobile money or your Djamo card (Visa).",
+    card: "Bank card",
   },
   process: {
     aria: "How it works",
