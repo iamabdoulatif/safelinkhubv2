@@ -106,6 +106,8 @@ export default async function PortalPayPage({
     );
   }
 
+  const hasV4 = Boolean(order.orgId && (await getOrgGeniusV4Key(order.orgId)));
+
   return (
     <Shell>
       <p className={styles.eyebrow}>Achat Wi-Fi</p>
@@ -120,9 +122,10 @@ export default async function PortalPayPage({
         slug={slug}
         orderId={orderId}
         theme={theme}
+        djamo={hasV4}
         operatorsV4={Boolean(
           order.orgId &&
-            ((await getOrgGeniusV4Key(order.orgId)) ||
+            (hasV4 ||
               // Zone SasPay : MTN/Moov y restent (push direct) → préparés au
               // tap, jamais d'avance (sinon push pour un opérateur non choisi).
               (await resolvePortalGateway(order.orgId, order.routerId)) === "saspay"),

@@ -23,7 +23,9 @@ import { decryptSecret } from "@/lib/mikrotik/crypto";
 const BASE_URL = "https://api.geniuspay.ci/v2";
 
 /** Rails que le portail encaisse en v4 (Wave reste en v1 : son lien universel marche). */
-export const V4_PORTAL_METHODS = new Set(["orange_money", "mtn_money", "moov_money"]);
+// djamo : route directe GeniusPay → deep_link universel p.djamo.com (app Djamo),
+// vérifié par une charge test de 200 F le 06/12/2026.
+export const V4_PORTAL_METHODS = new Set(["orange_money", "mtn_money", "moov_money", "djamo"]);
 
 /** Clé v4 (Bearer) de l'org si GeniusPay est activé et la clé renseignée, sinon null. */
 export async function getOrgGeniusV4Key(orgId: string): Promise<string | null> {
