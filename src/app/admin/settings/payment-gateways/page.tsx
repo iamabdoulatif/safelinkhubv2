@@ -1,12 +1,10 @@
-import { Suspense } from "react";
+import Link from "next/link";
 import { CreditCard } from "lucide-react";
 import { listPaymentGateways } from "@/lib/payment-gateways/actions";
 import { getSession } from "@/lib/auth/session";
 import { PROVIDERS } from "@/lib/payment-gateways/providers";
 import GatewayCard from "./GatewayCard";
 import ChannelPicker from "./ChannelPicker";
-import GeniusBalanceCard from "./GeniusBalanceCard";
-import PayoutSection from "./PayoutSection";
 
 export default async function PaymentGatewaysPage() {
   const gateways = await listPaymentGateways();
@@ -36,6 +34,7 @@ export default async function PaymentGatewaysPage() {
             Canaux de collecte et comptes marchands de votre organisation.
           </p>
         </div>
+        <Link href="/admin/float#retrait" className="btn btn-sm btn-secondary ml-auto">Retrait des gains</Link>
       </div>
 
       <div className="mt-6">
@@ -69,27 +68,18 @@ export default async function PaymentGatewaysPage() {
         })}
       </div>
 
-      <Suspense
-        fallback={
-          <p className="mt-8 text-sm text-ink-soft">Lecture du solde GeniusPay…</p>
-        }
-      >
-        <GeniusBalanceCard />
-      </Suspense>
-
-      <Suspense
-        fallback={<p className="mt-8 text-sm text-ink-soft">Lecture du wallet payout…</p>}
-      >
-        <PayoutSection />
-      </Suspense>
+      <p className="mt-8 text-sm text-ink-soft">
+        Soldes GeniusPay et retraits des gains :{" "}
+        <Link href="/admin/float#retrait" className="underline">Finances → Solde flottant</Link>.
+      </p>
 
       <p className="mt-6 border border-line bg-clay px-4 py-3 text-xs leading-5 text-ink rounded-xl">
         Les clés sont chiffrées au repos. <strong>Genius Pay</strong> et{" "}
         <strong>SasPay</strong> sont branchés au portail captif : une fois activés
         avec vos clés, l&apos;achat d&apos;un forfait déclenche un vrai paiement,
         puis le code d&apos;accès est créé sur le routeur et envoyé par SMS.
-        Paystack et PawaPay restent des maquettes d&apos;interface (aucun débit)
-        tant que leurs API ne sont pas branchées.
+        Pour l&apos;encaissement, Paystack et PawaPay restent des maquettes
+        d&apos;interface (aucun débit) ; ils servent déjà aux retraits.
       </p>
     </div>
   );

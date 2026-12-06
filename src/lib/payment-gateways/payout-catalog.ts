@@ -2,9 +2,11 @@
 // au fournisseur). Module PUR, importable côté client (formulaire de retrait).
 //
 // Sources (lues le 06/12/2026) :
-//  - GeniusPay : docs.geniuspay.ci/geniuspay-v3-guide-ia.md § 8 — types
-//    mobile_money | bank_account | djamo ; pays/opérateurs non listés par la doc
-//    → Côte d'Ivoire seulement (ce que le portail encaisse déjà).
+//  - GeniusPay : docs.geniuspay.ci/geniuspay-v3-guide-ia.md § 8 (types
+//    mobile_money | bank_account | djamo) + « Rails disponibles » du dashboard
+//    (55 corridors relevés le 06/12/2026, codes opérateur du formulaire Nouveau
+//    payout). Virement bancaire (NG) et Interac (CA) non repris : ils exigent
+//    un compte bancaire, pas un numéro.
 //  - PawaPay : docs.pawapay.io/v2/docs/providers (codes ISO3, MMO seulement).
 //  - SasPay  : docs.saspay.me (POST /payouts/initialize/, champ `method`).
 //  - Paystack : OpenAPI PaystackOSS — virements en GHS/KES/NGN/ZAR uniquement
@@ -64,6 +66,18 @@ export const PAYOUT_CATALOG: Record<PayoutProviderId, PayoutCountry[]> = {
         m("djamo", "Carte Djamo", "djamo", "card"),
       ],
     },
+    { iso2: "SN", name: "Sénégal", dial: "221", currency: "XOF", methods: [m("orange_money", ORANGE, "orange_money"), m("wave", WAVE, "wave"), m("free_money", "Free Money", "free_money"), m("mtn_money", MTN, "mtn_money"), m("djamo", "Carte Djamo", "djamo", "card")] },
+    { iso2: "BJ", name: "Bénin", dial: "229", currency: "XOF", methods: [m("mtn_money", MTN, "mtn_money"), m("moov_money", MOOV, "moov_money")] },
+    { iso2: "ML", name: "Mali", dial: "223", currency: "XOF", methods: [m("orange_money", ORANGE, "orange_money"), m("moov_money", MOOV, "moov_money")] },
+    { iso2: "BF", name: "Burkina Faso", dial: "226", currency: "XOF", methods: [m("orange_money", ORANGE, "orange_money"), m("moov_money", MOOV, "moov_money")] },
+    { iso2: "TG", name: "Togo", dial: "228", currency: "XOF", methods: [m("moov_money", MOOV, "moov_money"), m("tmoney", "T-Money", "tmoney")] },
+    { iso2: "CM", name: "Cameroun", dial: "237", currency: "XAF", methods: [m("mtn_money", MTN, "mtn_money"), m("orange_money", ORANGE, "orange_money")] },
+    { iso2: "GA", name: "Gabon", dial: "241", currency: "XAF", methods: [m("airtel_money", AIRTEL, "airtel_money")] },
+    { iso2: "CG", name: "Congo", dial: "242", currency: "XAF", methods: [m("mtn_money", MTN, "mtn_money")] },
+    { iso2: "GN", name: "Guinée", dial: "224", currency: "GNF", methods: [m("mtn_money", MTN, "mtn_money"), m("orange_money", ORANGE, "orange_money")] },
+    { iso2: "CD", name: "RD Congo", dial: "243", currency: "CDF", methods: [m("orange_money", ORANGE, "orange_money"), m("airtel_money", AIRTEL, "airtel_money"), m("mpesa", "M-Pesa", "mpesa"), m("afrimoney", "Afrimoney", "afrimoney")] },
+    { iso2: "GH", name: "Ghana", dial: "233", currency: "GHS", methods: [m("mtn_money", MTN, "mtn_money"), m("airtel_money", AIRTEL, "airtel_money"), m("telecel", "Telecel Cash", "telecel")] },
+    { iso2: "GM", name: "Gambie", dial: "220", currency: "GMD", methods: [m("qmoney", "QMoney", "qmoney")] },
   ],
   pawapay: [
     { iso2: "CI", name: "Côte d'Ivoire", dial: "225", currency: "XOF", methods: [m("orange_money", ORANGE, "ORANGE_CIV"), m("mtn_money", MTN, "MTN_MOMO_CIV"), m("moov_money", MOOV, "MOOV_CIV"), m("wave", WAVE, "WAVE_CIV")] },
@@ -142,4 +156,26 @@ export function normalizePayoutPhone(raw: string, country: Pick<PayoutCountry, "
 export function formatPayoutAmount(amount: number, currency: string): string {
   const unit = FCFA_CURRENCIES.has(currency) ? "FCFA" : currency;
   return `${new Intl.NumberFormat("fr-FR").format(amount)} ${unit}`;
+}
+
+/**
+ * Numéro de réception SafeLinkHub des recharges « portefeuille depuis mes
+ * gains », lu dans WALLET_TOPUP_PAYOUT_TO : "PAYS:moyen:numéro", ex.
+ * "CI:wave:+2250700000000". Pure (testée) ; null si absent ou mal formé.
+ */
+export function parseTopupTarget(raw: string | null | undefined): { iso2: string; methodId: string; phone: string } | null {
+  const m = /^([A-Z]{2}):([a-z_]+):(\+?\d{8,15})$/.exec((raw ?? "").trim());
+  return m ? { iso2: m[1], methodId: m[2], phone: m[3] } : null;
+}
+
+/** Fournisseurs capables de verser vers ce numéro, en FCFA seulement (le portefeuille est en FCFA). */
+export function topupProvidersFor(
+  target: { iso2: string; methodId: string } | null,
+  providers: PayoutProviderId[],
+): PayoutProviderId[] {
+  if (!target) return [];
+  return providers.filter((p) => {
+    const d = findPayoutDestination(p, target.iso2, target.methodId);
+    return d !== null && FCFA_CURRENCIES.has(d.country.currency);
+  });
 }

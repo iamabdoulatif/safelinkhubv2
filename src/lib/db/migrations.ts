@@ -502,9 +502,13 @@ alter table org_payouts
   add column if not exists country_code text not null default 'CI',
   add column if not exists currency text not null default 'XOF';
 `.trim() },
+  // Recharge du portefeuille SafeLinkHub depuis les gains. Miroir : scripts/add-payout-purpose.sql.
+  { id: "0040_payout_purpose", sql: `
+alter table org_payouts add column if not exists purpose text not null default 'withdrawal';
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0040_portal_customers", sql: `
+  { id: "0041_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

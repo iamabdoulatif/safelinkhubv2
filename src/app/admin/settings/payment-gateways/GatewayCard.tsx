@@ -60,7 +60,7 @@ type FieldCopy = {
 const PAYOUT_KEY_COPY: Record<Provider, { placeholder: string; hint: string }> = {
   genius_pay: {
     placeholder: "pk_payout_… (facultatif)",
-    hint: "dash.geniuspay.ci → Payout. Secrète malgré son préfixe pk_. Retraits Orange, MTN, Moov, Wave et carte Djamo (Côte d'Ivoire).",
+    hint: "dash.geniuspay.ci → Payout. Secrète malgré son préfixe pk_. Retraits mobile money et carte Djamo dans 13 pays (CI, SN, BJ, ML, BF, TG, CM, GA, CG, GN, RDC, GH, GM).",
   },
   pawapay: {
     placeholder: "Jeton API PawaPay (facultatif)",
@@ -141,8 +141,9 @@ export default function GatewayCard({
 
   return (
     <form
+      id={`passerelle-${provider}`}
       action={formAction}
-      className={`border border-line bg-paper p-5 ring-1 ring-transparent transition-shadow ${ACCENTS[provider]}`}
+      className={`scroll-mt-24 border border-line bg-paper p-5 ring-1 ring-transparent transition-shadow ${ACCENTS[provider]}`}
     >
       <input type="hidden" name="provider" value={provider} />
 
@@ -299,7 +300,7 @@ export default function GatewayCard({
             className="field w-full"
           />
           <p className="mt-1 text-xs text-ink-soft">
-            {PAYOUT_KEY_COPY[provider].hint} Sert à la section « Retrait des gains » plus bas. Laissez
+            {PAYOUT_KEY_COPY[provider].hint} Sert aux retraits (Finances → Solde flottant). Laissez
             vide pour conserver, « - » pour l&apos;effacer.
           </p>
         </div>

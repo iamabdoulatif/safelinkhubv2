@@ -35,6 +35,14 @@ describe("routage des instances MikHmon cloud", () => {
     assert.equal(config.match(/ssl_session_cache/g)?.length, 1, "un seul cache TLS, au niveau http");
   });
 
+  it("une génération de tickets longue n'affiche pas la page « hors ligne »", () => {
+    const config = buildRelayNginxConfig({
+      webForwards: [{ publicPort: 21851, targetPort: 8089, tunnelIp: "10.66.0.38", relayHost: "s2.safelinkhub.io" }],
+    });
+    assert.match(config, /proxy_connect_timeout 5s;/, "un routeur éteint doit rester détecté vite");
+    assert.match(config, /proxy_read_timeout 300s;/, "60 s par défaut coupait /?hotspot-user=generate");
+  });
+
   it("le conteneur porte les labels Traefik de son sous-domaine", async () => {
     const commandes: string[] = [];
     const instance = await provisionCloudMikhmon({
