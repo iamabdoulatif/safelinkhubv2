@@ -22,6 +22,7 @@ import {
   portalThemeSearch,
 } from "@/lib/portal/theme";
 import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
+import { resolvePortalGateway } from "@/lib/portal/router-gateway";
 import PayGate from "./PayGate";
 import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
@@ -81,6 +82,7 @@ export default async function PortalPayPage({
       phone: portalOrders.phone,
       packageName: packages.name,
       orgSlug: organizations.slug,
+      routerId: portalOrders.routerId,
     })
     .from(portalOrders)
     .leftJoin(packages, eq(packages.id, portalOrders.packageId))
@@ -114,8 +116,13 @@ export default async function PortalPayPage({
     .limit(1);
   const needsCustomer = !customer;
 
-  // Clé GeniusPay v4 présente → les apps opérateur (Orange/MTN/Moov) s'ouvrent.
-  const operatorsV4 = Boolean(order.orgId && (await getOrgGeniusV4Key(order.orgId)));
+  // Clé GeniusPay v4 ou passerelle saspay de la zone → les apps opérateur
+  // (Orange/MTN/Moov) s'ouvrent.
+  const operatorsV4 = Boolean(
+    order.orgId &&
+      ((await getOrgGeniusV4Key(order.orgId)) ||
+        (await resolvePortalGateway(order.orgId, order.routerId)) === "saspay"),
+  );
 
   return (
     <Shell>
