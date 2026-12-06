@@ -1,0 +1,21 @@
+# Traefik (fournisseur fichier) → /docker/traefik/dynamic/maintenance-fallback.yml
+#
+# Filet PERMANENT : même hôte que slh-app, priorité 1 (la plus basse). Tant que
+# slh-app est routable, son routeur gagne. Quand il ne l'est plus — arrêté
+# pendant la bascule, ou en démarrage (HEALTHCHECK pas encore « healthy »,
+# Traefik l'écarte) — ce routeur prend le relais et sert la page de
+# maintenance au lieu d'un 404/502 brut.
+http:
+  routers:
+    safelinkhub-maintenance:
+      rule: Host(`safelinkhub.io`) || Host(`www.safelinkhub.io`)
+      entryPoints: [websecure]
+      priority: 1
+      service: slh-maintenance
+      tls:
+        certResolver: letsencrypt
+  services:
+    slh-maintenance:
+      loadBalancer:
+        servers:
+          - url: http://127.0.0.1:8099
