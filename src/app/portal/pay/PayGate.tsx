@@ -18,6 +18,7 @@ export default function PayGate({
   orderId,
   theme,
   operatorsV4 = false,
+  djamo = false,
 }: {
   needsCustomer: boolean;
   phone: string;
@@ -25,10 +26,11 @@ export default function PayGate({
   orderId: string;
   theme: PortalTheme;
   operatorsV4?: boolean;
+  djamo?: boolean;
 }) {
   const [collected, setCollected] = useState(!needsCustomer);
   if (!collected) {
     return <CustomerForm slug={slug} orderId={orderId} phone={phone} onDone={() => setCollected(true)} />;
   }
-  return <PayMethods slug={slug} orderId={orderId} theme={theme} operatorsV4={operatorsV4} />;
+  return <PayMethods slug={slug} orderId={orderId} theme={theme} operatorsV4={operatorsV4} djamo={djamo} />;
 }

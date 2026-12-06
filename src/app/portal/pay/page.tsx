@@ -116,11 +116,12 @@ export default async function PortalPayPage({
     .limit(1);
   const needsCustomer = !customer;
 
-  // Clé GeniusPay v4 ou passerelle saspay de la zone → les apps opérateur
-  // (Orange/MTN/Moov) s'ouvrent.
+  // Clé GeniusPay v4 (Djamo) ou passerelle saspay de la zone → les apps
+  // opérateur (Orange/MTN/Moov) s'ouvrent.
+  const hasV4 = Boolean(order.orgId && (await getOrgGeniusV4Key(order.orgId)));
   const operatorsV4 = Boolean(
     order.orgId &&
-      ((await getOrgGeniusV4Key(order.orgId)) ||
+      (hasV4 ||
         // Zone SasPay : MTN/Moov y restent (push direct) → préparés au
         // tap, jamais d'avance (sinon push pour un opérateur non choisi).
         (await resolvePortalGateway(order.orgId, order.routerId)) === "saspay"),
@@ -143,6 +144,7 @@ export default async function PortalPayPage({
         orderId={orderId}
         theme={theme}
         operatorsV4={operatorsV4}
+        djamo={hasV4}
       />
     </Shell>
   );

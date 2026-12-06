@@ -84,6 +84,12 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
     ],
   },
   {
+    group: "Djamo",
+    description:
+      "Paiement Djamo via GeniusPay : lien universel p.djamo.com qui ouvre l'app Djamo (iPhone et Android).",
+    hosts: ["djamo.com", "*.djamo.com"],
+  },
+  {
     group: "Wave",
     description: "Redirection directe vers wave.com depuis le checkout.",
     hosts: ["wave.com", "*.wave.com"],

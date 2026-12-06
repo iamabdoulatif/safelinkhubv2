@@ -49,6 +49,8 @@ const METHODS: Method[] = [
   { id: "orange_money", label: "Orange Money", logo: "/payment/orange.png" },
   { id: "mtn_money", label: "MTN MoMo", logo: "/payment/mtn-momo.png" },
   { id: "moov_money", label: "Moov Money", logo: "/payment/moov.png" },
+  // Djamo : GeniusPay v4 seulement (deep_link p.djamo.com → app Djamo).
+  { id: "djamo", label: "Djamo", logo: "/payment/djamo.png" },
   // Carte Visa/Mastercard : routée (comme "hosted") vers le checkout hébergé
   // GeniusPay qui saisit la carte. Déjà atteignable via le lien « Carte bancaire
   // ou autre moyen » en bas — ici on la promeut en moyen à part entière.
@@ -59,7 +61,7 @@ const METHODS: Method[] = [
 // Moov Money) et souffrent donc du même piège en fenêtre captive iOS : il leur
 // faut un VRAI lien touché vers leur checkout (sortie vers Chrome) + le vrai
 // internet (voie de paiement, déjà ouverte par la préparation Wave au chargement).
-const CAPTIVE_OPERATORS = ["orange_money", "mtn_money", "moov_money"];
+const CAPTIVE_OPERATORS = ["orange_money", "mtn_money", "moov_money", "djamo"];
 
 /**
  * Lien touché pour Wave : lien universel qr.pay.wave.com pour un checkout
@@ -84,6 +86,7 @@ export default function PayMethods({
   orderId,
   theme,
   operatorsV4 = false,
+  djamo = false,
 }: {
   slug: string;
   orderId: string;
@@ -91,7 +94,10 @@ export default function PayMethods({
   /** Orange/MTN/Moov se préparent AU TAP (GeniusPay v4 ou SasPay) : préparer
    * d'avance initierait un vrai paiement (push) pour des opérateurs non choisis. */
   operatorsV4?: boolean;
+  /** Djamo proposé (clé GeniusPay v4 de l'org présente). */
+  djamo?: boolean;
 }) {
+  const methods = djamo ? METHODS : METHODS.filter((m) => m.id !== "djamo");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [pageUrl, setPageUrl] = useState("");
@@ -566,7 +572,7 @@ export default function PayMethods({
 
       {menuOpen && !busy && !panel ? (
         <ul className={styles.selectMenu} role="listbox" aria-labelledby="slh-pay-label">
-          {METHODS.map((m) => {
+          {methods.map((m) => {
             const waveLink = m.id === "wave" && wavePrep ? checkoutHref(wavePrep.checkoutUrl) : null;
             if (waveLink) {
               // Vrai lien universel touché : iOS propose « Ouvrir dans Chrome »,
