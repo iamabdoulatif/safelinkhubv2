@@ -193,7 +193,12 @@ export default function LandingNav({
       </div>
 
       {open && (
-        <nav id="mobile-menu" aria-label={nav.mobileNav} className="max-h-[calc(100dvh-4.5rem)] overflow-y-auto border-t border-line bg-paper lg:hidden">
+        <nav
+          id="mobile-menu"
+          aria-label={nav.mobileNav}
+          className="max-h-[calc(100dvh-4.5rem)] overflow-y-auto border-t border-line bg-paper lg:hidden"
+          style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
+        >
           <ul role="list" className="divide-y divide-line-soft">
             {/* Sur mobile il n'y a pas de survol : les services sont dépliés
                 d'emblée plutôt que cachés derrière un geste impossible. Le

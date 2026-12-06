@@ -88,7 +88,7 @@ export default function PackageBrandingEditor({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl bg-paper p-5">
+      <div className="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-xl bg-paper p-5">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-ink">
             Coordonnées du portail — {template.name}
