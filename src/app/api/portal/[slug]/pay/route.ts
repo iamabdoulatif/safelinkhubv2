@@ -12,7 +12,7 @@ import { getDb } from "@/lib/db";
 import { organizations, packages, portalOrders } from "@/lib/db/schema";
 import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { getOrgGeniusCreds, createOrgPayment } from "@/lib/payment-gateways/geniuspay-org";
-import { getOrgSaspayCreds, createSaspayCharge, saspayNetwork } from "@/lib/payment-gateways/saspay";
+import { getOrgSaspayCreds, createSaspayCharge, saspayNetwork, saspayOtpRequirement } from "@/lib/payment-gateways/saspay";
 import { preselectPaiementPro } from "@/lib/payment-gateways/paiementpro";
 import { resolvePortalGateway } from "@/lib/portal/router-gateway";
 import {
@@ -104,13 +104,29 @@ export async function POST(
   // ── Chemin SasPay ──────────────────────────────────────────────────────────
   // Passerelle choisie pour la ZONE de la commande (router-gateway.ts) ;
   // automatique = SasPay s'il est activé, sinon GeniusPay.
-  // MTN/Moov = push USSD (sans internet client, pas de voie de paiement) ;
-  // Wave/Orange = redirection (checkout_url) → voie de paiement + redirection.
+  // MTN/Moov = push (le client valide sur son téléphone, action "push") ;
+  // Orange = code pré-paiement #144*82# EXIGÉ à la création (action "otp" :
+  // la page demande le code puis rappelle /pay avec `otp`) ;
+  // Wave = redirection (checkout_url) → voie de paiement + redirection.
   const gateway = await resolvePortalGateway(org.id, order.routerId);
   const saspayCreds = gateway === "saspay" ? await getOrgSaspayCreds(org.id) : null;
   if (saspayCreds) {
     if (!saspayNetwork(methodRaw)) {
       return corsJson({ error: "Opérateur non pris en charge." }, { status: 400 });
+    }
+    const otpReq = saspayOtpRequirement(methodRaw);
+    const otp = String(body.otp ?? "").replace(/[^0-9]/g, "");
+    if (otpReq && !otp) {
+      // Rien n'est créé : on demande d'abord le code au client.
+      return corsJson({
+        checkoutUrl: null,
+        action: { kind: "otp", instructions: otpReq.instructions, dial: otpReq.dial, resubmit: true },
+        lane: false,
+        smsSent: false,
+      });
+    }
+    if (otpReq && !/^[0-9]{4,8}$/.test(otp)) {
+      return corsJson({ error: "Code de paiement invalide." }, { status: 400 });
     }
     const [claim] = await db
       .update(portalOrders)
@@ -136,6 +152,7 @@ export async function POST(
       method: methodRaw,
       phone: order.phone,
       description: `Forfait ${order.packageName ?? "WiFi"} — WiFi`,
+      ...(otpReq ? { otp } : {}),
     });
     if (!charge.ok) {
       await db
@@ -165,7 +182,14 @@ export async function POST(
       charge.checkoutUrl && body.captive === true
         ? await openPaymentLaneForOrder({ ...order, orgId: org.id, checkoutUrl: charge.checkoutUrl })
         : { lane: false, smsSent: false };
-    return corsJson({ checkoutUrl: charge.checkoutUrl, lane, smsSent });
+    return corsJson({
+      checkoutUrl: charge.checkoutUrl,
+      // Sans lien (push MTN/Moov, Orange après code) : la page affiche la
+      // consigne « validez sur votre téléphone » au lieu d'une erreur.
+      action: charge.checkoutUrl ? null : { kind: "push" },
+      lane,
+      smsSent,
+    });
   }
 
   // ── Chemin GeniusPay v4 (Orange / MTN / Moov) ──────────────────────────────

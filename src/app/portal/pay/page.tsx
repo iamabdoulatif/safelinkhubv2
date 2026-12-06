@@ -22,6 +22,7 @@ import {
   portalThemeSearch,
 } from "@/lib/portal/theme";
 import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
+import { resolvePortalGateway } from "@/lib/portal/router-gateway";
 import PayMethods from "./PayMethods";
 import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
@@ -80,6 +81,7 @@ export default async function PortalPayPage({
       packageName: packages.name,
       orgSlug: organizations.slug,
       orgId: portalOrders.orgId,
+      routerId: portalOrders.routerId,
     })
     .from(portalOrders)
     .leftJoin(packages, eq(packages.id, portalOrders.packageId))
@@ -118,7 +120,11 @@ export default async function PortalPayPage({
         slug={slug}
         orderId={orderId}
         theme={theme}
-        operatorsV4={Boolean(order.orgId && (await getOrgGeniusV4Key(order.orgId)))}
+        operatorsV4={Boolean(
+          order.orgId &&
+            ((await getOrgGeniusV4Key(order.orgId)) ||
+              (await resolvePortalGateway(order.orgId, order.routerId)) === "saspay"),
+        )}
       />
     </Shell>
   );

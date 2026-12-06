@@ -60,6 +60,28 @@ const NETWORK_MAP: Record<string, string> = {
   wave: "wave_ci",
 };
 
+/**
+ * Réseaux où SasPay exige un code PRÉ-paiement, généré par le client sur son
+ * téléphone et transmis dans `otp` à la création (sinon la charge reste
+ * PENDING à vie). Relevé via GET /pricing/my-rates/ (payin.otp_required) le
+ * 06/12/2026 : seul Orange CI ; MTN/Moov = push (le client valide sur son
+ * téléphone), Wave = redirection.
+ * ponytail: liste figée ; lire /pricing/my-rates/ si SasPay change de route.
+ */
+const OTP_NETWORKS: Record<string, { instructions: string; dial: string }> = {
+  orange_ci: {
+    instructions:
+      "Sur votre téléphone, composez #144*82# puis choisissez l'option 2 pour obtenir votre code de paiement, puis saisissez-le ci-dessous.",
+    dial: "#144*82#",
+  },
+};
+
+/** Code pré-paiement exigé pour ce moyen du portail, ou null. */
+export function saspayOtpRequirement(method: string): { instructions: string; dial: string } | null {
+  const network = NETWORK_MAP[method];
+  return (network && OTP_NETWORKS[network]) || null;
+}
+
 /** Code réseau SasPay CI pour un moyen du portail, ou null si non géré. */
 export function saspayNetwork(method: string): string | null {
   return NETWORK_MAP[method] ?? null;
@@ -88,6 +110,8 @@ export type SaspayChargeInput = {
   /** Numéro international du client (« +225… »). */
   phone: string;
   description: string;
+  /** Code pré-paiement (Orange CI : #144*82# option 2). */
+  otp?: string;
 };
 
 /**
@@ -112,6 +136,7 @@ export function buildSaspaySoftpayBody(
       phone: formatGeniusPayPhone(input.phone),
     },
     metadata: { reference: input.reference },
+    ...(input.otp ? { otp: input.otp } : {}),
   };
 }
 
