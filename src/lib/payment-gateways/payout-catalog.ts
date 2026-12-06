@@ -115,7 +115,7 @@ export const PAYOUT_CATALOG: Record<PayoutProviderId, PayoutCountry[]> = {
   ],
 };
 
-/** Monnaies où les seuils antifraude/KYC (exprimés en FCFA) s'appliquent tels quels. */
+/** Monnaies où les seuils antifraude/KYC (exprimés en XOF) s'appliquent tels quels. */
 export const FCFA_CURRENCIES = new Set(["XOF", "XAF"]);
 
 export function findPayoutDestination(
@@ -152,10 +152,9 @@ export function normalizePayoutPhone(raw: string, country: Pick<PayoutCountry, "
   return `+${d}`;
 }
 
-/** Format monétaire lisible : « 12 000 FCFA », « 150 GHS ». */
+/** Format monétaire lisible : « 12 000 XOF », « 150 GHS ». */
 export function formatPayoutAmount(amount: number, currency: string): string {
-  const unit = FCFA_CURRENCIES.has(currency) ? "FCFA" : currency;
-  return `${new Intl.NumberFormat("fr-FR").format(amount)} ${unit}`;
+  return `${new Intl.NumberFormat("fr-FR").format(amount)} ${currency}`;
 }
 
 /**
@@ -168,7 +167,7 @@ export function parseTopupTarget(raw: string | null | undefined): { iso2: string
   return m ? { iso2: m[1], methodId: m[2], phone: m[3] } : null;
 }
 
-/** Fournisseurs capables de verser vers ce numéro, en FCFA seulement (le portefeuille est en FCFA). */
+/** Fournisseurs capables de verser vers ce numéro, en XOF seulement (le portefeuille est en XOF). */
 export function topupProvidersFor(
   target: { iso2: string; methodId: string } | null,
   providers: PayoutProviderId[],

@@ -347,7 +347,7 @@ export function clampDevicesPerVoucher(n: number | null | undefined): number {
  */
 export const TV_PC_MONTH_PROFILE = buildVoucherProfile({
   name: "MOIS-TV-PC",
-  label: "1 mois TV/PC — 5 000 FCFA",
+  label: "1 mois TV/PC — 5 000 XOF",
   durationCode: "30d",
   price: 5000,
   uploadMbps: 10,

@@ -466,7 +466,7 @@ export default function AutoSetupStep({
             name,
             label:
               pkg.priceCents > 0
-                ? `${buildCustomProfileLabel(pkg.durationValue, unit)} — ${pkg.priceCents.toLocaleString("fr-FR")} FCFA`
+                ? `${buildCustomProfileLabel(pkg.durationValue, unit)} — ${pkg.priceCents.toLocaleString("fr-FR")} XOF`
                 : buildCustomProfileLabel(pkg.durationValue, unit),
             durationCode: buildCustomDurationCode(pkg.durationValue, unit),
             price: pkg.priceCents,
@@ -571,7 +571,7 @@ export default function AutoSetupStep({
     }
     const price = customPrice.trim() === "" ? 0 : Number(customPrice);
     if (!Number.isInteger(price) || price < 0) {
-      setCustomProfileError("Indiquez un prix entier (FCFA) supérieur ou égal à 0.");
+      setCustomProfileError("Indiquez un prix entier (XOF) supérieur ou égal à 0.");
       return;
     }
     const name = buildCustomProfileName(amount, customUnit, customVariant);
@@ -597,7 +597,7 @@ export default function AutoSetupStep({
       ...prev,
       buildVoucherProfile({
         name,
-        label: price > 0 ? `${baseLabel} — ${price.toLocaleString("fr-FR")} FCFA` : baseLabel,
+        label: price > 0 ? `${baseLabel} — ${price.toLocaleString("fr-FR")} XOF` : baseLabel,
         durationCode: buildCustomDurationCode(amount, customUnit),
         price,
         uploadMbps: up,
@@ -953,7 +953,7 @@ export default function AutoSetupStep({
         <div className="mt-3 flex flex-wrap gap-2">
           {customProfiles.length === 0 && (
             <p className="text-sm text-ink-soft italic">
-              Aucun profil — créez-en au moins un ci-dessous (ex : 1 jour, 500 FCFA).
+              Aucun profil — créez-en au moins un ci-dessous (ex : 1 jour, 500 XOF).
             </p>
           )}
           {customProfiles.map((profile) => (
@@ -1012,7 +1012,7 @@ export default function AutoSetupStep({
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-ink-soft">Prix (FCFA)</label>
+            <label className="mb-1.5 block text-sm font-medium text-ink-soft">Prix (XOF)</label>
             <input
               type="number"
               min={0}

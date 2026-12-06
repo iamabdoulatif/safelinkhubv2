@@ -49,7 +49,7 @@ async function feeFor(service: string) {
 
 export async function vpnActivationChargeScCents(opts: {
   billingPeriod: BillingPeriod;
-  /** Service-specific FCFA price, when the generic VPN grid does not apply. */
+  /** Service-specific XOF price, when the generic VPN grid does not apply. */
   baseFcfa?: number;
 }) {
   const settings = await currentSettings();
@@ -95,7 +95,7 @@ export async function setupFeeFcfaFor(opts: {
 export async function autoSetupChargeScCents(opts: {
   supportsContainers: boolean;
   orgId?: string;
-  /** Options FCFA payées avec l'installation (dual WAN) — hors tarif revendeur. */
+  /** Options XOF payées avec l'installation (dual WAN) — hors tarif revendeur. */
   optionFcfa?: number;
 }) {
   const settings = await currentSettings();

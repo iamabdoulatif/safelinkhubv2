@@ -34,7 +34,7 @@ export const organizations = pgTable("organizations", {
   // Compte revendeur (voir lib/billing/reseller.ts). "user" par défaut :
   // les comptes créés avant cette fonctionnalité restent des comptes simples.
   //
-  // resellerActivatedAt reste NULL tant que les 40 000 FCFA du pack ne sont pas
+  // resellerActivatedAt reste NULL tant que les 40 000 XOF du pack ne sont pas
   // encaissés. C'est cette colonne — et non accountType — qui conditionne la
   // remise : demander le statut à l'inscription ne suffit jamais à l'obtenir.
   accountType: text("account_type").notNull().default("user"),
@@ -617,7 +617,7 @@ export const orgPayouts = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
-    // Montant et frais en unités de `currency` (FCFA avant les retraits multi-pays).
+    // Montant et frais en unités de `currency` (XOF avant les retraits multi-pays).
     amountFcfa: integer("amount_fcfa").notNull(),
     feeFcfa: integer("fee_fcfa"),
     phone: text("phone").notNull(),
@@ -627,7 +627,7 @@ export const orgPayouts = pgTable(
     countryCode: text("country_code").notNull().default("CI"),
     currency: text("currency").notNull().default("XOF"),
     // "withdrawal" = vers le mobile money de l'org ; "wallet_topup" = vers le
-    // numéro de réception SafeLinkHub, crédité au portefeuille FCFA au succès.
+    // numéro de réception SafeLinkHub, crédité au portefeuille XOF au succès.
     purpose: text("purpose").notNull().default("withdrawal"),
     beneficiaryName: text("beneficiary_name"),
     status: text("status").notNull().default("submitting"),
@@ -751,7 +751,7 @@ export const packages = pgTable("packages", {
   active: boolean("active").notNull().default(true),
   // Forfait AFFICHÉ sur le portail captif mais NON payable en ligne (le clic ne
   // déclenche pas le paiement) — ex. petits forfaits vendus seulement en espèces
-  // par un vendeur, ou sous le minimum de l'agrégateur (GeniusPay = 200 FCFA).
+  // par un vendeur, ou sous le minimum de l'agrégateur (GeniusPay = 200 XOF).
   portalPayDisabled: boolean("portal_pay_disabled").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
@@ -1273,10 +1273,10 @@ export const walletTransactions = pgTable("wallet_transactions", {
     .references(() => organizations.id, { onDelete: "cascade" }),
   type: text("type").notNull(), // "topup" | "charge"
   // À quoi sert ce dépôt. "topup" = recharge ordinaire, "reseller_pack" = les
-  // 40 000 FCFA qui activent le statut revendeur.
+  // 40 000 XOF qui activent le statut revendeur.
   //
   // Colonne EXPLICITE plutôt que déduction sur le montant : un client qui
-  // recharge 40 000 FCFA par hasard ne doit pas devenir revendeur. Et plutôt
+  // recharge 40 000 XOF par hasard ne doit pas devenir revendeur. Et plutôt
   // que sur la note, que la confirmation réécrit.
   purpose: text("purpose").notNull().default("topup"),
   amountCents: integer("amount_cents").notNull(),
@@ -1300,7 +1300,7 @@ export const walletTransactions = pgTable("wallet_transactions", {
 
 /**
  * Safecoin is an internal, non-withdrawable service credit. It intentionally
- * lives in its own ledger so the historical FCFA wallet remains auditable and
+ * lives in its own ledger so the historical XOF wallet remains auditable and
  * backwards compatible.
  */
 export const safecoinSettings = pgTable("safecoin_settings", {
@@ -1573,7 +1573,7 @@ export const autoSetupAuthorizations = pgTable("auto_setup_authorizations", {
   serialNumber: text("serial_number"),
   // Type de MikroTik : détermine le tarif (avec/sans container).
   supportsContainers: boolean("supports_containers").notNull(),
-  // Montant déclaré par l'utilisateur, en FCFA (XOF n'a pas de sous-unité).
+  // Montant déclaré par l'utilisateur, en XOF (XOF n'a pas de sous-unité).
   amountFcfa: integer("amount_fcfa").notNull(),
   paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay
   proofUrl: text("proof_url"), // capture de paiement (Vercel Blob)

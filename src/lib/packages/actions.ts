@@ -100,7 +100,7 @@ export async function createPackage(_prevState: unknown, formData: FormData) {
     return { error: "Bandwidth values must be positive numbers." };
   }
   if (!Number.isFinite(price) || price < 500) {
-    return { error: "Minimum price: FCFA 500" };
+    return { error: "Minimum price: XOF 500" };
   }
   if (dataCapMb !== null && (!Number.isSafeInteger(dataCapMb) || dataCapMb < 0)) {
     return { error: "Le plafond de données doit être un entier de Mo, ou vide." };
@@ -158,7 +158,7 @@ export async function updatePackagePrice(_prevState: unknown, formData: FormData
   const priceCents = Number(raw);
   if (!packageId) return { error: "Forfait introuvable." };
   if (!/^\d+$/.test(raw) || !Number.isSafeInteger(priceCents)) {
-    return { error: "Indiquez un tarif entier en FCFA (0 ou plus)." };
+    return { error: "Indiquez un tarif entier en XOF (0 ou plus)." };
   }
 
   const db = getDb();

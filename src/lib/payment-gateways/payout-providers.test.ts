@@ -131,7 +131,7 @@ test("Paystack : opérateur lu via /bank, destinataire puis virement en sous-uni
   assert.deepEqual(r, { ok: true, payout: { id: "TRF_1", status: "processing", fee: null, failureReason: null } });
 });
 
-test("recharge portefeuille : numéro SafeLinkHub lu dans l'env, FCFA seulement", async () => {
+test("recharge portefeuille : numéro SafeLinkHub lu dans l'env, XOF seulement", async () => {
   const { parseTopupTarget, topupProvidersFor } = await import("./payout-catalog");
   const t = parseTopupTarget(" CI:wave:+2250700000000 ");
   assert.deepEqual(t, { iso2: "CI", methodId: "wave", phone: "+2250700000000" });

@@ -122,9 +122,11 @@ export default function PaidStatus({
     // prolonge (économie serveur). Avant : 4 s fixes → le code « tardait ».
     const delayFor = (n: number) => (n < 20 ? 1200 : n < 40 ? 2500 : 4000);
 
+    let inFlight = false;
     async function tick() {
-      if (!active) return;
+      if (!active || inFlight) return;
       tries += 1;
+      inFlight = true;
       try {
         const res = await fetch(
           `/api/portal/${encodeURIComponent(slug)}/status?orderId=${encodeURIComponent(orderId)}`,
@@ -162,6 +164,8 @@ export default function PaidStatus({
         if (tries >= (lane ? 50 : 14) && active) setSlowWait(true);
       } catch {
         // Erreur transitoire : on continue de sonder.
+      } finally {
+        inFlight = false;
       }
       if (active && tries < max) {
         timer = setTimeout(tick, delayFor(tries));
@@ -169,9 +173,20 @@ export default function PaidStatus({
     }
 
     let timer = setTimeout(tick, 400);
+    // Retour depuis l'app Wave / Orange / MTN : le navigateur était en pause,
+    // on sonde TOUT DE SUITE au lieu d'attendre le prochain tour (jusqu'à 4 s).
+    const resume = () => {
+      if (document.visibilityState !== "visible" || !active) return;
+      clearTimeout(timer);
+      timer = setTimeout(tick, 0);
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", resume);
     return () => {
       active = false;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("pageshow", resume);
     };
   }, [canPoll, orderId, slug, lane]);
 

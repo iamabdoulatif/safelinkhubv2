@@ -9,7 +9,7 @@ import GeniusBalanceCard from "../settings/payment-gateways/GeniusBalanceCard";
 import PayoutSection from "../settings/payment-gateways/PayoutSection";
 
 function formatFcfa(cents: number) {
-  return `FCFA ${cents.toLocaleString("en-US")}`;
+  return `XOF ${cents.toLocaleString("en-US")}`;
 }
 
 function formatDate(date: Date) {

@@ -20,7 +20,7 @@ export default function PayoutForm({ providers, topupProviders }: { providers: P
   const countries = PAYOUT_CATALOG[provider];
   const [iso2, setIso2] = useState(countries[0].iso2);
   const country = countries.find((c) => c.iso2 === iso2) ?? countries[0];
-  const unit = country.currency === "XOF" || country.currency === "XAF" ? "FCFA" : country.currency;
+  const unit = country.currency === "XOF" || country.currency === "XAF" ? "XOF" : country.currency;
 
   return (
     <form action={action} className="border border-line bg-paper p-4 rounded-xl">
@@ -43,7 +43,7 @@ export default function PayoutForm({ providers, topupProviders }: { providers: P
           <input type="hidden" name="purpose" value="wallet_topup" />
           <p className="mb-3 rounded-lg bg-clay px-3 py-2 text-xs text-ink">
             Le montant part de votre wallet de retrait vers SafeLinkHub et s&apos;ajoute à votre
-            portefeuille FCFA (Compte → Facturation) dès que le fournisseur confirme le versement.
+            portefeuille XOF (Compte → Facturation) dès que le fournisseur confirme le versement.
           </p>
         </>
       )}

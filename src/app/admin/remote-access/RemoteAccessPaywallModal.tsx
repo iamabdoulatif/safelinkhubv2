@@ -94,7 +94,7 @@ export default function RemoteAccessPaywallModal({
     setError(null);
     const amountFcfa = Number(amount);
     if (!Number.isInteger(amountFcfa) || amountFcfa <= 0) {
-      setError("Indiquez le montant payé (FCFA).");
+      setError("Indiquez le montant payé (XOF).");
       return;
     }
     const fd = new FormData();
@@ -137,7 +137,7 @@ export default function RemoteAccessPaywallModal({
     });
   }
 
-  // Paiement DEPUIS LE SOLDE : débite le portefeuille (FCFA) en priorité, sinon
+  // Paiement DEPUIS LE SOLDE : débite le portefeuille (XOF) en priorité, sinon
   // les Safecoins, et approuve l'accès immédiatement (pas de checkout externe).
   const canPayFromBalance = Boolean(balances && (balances.walletFcfa >= price || balances.safecoinFcfa >= price));
   function payWithBalance() {
@@ -166,7 +166,7 @@ export default function RemoteAccessPaywallModal({
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-paper p-6"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl bg-paper p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2">
@@ -213,7 +213,7 @@ export default function RemoteAccessPaywallModal({
               <div className="text-sm text-ok">
                 <p className="font-medium">Accès autorisé !</p>
                 <p className="mt-1">
-                  Payé avec {balanceDone === "wallet" ? "votre portefeuille (FCFA)" : "vos Safecoins"}.
+                  Payé avec {balanceDone === "wallet" ? "votre portefeuille (XOF)" : "vos Safecoins"}.
                   Fermez cette fenêtre et réessayez d&apos;ouvrir le service.
                 </p>
               </div>
@@ -364,7 +364,7 @@ export default function RemoteAccessPaywallModal({
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-ink-soft">
-                  Montant payé (FCFA) — tarif {formatFcfa(price)}
+                  Montant payé (XOF) — tarif {formatFcfa(price)}
                 </span>
                 <input
                   type="number"

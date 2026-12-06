@@ -37,7 +37,7 @@ const PAD_T = 14;
 const PAD_B = 26;
 
 function formatValue(value: number, unit: "fcfa" | "count") {
-  if (unit === "fcfa") return `${value.toLocaleString("fr-FR")} FCFA`;
+  if (unit === "fcfa") return `${value.toLocaleString("fr-FR")} XOF`;
   return value.toLocaleString("fr-FR");
 }
 

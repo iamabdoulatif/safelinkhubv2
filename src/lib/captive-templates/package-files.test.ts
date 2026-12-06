@@ -13,7 +13,7 @@ const GOLD_LIKE_LOGIN: PackageFile = {
   <div class="brand-title">$(hostname)</div>
   <div class="promo-banner">
     <span class="promo-banner-label">Forfait dès</span>
-    <span class="promo-banner-price">100 FCFA</span>
+    <span class="promo-banner-price">100 XOF</span>
   </div>
   <div class="plans-grid">
     <div class="plan-card"><div class="plan-name">05 Heures</div><div class="plan-price"><span class="currency">F</span>100</div></div>
@@ -73,8 +73,8 @@ describe("renderPackageFile", () => {
     assert.ok(body.includes("03 Jours"));
     assert.ok(body.includes("01 Semaine"));
     assert.ok(body.includes('data-price-cents="500"'));
-    assert.ok(body.includes('data-price="500 FCFA"'));
-    assert.ok(body.includes("500 FCFA"), "min plan price rendered");
+    assert.ok(body.includes('data-price="500 XOF"'));
+    assert.ok(body.includes("500 XOF"), "min plan price rendered");
     assert.ok(body.includes('href="tel:+22507080910111"') || body.includes('href="tel:+2250708091011"'));
     assert.ok(!body.includes("{{"), "no unreplaced placeholder left");
   });
@@ -263,7 +263,7 @@ describe("renderPackageFile", () => {
       path: "login.html",
       encoding: "utf8",
       content:
-        '<html><body><div id="forfaits" class="forfaits"></div><script>var PORTAL_CONFIG={forfaits:[{label:"01-JOUR",price:"200 Fcfa"}]};</script></body></html>',
+        '<html><body><div id="forfaits" class="forfaits"></div><script>var PORTAL_CONFIG={forfaits:[{label:"01-JOUR",price:"200 XOF"}]};</script></body></html>',
     };
     const body = renderPackageFile(login, {
       ssid: "ABDOULATIF-WIFI",
@@ -278,7 +278,7 @@ describe("renderPackageFile", () => {
 
     // Les vrais forfaits du SaaS sont injectés (SLH_PLANS) avec leurs prix.
     assert.ok(body.includes('window.SLH_PLANS='), "SLH_PLANS injected");
-    assert.ok(body.includes('"priceLabel":"200 FCFA"'), "live price in SLH_PLANS");
+    assert.ok(body.includes('"priceLabel":"200 XOF"'), "live price in SLH_PLANS");
     // Le script sait cibler le conteneur du portail et poser des cartes achetables.
     assert.ok(body.includes("renderInlinePlans"), "inline-plan renderer injected");
     assert.ok(body.includes('getElementById("forfaits")'), "targets #forfaits container");
@@ -312,7 +312,7 @@ describe("renderPackageFile", () => {
     assert.ok(body.includes('data-package-id="pkg-300"'), "payable plan is buyable");
     assert.ok(!body.includes('data-package-id="pkg-100"'), "disabled plan has no purchase hook");
     // Mais il reste AFFICHÉ avec son prix.
-    assert.ok(body.includes("100 FCFA"), "disabled plan still shown");
+    assert.ok(body.includes("100 XOF"), "disabled plan still shown");
     assert.ok(body.includes("Auprès d'un vendeur") || body.includes("Aupr&#233;s"), "disabled plan labelled");
   });
 

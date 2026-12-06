@@ -100,7 +100,7 @@ export async function connectRouter(_prevState: unknown, formData: FormData) {
   if (!session) return { error: "Not authenticated." };
 
   // Lier un MikroTik est GRATUIT (plus d'approbation superadmin). La
-  // facturation est portée par l'auto-setup (15 000 FCFA, payé en ligne) et par
+  // facturation est portée par l'auto-setup (15 000 XOF, payé en ligne) et par
   // les services d'accès distant (par onglet × durée), pas par le liage.
 
   const name = String(formData.get("name") ?? "").trim();

@@ -31,7 +31,7 @@ export default function SalesView({
   page: number;
   csvHref: string;
 }) {
-  const money = (n: number) => `${n.toLocaleString(locale)} FCFA`;
+  const money = (n: number) => `${n.toLocaleString(locale)} XOF`;
   const dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   const dayFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
   const pages = Math.max(1, Math.ceil(sales.length / SALES_PAGE_SIZE));

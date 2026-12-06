@@ -210,7 +210,7 @@ export async function createOrgPayment(
   // GeniusPay refuse (422) tout montant XOF < 200 (« Le montant minimum pour
   // XOF est 200 ») — constaté le 2026-07-23, c'était 100 auparavant.
   if (!Number.isInteger(input.amountFcfa) || input.amountFcfa < 200) {
-    return { ok: false, error: "Montant invalide (minimum 200 FCFA)." };
+    return { ok: false, error: "Montant invalide (minimum 200 XOF)." };
   }
   const body = JSON.stringify({
     amount: input.amountFcfa,
@@ -445,11 +445,11 @@ export async function getOrgPaymentStatus(
 // le retrait programmable passe par le wallet payout (geniuspay-payout.ts).
 
 export type GeniusBalance = {
-  /** Disponible pour retrait, en FCFA (XOF entier). */
+  /** Disponible pour retrait, en XOF entier. */
   available: number;
-  /** En attente de confirmation, en FCFA. */
+  /** En attente de confirmation, en XOF. */
   pending: number;
-  /** available + pending, en FCFA. */
+  /** available + pending, en XOF. */
   total: number;
   currency: string;
 };
