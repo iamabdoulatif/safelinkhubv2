@@ -61,6 +61,24 @@ const METHODS: Method[] = [
 // internet (voie de paiement, déjà ouverte par la préparation Wave au chargement).
 const CAPTIVE_OPERATORS = ["orange_money", "mtn_money", "moov_money"];
 
+/**
+ * Lien touché pour Wave : lien universel qr.pay.wave.com pour un checkout
+ * GeniusPay (pay.wave.com), sinon le checkout tel quel (SasPay renvoie sa
+ * propre URL, qui redirige vers l'app Wave — refusée jusqu'ici → « Wave —
+ * réessayer » en zone SasPay). HTTPS seulement.
+ * ponytail: pas de liste d'hôtes (celui de SasPay n'est pas documenté) ;
+ * restreindre si le paramètre `wcu` sert de redirection abusive.
+ */
+function checkoutHref(url: string): string | null {
+  const wave = waveQrHref(url);
+  if (wave) return wave;
+  try {
+    return new URL(url).protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function PayMethods({
   slug,
   orderId,
@@ -118,7 +136,7 @@ export default function PayMethods({
     const sp = new URLSearchParams(window.location.search);
     const readyOrder = sp.get("wave");
     const readyCheckout = sp.get("wcu");
-    if (readyOrder && readyCheckout && waveQrHref(readyCheckout)) {
+    if (readyOrder && readyCheckout && checkoutHref(readyCheckout)) {
       setWavePrep({ orderId: readyOrder, checkoutUrl: readyCheckout, lane: true });
       return;
     }
@@ -132,7 +150,7 @@ export default function PayMethods({
     })
       .then((r) => r.json())
       .then((d: { orderId?: string; checkoutUrl?: string; lane?: boolean }) => {
-        if (alive && d.orderId && d.checkoutUrl && waveQrHref(d.checkoutUrl)) {
+        if (alive && d.orderId && d.checkoutUrl && checkoutHref(d.checkoutUrl)) {
           if (d.lane === true) {
             // La fenêtre Wi-Fi iOS ne revérifie la connexion (✕ → ✓) qu'au
             // CHARGEMENT d'une page. Tant que ✓ n'est pas affiché, un tap sur
@@ -549,7 +567,7 @@ export default function PayMethods({
       {menuOpen && !busy && !panel ? (
         <ul className={styles.selectMenu} role="listbox" aria-labelledby="slh-pay-label">
           {METHODS.map((m) => {
-            const waveLink = m.id === "wave" && wavePrep ? waveQrHref(wavePrep.checkoutUrl) : null;
+            const waveLink = m.id === "wave" && wavePrep ? checkoutHref(wavePrep.checkoutUrl) : null;
             if (waveLink) {
               // Vrai lien universel touché : iOS propose « Ouvrir dans Chrome »,
               // puis qr.pay.wave.com ouvre l'app Wave.
