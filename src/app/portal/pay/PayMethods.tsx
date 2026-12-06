@@ -224,6 +224,41 @@ export default function PayMethods({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waveLaunched, wavePrep]);
 
+  // Paiement par notification (MTN/Moov : PIN validé sur le téléphone) : la
+  // page sondait seulement au tap « J'ai validé ». On sonde le statut en
+  // fond et on bascule SEULS vers la page du code (affichage + auto-connexion)
+  // dès que le paiement est confirmé — ou refusé, pour montrer l'erreur.
+  const pushOrderId = panel?.action.kind === "push" ? panel.orderId : null;
+  useEffect(() => {
+    if (!pushOrderId) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const res = await fetch(
+          `/api/portal/${encodeURIComponent(slug)}/status?orderId=${encodeURIComponent(pushOrderId)}`,
+          { cache: "no-store" },
+        );
+        const data = (await res.json()) as { status?: string };
+        if (!alive) return;
+        if (data.status === "fulfilled" || data.status === "failed") {
+          window.location.assign(paidUrlFor(pushOrderId));
+          return;
+        }
+      } catch {
+        // Réseau capricieux : on réessaie au tour suivant.
+      }
+      if (alive) timer = setTimeout(poll, 2000);
+    };
+    timer = setTimeout(poll, 2000);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+    // paidUrlFor ne dépend que de slug/theme, stables pendant le panneau.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushOrderId, slug]);
+
   // Tap sur la tuile Wave préparée : le lien part vers le navigateur puis
   // l'app Wave ; en parallèle on demande au routeur d'ouvrir la voie de
   // paiement (réseau pour l'app Wave). sendBeacon survit au départ de la page.

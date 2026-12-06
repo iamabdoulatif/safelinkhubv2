@@ -11,6 +11,9 @@ import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
 import { isCaptiveBrowser, waveAppHref, waveQrHref } from "@/lib/portal/browser-href";
 
+/** Secondes avant l'auto-connexion du téléphone avec son code. */
+const AUTO_CONNECT_DELAY_S = 5;
+
 type Phase = "loading" | "processing" | "fulfilled" | "failed";
 
 // Charte safelinkhub.io (peau « Slate », globals.css) : lime + encre, blanc,
@@ -116,7 +119,10 @@ export default function PaidStatus({
     if (!canPoll) return;
     let active = true;
     let tries = 0;
-    const max = 150;
+    // ~25 min de suivi (au-delà de 40 sondages : un toutes les 4 s). Avant :
+    // 150 sondages (~8 min) puis la page se figeait sans jamais afficher le
+    // code d'un paiement confirmé tard.
+    const max = 400;
     // Cadence ADAPTATIVE : le client vient de payer, on sonde vite pour afficher
     // le code au plus tôt (1,2 s au début), puis on ralentit si l'attente se
     // prolonge (économie serveur). Avant : 4 s fixes → le code « tardait ».
@@ -277,8 +283,9 @@ export default function PaidStatus({
   }
 
   // Déclenchement AUTOMATIQUE dès l'affichage du code : compte à rebours de
-  // 30 s (le temps que le client NOTE son code quelque part avant que le SaaS
-  // ne connecte le téléphone — il part aussi par SMS) puis navigation vers le
+  // 5 s (30 s avant : le client attendait). Le code reste lisible ensuite sur
+  // la page d'état du hotspot (nom d'utilisateur) et part par SMS. Puis
+  // navigation vers le
   // login du hotspot. Une seule fois (autoTriedRef) : si la connexion échoue et
   // que le client revient ici (retour navigateur / bfcache), on ne le repiège
   // pas en boucle — le bouton manuel reste.
@@ -287,7 +294,7 @@ export default function PaidStatus({
   useEffect(() => {
     if (phase !== "fulfilled" || !code || !loginUrl || autoTriedRef.current) return;
 
-    setCountdown(30);
+    setCountdown(AUTO_CONNECT_DELAY_S);
     const timer = setInterval(() => {
       setCountdown((prev) => {
         if (prev === null) return null;
