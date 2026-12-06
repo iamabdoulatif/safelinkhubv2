@@ -20,6 +20,7 @@ import { sanitizeClientDial, toInternational } from "@/lib/portal/otp";
 import { appendPortalTheme, portalThemeFromUnknown } from "@/lib/portal/theme";
 import { getOrgGeniusCreds, ensureOrgWebhook } from "@/lib/payment-gateways/geniuspay-org";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
+import { availablePortalGateways } from "@/lib/portal/router-gateway";
 
 function appUrl(): string {
   return (process.env.NEXT_PUBLIC_APP_URL || "https://safelinkhub.io").replace(/\/+$/, "");
@@ -75,8 +76,9 @@ export async function POST(
   // L'envoi du ticket par SMS après paiement reste géré par la passerelle de
   // l'org (fulfill.ts), inchangé.
 
-  const creds = await getOrgGeniusCreds(org.id);
-  if (!creds) {
+  // Au moins une passerelle du portail (GeniusPay ou SasPay) : laquelle
+  // encaisse se décide par zone au moment du paiement (pay/route.ts).
+  if ((await availablePortalGateways(org.id)).size === 0) {
     return corsJson({ error: "Paiement en ligne non configuré." }, { status: 400 });
   }
 
@@ -84,7 +86,8 @@ export async function POST(
   // faut pas le décaler après la réponse : un paiement Wave très rapide pouvait
   // réussir avant l'inscription du webhook et retomber sur le polling lent.
   // La fonction reste best-effort et le polling demeure le filet de secours.
-  await ensureOrgWebhook(creds, org.id);
+  const creds = await getOrgGeniusCreds(org.id);
+  if (creds) await ensureOrgWebhook(creds, org.id);
 
   const [pkg] = await db
     .select()
