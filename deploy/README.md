@@ -175,7 +175,7 @@ VPS, sauvegardes) devient ta responsabilité.
 Installée sur le VPS le 06/12/2026 :
 
 - **Conteneur `slh-maintenance`** (nginx:alpine, `127.0.0.1:8099`) : sert `/root/slh-maintenance/index.html` en **503** pour toute URL.
-- **Filet automatique** : `/docker/traefik/dynamic/maintenance-fallback.yml` = routeur Traefik de priorité 1 sur `safelinkhub.io`. Dès que `slh-app` n'est pas routable (arrêté pendant la bascule, ou `HEALTHCHECK` pas encore « healthy » — voir le `Dockerfile`), les visiteurs voient la page au lieu d'un 404/502. `/root/deploy-slh-ghcr.sh` attend la santé du conteneur avant son test de page d'accueil.
+- **Filet automatique** : `/docker/traefik/dynamic/maintenance-fallback.yml` = routeur Traefik de priorité 1 sur `safelinkhub.io`. Dès que `slh-app` n'est pas routable (arrêté pendant la bascule, ou `HEALTHCHECK` pas encore « healthy » — voir le `Dockerfile`), les visiteurs voient la page au lieu d'un 404/502. `/root/deploy-slh-ghcr.sh` attend la santé du conteneur avant son test de page d'accueil, et pose sur le routeur de `slh-app` le middleware `slh-maintenance-errors@file` (502-504 de `docker stop` → page en 503).
 - **Maintenance manuelle** : `/root/slh-maintenance.sh on|off|status`. Bloque les pages humaines ; `/api`, `/portal`, `/_next`, `/mikhmon-ui` et les fichiers statiques restent servis (paiements, portail captif, routeurs).
 
 Modifier la page : éditer `deploy/maintenance/index.html`, puis `scp` vers `/root/slh-maintenance/index.html` (lu à chaque requête, pas de redémarrage).
