@@ -74,7 +74,9 @@ export default async function PayoutSection() {
           </ol>
           <p className="mt-3 text-xs text-ink-soft">
             Le formulaire de retrait (fournisseur, pays, Orange Money, MTN, Moov, Wave, carte Djamo…)
-            apparaîtra ici dès que la clé sera enregistrée.
+            apparaîtra ici dès que la clé sera enregistrée. Avec Genius Pay, le wallet payout ne se
+            remplit qu&apos;avec les ventes marquées « payout » : cochez aussi « Verser mes ventes
+            directement dans mon wallet de retrait ».
           </p>
         </div>
       ) : (

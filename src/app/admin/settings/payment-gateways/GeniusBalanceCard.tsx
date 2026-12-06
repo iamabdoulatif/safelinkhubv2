@@ -1,5 +1,6 @@
 import { Wallet, TriangleAlert, ArrowDownToLine, Clock } from "lucide-react";
 import { getGeniusPayBalance } from "@/lib/payment-gateways/actions";
+import ScrollToPayout from "./ScrollToPayout";
 
 /** « 1 325 000 FCFA » — montants GeniusPay en XOF entier (pas de centimes). */
 function fcfa(n: number): string {
@@ -24,12 +25,12 @@ export default async function GeniusBalanceCard() {
       </div>
       <p className="mt-1 text-sm text-ink-soft">
         Gains encaissés sur votre compte marchand GeniusPay — SafeLinkHub ne
-        touche jamais ces fonds. Pour les retirer, alimentez votre wallet payout
-        dans GeniusPay puis utilisez « Retrait des gains » ci-dessous.
+        touche jamais ces fonds. GeniusPay n&apos;alimente le wallet payout
+        qu&apos;avec les ventes marquées « payout » : cochez « Verser mes ventes
+        directement dans mon wallet de retrait » sur la carte Genius Pay, puis
+        utilisez « Retrait des gains » ci-dessous.
       </p>
-      <a href="#retrait" className="btn btn-sm btn-primary mt-3 inline-flex">
-        Retirer mes gains
-      </a>
+      <ScrollToPayout className="btn btn-sm btn-primary mt-3 inline-flex">Retirer mes gains</ScrollToPayout>
 
       {!res.ok ? (
         <p className="mt-3 flex items-center gap-2 border border-warn bg-warn/10 px-4 py-3 text-sm text-ink rounded-xl">

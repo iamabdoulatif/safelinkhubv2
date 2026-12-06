@@ -60,7 +60,7 @@ type FieldCopy = {
 const PAYOUT_KEY_COPY: Record<Provider, { placeholder: string; hint: string }> = {
   genius_pay: {
     placeholder: "pk_payout_… (facultatif)",
-    hint: "dash.geniuspay.ci → Payout. Secrète malgré son préfixe pk_. Retraits Orange, MTN, Moov, Wave et carte Djamo (Côte d'Ivoire).",
+    hint: "dash.geniuspay.ci → Payout. Secrète malgré son préfixe pk_. Retraits mobile money et carte Djamo dans 13 pays (CI, SN, BJ, ML, BF, TG, CM, GA, CG, GN, RDC, GH, GM).",
   },
   pawapay: {
     placeholder: "Jeton API PawaPay (facultatif)",
