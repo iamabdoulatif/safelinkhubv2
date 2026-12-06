@@ -33,7 +33,7 @@ export default async function PayoutSection() {
   if (!panel) return null; // pas la capacité « billing »
 
   return (
-    <section className="mt-8">
+    <section id="retrait" className="mt-8 scroll-mt-24">
       <div className="flex items-center gap-2">
         <ArrowUpFromLine aria-hidden="true" className="h-5 w-5 text-ink" />
         <h2 className="font-display text-lg font-bold text-ink">Retrait des gains</h2>
@@ -45,10 +45,38 @@ export default async function PayoutSection() {
       </p>
 
       {!panel.configured ? (
-        <p className="mt-3 border border-line bg-clay px-4 py-3 text-sm text-ink rounded-xl">
-          Renseignez une <strong>clé de retrait</strong> dans une des cartes ci-dessus (Genius Pay,
-          PawaPay, SasPay ou Paystack) pour retirer vos gains d&apos;ici.
-        </p>
+        <div className="mt-3 border border-brand bg-paper p-4 text-sm text-ink rounded-xl">
+          <p className="font-semibold">Deux étapes avant votre premier retrait :</p>
+          <ol className="mt-3 space-y-3">
+            <li className="flex gap-3">
+              <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-slate-deep">1</span>
+              <span>
+                Ajoutez une <strong>clé de retrait (payout)</strong> sur la carte de votre fournisseur —
+                pour Genius Pay, la clé <code>pk_payout_…</code> de dash.geniuspay.ci → Payout — puis
+                cliquez sur Enregistrer.{" "}
+                <a href="#passerelle-genius_pay" className="underline">Aller à la carte Genius Pay</a>
+              </span>
+            </li>
+            <li className="flex gap-3">
+              <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-slate-deep">2</span>
+              <span>
+                {panel.mfaEnabled ? (
+                  <>Double authentification : <strong className="text-ok">déjà activée</strong>.</>
+                ) : (
+                  <>
+                    Activez la <strong>double authentification</strong> : chaque retrait se confirme avec
+                    un code de votre application.{" "}
+                    <a href="/admin/profile" className="underline">Profil → Sécurité</a>
+                  </>
+                )}
+              </span>
+            </li>
+          </ol>
+          <p className="mt-3 text-xs text-ink-soft">
+            Le formulaire de retrait (fournisseur, pays, Orange Money, MTN, Moov, Wave, carte Djamo…)
+            apparaîtra ici dès que la clé sera enregistrée.
+          </p>
+        </div>
       ) : (
         <>
           <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_2fr]">

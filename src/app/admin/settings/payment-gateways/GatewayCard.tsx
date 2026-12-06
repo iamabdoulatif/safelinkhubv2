@@ -141,8 +141,9 @@ export default function GatewayCard({
 
   return (
     <form
+      id={`passerelle-${provider}`}
       action={formAction}
-      className={`border border-line bg-paper p-5 ring-1 ring-transparent transition-shadow ${ACCENTS[provider]}`}
+      className={`scroll-mt-24 border border-line bg-paper p-5 ring-1 ring-transparent transition-shadow ${ACCENTS[provider]}`}
     >
       <input type="hidden" name="provider" value={provider} />
 
