@@ -36,6 +36,9 @@ export default async function PaymentGatewaysPage() {
             Canaux de collecte et comptes marchands de votre organisation.
           </p>
         </div>
+        <a href="#retrait" className="btn btn-sm btn-secondary ml-auto">
+          Retrait des gains
+        </a>
       </div>
 
       <div className="mt-6">
@@ -88,8 +91,8 @@ export default async function PaymentGatewaysPage() {
         <strong>SasPay</strong> sont branchés au portail captif : une fois activés
         avec vos clés, l&apos;achat d&apos;un forfait déclenche un vrai paiement,
         puis le code d&apos;accès est créé sur le routeur et envoyé par SMS.
-        Paystack et PawaPay restent des maquettes d&apos;interface (aucun débit)
-        tant que leurs API ne sont pas branchées.
+        Pour l&apos;encaissement, Paystack et PawaPay restent des maquettes
+        d&apos;interface (aucun débit) ; ils servent déjà aux retraits.
       </p>
     </div>
   );

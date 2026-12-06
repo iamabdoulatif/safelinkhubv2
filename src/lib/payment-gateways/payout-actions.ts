@@ -49,17 +49,20 @@ export type PayoutRow = {
 export type ProviderBalance = { provider: PayoutProviderId; balances: Balance[]; error: string | null };
 
 export type PayoutPanel =
-  | { configured: false }
+  | { configured: false; mfaEnabled: boolean }
   | { configured: true; mfaEnabled: boolean; providers: ProviderBalance[]; payouts: PayoutRow[] };
 
 /** Données de la section « Retrait des gains » ; null = pas le droit. */
 export async function getPayoutPanel(): Promise<PayoutPanel | null> {
   const session = await requireCapability("billing");
   if (!session) return null;
-  const ids = await listOrgPayoutProviders(session.orgId);
-  if (!ids.length) return { configured: false };
-
   const db = getDb();
+  const ids = await listOrgPayoutProviders(session.orgId);
+  if (!ids.length) {
+    const [me] = await db.select({ mfa: users.mfaEnabled }).from(users).where(eq(users.id, session.userId)).limit(1);
+    return { configured: false, mfaEnabled: Boolean(me?.mfa) };
+  }
+
   const [rows, [me], providers] = await Promise.all([
     db.select().from(orgPayouts).where(eq(orgPayouts.orgId, session.orgId)).orderBy(desc(orgPayouts.createdAt)).limit(20),
     db.select({ mfa: users.mfaEnabled }).from(users).where(eq(users.id, session.userId)).limit(1),

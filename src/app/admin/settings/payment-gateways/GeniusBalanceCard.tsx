@@ -27,6 +27,9 @@ export default async function GeniusBalanceCard() {
         touche jamais ces fonds. Pour les retirer, alimentez votre wallet payout
         dans GeniusPay puis utilisez « Retrait des gains » ci-dessous.
       </p>
+      <a href="#retrait" className="btn btn-sm btn-primary mt-3 inline-flex">
+        Retirer mes gains
+      </a>
 
       {!res.ok ? (
         <p className="mt-3 flex items-center gap-2 border border-warn bg-warn/10 px-4 py-3 text-sm text-ink rounded-xl">
