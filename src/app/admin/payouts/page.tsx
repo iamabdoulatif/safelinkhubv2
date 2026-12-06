@@ -1,0 +1,97 @@
+import { listPayoutsForReview } from "@/lib/payment-gateways/payout-actions";
+import { PAYOUT_OPERATORS } from "@/lib/payment-gateways/geniuspay-payout";
+import { Table, Td, Th, Tr } from "@/components/ui/Table";
+import DecideButtons from "./DecideButtons";
+
+export const dynamic = "force-dynamic";
+
+const fcfa = (n: number) => `${n.toLocaleString("fr-FR")} FCFA`;
+const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" });
+const op = (id: string) => PAYOUT_OPERATORS.find((o) => o.id === id)?.label ?? id;
+
+/** File d'approbation des retraits à score élevé + derniers retraits du parc. Superadmin. */
+export default async function PayoutsReviewPage() {
+  const data = await listPayoutsForReview();
+  if (!data) return <p className="text-sm text-ink-soft">Accès réservé au superadmin.</p>;
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-8">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">Retraits des organisateurs</h1>
+        <p className="mt-1 text-sm text-ink-soft">
+          Les demandes au score antifraude élevé attendent votre décision. Une fois approuvées, elles
+          passent en réserve (24 h, annulables par l&apos;organisateur) avant d&apos;être exécutées.
+        </p>
+      </div>
+
+      <section>
+        <h2 className="font-display text-lg font-bold text-ink">À approuver ({data.awaiting.length})</h2>
+        {data.awaiting.length === 0 ? (
+          <p className="mt-2 text-sm text-ink-soft">Aucune demande en attente.</p>
+        ) : (
+          <Table className="mt-3" caption="Retraits à approuver">
+            <thead>
+              <tr>
+                <Th>Demandé</Th>
+                <Th>Organisation</Th>
+                <Th>Vers</Th>
+                <Th numeric>Montant</Th>
+                <Th>Score</Th>
+                <Th>Décision</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.awaiting.map((p) => (
+                <Tr key={p.id}>
+                  <Td>{at(p.createdAt)}</Td>
+                  <Td>{p.orgName}</Td>
+                  <Td>{op(p.operator)} · {p.phone}</Td>
+                  <Td numeric>{fcfa(p.amountFcfa)}</Td>
+                  <Td>
+                    <span className="font-semibold text-err">{p.riskScore}/100</span>
+                    <ul className="mt-1 text-xs text-ink-soft">
+                      {p.riskReasons.map((r) => <li key={r}>• {r}</li>)}
+                    </ul>
+                  </Td>
+                  <Td><DecideButtons id={p.id} /></Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </section>
+
+      <section>
+        <h2 className="font-display text-lg font-bold text-ink">Derniers retraits</h2>
+        <Table className="mt-3" caption="Derniers retraits">
+          <thead>
+            <tr>
+              <Th>Demandé</Th>
+              <Th>Organisation</Th>
+              <Th>Vers</Th>
+              <Th numeric>Montant</Th>
+              <Th>Score</Th>
+              <Th>Statut</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.recent.map((p) => (
+              <Tr key={p.id}>
+                <Td>{at(p.createdAt)}</Td>
+                <Td>{p.orgName}</Td>
+                <Td>{op(p.operator)} · {p.phone}</Td>
+                <Td numeric>{fcfa(p.amountFcfa)}</Td>
+                <Td>{p.riskScore ?? "—"}</Td>
+                <Td>
+                  {p.status}
+                  {p.status === "scheduled" && p.releaseAt && <span className="block text-xs text-ink-soft">à partir du {at(p.releaseAt)}</span>}
+                  {p.failureReason && <span className="block text-xs text-ink-soft">{p.failureReason}</span>}
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
+      </section>
+    </div>
+  );
+}

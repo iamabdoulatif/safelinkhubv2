@@ -126,6 +126,7 @@ const accountLinks: NavLink[] = [
 const superadminLinks: NavLink[] = [
   { href: "/admin/authorizations", key: "authorizations" },
   { href: "/admin/kyc", key: "kyc" },
+  { href: "/admin/payouts", key: "payouts" },
   { href: "/admin/vpn-access", key: "vpnAccess" },
   { href: "/admin/analytics", key: "analytics" },
   { href: "/admin/safecoin", key: "safecoin" },

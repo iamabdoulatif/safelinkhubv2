@@ -37,6 +37,7 @@ export const adminEn: AdminDictionary = {
       billing: "Billing",
       support: "Support",
       kyc: "KYC verifications",
+      payouts: "Payouts",
       authorizations: "Authorisations",
       vpnAccess: "Customer VPN access",
       analytics: "Business analytics",

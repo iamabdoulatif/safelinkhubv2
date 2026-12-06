@@ -598,9 +598,11 @@ export const paymentGateways = pgTable("payment_gateways", {
 });
 
 // Retraits de gains demandés depuis SafeLinkHub (GeniusPay Payouts). `id` sert
-// de `reference` ET de clé d'idempotence côté GeniusPay. Statuts : submitting
-// (envoi en cours) | unknown (réponse perdue, à vérifier dans GeniusPay) |
-// pending | processing | succeeded | failed | cancelled | reversed.
+// de `reference` ET de clé d'idempotence côté GeniusPay. Flux (payout-flow.ts) :
+//   demande (MFA + KYC + score) → awaiting_approval (score élevé, superadmin)
+//   → scheduled (réserve jusqu'à release_at, annulable) → submitting (cron)
+//   → pending | processing → succeeded | failed | cancelled | reversed.
+// Hors flux : rejected (superadmin), unknown (réponse perdue, à vérifier).
 export const orgPayouts = pgTable(
   "org_payouts",
   {
@@ -617,11 +619,39 @@ export const orgPayouts = pgTable(
     providerPayoutId: text("provider_payout_id"),
     failureReason: text("failure_reason"),
     requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    riskScore: integer("risk_score"),
+    riskReasons: jsonb("risk_reasons").$type<string[]>(),
+    mfaVerifiedAt: timestamp("mfa_verified_at"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at"),
+    releaseAt: timestamp("release_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
     completedAt: timestamp("completed_at"),
   },
-  (t) => [index("org_payouts_org_created_idx").on(t.orgId, t.createdAt)],
+  (t) => [
+    index("org_payouts_org_created_idx").on(t.orgId, t.createdAt),
+    index("org_payouts_status_release_idx").on(t.status, t.releaseAt),
+  ],
+);
+
+// Journal append-only du flux de retrait : qui a fait quoi, quand.
+export const payoutEvents = pgTable(
+  "payout_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    payoutId: uuid("payout_id")
+      .notNull()
+      .references(() => orgPayouts.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+    event: text("event").notNull(),
+    detail: jsonb("detail").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("payout_events_payout_idx").on(t.payoutId, t.createdAt)],
 );
 
 export const smsGateways = pgTable("sms_gateways", {
