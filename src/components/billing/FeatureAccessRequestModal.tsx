@@ -62,7 +62,7 @@ export default function FeatureAccessRequestModal({
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-paper p-6"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl bg-paper p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2">

@@ -112,7 +112,7 @@ export default function TemplateEditor({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="flex w-full max-w-4xl max-h-[90vh] flex-col overflow-hidden rounded-xl bg-paper">
+      <div className="flex w-full max-w-4xl max-h-[90dvh] flex-col overflow-hidden rounded-xl bg-paper">
         <div className="flex items-center justify-between border-b border-line-soft px-6 py-4">
           <h2 className="text-lg font-semibold text-ink">
             {isEdit ? "Modifier le modèle" : "Nouveau modèle de portail captif"}
@@ -258,7 +258,7 @@ export default function TemplateEditor({
 
           <div>
             <p className="mb-2 text-sm font-medium text-ink">Aperçu</p>
-            <div className="h-[480px]">
+            <div className="h-[min(480px,55dvh)] min-h-[320px] sm:h-[480px]">
               <CaptivePreview data={previewData} />
             </div>
           </div>
