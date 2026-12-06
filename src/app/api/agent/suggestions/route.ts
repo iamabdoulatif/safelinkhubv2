@@ -11,7 +11,7 @@ import { resolveAgentLinkFromRequest } from "@/lib/agent-link/service";
 import { ROUTER_SETUP_PROFILE } from "@/lib/mikrotik/router-setup-profile";
 
 // Presets proposés par l'agent : l'opérateur en coche, ajuste le prix s'il veut.
-// Prix indicatifs en FCFA, alignés sur les profils voucher historiques.
+// Prix indicatifs en XOF, alignés sur les profils voucher historiques.
 const FORFAIT_PRESETS = [
   { durationCode: "3h", label: "3 heures", priceFcfa: 100 },
   { durationCode: "5h", label: "5 heures", priceFcfa: 100 },

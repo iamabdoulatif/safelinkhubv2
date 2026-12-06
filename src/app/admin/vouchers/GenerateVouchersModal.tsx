@@ -40,7 +40,7 @@ function duration(value: number, unit: string) {
   const [one, many] = UNITS[unit] ?? [unit, unit];
   return `${value} ${value > 1 ? many : one}`;
 }
-const money = (n: number) => `${n.toLocaleString("fr-FR")} FCFA`;
+const money = (n: number) => `${n.toLocaleString("fr-FR")} XOF`;
 
 /** Les deux actions renvoient des formes différentes : on teste la présence
  *  du champ avant de le lire (sinon le typage strict refuse la lecture). */

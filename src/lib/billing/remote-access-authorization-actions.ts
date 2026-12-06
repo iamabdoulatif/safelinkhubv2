@@ -261,7 +261,7 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
   return { paymentUrl: payment.paymentUrl };
 }
 
-/** Soldes de l'org (portefeuille FCFA + Safecoins) pour le paiement par solde. */
+/** Soldes de l'org (portefeuille XOF + Safecoins) pour le paiement par solde. */
 export async function getRemoteAccessBalancesPublic(): Promise<{
   walletFcfa: number;
   safecoinScCents: number;
@@ -282,7 +282,7 @@ export async function getRemoteAccessBalancesPublic(): Promise<{
 }
 
 /**
- * Paie un accès distant DEPUIS LE SOLDE : débite le portefeuille FCFA en
+ * Paie un accès distant DEPUIS LE SOLDE : débite le portefeuille XOF en
  * priorité, sinon les Safecoins, puis APPROUVE l'autorisation immédiatement
  * (l'accès s'ouvre au prochain clic sur le service). Le tarif est imposé côté
  * serveur. Renvoie la source débitée, ou une erreur si les deux soldes sont
@@ -339,7 +339,7 @@ export async function payRemoteAccessFromBalance(formData: FormData): Promise<
     billingPeriod,
     amountFcfa,
     paymentMethod: source,
-    adminNote: source === "wallet" ? "Payé avec le portefeuille (FCFA)" : "Payé avec les Safecoins",
+    adminNote: source === "wallet" ? "Payé avec le portefeuille (XOF)" : "Payé avec les Safecoins",
   });
   } catch {
     return { error: "Paiement portefeuille refusé. Actualisez votre solde puis réessayez." };

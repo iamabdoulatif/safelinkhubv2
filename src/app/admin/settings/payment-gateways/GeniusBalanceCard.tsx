@@ -3,9 +3,9 @@ import { getGeniusPayBalance } from "@/lib/payment-gateways/actions";
 import ScrollToPayout from "./ScrollToPayout";
 import BalanceSync from "./BalanceSync";
 
-/** « 1 325 000 FCFA » — montants GeniusPay en XOF entier (pas de centimes). */
+/** « 1 325 000 XOF » — montants GeniusPay en XOF entier (pas de centimes). */
 function fcfa(n: number): string {
-  return `${new Intl.NumberFormat("fr-FR").format(Math.round(n))} FCFA`;
+  return `${new Intl.NumberFormat("fr-FR").format(Math.round(n))} XOF`;
 }
 
 function Tile({ icon, label, value, hint, accent }: { icon: React.ReactNode; label: string; value: string; hint: string; accent?: boolean }) {

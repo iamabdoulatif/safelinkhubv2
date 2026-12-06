@@ -71,7 +71,7 @@ describe("tous les chemins qui créditent le portefeuille passent la porte", () 
   it("dépôt manuel, dépôt en ligne et édition de transaction", async () => {
     /* Trois écritures peuvent produire un rechargement confirmé. En garder une
        seule non gardée suffit à contourner le seuil : créer un dépôt de
-       200 FCFA puis l'éditer en 5 000 000. */
+       200 XOF puis l'éditer en 5 000 000. */
     const src = await readFile(new URL("../wallet/actions.ts", import.meta.url), "utf8");
     const bloc = (nom: string) => {
       const debut = src.indexOf(`export async function ${nom}`);

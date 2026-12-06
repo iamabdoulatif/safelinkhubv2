@@ -122,7 +122,7 @@ export default function AutoSetupPaywallModal({
     setError(null);
     const amountFcfa = Number(amount);
     if (!Number.isInteger(amountFcfa) || amountFcfa <= 0) {
-      setError("Indiquez le montant payé (FCFA).");
+      setError("Indiquez le montant payé (XOF).");
       return;
     }
     const fd = new FormData();
@@ -165,7 +165,7 @@ export default function AutoSetupPaywallModal({
     });
   }
 
-  // Paiement depuis le solde : débite le portefeuille FCFA en priorité, sinon
+  // Paiement depuis le solde : débite le portefeuille XOF en priorité, sinon
   // les Safecoins, et autorise l'auto-setup immédiatement (pas de checkout
   // externe, pas de validation admin).
   function payWithBalance() {
@@ -254,7 +254,7 @@ export default function AutoSetupPaywallModal({
                 <p className="font-medium">Configuration débloquée !</p>
                 <p className="mt-1">
                   Payé avec{" "}
-                  {balanceDone === "wallet" ? "votre portefeuille (FCFA)" : "vos Safecoins"}. Fermez
+                  {balanceDone === "wallet" ? "votre portefeuille (XOF)" : "vos Safecoins"}. Fermez
                   cette fenêtre et relancez l&apos;auto-setup.
                 </p>
               </div>
@@ -346,7 +346,7 @@ export default function AutoSetupPaywallModal({
             )}
 
             {/* Paiement depuis le solde — même offre que l'accès distant :
-                portefeuille FCFA en priorité, sinon Safecoins. */}
+                portefeuille XOF en priorité, sinon Safecoins. */}
             {balances && (
               <div className="mt-4">
                 <button
@@ -417,7 +417,7 @@ export default function AutoSetupPaywallModal({
                     </select>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-ink-soft">Montant payé (FCFA)</span>
+                    <span className="text-xs font-medium text-ink-soft">Montant payé (XOF)</span>
                     <input
                       type="number"
                       min={1}

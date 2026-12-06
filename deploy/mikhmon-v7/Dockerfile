@@ -12,7 +12,7 @@
 #      $priceClean = preg_replace('/[^0-9]/', '', $price);   // "fcfa 1 500" → "1500"
 #      $priceValue = intval($priceRaw / 100);                //              → 15
 #
-#    Pour une devise à montants entiers — le FCFA — MikHmon formate déjà en
+#    Pour une devise à montants entiers — le XOF — MikHmon formate déjà en
 #    francs entiers (`number_format($amount, 0, ',', ' ')`, mikhmon_compat.php).
 #    Un ticket à 1 500 F s'imprimait donc à 15 F. La division n'avait de sens
 #    que pour une devise à deux décimales, où « USD 5.00 » donne les chiffres

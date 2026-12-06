@@ -7,15 +7,15 @@
  * heure à l'abonnement du mois. La vraie question de l'exploitant n'est pas
  * « quels forfaits existe-t-il ? » mais « ma grille se tient-elle ? ».
  *
- * D'où le TARIF JOURNALIER ÉQUIVALENT : ramenés au même dénominateur, 100 FCFA
- * les 5 h et 3 000 FCFA le mois deviennent comparables (480 F/jour contre 100).
+ * D'où le TARIF JOURNALIER ÉQUIVALENT : ramenés au même dénominateur, 100 XOF
+ * les 5 h et 3 000 XOF le mois deviennent comparables (480 F/jour contre 100).
  * Une grille saine décroît à mesure que la durée s'allonge — c'est la remise de
  * volume. Quand un palier coûte plus cher par jour que le palier plus court qui
  * le précède, le client n'a aucune raison de le prendre : cette inversion-là
  * était invisible dans un tableau, elle se signale maintenant toute seule.
  */
 export function formatFcfa(value: number): string {
-  return `FCFA ${value.toLocaleString("fr-FR")}`;
+  return `XOF ${value.toLocaleString("fr-FR")}`;
 }
 
 export type ForfaitBrut = {
@@ -78,7 +78,7 @@ export type ForfaitClasse = ForfaitBrut & {
   inversion: boolean;
   /** Nom de ce palier plus court — pour dire de QUI on parle. */
   inversionContre: string | null;
-  /** Prix le plus élevé qui rétablit la grille, en FCFA. Null hors inversion. */
+  /** Prix le plus élevé qui rétablit la grille, en XOF. Null hors inversion. */
   prixMax: number | null;
 };
 

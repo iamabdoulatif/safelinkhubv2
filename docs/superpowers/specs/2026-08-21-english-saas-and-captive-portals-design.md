@@ -7,7 +7,7 @@
 
 La livraison couvre le site public et l’authentification, le SaaS connecté (administration, routeurs, roaming, accès distant, vente, finances, réglages, support, Safecoin et écrans superadmin) ainsi que le captive portal, l’achat, l’OTP, le paiement, la récupération de code et l’auto-connexion.
 
-Les noms propres, les données créées par les opérateurs (organisation, routeur, forfait, message personnalisé et nom de réseau) et les contenus de blog déjà publiés restent dans leur langue de saisie. SafeLinkHub ne les traduit pas automatiquement. Les contrats techniques, identifiants, devises FCFA, moyens de paiement et codes Wi-Fi ne changent jamais avec la langue.
+Les noms propres, les données créées par les opérateurs (organisation, routeur, forfait, message personnalisé et nom de réseau) et les contenus de blog déjà publiés restent dans leur langue de saisie. SafeLinkHub ne les traduit pas automatiquement. Les contrats techniques, identifiants, devises XOF, moyens de paiement et codes Wi-Fi ne changent jamais avec la langue.
 
 ## Modèle de langue
 
@@ -36,7 +36,7 @@ src/lib/i18n/
 
 Le français définit la forme TypeScript de chaque dictionnaire ; l’anglais est typé contre cette forme. Une clé manquante, une interpolation de signature différente ou une clé ajoutée dans une seule langue devient une erreur de compilation.
 
-Les composants serveur reçoivent le dictionnaire complet. Les composants client reçoivent seulement une tranche sérialisable de chaînes et de valeurs déjà interpolées : aucune fonction de dictionnaire, donnée de session ou objet de base ne traverse la frontière serveur/client. Les montants et dates passent par `Intl` avec `fr` ou `en` et le montant reste en FCFA.
+Les composants serveur reçoivent le dictionnaire complet. Les composants client reçoivent seulement une tranche sérialisable de chaînes et de valeurs déjà interpolées : aucune fonction de dictionnaire, donnée de session ou objet de base ne traverse la frontière serveur/client. Les montants et dates passent par `Intl` avec `fr` ou `en` et le montant reste en XOF.
 
 ## Site public et authentification
 

@@ -22,7 +22,7 @@ export type PackageVendor = {
 export type PortalPlan = {
   id: string; // package id — envoyé à /api/portal/<slug>/initiate au paiement
   name: string; // technical voucher-profile name, e.g. "3j"
-  priceCents: number; // stored as whole FCFA units across the app
+  priceCents: number; // stored as whole XOF units across the app
   durationValue: number;
   durationUnit: string; // "Minutes" | "Hours" | "Days" | "Weeks" | "Months"
   // true = affiché mais NON payable en ligne (le clic ne déclenche pas le
@@ -227,7 +227,7 @@ function planDisplayName(plan: PortalPlan): string {
 }
 
 function formatFcfa(amount: number): string {
-  return `${amount.toLocaleString("fr-FR")} FCFA`;
+  return `${amount.toLocaleString("fr-FR")} XOF`;
 }
 
 // Card markup matching the plan-card/plan-info/plan-name/plan-details/
@@ -238,7 +238,7 @@ function formatFcfa(amount: number): string {
 // Plus de bouton « Acheter » par carte (redondant avec le bouton « Payer »
 // global) : les `data-*` sont portés par la carte elle-même — taper la carte
 // ouvre le modal d'achat (le binder universel matche tout `[data-package-id]`,
-// voir PORTAL_PAY_SCRIPT). La carte porte le `data-price` humain ("200 FCFA",
+// voir PORTAL_PAY_SCRIPT). La carte porte le `data-price` humain ("200 XOF",
 // pour le toast JS du portail), un `data-price-cents` machine pour le paiement,
 // et `data-plan` (libellé affiché).
 function renderPlansHtml(plans: PortalPlan[] | null | undefined): string {

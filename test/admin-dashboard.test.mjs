@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 const read = (p) => readFile(new URL(`../${p}`, import.meta.url), "utf8");
 
 test("the amount keeps number-before-currency formatting in every dashboard locale", async () => {
-  // The English dashboard shares the same FCFA currency convention: only the
+  // The English dashboard shares the same XOF currency convention: only the
   // grouping changes with the locale; the amount remains before the currency.
   const view = await read("src/app/admin/DashboardView.tsx");
-  assert.match(view, /formatFcfa: \(cents: number\) => `\$\{fcfa\.format\(cents\)\} FCFA`/);
+  assert.match(view, /formatFcfa: \(cents: number\) => `\$\{fcfa\.format\(cents\)\} XOF`/);
 });
 
 test("aucune fausse légende sous le graphique", async () => {

@@ -8,7 +8,7 @@
 // Ce qui n'est PAS traduit, volontairement : les noms de marque (SafeLinkHub,
 // MikroTik, Safecoin, Orange Money…), les identifiants techniques (PPPoE,
 // RADIUS, WinBox), et les MONTANTS, qui viennent de la configuration de
-// facturation et restent en FCFA dans les deux langues.
+// facturation et restent en XOF dans les deux langues.
 
 export const fr = {
   nav: {
@@ -168,7 +168,7 @@ export const fr = {
     mark: "premier encaissement",
   },
   demo: {
-    fromPrice: (amount: string) => `dès ${amount} FCFA`,
+    fromPrice: (amount: string) => `dès ${amount} XOF`,
     trialValue: (days: number) => `${days} jours`,
     aria: "Démonstration produit",
     eyebrow: "Le produit",
@@ -418,7 +418,7 @@ export const fr = {
       },
       {
         q: "Qu'est-ce que le Safecoin ?",
-        a: "Safecoin (SC) est le crédit interne de SafeLinkHub : 1 SC vaut actuellement 100 FCFA. Vous rechargez votre solde une fois, puis il sert à activer vos accès VPN et vos Auto-Setup. Les quotas offerts et promotions ne débitent pas de Safecoin.",
+        a: "Safecoin (SC) est le crédit interne de SafeLinkHub : 1 SC vaut actuellement 100 XOF. Vous rechargez votre solde une fois, puis il sert à activer vos accès VPN et vos Auto-Setup. Les quotas offerts et promotions ne débitent pas de Safecoin.",
       },
       {
         q: "Comment fonctionne la surveillance réseau ?",
@@ -447,7 +447,7 @@ export const fr = {
       title: "Accès distant sécurisé",
       sub: "Tunnel chiffré vers votre MikroTik, par service et par durée.",
       note: (rate: string) =>
-        `Même tarif pour chaque service. Conversion affichée au taux 1 SC = ${rate} FCFA.`,
+        `Même tarif pour chaque service. Conversion affichée au taux 1 SC = ${rate} XOF.`,
     },
     autoSetup: {
       title: "Installation auto-setup",
@@ -485,7 +485,7 @@ export const fr = {
       eyebrow: "Le circuit en trois gestes",
       title: "Rechargez une fois. Gardez la main sur chaque dépense.",
       steps: [
-        { number: "01", title: "Recharge", text: "Ajoutez des FCFA par votre passerelle de paiement." },
+        { number: "01", title: "Recharge", text: "Ajoutez des XOF par votre passerelle de paiement." },
         { number: "02", title: "Crédit", text: "Votre compte reçoit automatiquement ses SC." },
         { number: "03", title: "Activation", text: "VPN et Auto-Setup débitent le bon montant." },
       ],

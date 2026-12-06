@@ -434,7 +434,7 @@ export async function enablePortForward(
     if (shouldCharge) {
       // Les organisations qui ont déjà commencé à utiliser Safecoin sont
       // débitées en SC. Les organisations historiques sans compte SC gardent
-      // le portefeuille FCFA jusqu'à leur première recharge Safecoin.
+      // le portefeuille XOF jusqu'à leur première recharge Safecoin.
       const safecoinAccount = await getSafecoinAccount(session.orgId);
       if (safecoinAccount) {
         const charge = await chargeVpnActivation({

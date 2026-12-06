@@ -31,7 +31,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 function formatFcfa(cents: number) {
-  return `FCFA ${cents.toLocaleString("fr-FR")}`;
+  return `XOF ${cents.toLocaleString("fr-FR")}`;
 }
 
 function transactionLabel(t: WalletTx) {
@@ -234,7 +234,7 @@ function EditModal({ tx, onClose }: { tx: WalletTx; onClose: () => void }) {
           <input type="hidden" name="id" value={tx.id} />
 
           <div>
-            <label className="mb-1 block text-sm font-medium text-ink">Montant (FCFA)</label>
+            <label className="mb-1 block text-sm font-medium text-ink">Montant (XOF)</label>
             <input
               name="amount"
               type="number"

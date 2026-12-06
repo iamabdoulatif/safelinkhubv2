@@ -39,7 +39,7 @@ export function authorizationsCsv(detailHeader: string, rows: AuthorizationCsvRo
       "Téléphone",
       detailHeader,
       "Routeur",
-      "Montant FCFA",
+      "Montant XOF",
       "Moyen",
       "Statut",
     ].join(";"),

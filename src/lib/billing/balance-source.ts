@@ -2,8 +2,8 @@
 // actions, la garde de provisionHotspotStack et les tests.
 
 /**
- * Choisit la source de débit d'un service payant vendu à la fois en FCFA et en
- * Safecoins : le PORTEFEUILLE FCFA d'abord, les Safecoins seulement s'il ne
+ * Choisit la source de débit d'un service payant vendu à la fois en XOF et en
+ * Safecoins : le PORTEFEUILLE XOF d'abord, les Safecoins seulement s'il ne
  * couvre pas le montant.
  *
  * Pourquoi le portefeuille d'abord : c'est de l'argent déjà converti, sans
@@ -17,14 +17,14 @@
  * l'auto-setup quand rien n'a été payé d'avance — ne puissent pas diverger.
  * Ils ont divergé : le débit d'exécution testait la seule EXISTENCE d'un compte
  * Safecoin et ignorait alors complètement le portefeuille, bloquant une org qui
- * avait pourtant de quoi payer en FCFA.
+ * avait pourtant de quoi payer en XOF.
  *
  * Renvoie `null` quand aucun des deux soldes ne suffit.
  */
 export function pickBalanceSource(input: {
-  /** Solde du portefeuille, en FCFA. */
+  /** Solde du portefeuille, en XOF. */
   walletFcfa: number;
-  /** Prix du service, en FCFA. */
+  /** Prix du service, en XOF. */
   amountFcfa: number;
   /** Solde Safecoin, en centimes de SC. */
   safecoinScCents: number;
