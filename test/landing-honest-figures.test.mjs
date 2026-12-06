@@ -47,9 +47,10 @@ test("la requête de la landing ne touche à aucune recette", async () => {
 
 test("le compte des opérateurs et sa légende sortent de la même liste", async () => {
   // Le hero a affiché « 5 » sous une légende qui n'en nommait que quatre :
-  // WALLET_PAYMENT_METHODS inclut la carte bancaire.
+  // la carte du portefeuille est retirée, puis nommée une seule fois.
   const stats = await read("src/lib/landing/platform-stats.ts");
   assert.match(stats, /filter\(\(m\) => m\.id !== "card"\)/);
+  assert.match(stats, /"Djamo",\s*"Visa \/ Mastercard",/);
   const hero = await read("src/components/landing/Hero.tsx");
   assert.match(hero, /stats\.mobileMoney\.length/);
   assert.match(hero, /stats\.mobileMoney\.join/);

@@ -76,7 +76,7 @@ export const fr = {
       trial: "Essai offert",
       trialValue: (days: number) => `${days} jours`,
       trialSub: "accès distant, rien à payer",
-      mobileMoney: "Mobile money",
+      mobileMoney: "Moyens de paiement",
     },
     console: {
       title: "Parc de routeurs",
