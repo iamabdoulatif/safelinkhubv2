@@ -9,8 +9,8 @@ function fcfa(n: number): string {
 /**
  * Carte « Solde GeniusPay » (lecture seule). Affichée uniquement quand l'org a
  * un compte GeniusPay activé. Lit GET /account/balance côté serveur — aucune
- * clé n'atteint le navigateur, aucun retrait n'est déclenché (l'API Payouts de
- * GeniusPay est encore en bêta). Le retrait se fait dans l'interface GeniusPay.
+ * clé n'atteint le navigateur. Les retraits passent par le wallet payout
+ * (section « Retrait des gains », PayoutSection) ou par l'interface GeniusPay.
  */
 export default async function GeniusBalanceCard() {
   const res = await getGeniusPayBalance();
@@ -23,8 +23,9 @@ export default async function GeniusBalanceCard() {
         <h2 className="font-display text-lg font-bold text-ink">Solde GeniusPay</h2>
       </div>
       <p className="mt-1 text-sm text-ink-soft">
-        Gains encaissés sur votre compte marchand GeniusPay. Le retrait se fait
-        depuis GeniusPay — SafeLinkHub ne touche jamais ces fonds.
+        Gains encaissés sur votre compte marchand GeniusPay — SafeLinkHub ne
+        touche jamais ces fonds. Pour les retirer, alimentez votre wallet payout
+        dans GeniusPay puis utilisez « Retrait des gains » ci-dessous.
       </p>
 
       {!res.ok ? (

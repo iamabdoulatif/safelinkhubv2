@@ -447,9 +447,31 @@ alter table captive_templates
   // Secret du webhook GeniusPay v4 par org (confirmation instantanée des
   // paiements Orange/MTN/Moov). Miroir : scripts/add-payment-gateway-v4-webhook-secret.sql.
   { id: "0035_payment_gateway_v4_webhook_secret", sql: `alter table payment_gateways add column if not exists webhook_secret_v4_encrypted text;` },
+  // Retrait des gains (GeniusPay Payouts) : clé pk_payout_ par org + historique.
+  // Miroir : scripts/add-org-payouts.sql.
+  { id: "0036_org_payouts", sql: `
+alter table payment_gateways add column if not exists payout_key_encrypted text;
+create table if not exists org_payouts (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organizations(id) on delete cascade,
+  amount_fcfa integer not null,
+  fee_fcfa integer,
+  phone text not null,
+  operator text not null,
+  beneficiary_name text,
+  status text not null default 'submitting',
+  provider_payout_id text,
+  failure_reason text,
+  requested_by uuid references users(id) on delete set null,
+  created_at timestamp not null default now(),
+  updated_at timestamp not null default now(),
+  completed_at timestamp
+);
+create index if not exists org_payouts_org_created_idx on org_payouts (org_id, created_at);
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0036_portal_customers", sql: `
+  { id: "0037_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,
