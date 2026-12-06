@@ -68,7 +68,7 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
   {
     group: "SasPay (agrégateur)",
     description:
-      "Agrégateur CI (MTN push USSD, Moov, Orange, Wave). Init sur api.saspay.me ; Wave/Orange redirigent vers pay.saspay.me — joignables avant connexion.",
+      "Agrégateur CI (MTN push USSD, Moov, Orange, Wave). Init sur api.saspay.me (côté serveur) ; pages SasPay (saspay.me, checkout.saspay.me) joignables avant connexion, adresses épinglées. Wave/Orange redirigent ensuite vers leurs propres domaines (groupes Wave / Orange Money).",
     hosts: ["saspay.me", "*.saspay.me"],
   },
   {
@@ -236,6 +236,11 @@ export const WALLED_GARDEN_ADDRESS_LIST = "safelinkhub-walled-garden";
 const PINNED_PAYMENT_HOSTS: Record<string, string[]> = {
   "*.wave.com": ["pay.wave.com", "qr.pay.wave.com", "api.wave.com"],
   "wave.com": ["wave.com"],
+  // SasPay : serveurs dédiés (169.58.74.205 site/app/checkout, 141.95.162.168
+  // API OVH), pas un CDN partagé → épinglage sans ouvrir d'autres sites.
+  // (pay.saspay.me n'existe pas en DNS au 06/12/2026.)
+  "*.saspay.me": ["app.saspay.me", "checkout.saspay.me", "api.saspay.me"],
+  "saspay.me": ["saspay.me"],
 };
 
 /** Adresses IPv4 des hôtes épinglés non décochés (échecs de résolution ignorés). */
