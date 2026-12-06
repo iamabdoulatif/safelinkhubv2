@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CreditCard } from "lucide-react";
 import { listPaymentGateways } from "@/lib/payment-gateways/actions";
 import { getSession } from "@/lib/auth/session";
-import { PROVIDERS } from "@/lib/payment-gateways/providers";
+import type { Provider } from "@/lib/payment-gateways/providers";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers } from "@/lib/db/schema";
@@ -15,6 +15,9 @@ import {
 import GatewayCard from "./GatewayCard";
 import PaymentRoutes from "./PaymentRoutes";
 import ZoneGateways from "./ZoneGateways";
+
+/** Celles du portail d'abord, les retraits seulement ensuite. */
+const MERCHANT_ORDER: Provider[] = ["genius_pay", "saspay", "paystack", "pawapay"];
 
 export default async function PaymentGatewaysPage() {
   const gateways = await listPaymentGateways();
@@ -73,13 +76,12 @@ export default async function PaymentGatewaysPage() {
 
       <h2 className="mt-8 font-display text-lg font-bold text-ink">Passerelles marchandes</h2>
       <p className="mt-1 text-sm text-ink-soft">
-        Paystack, Genius Pay, PawaPay et SasPay sont des agrégateurs : chacun
-        couvre déjà Wave, Orange Money, Moov Money, MTN MoMo et carte bancaire en
-        interne — inutile de configurer ces canaux séparément.
+        Genius Pay et SasPay encaissent au portail ; Paystack et PawaPay servent
+        aux retraits seulement. Touchez une passerelle pour saisir ses clés.
       </p>
 
-      <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {PROVIDERS.map((provider) => {
+      <div className="mt-4 divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper">
+        {MERCHANT_ORDER.map((provider) => {
           const g = byProvider.get(provider);
           return (
             <GatewayCard
@@ -108,8 +110,8 @@ export default async function PaymentGatewaysPage() {
         <strong>SasPay</strong> sont branchés au portail captif : une fois activés
         avec vos clés, l&apos;achat d&apos;un forfait déclenche un vrai paiement,
         puis le code d&apos;accès est créé sur le routeur et envoyé par SMS.
-        Pour l&apos;encaissement, Paystack et PawaPay restent des maquettes
-        d&apos;interface (aucun débit) ; ils servent déjà aux retraits.
+        Paystack et PawaPay n&apos;encaissent pas au portail ; ils servent aux
+        retraits.
       </p>
     </div>
   );
