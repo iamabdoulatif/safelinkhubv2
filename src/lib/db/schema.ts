@@ -622,6 +622,9 @@ export const orgPayouts = pgTable(
     provider: text("provider").notNull().default("genius_pay"),
     countryCode: text("country_code").notNull().default("CI"),
     currency: text("currency").notNull().default("XOF"),
+    // "withdrawal" = vers le mobile money de l'org ; "wallet_topup" = vers le
+    // numéro de réception SafeLinkHub, crédité au portefeuille FCFA au succès.
+    purpose: text("purpose").notNull().default("withdrawal"),
     beneficiaryName: text("beneficiary_name"),
     status: text("status").notNull().default("submitting"),
     providerPayoutId: text("provider_payout_id"),

@@ -113,7 +113,7 @@ export default async function PayoutSection() {
               ))}
             </div>
             {panel.mfaEnabled ? (
-              <PayoutForm providers={panel.providers.map((p) => p.provider)} />
+              <PayoutForm providers={panel.providers.map((p) => p.provider)} topupProviders={panel.topupProviders} />
             ) : (
               <div className="border border-warn bg-warn/10 p-4 text-sm text-ink rounded-xl">
                 <p className="font-semibold">Double authentification requise</p>
@@ -144,7 +144,9 @@ export default async function PayoutSection() {
                     <Tr key={p.id}>
                       <Td>{at(p.createdAt)}</Td>
                       <Td>
-                        {payoutMethodLabel(p.provider, p.countryCode, p.operator)} · {p.phone}
+                        {p.purpose === "wallet_topup"
+                          ? "Recharge portefeuille SafeLinkHub"
+                          : `${payoutMethodLabel(p.provider, p.countryCode, p.operator)} · ${p.phone}`}
                         <span className="block text-xs text-ink-soft">
                           via {PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider}
                         </span>

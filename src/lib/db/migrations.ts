@@ -502,4 +502,8 @@ alter table org_payouts
   add column if not exists country_code text not null default 'CI',
   add column if not exists currency text not null default 'XOF';
 `.trim() },
+  // Recharge du portefeuille SafeLinkHub depuis les gains. Miroir : scripts/add-payout-purpose.sql.
+  { id: "0040_payout_purpose", sql: `
+alter table org_payouts add column if not exists purpose text not null default 'withdrawal';
+`.trim() },
 ];
