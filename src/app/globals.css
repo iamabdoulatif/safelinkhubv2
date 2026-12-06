@@ -398,8 +398,13 @@ body {
     transform: translateY(0);
   }
 }
+/* `backwards`, pas `both` : une fois l'animation finie, aucun `transform` ne
+   reste sur l'élément. Un transform résiduel (même translateY(0)) fait du
+   conteneur la référence de tout `position: fixed` descendant — les fiches
+   « plein écran » s'ouvraient alors en haut d'une longue page, et le téléphone
+   ne montrait qu'un grand vide blanc (Accès distant, déc. 2026). */
 .animate-fade-in-up {
-  animation: fade-in-up 0.5s ease-out both;
+  animation: fade-in-up 0.5s ease-out backwards;
 }
 
 /* Variante utilisée par le wizard router-setup (montée + fondu plus amples) —
@@ -416,7 +421,7 @@ body {
   }
 }
 .animate-fade-slide-up {
-  animation: fade-slide-up 0.45s ease-out both;
+  animation: fade-slide-up 0.45s ease-out backwards;
 }
 
 @keyframes fade-in {
@@ -442,7 +447,7 @@ body {
   }
 }
 .animate-scale-in {
-  animation: scale-in 0.35s ease-out both;
+  animation: scale-in 0.35s ease-out backwards;
 }
 
 /* Dépliage d'un groupe de la barre latérale. 160 ms : assez pour que l'œil
@@ -477,7 +482,7 @@ body {
   }
 }
 .animate-slide-in-right {
-  animation: slide-in-right 0.4s ease-out both;
+  animation: slide-in-right 0.4s ease-out backwards;
 }
 
 @keyframes slide-in-left {
@@ -491,7 +496,7 @@ body {
   }
 }
 .animate-slide-in-left {
-  animation: slide-in-left 0.4s ease-out both;
+  animation: slide-in-left 0.4s ease-out backwards;
 }
 
 /* Stagger delays */
