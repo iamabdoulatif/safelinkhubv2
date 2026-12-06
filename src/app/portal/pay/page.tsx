@@ -22,7 +22,7 @@ import {
   portalThemeSearch,
 } from "@/lib/portal/theme";
 import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
-import { resolvePortalGateway } from "@/lib/portal/router-gateway";
+import { availablePortalGateways, resolvePortalGateway } from "@/lib/portal/router-gateway";
 import PayGate from "./PayGate";
 import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
@@ -119,13 +119,12 @@ export default async function PortalPayPage({
   // Clé GeniusPay v4 (Djamo) ou passerelle saspay de la zone → les apps
   // opérateur (Orange/MTN/Moov) s'ouvrent.
   const hasV4 = Boolean(order.orgId && (await getOrgGeniusV4Key(order.orgId)));
-  const operatorsV4 = Boolean(
-    order.orgId &&
-      (hasV4 ||
-        // Zone SasPay : MTN/Moov y restent (push direct) → préparés au
-        // tap, jamais d'avance (sinon push pour un opérateur non choisi).
-        (await resolvePortalGateway(order.orgId, order.routerId)) === "saspay"),
-  );
+  const gateway = order.orgId ? await resolvePortalGateway(order.orgId, order.routerId) : null;
+  const available = order.orgId ? await availablePortalGateways(order.orgId) : new Set();
+  // Zone SasPay : MTN/Moov y restent (push direct) → préparés au tap, jamais
+  // d'avance (sinon push pour un opérateur non choisi).
+  const operatorsV4 = Boolean(order.orgId && (hasV4 || gateway === "saspay"));
+  const card = gateway !== "saspay" || available.has("genius_pay");
 
   return (
     <Shell>
@@ -145,6 +144,7 @@ export default async function PortalPayPage({
         theme={theme}
         operatorsV4={operatorsV4}
         djamo={hasV4}
+        card={card}
       />
     </Shell>
   );

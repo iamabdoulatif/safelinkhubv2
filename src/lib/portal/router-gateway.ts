@@ -37,7 +37,9 @@ export function pickPortalGateway(
  * MTN/Moov restent chez SasPay : push direct sur le téléphone (PIN, sans
  * internet). Chez Genius Pay ils n'ont AUCUNE route directe — MTN passe par
  * Paystack, Moov par PAL (rails CI relevés le 06/12/2026) : page web, pas
- * d'app. SasPay garde aussi Wave. Djamo n'existe que chez Genius Pay.
+ * d'app. SasPay garde aussi Wave. Djamo n'existe que chez Genius Pay, et la
+ * carte aussi : SasPay ne prend pas les cartes (« Opérateur non pris en
+ * charge » au portail avant ce correctif).
  */
 export function operatorGoesToGenius(
   gateway: PortalGateway | null,
@@ -46,9 +48,56 @@ export function operatorGoesToGenius(
 ): boolean {
   return (
     gateway === "saspay" &&
-    (method === "orange_money" || method === "djamo") &&
+    (method === "orange_money" || method === "djamo" || method === "card") &&
     available.has("genius_pay")
   );
+}
+
+/** Moyens proposés au portail captif, dans l'ordre d'affichage. */
+export const PORTAL_METHODS = [
+  { id: "wave", label: "Wave", logo: "/payment/wave.png" },
+  { id: "orange_money", label: "Orange Money", logo: "/payment/orange.png" },
+  { id: "mtn_money", label: "MTN MoMo", logo: "/payment/mtn-momo.png" },
+  { id: "moov_money", label: "Moov Money", logo: "/payment/moov.png" },
+  { id: "djamo", label: "Djamo", logo: "/payment/djamo.png" },
+  { id: "card", label: "Visa / Mastercard", logo: "/payment/mastercard.svg" },
+] as const;
+
+/** Ce que vit le client au portail : l'app s'ouvre, PIN poussé sur le
+ *  téléphone, code USSD à composer avant, page web, page carte, ou rien. */
+export type PortalExperience = "app" | "push" | "code" | "web" | "card" | "none";
+
+/**
+ * Qui encaisse `method` dans une zone dont la passerelle effective est
+ * `zoneGateway`, et ce que voit le client. Miroir de /api/portal/[slug]/pay :
+ * à garder aligné si le routage y change.
+ */
+export function portalRoute(
+  zoneGateway: PortalGateway | null,
+  method: string,
+  available: ReadonlySet<PortalGateway>,
+  hasGeniusV4: boolean,
+): { via: PortalGateway | null; experience: PortalExperience } {
+  if (!zoneGateway) return { via: null, experience: "none" };
+  const via = operatorGoesToGenius(zoneGateway, method, available) ? "genius_pay" : zoneGateway;
+  if (via === "saspay") {
+    const exp: Record<string, PortalExperience> = {
+      wave: "app",
+      orange_money: "code",
+      mtn_money: "push",
+      moov_money: "push",
+    };
+    return { via, experience: exp[method] ?? "none" };
+  }
+  const exp: Record<string, PortalExperience> = {
+    wave: "app",
+    orange_money: hasGeniusV4 ? "app" : "web",
+    mtn_money: "web",
+    moov_money: "web",
+    djamo: hasGeniusV4 ? "app" : "none",
+    card: "card",
+  };
+  return { via, experience: exp[method] ?? "none" };
 }
 
 /** Passerelles du portail activées ET configurées pour l'org. */

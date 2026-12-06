@@ -45,7 +45,7 @@ export const en: Dictionary = {
   },
   announce: {
     trial: (days: number) => `Free trial: ${days} days of remote access`,
-    detail: " — no card required, from the moment you sign up.",
+    detail: " — nothing to pay, from the moment you sign up.",
     cta: "Get started",
     socials: "Social networks",
   },
@@ -58,7 +58,7 @@ export const en: Dictionary = {
     emailPlaceholder: "you@your-network.ci",
     submit: "See your network",
     microcopy: (days: number) =>
-      `Free plan · ${days} days of remote access included · no card required`,
+      `Free plan · ${days} days of remote access included · nothing to pay at sign-up`,
     watch: "See the dashboard in 60 seconds",
     routerAlt: "MikroTik hAP ax³ router monitored by SafeLinkHub",
     film: [
@@ -74,8 +74,8 @@ export const en: Dictionary = {
       sessionsSub: "on reachable routers only",
       trial: "Free trial",
       trialValue: (days: number) => `${days} days`,
-      trialSub: "remote access, no card required",
-      mobileMoney: "Mobile money",
+      trialSub: "remote access, nothing to pay",
+      mobileMoney: "Payment methods",
     },
     console: {
       title: "Router fleet",
@@ -149,38 +149,16 @@ export const en: Dictionary = {
     done: "Router ready to sell",
   },
   payments: {
-    aria: "Mobile money collection",
+    aria: "Payment methods and withdrawals",
     eyebrow: "Payments",
-    titleA: "Four operators, ",
-    titleMark: "one single flow",
-    lead: "Your customers pay with what they already have in their pocket. You keep a single revenue ledger.",
-    preview: "Console preview",
-    example: "Example",
-    delivered: "Voucher sent",
-    reconciled:
-      "Automatic reconciliation: every payment is tied to the plan it unlocks.",
-    operators: [
-      {
-        name: "Orange Money",
-        detail:
-          "Collected straight from the captive portal. The plan activates as soon as the operator confirms, with no intervention.",
-      },
-      {
-        name: "MTN MoMo",
-        detail:
-          "Same journey, same reconciliation. Every transaction is matched to the voucher it paid for.",
-      },
-      {
-        name: "Wave",
-        detail:
-          "Wave's lower fees flow straight to your margin: the amount reaching your dashboard is the net one.",
-      },
-      {
-        name: "Moov Money",
-        detail:
-          "Full coverage of all four Ivorian operators, with no intermediary aggregator to pay.",
-      },
-    ],
+    title: "Your customers pay their way.",
+    marker: "their way",
+    lead: "On the Wi-Fi portal, customers pick how to pay: their operator's app opens, they confirm, and their voucher activates on its own.",
+    collectTitle: "Collected at the portal",
+    collectNote: "Mobile money, Djamo or Visa / Mastercard bank card (secure 3-D Secure page).",
+    payoutTitle: "Withdrawals for operators",
+    payoutNote: "Withdraw your earnings whenever you like, to your mobile money or your Djamo card (Visa).",
+    card: "Bank card",
   },
   process: {
     aria: "How it works",
@@ -275,7 +253,7 @@ export const en: Dictionary = {
   finalCta: {
     aria: "Create an account",
     title: "Turn your network into a business you control.",
-    lead: "Start for free. No card required, no commitment.",
+    lead: "Start for free. No payment at sign-up, no commitment.",
     primary: "Create my SafeLinkHub space",
     secondary: "Request a demo",
   },
@@ -499,7 +477,7 @@ export const en: Dictionary = {
       perks: [
         "WinBox, WebFig, SSH/SFTP & MikHmon included",
         "Unlimited WiFi vouchers",
-        "No card required",
+        "No payment at sign-up",
       ],
       cta: "Start for free",
     },
@@ -713,7 +691,7 @@ export const en: Dictionary = {
     categoriesLead: "The subjects covered today, and how many guides each one has.",
     categoryCount: (n) => `${n} guide${n > 1 ? "s" : ""}`,
     ctaTitle: "Ready to set up your first hotspot?",
-    ctaText: "Create your account: thirty days of remote access are on us, no card required.",
+    ctaText: "Create your account: thirty days of remote access are on us, nothing to pay.",
     ctaButton: "Start for free",
     coursesTitle: "Paths",
     coursesEmpty: "The first paths are on their way. In the meantime, the articles below cover the essentials.",
