@@ -300,7 +300,7 @@ export default function GatewayCard({
             className="field w-full"
           />
           <p className="mt-1 text-xs text-ink-soft">
-            {PAYOUT_KEY_COPY[provider].hint} Sert à la section « Retrait des gains » plus bas. Laissez
+            {PAYOUT_KEY_COPY[provider].hint} Sert aux retraits (Finances → Solde flottant). Laissez
             vide pour conserver, « - » pour l&apos;effacer.
           </p>
         </div>
