@@ -23,7 +23,7 @@ export type OrgSaspayCreds = { apiKey: string };
 const PROD_BASE = "https://api.saspay.me/api/v1";
 const SANDBOX_BASE = "https://sandbox-api.saspay.me/api/v1";
 
-function baseUrl(apiKey: string): string {
+export function baseUrl(apiKey: string): string {
   const override = process.env.SASPAY_BASE_URL?.replace(/\/+$/, "");
   if (override) return override;
   return apiKey.startsWith("sk_test_") ? SANDBOX_BASE : PROD_BASE;

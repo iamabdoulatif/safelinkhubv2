@@ -14,53 +14,11 @@
 //    des paiements créés avec purpose: "payout").
 //  - Aucun webhook payout documenté en Live → suivi par GET /v2/payouts/{id}.
 
-import { and, eq } from "drizzle-orm";
-import { getDb } from "@/lib/db";
-import { paymentGateways } from "@/lib/db/schema";
-import { decryptSecret } from "@/lib/mikrotik/crypto";
-
 const BASE_URL = "https://api.geniuspay.ci/v2";
-
-export const PAYOUT_OPERATORS = [
-  { id: "orange_money", label: "Orange Money" },
-  { id: "mtn_money", label: "MTN MoMo" },
-  { id: "moov_money", label: "Moov Money" },
-  { id: "wave", label: "Wave" },
-] as const;
-export type PayoutOperator = (typeof PAYOUT_OPERATORS)[number]["id"];
 
 /** Statuts finaux de la doc (failed = montant recrédité au wallet). */
 export const FINAL_PAYOUT_STATUSES = new Set(["succeeded", "failed", "cancelled", "reversed"]);
 export const PAYOUT_KEY_RE = /^pk_payout_\S+$/;
-
-/** Clé payout de l'org (GeniusPay activé + clé renseignée), sinon null. */
-export async function getOrgPayoutKey(orgId: string): Promise<string | null> {
-  const [row] = await getDb()
-    .select({ enc: paymentGateways.payoutKeyEncrypted })
-    .from(paymentGateways)
-    .where(
-      and(
-        eq(paymentGateways.orgId, orgId),
-        eq(paymentGateways.provider, "genius_pay"),
-        eq(paymentGateways.enabled, true),
-      ),
-    )
-    .limit(1);
-  if (!row?.enc) return null;
-  try {
-    return decryptSecret(row.enc);
-  } catch {
-    return null;
-  }
-}
-
-/** Numéro ivoirien → « +225XXXXXXXXXX », sinon null. Pure (testée). */
-export function normalizeCiPhone(raw: string): string | null {
-  let d = raw.replace(/\D/g, "");
-  if (d.startsWith("00")) d = d.slice(2);
-  if (d.length === 10) d = `225${d}`;
-  return /^225\d{10}$/.test(d) ? `+${d}` : null;
-}
 
 export type PayoutRecord = {
   id: string;
@@ -171,18 +129,28 @@ async function call(
  */
 export async function createPayout(
   key: string,
-  input: { reference: string; amountFcfa: number; phone: string; operator: PayoutOperator; name?: string },
+  input: {
+    reference: string;
+    amount: number;
+    currency: string;
+    countryCode: string;
+    phone: string;
+    operator: string;
+    /** "card" = carte Djamo (beneficiary.type "djamo", sans opérateur). */
+    kind: "mobile_money" | "card";
+    name?: string;
+  },
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true; payout: PayoutRecord } | { ok: false; error: string; ambiguous: boolean }> {
   const body = {
     reference: input.reference,
-    amount: Math.round(input.amountFcfa),
-    currency: "XOF",
+    amount: Math.round(input.amount),
+    currency: input.currency,
     beneficiary: {
-      type: "mobile_money",
-      country_code: "CI",
+      type: input.kind === "card" ? "djamo" : "mobile_money",
+      country_code: input.countryCode,
       phone_number: input.phone,
-      operator: input.operator,
+      ...(input.kind === "card" ? {} : { operator: input.operator }),
       ...(input.name ? { name: input.name } : {}),
     },
     idempotency_key: input.reference,

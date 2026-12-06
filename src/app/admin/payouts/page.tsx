@@ -1,13 +1,13 @@
 import { listPayoutsForReview } from "@/lib/payment-gateways/payout-actions";
-import { PAYOUT_OPERATORS } from "@/lib/payment-gateways/geniuspay-payout";
+import { formatPayoutAmount, PAYOUT_PROVIDER_LABELS, payoutMethodLabel, type PayoutProviderId } from "@/lib/payment-gateways/payout-catalog";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
 import DecideButtons from "./DecideButtons";
 
 export const dynamic = "force-dynamic";
 
-const fcfa = (n: number) => `${n.toLocaleString("fr-FR")} FCFA`;
 const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" });
-const op = (id: string) => PAYOUT_OPERATORS.find((o) => o.id === id)?.label ?? id;
+const dest = (p: { provider: string; countryCode: string; operator: string; phone: string }) =>
+  `${payoutMethodLabel(p.provider, p.countryCode, p.operator)} ${p.countryCode} · ${p.phone} (${PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider})`;
 
 /** File d'approbation des retraits à score élevé + derniers retraits du parc. Superadmin. */
 export default async function PayoutsReviewPage() {
@@ -45,8 +45,8 @@ export default async function PayoutsReviewPage() {
                 <Tr key={p.id}>
                   <Td>{at(p.createdAt)}</Td>
                   <Td>{p.orgName}</Td>
-                  <Td>{op(p.operator)} · {p.phone}</Td>
-                  <Td numeric>{fcfa(p.amountFcfa)}</Td>
+                  <Td>{dest(p)}</Td>
+                  <Td numeric>{formatPayoutAmount(p.amountFcfa, p.currency)}</Td>
                   <Td>
                     <span className="font-semibold text-err">{p.riskScore}/100</span>
                     <ul className="mt-1 text-xs text-ink-soft">
@@ -79,8 +79,8 @@ export default async function PayoutsReviewPage() {
               <Tr key={p.id}>
                 <Td>{at(p.createdAt)}</Td>
                 <Td>{p.orgName}</Td>
-                <Td>{op(p.operator)} · {p.phone}</Td>
-                <Td numeric>{fcfa(p.amountFcfa)}</Td>
+                <Td>{dest(p)}</Td>
+                <Td numeric>{formatPayoutAmount(p.amountFcfa, p.currency)}</Td>
                 <Td>{p.riskScore ?? "—"}</Td>
                 <Td>
                   {p.status}

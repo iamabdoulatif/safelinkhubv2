@@ -1,13 +1,17 @@
 import { ArrowUpFromLine, TriangleAlert } from "lucide-react";
 import { getPayoutPanel } from "@/lib/payment-gateways/payout-actions";
-import { PAYOUT_OPERATORS } from "@/lib/payment-gateways/geniuspay-payout";
+import {
+  formatPayoutAmount,
+  PAYOUT_PROVIDER_LABELS,
+  payoutMethodLabel,
+  type PayoutProviderId,
+} from "@/lib/payment-gateways/payout-catalog";
 import { Table, Th, Tr, Td } from "@/components/ui/Table";
 import PayoutForm from "./PayoutForm";
 import CancelPayoutButton from "./CancelPayoutButton";
 
 const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" });
 
-const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(Math.round(n))} FCFA`;
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   awaiting_approval: { label: "En vérification", cls: "text-warn" },
@@ -20,10 +24,10 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   failed: { label: "Échoué (recrédité)", cls: "text-err" },
   cancelled: { label: "Annulé", cls: "text-err" },
   reversed: { label: "Annulé (reversé)", cls: "text-err" },
-  unknown: { label: "À vérifier dans GeniusPay", cls: "text-warn" },
+  unknown: { label: "À vérifier chez le fournisseur", cls: "text-warn" },
 };
 
-/** Section « Retrait des gains » (GeniusPay Payouts). Admins seulement. */
+/** Section « Retrait des gains » (GeniusPay, PawaPay, SasPay, Paystack). Admins seulement. */
 export default async function PayoutSection() {
   const panel = await getPayoutPanel();
   if (!panel) return null; // pas la capacité « billing »
@@ -35,36 +39,51 @@ export default async function PayoutSection() {
         <h2 className="font-display text-lg font-bold text-ink">Retrait des gains</h2>
       </div>
       <p className="mt-1 text-sm text-ink-soft">
-        Envoyez l&apos;argent de votre wallet payout GeniusPay vers votre mobile money. Les fonds
-        partent de VOTRE compte GeniusPay : SafeLinkHub ne fait que transmettre la demande.
+        Envoyez l&apos;argent de votre compte de paiement vers un mobile money ou une carte Djamo,
+        dans les pays couverts par le fournisseur choisi. Les fonds partent de VOTRE compte chez le
+        fournisseur : SafeLinkHub ne fait que transmettre la demande.
       </p>
 
       {!panel.configured ? (
         <p className="mt-3 border border-line bg-clay px-4 py-3 text-sm text-ink rounded-xl">
-          Ajoutez votre <strong>clé Payout</strong> (<code>pk_payout_…</code>, dash.geniuspay.ci → Payout)
-          dans la carte Genius Pay ci-dessus pour retirer vos gains d&apos;ici.
+          Renseignez une <strong>clé de retrait</strong> dans une des cartes ci-dessus (Genius Pay,
+          PawaPay, SasPay ou Paystack) pour retirer vos gains d&apos;ici.
         </p>
       ) : (
         <>
           <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_2fr]">
-            <div className="border border-ok bg-ok/5 p-4 rounded-xl">
-              <p className="font-mono text-xs font-bold uppercase tracking-widest text-ok">Wallet payout</p>
-              <p className="mt-2 font-display text-2xl font-extrabold text-ink">
-                {panel.available !== null ? fcfa(panel.available) : "—"}
-              </p>
-              {panel.balanceError ? (
-                <p className="mt-1 flex items-center gap-1.5 text-xs text-warn">
-                  <TriangleAlert aria-hidden="true" className="h-3.5 w-3.5" /> {panel.balanceError}
-                </p>
-              ) : (
-                <p className="mt-1 text-xs text-ink-soft">
-                  Alimenté depuis votre tableau de bord GeniusPay, ou par vos ventes si l&apos;option
-                  « Verser mes ventes… » est cochée ci-dessus. Les frais de retrait sont déduits par GeniusPay.
-                </p>
-              )}
+            <div className="space-y-3">
+              {panel.providers.map((p) => (
+                <div key={p.provider} className="border border-ok bg-ok/5 p-4 rounded-xl">
+                  <p className="font-mono text-xs font-bold uppercase tracking-widest text-ok">
+                    Solde {PAYOUT_PROVIDER_LABELS[p.provider]}
+                  </p>
+                  {p.balances.length ? (
+                    p.balances.map((b) => (
+                      <p key={b.currency} className="mt-1 font-display text-xl font-extrabold text-ink">
+                        {formatPayoutAmount(Math.round(b.amount), b.currency)}
+                      </p>
+                    ))
+                  ) : (
+                    <p className="mt-1 font-display text-xl font-extrabold text-ink">—</p>
+                  )}
+                  {p.error ? (
+                    <p className="mt-1 flex items-center gap-1.5 text-xs text-warn">
+                      <TriangleAlert aria-hidden="true" className="h-3.5 w-3.5" /> {p.error}
+                    </p>
+                  ) : (
+                    p.provider === "genius_pay" && (
+                      <p className="mt-1 text-xs text-ink-soft">
+                        Wallet payout : alimenté depuis votre tableau de bord GeniusPay, ou par vos ventes si
+                        l&apos;option « Verser mes ventes… » est cochée ci-dessus.
+                      </p>
+                    )
+                  )}
+                </div>
+              ))}
             </div>
             {panel.mfaEnabled ? (
-              <PayoutForm operators={PAYOUT_OPERATORS.map((o) => ({ id: o.id, label: o.label }))} />
+              <PayoutForm providers={panel.providers.map((p) => p.provider)} />
             ) : (
               <div className="border border-warn bg-warn/10 p-4 text-sm text-ink rounded-xl">
                 <p className="font-semibold">Double authentification requise</p>
@@ -95,10 +114,13 @@ export default async function PayoutSection() {
                     <Tr key={p.id}>
                       <Td>{at(p.createdAt)}</Td>
                       <Td>
-                        {PAYOUT_OPERATORS.find((o) => o.id === p.operator)?.label ?? p.operator} · {p.phone}
+                        {payoutMethodLabel(p.provider, p.countryCode, p.operator)} · {p.phone}
+                        <span className="block text-xs text-ink-soft">
+                          via {PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider}
+                        </span>
                       </Td>
-                      <Td numeric>{fcfa(p.amountFcfa)}</Td>
-                      <Td numeric>{p.feeFcfa !== null ? fcfa(p.feeFcfa) : "—"}</Td>
+                      <Td numeric>{formatPayoutAmount(p.amountFcfa, p.currency)}</Td>
+                      <Td numeric>{p.feeFcfa !== null ? formatPayoutAmount(p.feeFcfa, p.currency) : "—"}</Td>
                       <Td>
                         <span className={st.cls}>{st.label}</span>
                         {p.status === "scheduled" && p.releaseAt && (

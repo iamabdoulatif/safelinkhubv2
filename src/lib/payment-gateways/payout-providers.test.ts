@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { findPayoutDestination, normalizePayoutPhone, PAYOUT_CATALOG } from "./payout-catalog";
+import {
+  mapPawapayStatus,
+  mapPaystackStatus,
+  mapSaspayStatus,
+  pickPaystackBank,
+  sendPayout,
+  sumBalances,
+  type PayoutTarget,
+} from "./payout-providers";
+
+const country = (p: keyof typeof PAYOUT_CATALOG, iso2: string) => PAYOUT_CATALOG[p].find((c) => c.iso2 === iso2)!;
+
+test("numéros : local, +indicatif, 00indicatif ; 0 initial gardé en CI/BJ, retiré ailleurs", () => {
+  const ci = country("pawapay", "CI");
+  assert.equal(normalizePayoutPhone("07 00 00 00 00", ci), "+2250700000000");
+  assert.equal(normalizePayoutPhone("+225 05 01 02 03 04", ci), "+2250501020304");
+  assert.equal(normalizePayoutPhone("00225 0102030405", ci), "+2250102030405");
+  assert.equal(normalizePayoutPhone("0700", ci), null);
+  const sn = country("pawapay", "SN");
+  assert.equal(normalizePayoutPhone("77 000 00 00", sn), "+221770000000");
+  assert.equal(normalizePayoutPhone("+221 77 000 00 00", sn), "+221770000000");
+  const gh = country("paystack", "GH");
+  assert.equal(normalizePayoutPhone("055 123 4987", gh), "+233551234987");
+});
+
+test("catalogue : chaque pays a une devise et des codes uniques par fournisseur", () => {
+  for (const [provider, countries] of Object.entries(PAYOUT_CATALOG)) {
+    for (const c of countries) {
+      assert.match(c.currency, /^[A-Z]{3}$/, `${provider} ${c.iso2}`);
+      assert.equal(new Set(c.methods.map((m) => m.id)).size, c.methods.length, `${provider} ${c.iso2}`);
+    }
+  }
+  assert.equal(findPayoutDestination("genius_pay", "CI", "djamo")?.method.kind, "card");
+  assert.equal(findPayoutDestination("paystack", "CI", "wave"), null); // Paystack ne vire pas en XOF
+});
+
+test("statuts fournisseurs → statuts normalisés", () => {
+  assert.equal(mapPawapayStatus("COMPLETED"), "succeeded");
+  assert.equal(mapPawapayStatus("ENQUEUED"), "processing");
+  assert.equal(mapSaspayStatus("SUCCESS"), "succeeded");
+  assert.equal(mapSaspayStatus("CANCELLED"), "cancelled");
+  assert.equal(mapPaystackStatus("success").status, "succeeded");
+  assert.equal(mapPaystackStatus("otp").status, "processing");
+  assert.match(mapPaystackStatus("otp").reason ?? "", /OTP/);
+});
+
+test("soldes additionnés par devise ; Paystack en sous-unités", () => {
+  assert.deepEqual(
+    sumBalances([{ currency: "XOF", balance: "1000" }, { currency: "XOF", balance: "500.5" }, { currency: "XAF", balance: "20" }], "balance"),
+    [{ currency: "XOF", amount: 1500.5 }, { currency: "XAF", amount: 20 }],
+  );
+  assert.deepEqual(sumBalances([{ currency: "GHS", balance: 12345 }], "balance", 100), [{ currency: "GHS", amount: 123.45 }]);
+});
+
+test("Paystack : opérateur trouvé par nom, jamais deviné", () => {
+  const banks = [{ name: "MTN Mobile Money", code: "MTN" }, { name: "Telecel Ghana (Vodafone)", code: "VOD" }];
+  assert.equal(pickPaystackBank(banks, "vodafone|telecel"), "VOD");
+  assert.equal(pickPaystackBank(banks, "airteltigo|airtel tigo"), null);
+});
+
+const target = (provider: keyof typeof PAYOUT_CATALOG, iso2: string, methodId: string, phone: string): PayoutTarget => {
+  const d = findPayoutDestination(provider, iso2, methodId)!;
+  return { reference: "3f0c1a7e-0000-4000-8000-000000000001", amount: 5000, country: d.country, method: d.method, phone, name: "Awa Koné" };
+};
+
+test("PawaPay : corps v2 (payoutId = référence, MMO, montant chaîne) ; 500 = ambigu", async () => {
+  let body: Record<string, unknown> = {};
+  let url = "";
+  const ok = (async (u: string, init: RequestInit) => {
+    url = u;
+    body = JSON.parse(String(init.body));
+    return new Response(JSON.stringify({ payoutId: body.payoutId, status: "ACCEPTED" }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const r = await sendPayout("pawapay", "tok", target("pawapay", "SN", "wave", "+221770000000"), ok);
+  assert.equal(url, "https://api.pawapay.io/v2/payouts");
+  assert.deepEqual(body.recipient, { type: "MMO", accountDetails: { phoneNumber: "221770000000", provider: "WAVE_SEN" } });
+  assert.equal(body.amount, "5000");
+  assert.equal(body.currency, "XOF");
+  assert.deepEqual(r, { ok: true, payout: { id: "3f0c1a7e-0000-4000-8000-000000000001", status: "processing", fee: null, failureReason: null } });
+
+  const rejected = (async () =>
+    new Response(JSON.stringify({ status: "REJECTED", failureReason: { failureCode: "INVALID_PHONE_NUMBER", failureMessage: "bad phone" } }), { status: 400 })) as unknown as typeof fetch;
+  assert.deepEqual(await sendPayout("pawapay", "tok", target("pawapay", "CI", "orange_money", "+2250700000000"), rejected), {
+    ok: false,
+    error: "bad phone",
+    ambiguous: false,
+  });
+
+  let calls = 0;
+  const down = (async () => {
+    calls++;
+    return new Response(JSON.stringify({ failureReason: { failureCode: "UNKNOWN_ERROR" } }), { status: 500 });
+  }) as unknown as typeof fetch;
+  const r3 = await sendPayout("pawapay", "tok", target("pawapay", "CI", "orange_money", "+2250700000000"), down);
+  assert.equal((r3 as { ambiguous: boolean }).ambiguous, true);
+  assert.equal(calls, 3); // payoutId idempotent : rejouable
+});
+
+test("SasPay : méthode = code réseau, msisdn sans +, Idempotency-Key = référence", async () => {
+  let body: Record<string, unknown> = {};
+  let headers: Record<string, string> = {};
+  const f = (async (_u: string, init: RequestInit) => {
+    body = JSON.parse(String(init.body));
+    headers = init.headers as Record<string, string>;
+    return new Response(JSON.stringify({ message: "ok", id: "sp-1" }), { status: 201 });
+  }) as unknown as typeof fetch;
+  const r = await sendPayout("saspay", "sk_live_x", target("saspay", "ML", "orange_money", "+22370000000"), f);
+  assert.equal(body.method, "orange_ml");
+  assert.equal(body.country, "ML");
+  assert.deepEqual(body.recipient, { msisdn: "22370000000" });
+  assert.equal(headers["Idempotency-Key"], "3f0c1a7e-0000-4000-8000-000000000001");
+  assert.deepEqual(r, { ok: true, payout: { id: "sp-1", status: "processing", fee: null, failureReason: null } });
+});
+
+test("Paystack : opérateur lu via /bank, destinataire puis virement en sous-unités", async () => {
+  const calls: { url: string; body: Record<string, unknown> | null }[] = [];
+  const f = (async (u: string, init: RequestInit) => {
+    calls.push({ url: u, body: init.body ? JSON.parse(String(init.body)) : null });
+    if (u.includes("/bank?")) return new Response(JSON.stringify({ data: [{ name: "MTN Mobile Money", code: "MTN" }] }), { status: 200 });
+    if (u.endsWith("/transferrecipient")) return new Response(JSON.stringify({ data: { recipient_code: "RCP_1" } }), { status: 201 });
+    return new Response(JSON.stringify({ data: { transfer_code: "TRF_1", status: "pending" } }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const r = await sendPayout("paystack", "sk_live_x", target("paystack", "GH", "mtn_money", "+233551234987"), f);
+  assert.equal(calls[0].url, "https://api.paystack.co/bank?currency=GHS&type=mobile_money");
+  assert.deepEqual(calls[1].body, { type: "mobile_money", name: "Awa Koné", account_number: "0551234987", bank_code: "MTN", currency: "GHS" });
+  assert.equal(calls[2].body?.amount, 500000);
+  assert.equal(calls[2].body?.recipient, "RCP_1");
+  assert.deepEqual(r, { ok: true, payout: { id: "TRF_1", status: "processing", fee: null, failureReason: null } });
+});

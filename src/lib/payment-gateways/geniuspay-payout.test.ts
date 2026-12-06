@@ -2,19 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   createPayout,
-  normalizeCiPhone,
   parsePayout,
   parseWalletBalance,
   payoutErrorMessage,
 } from "./geniuspay-payout";
-
-test("numéro ivoirien → +225 + 10 chiffres, le reste refusé", () => {
-  assert.equal(normalizeCiPhone("07 00 00 00 00"), "+2250700000000");
-  assert.equal(normalizeCiPhone("+225 05 01 02 03 04"), "+2250501020304");
-  assert.equal(normalizeCiPhone("00225 0102030405"), "+2250102030405");
-  assert.equal(normalizeCiPhone("0700"), null);
-  assert.equal(normalizeCiPhone("+221 77 000 00 00"), null);
-});
 
 test("réponse payout (racine ou data) → enregistrement", () => {
   assert.deepEqual(parsePayout({ id: "po_1", status: "PROCESSING", fee: 50 }), {
@@ -47,7 +38,7 @@ test("createPayout : Bearer, corps doc § 8, idempotence = référence", async (
   }) as unknown as typeof fetch;
   const r = await createPayout(
     "pk_payout_x",
-    { reference: "ref-1", amountFcfa: 5000, phone: "+2250700000000", operator: "orange_money" },
+    { reference: "ref-1", amount: 5000, currency: "XOF", countryCode: "CI", kind: "mobile_money" as const, phone: "+2250700000000", operator: "orange_money" },
     fakeFetch,
   );
   assert.deepEqual(r, { ok: true, payout: { id: "po_9", status: "pending", fee: 25, failureReason: null } });
@@ -73,7 +64,7 @@ test("createPayout : 402 net = pas ambigu, pas de reprise ; 5xx = ambigu après 
     calls++;
     return new Response(JSON.stringify({ error: "insufficient" }), { status: 402 });
   }) as unknown as typeof fetch;
-  const r1 = await createPayout("k", { reference: "r", amountFcfa: 100, phone: "+2250700000000", operator: "wave" }, f402);
+  const r1 = await createPayout("k", { reference: "r", amount: 100, currency: "XOF", countryCode: "CI", kind: "mobile_money" as const, phone: "+2250700000000", operator: "wave" }, f402);
   assert.equal(r1.ok, false);
   assert.equal((r1 as { ambiguous: boolean }).ambiguous, false);
   assert.equal(calls, 1);
@@ -83,7 +74,21 @@ test("createPayout : 402 net = pas ambigu, pas de reprise ; 5xx = ambigu après 
     calls++;
     return new Response("<html>", { status: 502 });
   }) as unknown as typeof fetch;
-  const r2 = await createPayout("k", { reference: "r", amountFcfa: 100, phone: "+2250700000000", operator: "wave" }, f502);
+  const r2 = await createPayout("k", { reference: "r", amount: 100, currency: "XOF", countryCode: "CI", kind: "mobile_money" as const, phone: "+2250700000000", operator: "wave" }, f502);
   assert.equal((r2 as { ambiguous: boolean }).ambiguous, true);
   assert.equal(calls, 3);
+});
+
+test("createPayout : carte Djamo → type djamo, sans opérateur", async () => {
+  let body: Record<string, unknown> = {};
+  const f = (async (_u: string, init: RequestInit) => {
+    body = JSON.parse(String(init.body));
+    return new Response(JSON.stringify({ id: "po_d", status: "pending" }), { status: 201 });
+  }) as unknown as typeof fetch;
+  await createPayout(
+    "k",
+    { reference: "r", amount: 1000, currency: "XOF", countryCode: "CI", kind: "card", phone: "+2250700000000", operator: "djamo" },
+    f,
+  );
+  assert.deepEqual(body.beneficiary, { type: "djamo", country_code: "CI", phone_number: "+2250700000000" });
 });
