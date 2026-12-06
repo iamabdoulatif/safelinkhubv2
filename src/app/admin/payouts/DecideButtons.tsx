@@ -12,7 +12,7 @@ export default function DecideButtons({ id }: { id: string }) {
       const r = prompt("Motif du refus (envoyé à l'organisateur) :");
       if (r === null) return;
       reason = r;
-    } else if (!confirm("Approuver ce retrait ? Il sera exécuté après 24 h de réserve.")) {
+    } else if (!confirm("Approuver ce retrait ? Il sera exécuté après la réserve (1 h si score < 30, sinon 24 h).")) {
       return;
     }
     start(async () => {

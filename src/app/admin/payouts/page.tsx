@@ -9,7 +9,7 @@ const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyl
 const dest = (p: { provider: string; countryCode: string; operator: string; phone: string }) =>
   `${payoutMethodLabel(p.provider, p.countryCode, p.operator)} ${p.countryCode} · ${p.phone} (${PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider})`;
 
-/** File d'approbation des retraits à score élevé + derniers retraits du parc. Superadmin. */
+/** File d'approbation de TOUS les retraits + derniers retraits du parc. Superadmin. */
 export default async function PayoutsReviewPage() {
   const data = await listPayoutsForReview();
   if (!data) return <p className="text-sm text-ink-soft">Accès réservé au superadmin.</p>;
@@ -19,8 +19,9 @@ export default async function PayoutsReviewPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-ink">Retraits des organisateurs</h1>
         <p className="mt-1 text-sm text-ink-soft">
-          Les demandes au score antifraude élevé attendent votre décision. Une fois approuvées, elles
-          passent en réserve (24 h, annulables par l&apos;organisateur) avant d&apos;être exécutées.
+          Toutes les demandes de retrait attendent votre décision ; le score antifraude vous éclaire.
+          Une fois approuvées, elles passent en réserve (1 h si score &lt; 30, sinon 24 h, annulables
+          par l&apos;organisateur) avant d&apos;être exécutées.
         </p>
       </div>
 

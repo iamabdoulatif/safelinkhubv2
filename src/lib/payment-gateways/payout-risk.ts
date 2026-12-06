@@ -1,5 +1,6 @@
-// Score antifraude d'une demande de retrait + délai de réserve. Pur (testé) :
-// les faits sont lus par payout-flow.ts, la décision est prise ici.
+// Score antifraude d'une demande de retrait + délai de réserve. Le superadmin
+// valide TOUS les retraits (décision du 06/12/2026) : le score l'éclaire et
+// fixe la réserve après validation (holdHoursFor). Pur (testé) : les faits sont lus par payout-flow.ts, la décision est prise ici.
 //
 // ponytail: règles fixes pondérées, pas de modèle appris. Suffisant tant que
 // le volume se compte en dizaines de retraits par jour ; à revoir (historique
@@ -18,16 +19,15 @@ export type PayoutRiskFacts = {
   /** Moyenne des retraits réussis précédents (null si aucun). */
   avgPastFcfa: number | null;
   kycApproved: boolean;
-  /** Devise hors FCFA (GHS, KES…) : les seuils en FCFA ne valent rien → validation manuelle. */
+  /** Devise hors FCFA (GHS, KES…) : les seuils en FCFA ne valent rien. */
   foreignCurrency?: boolean;
 };
 
-export type PayoutRisk = { score: number; reasons: string[]; requiresApproval: boolean; holdHours: number };
+export type PayoutRisk = { score: number; reasons: string[] };
 
-/** Au-delà : validation manuelle par le superadmin. */
-export const APPROVAL_THRESHOLD = 60;
 /** Réserve avant exécution, selon le score : le titulaire peut annuler pendant ce temps. */
 export const HOLD_HOURS = { low: 1, medium: 24 } as const;
+export const holdHoursFor = (score: number) => (score < 30 ? HOLD_HOURS.low : HOLD_HOURS.medium);
 
 export function scorePayout(f: PayoutRiskFacts): PayoutRisk {
   const reasons: string[] = [];
@@ -44,15 +44,9 @@ export function scorePayout(f: PayoutRiskFacts): PayoutRisk {
   if (f.countLast24h >= 3) add(20, "3 retraits ou plus en 24 h");
   if (f.amountLast24h + f.amountFcfa > 500_000) add(20, "Plus de 500 000 FCFA en 24 h");
   if (!f.kycApproved) add(10, "Identité non vérifiée");
-  // ponytail: pas de conversion de devise ; validation manuelle systématique
-  // hors FCFA tant que ces retraits restent rares.
-  if (f.foreignCurrency) reasons.push("Devise hors FCFA : validation manuelle");
+  // ponytail: pas de conversion de devise ; les seuils FCFA ne s'appliquent pas.
+  if (f.foreignCurrency) reasons.push("Devise hors FCFA : seuils non applicables");
 
   score = Math.min(score, 100);
-  return {
-    score,
-    reasons,
-    requiresApproval: score >= APPROVAL_THRESHOLD || Boolean(f.foreignCurrency),
-    holdHours: score < 30 ? HOLD_HOURS.low : HOLD_HOURS.medium,
-  };
+  return { score, reasons };
 }

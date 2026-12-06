@@ -21,7 +21,7 @@ import {
   type PayoutProviderId,
 } from "./payout-catalog";
 import { getOrgPayoutCreds, listOrgPayoutProviders, readBalances, type Balance } from "./payout-providers";
-import { HOLD_HOURS, scorePayout } from "./payout-risk";
+import { holdHoursFor, scorePayout } from "./payout-risk";
 import { logPayoutEvent, notifyAwaitingApproval, notifyRejected, notifyScheduled } from "./payout-flow";
 
 const MIN_PAYOUT = 100;
@@ -208,28 +208,22 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
       riskScore: risk.score,
       riskReasons: risk.reasons,
       mfaVerifiedAt: now,
-      status: risk.requiresApproval ? "awaiting_approval" : "scheduled",
-      releaseAt: risk.requiresApproval ? null : new Date(now.getTime() + risk.holdHours * 3600_000),
+      // Toute demande attend la validation du superadmin (décision du 06/12/2026).
+      status: "awaiting_approval",
+      releaseAt: null,
     })
     .returning();
 
   await logPayoutEvent(row, "requested", session.userId, { amount, currency, provider, country: countryCode, operator, phone, score: risk.score, reasons: risk.reasons });
   await logPayoutEvent(row, "mfa_verified", session.userId);
-  if (risk.requiresApproval) {
-    await logPayoutEvent(row, "awaiting_approval", null, { score: risk.score });
-    await notifyAwaitingApproval(row);
-  } else {
-    await logPayoutEvent(row, "scheduled", null, { releaseAt: row.releaseAt, holdHours: risk.holdHours });
-    await notifyScheduled(row);
-  }
+  await logPayoutEvent(row, "awaiting_approval", null, { score: risk.score });
+  await notifyAwaitingApproval(row);
   console.info("[payout] demande", { orgId: session.orgId, payoutId: row.id, amount, score: risk.score, status: row.status });
   revalidatePath(PAGE);
 
   return {
     ok: true,
-    message: risk.requiresApproval
-      ? `Demande de ${formatPayoutAmount(amount, currency)} enregistrée : elle sera vérifiée par notre équipe avant d'être programmée.`
-      : `Retrait de ${formatPayoutAmount(amount, currency)} programmé : exécution à partir du ${row.releaseAt!.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" })}. Vous pouvez l'annuler d'ici là.`,
+    message: `Demande de ${formatPayoutAmount(amount, currency)} enregistrée : elle sera vérifiée par notre équipe, puis exécutée après une courte réserve pendant laquelle vous pourrez l'annuler.`,
   };
 }
 
@@ -315,10 +309,15 @@ export async function decidePayout(
   const db = getDb();
   const now = new Date();
   if (decision === "approve") {
-    // Réserve après approbation (score élevé → réserve longue) : laisse au
+    // Réserve après approbation, selon le score (1 h ou 24 h) : laisse au
     // titulaire le temps d'annuler si son compte a été compromis — il est
     // prévenu par e-mail.
-    const holdHours = HOLD_HOURS.medium;
+    const [pendingRow] = await db
+      .select({ riskScore: orgPayouts.riskScore })
+      .from(orgPayouts)
+      .where(and(eq(orgPayouts.id, payoutId), eq(orgPayouts.status, "awaiting_approval")));
+    if (!pendingRow) return { ok: false, error: "Déjà traité." };
+    const holdHours = holdHoursFor(pendingRow.riskScore ?? 100);
     const [row] = await db
       .update(orgPayouts)
       .set({ status: "scheduled", decidedBy: session.userId, decidedAt: now, releaseAt: new Date(now.getTime() + holdHours * 3600_000), updatedAt: now })
