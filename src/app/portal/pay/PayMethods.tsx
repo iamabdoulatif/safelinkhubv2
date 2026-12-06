@@ -30,7 +30,9 @@ type Method = { id: string; label: string; logo: string };
 // (Orange *144*82#) ou valider la demande de code PIN reçue (push MTN/Moov).
 type V4Action =
   | { kind: "app" | "redirect"; url: string }
-  | { kind: "otp"; instructions: string }
+  // resubmit : SasPay Orange — le code se transmet en RAPPELANT /pay (la
+  // charge n'existe pas encore), pas via /pay-otp. dial : code USSD à composer.
+  | { kind: "otp"; instructions: string; dial?: string; resubmit?: boolean }
   | { kind: "push" };
 
 type OpPrep = { orderId: string; checkoutUrl: string | null; action: V4Action | null };
@@ -68,7 +70,8 @@ export default function PayMethods({
   slug: string;
   orderId: string;
   theme: PortalTheme;
-  /** L'org encaisse Orange/MTN/Moov par GeniusPay v4 (deep link / OTP / push). */
+  /** Orange/MTN/Moov se préparent AU TAP (GeniusPay v4 ou SasPay) : préparer
+   * d'avance initierait un vrai paiement (push) pour des opérateurs non choisis. */
   operatorsV4?: boolean;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -279,18 +282,25 @@ export default function PayMethods({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opLaunched]);
 
-  // Orange (v4, awaiting_otp) : transmet le code généré par *144*82#, puis
+  // Orange (v4 awaiting_otp, ou SasPay avant création) : transmet le code généré par *144*82#, puis
   // passe au suivi — le code Wi-Fi s'y affiche dès la confirmation.
   async function submitOtp() {
     if (!panel || otpBusy) return;
     setOtpBusy(true);
     setOtpError("");
     try {
-      const r = await fetch(`/api/portal/${encodeURIComponent(slug)}/pay-otp`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: panel.orderId, otp }),
-      });
+      const resubmit = panel.action.kind === "otp" && panel.action.resubmit;
+      const r = resubmit
+        ? await fetch(`/api/portal/${encodeURIComponent(slug)}/pay`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ orderId: panel.orderId, method: panel.method, theme, otp, captive: false }),
+          })
+        : await fetch(`/api/portal/${encodeURIComponent(slug)}/pay-otp`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ orderId: panel.orderId, otp }),
+          });
       const d = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) throw new Error(d.error || "Code refusé. Réessayez.");
       window.location.assign(paidUrlFor(panel.orderId));
@@ -470,8 +480,12 @@ export default function PayMethods({
               <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>{panel.action.instructions}</p>
               {panel.method === "orange_money" ? (
                 // tel: ouvre le composeur avec le code USSD (# encodé en %23).
-                <a className={styles.secondaryButton} href="tel:*144*82%23" style={{ display: "block", textAlign: "center", marginBottom: 10 }}>
-                  Composer *144*82#
+                <a
+                  className={styles.secondaryButton}
+                  href={`tel:${(panel.action.dial ?? "*144*82#").replace(/#/g, "%23")}`}
+                  style={{ display: "block", textAlign: "center", marginBottom: 10 }}
+                >
+                  Composer {panel.action.dial ?? "*144*82#"}
                 </a>
               ) : null}
               <label className={styles.fieldLabel} htmlFor="slh-pay-otp">
