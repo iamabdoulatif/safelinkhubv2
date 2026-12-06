@@ -46,6 +46,16 @@ export async function getOrgGeniusV4Key(orgId: string): Promise<string | null> {
   }
 }
 
+/** L'org a choisi de verser ses ventes portail v4 dans son wallet payout. */
+export async function getOrgSalesToPayout(orgId: string): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ on: paymentGateways.salesToPayoutWallet })
+    .from(paymentGateways)
+    .where(and(eq(paymentGateways.orgId, orgId), eq(paymentGateways.provider, "genius_pay")))
+    .limit(1);
+  return row?.on === true;
+}
+
 /** Secret whsec_ du webhook v4 de l'org (GeniusPay activé), sinon null. */
 export async function getOrgGeniusV4WebhookSecret(orgId: string): Promise<string | null> {
   const [row] = await getDb()
@@ -209,6 +219,8 @@ export async function initiateV4Payment(
     successUrl?: string;
     cancelUrl?: string;
     metadata?: Record<string, string>;
+    /** "payout" : les fonds alimentent le wallet payout au lieu du solde. */
+    purpose?: "payout";
   },
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true; payment: V4Initiated } | { ok: false; error: string }> {
@@ -230,6 +242,7 @@ export async function initiateV4Payment(
         ...(input.successUrl ? { success_url: input.successUrl } : {}),
         ...(input.cancelUrl ? { cancel_url: input.cancelUrl } : {}),
         ...(input.metadata ? { metadata: input.metadata } : {}),
+        ...(input.purpose ? { purpose: input.purpose } : {}),
       },
     },
     fetchImpl,

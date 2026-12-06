@@ -491,9 +491,13 @@ create table if not exists payout_events (
 );
 create index if not exists payout_events_payout_idx on payout_events (payout_id, created_at);
 `.trim() },
+  // Opt-in : ventes portail v4 versées au wallet payout. Miroir : scripts/add-sales-to-payout.sql.
+  { id: "0038_sales_to_payout_wallet", sql: `
+alter table payment_gateways add column if not exists sales_to_payout_wallet boolean not null default false;
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0038_portal_customers", sql: `
+  { id: "0039_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

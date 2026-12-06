@@ -592,6 +592,9 @@ export const paymentGateways = pgTable("payment_gateways", {
   // Clé pk_payout_… (dash.geniuspay.ci → Payout), saisie par l'org : retrait
   // de ses gains depuis SON wallet payout (lib/payment-gateways/geniuspay-payout.ts).
   payoutKeyEncrypted: text("payout_key_encrypted"),
+  // Opt-in de l'org : les ventes portail v4 sont créées avec purpose "payout"
+  // → elles alimentent le wallet payout (retirable d'ici) au lieu du solde.
+  salesToPayoutWallet: boolean("sales_to_payout_wallet").notNull().default(false),
   enabled: boolean("enabled").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),

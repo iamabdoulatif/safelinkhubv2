@@ -92,6 +92,22 @@ test("initiate : Bearer, mode direct, téléphone international, clé d'idempote
   assert.equal(body.amount, 500);
   assert.equal(body.currency, "XOF");
   assert.ok(body.idempotency_key);
+  assert.equal(body.purpose, undefined); // encaissement normal par défaut
+});
+
+test("initiate : purpose payout transmis quand l'org l'a choisi", async () => {
+  let body: Record<string, unknown> = {};
+  const fakeFetch = (async (_u: string, init: RequestInit) => {
+    body = JSON.parse(String(init.body));
+    return new Response(JSON.stringify({ transaction_id: "tx-6", status: "initiated" }), { status: 201 });
+  }) as unknown as typeof fetch;
+  const r = await initiateV4Payment(
+    "sk_live_test",
+    { reference: "o", amountFcfa: 500, countryCode: "CI", method: "orange_money", phone: "+2250700000000", purpose: "payout" },
+    fakeFetch,
+  );
+  assert.equal(r.ok, true);
+  assert.equal(body.purpose, "payout");
 });
 
 test("initiate : erreur API remontée lisiblement", async () => {

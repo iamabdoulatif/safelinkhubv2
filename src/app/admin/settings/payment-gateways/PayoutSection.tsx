@@ -58,7 +58,8 @@ export default async function PayoutSection() {
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-ink-soft">
-                  Alimenté depuis votre tableau de bord GeniusPay. Les frais de retrait sont déduits par GeniusPay.
+                  Alimenté depuis votre tableau de bord GeniusPay, ou par vos ventes si l&apos;option
+                  « Verser mes ventes… » est cochée ci-dessus. Les frais de retrait sont déduits par GeniusPay.
                 </p>
               )}
             </div>

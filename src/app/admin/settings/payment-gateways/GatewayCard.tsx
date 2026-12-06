@@ -94,6 +94,7 @@ export default function GatewayCard({
   hasApiKeyV4 = false,
   hasWebhookSecretV4 = false,
   hasPayoutKey = false,
+  salesToPayoutWallet = false,
   webhookV4Url,
 }: {
   provider: Provider;
@@ -103,6 +104,7 @@ export default function GatewayCard({
   hasApiKeyV4?: boolean;
   hasWebhookSecretV4?: boolean;
   hasPayoutKey?: boolean;
+  salesToPayoutWallet?: boolean;
   /** URL du webhook v4 de l'org, à coller dans dash.geniuspay.ci. */
   webhookV4Url?: string;
 }) {
@@ -277,6 +279,24 @@ export default function GatewayCard({
               Laissez vide pour conserver, « - » pour l&apos;effacer.
             </p>
           </div>
+        )}
+        {provider === "genius_pay" && (
+          <label className="flex items-start gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              name="salesToPayoutWallet"
+              defaultChecked={salesToPayoutWallet}
+              className="mt-0.5"
+            />
+            <span>
+              Verser mes ventes directement dans mon wallet de retrait
+              <span className="mt-1 block text-xs text-ink-soft">
+                Les ventes Orange / MTN / Moov du portail (clé v4 requise) arrivent dans votre wallet
+                payout, retirables d&apos;ici, au lieu de votre solde d&apos;encaissement GeniusPay.
+                Wave n&apos;est pas concerné. S&apos;applique aux nouvelles ventes seulement.
+              </span>
+            </span>
+          </label>
         )}
       </div>
 
