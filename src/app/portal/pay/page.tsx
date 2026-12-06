@@ -22,7 +22,7 @@ import {
   portalThemeSearch,
 } from "@/lib/portal/theme";
 import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
-import { resolvePortalGateway } from "@/lib/portal/router-gateway";
+import { availablePortalGateways, resolvePortalGateway } from "@/lib/portal/router-gateway";
 import PayGate from "./PayGate";
 import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
@@ -121,7 +121,10 @@ export default async function PortalPayPage({
   const operatorsV4 = Boolean(
     order.orgId &&
       ((await getOrgGeniusV4Key(order.orgId)) ||
-        (await resolvePortalGateway(order.orgId, order.routerId)) === "saspay"),
+        // Zone SasPay SANS Genius Pay : Orange/MTN/Moov restent chez SasPay
+        // (push / code) → préparés au tap, jamais d'avance.
+        ((await resolvePortalGateway(order.orgId, order.routerId)) === "saspay" &&
+          !(await availablePortalGateways(order.orgId)).has("genius_pay"))),
   );
 
   return (

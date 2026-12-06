@@ -14,7 +14,7 @@ import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { getOrgGeniusCreds, createOrgPayment } from "@/lib/payment-gateways/geniuspay-org";
 import { getOrgSaspayCreds, createSaspayCharge, saspayNetwork, saspayOtpRequirement } from "@/lib/payment-gateways/saspay";
 import { preselectPaiementPro } from "@/lib/payment-gateways/paiementpro";
-import { resolvePortalGateway } from "@/lib/portal/router-gateway";
+import { availablePortalGateways, operatorGoesToGenius, resolvePortalGateway } from "@/lib/portal/router-gateway";
 import {
   V4_PORTAL_METHODS,
   getOrgGeniusV4Key,
@@ -109,7 +109,13 @@ export async function POST(
   // la page demande le code puis rappelle /pay avec `otp`) ;
   // Wave = redirection (checkout_url) → voie de paiement + redirection.
   const gateway = await resolvePortalGateway(org.id, order.routerId);
-  const saspayCreds = gateway === "saspay" ? await getOrgSaspayCreds(org.id) : null;
+  // SasPay n'ouvre AUCUNE app pour Orange/MTN/Moov (pas de deep link : push,
+  // ou code #144*82# pour Orange — infaisable depuis la fenêtre Wi-Fi iPhone).
+  // En zone SasPay, ces opérateurs passent donc par Genius Pay s'il est actif
+  // (lien vers l'app de l'opérateur) ; SasPay garde Wave.
+  const operatorViaGenius = operatorGoesToGenius(gateway, methodRaw, await availablePortalGateways(org.id));
+  const saspayCreds =
+    gateway === "saspay" && !operatorViaGenius ? await getOrgSaspayCreds(org.id) : null;
   if (saspayCreds) {
     if (!saspayNetwork(methodRaw)) {
       return corsJson({ error: "Opérateur non pris en charge." }, { status: 400 });
@@ -174,6 +180,12 @@ export async function POST(
       .returning({ id: portalOrders.id });
     if (!updated) {
       return corsJson({ error: "Paiement créé mais commande non mise à jour." }, { status: 500 });
+    }
+    if (charge.checkoutUrl) {
+      // Hôte du checkout Wave SasPay non documenté : tracé pour le diagnostic.
+      let host = "";
+      try { host = new URL(charge.checkoutUrl).hostname; } catch { /* non-URL */ }
+      console.log(JSON.stringify({ level: "info", msg: "saspay checkout", method: methodRaw, host }));
     }
     // checkout_url non-vide (Wave/Orange) → le client doit être redirigé : on
     // ouvre la voie de paiement sur le captif. Vide (MTN/Moov push) → la page

@@ -30,6 +30,23 @@ export function pickPortalGateway(
   return null;
 }
 
+/**
+ * En zone SasPay, Orange/MTN/Moov partent chez Genius Pay s'il est actif :
+ * SasPay ne renvoie aucun lien d'app pour eux (push, ou code #144*82# pour
+ * Orange), Genius Pay si. SasPay garde Wave.
+ */
+export function operatorGoesToGenius(
+  gateway: PortalGateway | null,
+  method: string,
+  available: ReadonlySet<PortalGateway>,
+): boolean {
+  return (
+    gateway === "saspay" &&
+    ["orange_money", "mtn_money", "moov_money"].includes(method) &&
+    available.has("genius_pay")
+  );
+}
+
 /** Passerelles du portail activées ET configurées pour l'org. */
 export async function availablePortalGateways(orgId: string): Promise<Set<PortalGateway>> {
   const [saspay, genius, geniusV4] = await Promise.all([
