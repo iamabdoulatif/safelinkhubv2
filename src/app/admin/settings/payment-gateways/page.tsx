@@ -69,7 +69,7 @@ export default async function PaymentGatewaysPage() {
         <PaymentRoutes groups={groups} available={available} hasGeniusV4={hasGeniusV4} />
       </div>
 
-      <ZoneGateways zones={zones} available={[...available]} />
+      <ZoneGateways zones={zones} available={[...available]} auto={pickPortalGateway(null, available)} />
 
       <h2 className="mt-8 font-display text-lg font-bold text-ink">Passerelles marchandes</h2>
       <p className="mt-1 text-sm text-ink-soft">

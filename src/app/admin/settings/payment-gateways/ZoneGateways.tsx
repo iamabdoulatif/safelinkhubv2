@@ -20,6 +20,24 @@ export type Zone = {
 
 type Filter = "all" | Gateway | "none";
 
+/** Options du choix de passerelle. Paystack et PawaPay n'encaissent pas
+ *  (encore) au portail — ils servent aux retraits : affichés, mais grisés,
+ *  pour qu'on voie pourquoi on ne peut pas les choisir. */
+function GatewayOptions({ available, auto }: { available: Gateway[]; auto: Gateway | null }) {
+  return (
+    <>
+      <option value="">Automatique{auto ? ` (${LABEL[auto]})` : ""}</option>
+      {(["saspay", "genius_pay"] as const).map((g) => (
+        <option key={g} value={g} disabled={!available.includes(g)}>
+          {available.includes(g) ? LABEL[g] : `${LABEL[g]} (non activé)`}
+        </option>
+      ))}
+      <option value="paystack" disabled>Paystack (retraits seulement)</option>
+      <option value="pawapay" disabled>PawaPay (retraits seulement)</option>
+    </>
+  );
+}
+
 /**
  * « Passerelle par zone » : recherche, filtre par passerelle et changement en
  * lot (barre d'action collée en bas, lisible sur téléphone). Remplace la liste
@@ -28,9 +46,12 @@ type Filter = "all" | Gateway | "none";
 export default function ZoneGateways({
   zones,
   available,
+  auto,
 }: {
   zones: Zone[];
   available: Gateway[];
+  /** Passerelle prise par « Automatique ». */
+  auto: Gateway | null;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -38,6 +59,7 @@ export default function ZoneGateways({
   const [target, setTarget] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
+  const [rowSaving, setRowSaving] = useState<string | null>(null);
 
   const counts = useMemo(() => {
     const c = { all: zones.length, genius_pay: 0, saspay: 0, none: 0 };
@@ -80,6 +102,21 @@ export default function ZoneGateways({
     });
   }
 
+  /** Choix direct sur une ligne : enregistré tout de suite. */
+  function setOne(z: Zone, gateway: string) {
+    setMsg(null);
+    setRowSaving(z.id);
+    start(async () => {
+      const res = await setRoutersPortalGateway([z.id], gateway);
+      setRowSaving(null);
+      setMsg(
+        "error" in res
+          ? { ok: false, text: `${z.name} : ${res.error}` }
+          : { ok: true, text: `${z.name} enregistrée` },
+      );
+    });
+  }
+
   function apply() {
     const ids = [...selected];
     start(async () => {
@@ -107,8 +144,10 @@ export default function ZoneGateways({
         <h2 className="font-display text-lg font-bold text-ink">Passerelle par zone</h2>
       </div>
       <p className="mt-1 text-sm text-ink-soft">
-        Cochez des zones puis choisissez qui encaisse leur portail. Une passerelle choisie mais
-        désactivée bascule sur une passerelle active : le client peut toujours payer.
+        Choisissez qui encaisse le portail de chaque zone, ou cochez-en plusieurs pour les changer
+        d&apos;un coup. « Automatique » prend {auto ? LABEL[auto] : "la passerelle active"}. Une
+        passerelle choisie mais désactivée bascule sur une passerelle active : le client peut
+        toujours payer.
       </p>
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -123,15 +162,16 @@ export default function ZoneGateways({
             className="w-full pl-9"
           />
         </label>
-        <div role="group" aria-label="Filtrer par passerelle" className="flex gap-2 overflow-x-auto pb-1 sm:pb-0">
+        <div role="group" aria-label="Filtrer par passerelle" className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+          <span className="shrink-0 text-xs text-ink-soft">Filtrer</span>
           {chips.map((c) => (
             <button
               key={c.key}
               type="button"
               aria-pressed={filter === c.key}
               onClick={() => setFilter(c.key)}
-              className={`shrink-0 rounded-full border border-line px-3 py-1.5 text-sm font-bold transition-colors duration-150 ${
-                filter === c.key ? "bg-brand text-slate-deep" : "bg-paper text-ink-soft hover:bg-clay hover:text-ink"
+              className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-bold transition-colors duration-150 ${
+                filter === c.key ? "border-ink bg-clay text-ink" : "border-line bg-paper text-ink-soft hover:text-ink"
               }`}
             >
               {c.label} <span className="font-normal">{counts[c.key]}</span>
@@ -152,25 +192,31 @@ export default function ZoneGateways({
             {visible.map((z) => {
               const fallback = z.chosen && z.chosen !== z.effective;
               return (
-                <li key={z.id}>
-                  <label className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-clay">
+                <li key={z.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+                  <label className="flex min-w-0 flex-1 basis-48 cursor-pointer items-center gap-3">
                     <input
                       type="checkbox"
                       checked={selected.has(z.id)}
                       onChange={() => toggle(z.id)}
                       className="h-4 w-4 shrink-0 accent-brand"
                     />
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0">
                       <span className="block truncate font-medium text-ink">{z.name}</span>
                       <span className="block text-xs text-ink-soft">
-                        {z.chosen ? "Choisie" : "Automatique"}
+                        Encaisse par {z.effective ? LABEL[z.effective] : "aucune passerelle"}
                         {fallback ? " · repli, la passerelle choisie n'est pas activée" : ""}
                       </span>
                     </span>
-                    <span className="shrink-0 rounded-full border border-line bg-clay px-2.5 py-0.5 text-xs font-bold text-ink">
-                      {z.effective ? LABEL[z.effective] : "Aucune"}
-                    </span>
                   </label>
+                  <Select
+                    aria-label={`Passerelle de la zone ${z.name}`}
+                    value={z.chosen ?? ""}
+                    disabled={rowSaving === z.id}
+                    onChange={(e) => setOne(z, e.target.value)}
+                    className="w-full sm:w-56"
+                  >
+                    <GatewayOptions available={available} auto={auto} />
+                  </Select>
                 </li>
               );
             })}
@@ -194,12 +240,7 @@ export default function ZoneGateways({
                 onChange={(e) => setTarget(e.target.value)}
                 className="min-w-0 flex-1 text-ink sm:max-w-xs"
               >
-                <option value="">Automatique</option>
-                {(["saspay", "genius_pay"] as const).map((g) => (
-                  <option key={g} value={g}>
-                    {available.includes(g) ? LABEL[g] : `${LABEL[g]} (non activé)`}
-                  </option>
-                ))}
+                <GatewayOptions available={available} auto={auto} />
               </Select>
               <Button size="sm" onClick={apply} disabled={pending} className="w-full sm:w-auto">
                 {pending ? "Enregistrement…" : "Appliquer"}
