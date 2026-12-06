@@ -8,15 +8,17 @@
 // Le paiement est créé sur une COPIE de la commande : l'original reste
 // payable par Orange/MTN/Moov (une commande ne porte qu'une référence). La
 // copie non payée expire avec les autres (reconcile.ts, 3 h).
-// ponytail: une copie par chargement de page captive ; dédoublonner si le
-// volume de transactions GeniusPay non payées devient gênant.
-import { and, eq, gte, isNull } from "drizzle-orm";
+// Une copie par téléphone / routeur / forfait / moyen toutes les 5 min au plus :
+// au-delà, chaque ouverture de page créait une transaction non payée chez la
+// passerelle (wave-prepare-cache.ts).
+import { and, eq, gte, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations, portalOrders } from "@/lib/db/schema";
 import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { POST as startPayment } from "../pay/route";
 import { openPaymentLaneForOrder } from "@/lib/portal/payment-lane-open";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
+import { forgetPrepared, getPrepared, preparedKey, setPrepared } from "@/lib/portal/wave-prepare-cache";
 
 export function OPTIONS() {
   return corsPreflight();
@@ -55,6 +57,43 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     .limit(1);
   if (!prev) return corsJson({ error: "Commande non préparable." }, { status: 409 });
 
+  const method = String(body.method ?? "wave");
+  const key = preparedKey({
+    orgId: org.id,
+    routerId: prev.routerId,
+    mac: prev.mac,
+    packageId: prev.packageId,
+    priceCents: prev.priceCents,
+    method,
+  });
+  // Même téléphone, même forfait, page rouverte : on rend le lien déjà préparé
+  // tant que sa commande attend encore le paiement.
+  const reused = getPrepared(key);
+  if (reused) {
+    const [still] = await db
+      .select({ id: portalOrders.id })
+      .from(portalOrders)
+      .where(
+        and(
+          eq(portalOrders.id, reused.orderId),
+          eq(portalOrders.status, "pending"),
+          isNotNull(portalOrders.paymentReference),
+        ),
+      )
+      .limit(1);
+    if (still) {
+      const laneRes =
+        body.captive === true
+          ? await openPaymentLaneForOrder(
+              { ...prev, id: reused.orderId, orgId: org.id, packageName: null, checkoutUrl: "" },
+              { sms: false },
+            )
+          : { lane: false };
+      return corsJson({ ...reused, lane: laneRes.lane });
+    }
+    forgetPrepared(key);
+  }
+
   const [copy] = await db
     .insert(portalOrders)
     .values({
@@ -85,7 +124,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
         headers: { "Content-Type": "application/json" },
         // method par défaut "wave" ; Orange/MTN/Moov passent aussi par ici pour
         // obtenir un vrai lien touché vers leur checkout (sortie du CNA → Chrome).
-        body: JSON.stringify({ orderId: copy.id, method: String(body.method ?? "wave"), theme: body.theme }),
+        body: JSON.stringify({ orderId: copy.id, method, theme: body.theme }),
       }),
       { params: Promise.resolve({ slug }) },
     ),
@@ -106,12 +145,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (!res.ok || (!data.checkoutUrl && !data.action)) {
     return corsJson({ error: data.error || "Préparation Wave impossible." }, { status: 422 });
   }
-  const lane = laneRes.lane;
-  return corsJson({
+  const prepared = {
     orderId: copy.id,
     checkoutUrl: data.checkoutUrl ?? null,
     fallbackUrl: data.fallbackUrl ?? null,
     action: data.action ?? null,
-    lane,
-  });
+  };
+  // Seul un LIEN se réutilise ; un code OTP ou un push est propre à chaque essai.
+  if (prepared.checkoutUrl && !prepared.action) setPrepared(key, prepared);
+  return corsJson({ ...prepared, lane: laneRes.lane });
 }
