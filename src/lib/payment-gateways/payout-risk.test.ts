@@ -36,3 +36,9 @@ test("rafale 24 h et saut par rapport à la moyenne comptés ; score plafonné �
   const max = scorePayout({ amountFcfa: 900_000, newBeneficiary: true, orgAgeDays: 0, countLast24h: 9, amountLast24h: 9e6, avgPastFcfa: 1, kycApproved: false });
   assert.equal(max.score, 100);
 });
+
+test("devise hors FCFA : toujours validée à la main, même au score nul", () => {
+  const r = scorePayout({ ...calm, foreignCurrency: true });
+  assert.equal(r.score, 0);
+  assert.equal(r.requiresApproval, true);
+});

@@ -18,6 +18,8 @@ export type PayoutRiskFacts = {
   /** Moyenne des retraits réussis précédents (null si aucun). */
   avgPastFcfa: number | null;
   kycApproved: boolean;
+  /** Devise hors FCFA (GHS, KES…) : les seuils en FCFA ne valent rien → validation manuelle. */
+  foreignCurrency?: boolean;
 };
 
 export type PayoutRisk = { score: number; reasons: string[]; requiresApproval: boolean; holdHours: number };
@@ -42,12 +44,15 @@ export function scorePayout(f: PayoutRiskFacts): PayoutRisk {
   if (f.countLast24h >= 3) add(20, "3 retraits ou plus en 24 h");
   if (f.amountLast24h + f.amountFcfa > 500_000) add(20, "Plus de 500 000 FCFA en 24 h");
   if (!f.kycApproved) add(10, "Identité non vérifiée");
+  // ponytail: pas de conversion de devise ; validation manuelle systématique
+  // hors FCFA tant que ces retraits restent rares.
+  if (f.foreignCurrency) reasons.push("Devise hors FCFA : validation manuelle");
 
   score = Math.min(score, 100);
   return {
     score,
     reasons,
-    requiresApproval: score >= APPROVAL_THRESHOLD,
+    requiresApproval: score >= APPROVAL_THRESHOLD || Boolean(f.foreignCurrency),
     holdHours: score < 30 ? HOLD_HOURS.low : HOLD_HOURS.medium,
   };
 }

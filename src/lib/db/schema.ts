@@ -613,10 +613,15 @@ export const orgPayouts = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
+    // Montant et frais en unités de `currency` (FCFA avant les retraits multi-pays).
     amountFcfa: integer("amount_fcfa").notNull(),
     feeFcfa: integer("fee_fcfa"),
     phone: text("phone").notNull(),
+    // Moyen choisi (id de payout-catalog.ts : orange_money, wave, djamo…).
     operator: text("operator").notNull(),
+    provider: text("provider").notNull().default("genius_pay"),
+    countryCode: text("country_code").notNull().default("CI"),
+    currency: text("currency").notNull().default("XOF"),
     beneficiaryName: text("beneficiary_name"),
     status: text("status").notNull().default("submitting"),
     providerPayoutId: text("provider_payout_id"),
