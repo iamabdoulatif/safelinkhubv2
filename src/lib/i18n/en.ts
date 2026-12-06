@@ -75,7 +75,7 @@ export const en: Dictionary = {
       trial: "Free trial",
       trialValue: (days: number) => `${days} days`,
       trialSub: "remote access, nothing to pay",
-      mobileMoney: "Mobile money",
+      mobileMoney: "Payment methods",
     },
     console: {
       title: "Router fleet",
