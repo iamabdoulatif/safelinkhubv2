@@ -37,7 +37,7 @@ export function pickPortalGateway(
  * MTN/Moov restent chez SasPay : push direct sur le téléphone (PIN, sans
  * internet). Chez Genius Pay ils n'ont AUCUNE route directe — MTN passe par
  * Paystack, Moov par PAL (rails CI relevés le 06/12/2026) : page web, pas
- * d'app. SasPay garde aussi Wave.
+ * d'app. SasPay garde aussi Wave. Djamo n'existe que chez Genius Pay.
  */
 export function operatorGoesToGenius(
   gateway: PortalGateway | null,
@@ -46,7 +46,7 @@ export function operatorGoesToGenius(
 ): boolean {
   return (
     gateway === "saspay" &&
-    method === "orange_money" &&
+    (method === "orange_money" || method === "djamo") &&
     available.has("genius_pay")
   );
 }
