@@ -24,10 +24,10 @@ test("aucune passerelle active → null", () => {
   assert.equal(pickPortalGateway("saspay", set()), null);
 });
 
-test("zone SasPay : Orange/MTN/Moov chez Genius Pay (apps), Wave reste chez SasPay", () => {
+test("zone SasPay : Orange chez Genius Pay (app), MTN/Moov/Wave restent chez SasPay", () => {
   const both = set("saspay", "genius_pay");
-  for (const m of ["orange_money", "mtn_money", "moov_money"]) assert.equal(operatorGoesToGenius("saspay", m, both), true);
-  assert.equal(operatorGoesToGenius("saspay", "wave", both), false);
+  assert.equal(operatorGoesToGenius("saspay", "orange_money", both), true);
+  for (const m of ["mtn_money", "moov_money", "wave"]) assert.equal(operatorGoesToGenius("saspay", m, both), false);
   assert.equal(operatorGoesToGenius("saspay", "orange_money", set("saspay")), false);
   assert.equal(operatorGoesToGenius("genius_pay", "orange_money", both), false);
 });

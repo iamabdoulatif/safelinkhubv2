@@ -31,9 +31,13 @@ export function pickPortalGateway(
 }
 
 /**
- * En zone SasPay, Orange/MTN/Moov partent chez Genius Pay s'il est actif :
- * SasPay ne renvoie aucun lien d'app pour eux (push, ou code #144*82# pour
- * Orange), Genius Pay si. SasPay garde Wave.
+ * En zone SasPay, seul Orange part chez Genius Pay (s'il est actif) : SasPay
+ * exige pour lui un code #144*82# infaisable depuis la fenêtre Wi-Fi iPhone,
+ * alors que Genius Pay a une route Orange DIRECTE qui ouvre l'app.
+ * MTN/Moov restent chez SasPay : push direct sur le téléphone (PIN, sans
+ * internet). Chez Genius Pay ils n'ont AUCUNE route directe — MTN passe par
+ * Paystack, Moov par PAL (rails CI relevés le 06/12/2026) : page web, pas
+ * d'app. SasPay garde aussi Wave.
  */
 export function operatorGoesToGenius(
   gateway: PortalGateway | null,
@@ -42,7 +46,7 @@ export function operatorGoesToGenius(
 ): boolean {
   return (
     gateway === "saspay" &&
-    ["orange_money", "mtn_money", "moov_money"].includes(method) &&
+    method === "orange_money" &&
     available.has("genius_pay")
   );
 }
