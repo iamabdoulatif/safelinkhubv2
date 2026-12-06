@@ -93,6 +93,7 @@ export default function GatewayCard({
   hasApiKey,
   hasApiKeyV4 = false,
   hasWebhookSecretV4 = false,
+  hasPayoutKey = false,
   webhookV4Url,
 }: {
   provider: Provider;
@@ -101,6 +102,7 @@ export default function GatewayCard({
   hasApiKey: boolean;
   hasApiKeyV4?: boolean;
   hasWebhookSecretV4?: boolean;
+  hasPayoutKey?: boolean;
   /** URL du webhook v4 de l'org, à coller dans dash.geniuspay.ci. */
   webhookV4Url?: string;
 }) {
@@ -253,6 +255,26 @@ export default function GatewayCard({
             <p className="mt-1 text-xs text-ink-soft">
               Confirme instantanément les paiements Orange / MTN / Moov (sinon : sous 2 minutes). Laissez
               vide pour conserver, « - » pour l&apos;effacer.
+            </p>
+          </div>
+        )}
+        {provider === "genius_pay" && (
+          <div>
+            <label className="mb-1 block text-xs font-medium text-ink-soft">
+              Clé Payout (retrait des gains){" "}
+              {hasPayoutKey && <span className="text-ok">(déjà enregistrée)</span>}
+            </label>
+            <input
+              name="payoutKey"
+              type="password"
+              placeholder={hasPayoutKey ? "••••••••••••" : "pk_payout_… (facultatif)"}
+              autoComplete="off"
+              className="field w-full"
+            />
+            <p className="mt-1 text-xs text-ink-soft">
+              dash.geniuspay.ci → Payout. Permet de retirer vos gains vers votre mobile money depuis
+              SafeLinkHub (section « Retrait des gains » plus bas). Secrète malgré son préfixe pk_.
+              Laissez vide pour conserver, « - » pour l&apos;effacer.
             </p>
           </div>
         )}
