@@ -14,7 +14,12 @@ import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { getOrgGeniusCreds, createOrgPayment } from "@/lib/payment-gateways/geniuspay-org";
 import { getOrgSaspayCreds, createSaspayCharge, saspayNetwork } from "@/lib/payment-gateways/saspay";
 import { preselectPaiementPro } from "@/lib/payment-gateways/paiementpro";
-import { V4_PORTAL_METHODS, getOrgGeniusV4Key, initiateV4Payment } from "@/lib/payment-gateways/geniuspay-v4";
+import {
+  V4_PORTAL_METHODS,
+  getOrgGeniusV4Key,
+  getOrgSalesToPayout,
+  initiateV4Payment,
+} from "@/lib/payment-gateways/geniuspay-v4";
 import { getOrgDial } from "@/lib/portal/org-dial";
 import { countryForIntlPhone } from "@/lib/intl/countries";
 import { prewarmPortalVoucherProfile } from "@/lib/portal/fulfill";
@@ -195,6 +200,7 @@ export async function POST(
       successUrl: appendPortalTheme(paid, theme),
       cancelUrl: appendPortalTheme(`${paid}&status=error`, theme),
       metadata: { orderId: order.id, slug, kind: "portal" },
+      ...((await getOrgSalesToPayout(org.id)) ? { purpose: "payout" as const } : {}),
     });
     if (v4.ok) {
       const [updated] = await db

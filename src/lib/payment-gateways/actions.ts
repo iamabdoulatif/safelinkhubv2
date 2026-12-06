@@ -29,6 +29,7 @@ export async function listPaymentGateways() {
     hasApiKeyV4: Boolean(r.apiKeyV4Encrypted),
     hasWebhookSecretV4: Boolean(r.webhookSecretV4Encrypted),
     hasPayoutKey: Boolean(r.payoutKeyEncrypted),
+    salesToPayoutWallet: r.salesToPayoutWallet,
   }));
 }
 
@@ -85,6 +86,9 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
   }
   const payoutKeyEncrypted =
     payoutKey === "-" ? null : payoutKey ? encryptSecret(payoutKey) : existing?.payoutKeyEncrypted ?? null;
+  // Opt-in : ventes portail v4 versées au wallet payout (case cochée = "on").
+  const salesToPayoutWallet =
+    provider === "genius_pay" ? formData.get("salesToPayoutWallet") === "on" : existing?.salesToPayoutWallet ?? false;
   // Un changement de compte/clés rend le secret du webhook précédent invalide.
   // On l'efface pour qu'ensureOrgWebhook crée un endpoint signé sur le nouveau
   // compte, sans jamais accepter une signature d'un ancien marchand.
@@ -101,6 +105,7 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
         apiKeyV4Encrypted,
         webhookSecretV4Encrypted,
         payoutKeyEncrypted,
+        salesToPayoutWallet,
         enabled,
         ...(geniusCredentialsChanged ? { webhookId: null, webhookSecretEncrypted: null } : {}),
         updatedAt: new Date(),
@@ -115,6 +120,7 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
       apiKeyV4Encrypted,
       webhookSecretV4Encrypted,
       payoutKeyEncrypted,
+      salesToPayoutWallet,
       enabled,
     });
   }

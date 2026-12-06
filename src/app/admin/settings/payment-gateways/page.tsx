@@ -62,6 +62,7 @@ export default async function PaymentGatewaysPage() {
               hasApiKeyV4={g?.hasApiKeyV4 ?? false}
               hasWebhookSecretV4={g?.hasWebhookSecretV4 ?? false}
               hasPayoutKey={g?.hasPayoutKey ?? false}
+              salesToPayoutWallet={g?.salesToPayoutWallet ?? false}
               webhookV4Url={webhookV4Url}
             />
           );

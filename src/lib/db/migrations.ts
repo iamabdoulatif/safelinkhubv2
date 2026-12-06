@@ -491,4 +491,8 @@ create table if not exists payout_events (
 );
 create index if not exists payout_events_payout_idx on payout_events (payout_id, created_at);
 `.trim() },
+  // Opt-in : ventes portail v4 versées au wallet payout. Miroir : scripts/add-sales-to-payout.sql.
+  { id: "0038_sales_to_payout_wallet", sql: `
+alter table payment_gateways add column if not exists sales_to_payout_wallet boolean not null default false;
+`.trim() },
 ];
