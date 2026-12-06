@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { MapPin, Search } from "lucide-react";
 import Button from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { Input } from "@/components/ui/Field";
 import { setRoutersPortalGateway } from "@/lib/portal/router-gateway-actions";
 
 type Gateway = "genius_pay" | "saspay";
@@ -20,21 +20,60 @@ export type Zone = {
 
 type Filter = "all" | Gateway | "none";
 
-/** Options du choix de passerelle. Paystack et PawaPay n'encaissent pas
- *  (encore) au portail — ils servent aux retraits : affichés, mais grisés,
- *  pour qu'on voie pourquoi on ne peut pas les choisir. */
-function GatewayOptions({ available, auto }: { available: Gateway[]; auto: Gateway | null }) {
+/** Interrupteur à 3 positions Auto / SasPay / Genius : les choix restent
+ *  visibles, un toucher suffit. Une passerelle non activée est grisée. */
+function GatewaySwitch({
+  label,
+  value,
+  onChange,
+  available,
+  auto,
+  disabled = false,
+  dark = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  available: Gateway[];
+  auto: Gateway | null;
+  disabled?: boolean;
+  dark?: boolean;
+}) {
+  const opts = [
+    { v: "", text: "Auto", title: `Automatique${auto ? ` : ${LABEL[auto]}` : ""}`, ok: true },
+    { v: "saspay", text: "SasPay", title: "SasPay", ok: available.includes("saspay") },
+    { v: "genius_pay", text: "Genius", title: "Genius Pay", ok: available.includes("genius_pay") },
+  ];
   return (
-    <>
-      <option value="">Automatique{auto ? ` (${LABEL[auto]})` : ""}</option>
-      {(["saspay", "genius_pay"] as const).map((g) => (
-        <option key={g} value={g} disabled={!available.includes(g)}>
-          {available.includes(g) ? LABEL[g] : `${LABEL[g]} (non activé)`}
-        </option>
-      ))}
-      <option value="paystack" disabled>Paystack (retraits seulement)</option>
-      <option value="pawapay" disabled>PawaPay (retraits seulement)</option>
-    </>
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={`grid w-full grid-cols-3 overflow-hidden rounded-lg border sm:w-64 ${dark ? "border-white/30" : "border-line"}`}
+    >
+      {opts.map((o) => {
+        const on = value === o.v;
+        return (
+          <button
+            key={o.v || "auto"}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            title={o.ok ? o.title : `${o.title} n'est pas activé`}
+            disabled={disabled || !o.ok}
+            onClick={() => !on && onChange(o.v)}
+            className={`px-2 py-2 text-sm font-bold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
+              on
+                ? "bg-brand text-slate-deep"
+                : dark
+                  ? "text-white/80 hover:bg-white/10"
+                  : "bg-paper text-ink-soft hover:bg-clay hover:text-ink"
+            }`}
+          >
+            {o.text}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -208,21 +247,24 @@ export default function ZoneGateways({
                       </span>
                     </span>
                   </label>
-                  <Select
-                    aria-label={`Passerelle de la zone ${z.name}`}
+                  <GatewaySwitch
+                    label={`Passerelle de la zone ${z.name}`}
                     value={z.chosen ?? ""}
                     disabled={rowSaving === z.id}
-                    onChange={(e) => setOne(z, e.target.value)}
-                    className="w-full sm:w-56"
-                  >
-                    <GatewayOptions available={available} auto={auto} />
-                  </Select>
+                    onChange={(v) => setOne(z, v)}
+                    available={available}
+                    auto={auto}
+                  />
                 </li>
               );
             })}
           </ul>
         )}
       </div>
+      <p className="mt-2 text-xs text-ink-soft">
+        Auto = {auto ? LABEL[auto] : "la passerelle active"}. Paystack et PawaPay servent aux
+        retraits seulement : ils n&apos;encaissent pas au portail.
+      </p>
 
       {selected.size > 0 || msg ? (
         <div
@@ -234,14 +276,14 @@ export default function ZoneGateways({
               <span className="text-sm font-bold">
                 {selected.size} zone{selected.size > 1 ? "s" : ""}
               </span>
-              <Select
-                aria-label="Nouvelle passerelle des zones sélectionnées"
+              <GatewaySwitch
+                label="Nouvelle passerelle des zones sélectionnées"
                 value={target}
-                onChange={(e) => setTarget(e.target.value)}
-                className="min-w-0 flex-1 text-ink sm:max-w-xs"
-              >
-                <GatewayOptions available={available} auto={auto} />
-              </Select>
+                onChange={setTarget}
+                available={available}
+                auto={auto}
+                dark
+              />
               <Button size="sm" onClick={apply} disabled={pending} className="w-full sm:w-auto">
                 {pending ? "Enregistrement…" : "Appliquer"}
               </Button>
