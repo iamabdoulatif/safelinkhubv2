@@ -7,6 +7,7 @@ import GatewayCard from "./GatewayCard";
 import ChannelPicker from "./ChannelPicker";
 import GeniusBalanceCard from "./GeniusBalanceCard";
 import PayoutSection from "./PayoutSection";
+import ScrollToPayout from "./ScrollToPayout";
 
 export default async function PaymentGatewaysPage() {
   const gateways = await listPaymentGateways();
@@ -36,9 +37,7 @@ export default async function PaymentGatewaysPage() {
             Canaux de collecte et comptes marchands de votre organisation.
           </p>
         </div>
-        <a href="#retrait" className="btn btn-sm btn-secondary ml-auto">
-          Retrait des gains
-        </a>
+        <ScrollToPayout className="btn btn-sm btn-secondary ml-auto">Retrait des gains</ScrollToPayout>
       </div>
 
       <div className="mt-6">

@@ -74,7 +74,7 @@ export function payoutErrorMessage(status: number, json: Record<string, unknown>
     402: "Solde du wallet payout insuffisant.",
     403: "Retraits bloqués sur ce compte GeniusPay.",
     423: "Retrait retenu pour vérification par GeniusPay (rien n'a été débité).",
-    422: "Opérateur momentanément indisponible pour ce montant.",
+    422: "Pas assez de liquidité sur ce corridor (opérateur + pays) : GeniusPay réserve le wallet payout par corridor — retirez vers l'opérateur qui a encaissé vos ventes « payout », ou réessayez plus tard.",
     429: "Plafond de retrait atteint.",
     503: "Aucun opérateur disponible pour le moment, réessayez plus tard.",
   };
