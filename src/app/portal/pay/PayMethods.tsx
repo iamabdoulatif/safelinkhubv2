@@ -71,6 +71,13 @@ const CAPTIVE_OPERATORS = ["orange_money", "mtn_money", "moov_money", "djamo"];
  * ponytail: pas de liste d'hôtes (celui de SasPay n'est pas documenté) ;
  * restreindre si le paramètre `wcu` sert de redirection abusive.
  */
+/** iPhone / iPad (iPadOS se présente en Mac tactile). Lu au rendu d'un panneau
+ *  ouvert par un tap, donc jamais au rendu serveur. */
+function isIosDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+}
+
 function checkoutHref(url: string): string | null {
   const wave = waveQrHref(url);
   if (wave) return wave;
@@ -128,6 +135,7 @@ export default function PayMethods({
   // v4 sans lien à ouvrir : saisie de l'OTP Orange ou attente du code PIN (push).
   const [panel, setPanel] = useState<{ orderId: string; method: string; action: V4Action } | null>(null);
   const [otp, setOtp] = useState("");
+  const [dialCopied, setDialCopied] = useState(false);
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpError, setOtpError] = useState("");
 
@@ -506,14 +514,40 @@ export default function PayMethods({
             <>
               <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>{panel.action.instructions}</p>
               {panel.method === "orange_money" ? (
-                // tel: ouvre le composeur avec le code USSD (# encodé en %23).
-                <a
-                  className={styles.secondaryButton}
-                  href={`tel:${(panel.action.dial ?? "*144*82#").replace(/#/g, "%23")}`}
-                  style={{ display: "block", textAlign: "center", marginBottom: 10 }}
-                >
-                  Composer {panel.action.dial ?? "*144*82#"}
-                </a>
+                isIosDevice() ? (
+                  // iOS IGNORE tout lien tel: contenant * ou # (règle Apple anti
+                  // détournement d'appel) : le bouton « Composer » ne faisait
+                  // rien sur iPhone. On copie le code, le client le colle dans
+                  // l'app Téléphone.
+                  <>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      style={{ display: "block", width: "100%", textAlign: "center", marginBottom: 6 }}
+                      onClick={() => {
+                        void navigator.clipboard
+                          ?.writeText(panel.action.kind === "otp" ? panel.action.dial ?? "#144*82#" : "#144*82#")
+                          .then(() => setDialCopied(true))
+                          .catch(() => {});
+                      }}
+                    >
+                      {dialCopied ? "Copié ✓" : `Copier ${panel.action.dial ?? "#144*82#"}`}
+                    </button>
+                    <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                      Ouvrez l’app <b>Téléphone</b>, composez (ou collez) <b>{panel.action.dial ?? "#144*82#"}</b>,
+                      appelez, choisissez <b>2</b>, puis revenez saisir le code reçu.
+                    </p>
+                  </>
+                ) : (
+                  // Android : tel: ouvre le composeur avec le code USSD (# encodé en %23).
+                  <a
+                    className={styles.secondaryButton}
+                    href={`tel:${(panel.action.dial ?? "#144*82#").replace(/#/g, "%23")}`}
+                    style={{ display: "block", textAlign: "center", marginBottom: 10 }}
+                  >
+                    Composer {panel.action.dial ?? "#144*82#"}
+                  </a>
+                )
               ) : null}
               <label className={styles.fieldLabel} htmlFor="slh-pay-otp">
                 Code reçu
@@ -565,7 +599,7 @@ export default function PayMethods({
               type="button"
               className={styles.textLink}
               style={{ marginTop: 10 }}
-              onClick={() => { setPanel(null); setOtp(""); setOtpError(""); }}
+              onClick={() => { setPanel(null); setOtp(""); setOtpError(""); setDialCopied(false); }}
             >
               Choisir un autre moyen
             </button>
