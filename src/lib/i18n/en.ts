@@ -6,7 +6,7 @@
 //
 // Deliberately NOT translated: brand names (SafeLinkHub, MikroTik, Safecoin,
 // Orange Money…), technical identifiers (PPPoE, RADIUS, WinBox), and amounts,
-// which come from the billing configuration and stay in FCFA in both languages.
+// which come from the billing configuration and stay in XOF in both languages.
 
 import type { Dictionary } from "./fr";
 
@@ -167,7 +167,7 @@ export const en: Dictionary = {
     mark: "first payment",
   },
   demo: {
-    fromPrice: (amount) => `from ${amount} FCFA`,
+    fromPrice: (amount) => `from ${amount} XOF`,
     trialValue: (days) => `${days} days`,
     aria: "Product demonstration",
     eyebrow: "The product",
@@ -432,7 +432,7 @@ export const en: Dictionary = {
       },
       {
         q: "What is Safecoin?",
-        a: "Safecoin (SC) is SafeLinkHub's internal credit: 1 SC is currently worth 100 FCFA. You top up your balance once, then use it to activate VPN access and Auto-Setup. Free quotas and promotions do not draw down Safecoin.",
+        a: "Safecoin (SC) is SafeLinkHub's internal credit: 1 SC is currently worth 100 XOF. You top up your balance once, then use it to activate VPN access and Auto-Setup. Free quotas and promotions do not draw down Safecoin.",
       },
       {
         q: "How does network monitoring work?",
@@ -460,7 +460,7 @@ export const en: Dictionary = {
     remote: {
       title: "Secure remote access",
       sub: "Encrypted tunnel to your MikroTik, per service and per duration.",
-      note: (rate) => `Same price for every service. Conversion shown at the rate 1 SC = ${rate} FCFA.`,
+      note: (rate) => `Same price for every service. Conversion shown at the rate 1 SC = ${rate} XOF.`,
     },
     autoSetup: {
       title: "Auto-setup installation",
@@ -498,7 +498,7 @@ export const en: Dictionary = {
       eyebrow: "The circuit in three moves",
       title: "Top up once. Keep a hand on every spend.",
       steps: [
-        { number: "01", title: "Top-up", text: "Add FCFA through your payment gateway." },
+        { number: "01", title: "Top-up", text: "Add XOF through your payment gateway." },
         { number: "02", title: "Credit", text: "Your account automatically receives its SC." },
         { number: "03", title: "Activation", text: "VPN and Auto-Setup debit the right amount." },
       ],

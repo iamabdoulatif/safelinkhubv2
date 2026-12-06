@@ -276,7 +276,7 @@ export async function startAutoSetupPayment(formData: FormData): Promise<
 
 /**
  * Soldes de l'org pour le paiement « depuis le solde » du paywall Auto-Setup.
- * Le montant Safecoin est converti en FCFA au taux courant, uniquement pour
+ * Le montant Safecoin est converti en XOF au taux courant, uniquement pour
  * l'affichage — le débit, lui, se fait en SC (frais de service inclus).
  */
 export async function getAutoSetupBalancesPublic(): Promise<{
@@ -299,7 +299,7 @@ export async function getAutoSetupBalancesPublic(): Promise<{
 }
 
 /**
- * Paie l'Auto-Setup DEPUIS LE SOLDE : débite le portefeuille FCFA en priorité,
+ * Paie l'Auto-Setup DEPUIS LE SOLDE : débite le portefeuille XOF en priorité,
  * sinon les Safecoins, puis crée une autorisation DÉJÀ APPROUVÉE — l'assistant
  * passe la porte immédiatement, sans checkout externe ni validation admin.
  * Même contrat que payRemoteAccessFromBalance, pour que les deux parcours
@@ -368,7 +368,7 @@ export async function payAutoSetupFromBalance(formData: FormData): Promise<
     supportsContainers,
     amountFcfa,
     paymentMethod: source,
-    adminNote: source === "wallet" ? "Payé avec le portefeuille (FCFA)" : "Payé avec les Safecoins",
+    adminNote: source === "wallet" ? "Payé avec le portefeuille (XOF)" : "Payé avec les Safecoins",
   });
   } catch {
     return { error: "Paiement portefeuille refusé. Actualisez votre solde puis réessayez." };

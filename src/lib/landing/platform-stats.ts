@@ -4,9 +4,9 @@
 // RÈGLE DE CE FICHIER : on ne publie que ce que la base peut confirmer, et on
 // ne publie AUCUN montant.
 //
-// Les quatre cartes du hero annonçaient jusqu'ici 18 742 000 FCFA sur trente
-// jours et 486 500 FCFA le jour même. C'étaient des valeurs de maquette parties
-// en production. Mesuré le 20/08/2026 : 1 750 FCFA sur trente jours, et zéro
+// Les quatre cartes du hero annonçaient jusqu'ici 18 742 000 XOF sur trente
+// jours et 486 500 XOF le jour même. C'étaient des valeurs de maquette parties
+// en production. Mesuré le 20/08/2026 : 1 750 XOF sur trente jours, et zéro
 // commande payée dans portal_orders depuis l'origine. Publier des recettes
 // inventées est une affirmation fausse ; publier les vraies ne vendrait rien.
 // On montre donc ce que le produit SUPERVISE — des volumes réels et

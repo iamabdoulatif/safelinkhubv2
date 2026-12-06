@@ -19,7 +19,7 @@ export type PayoutRiskFacts = {
   /** Moyenne des retraits réussis précédents (null si aucun). */
   avgPastFcfa: number | null;
   kycApproved: boolean;
-  /** Devise hors FCFA (GHS, KES…) : les seuils en FCFA ne valent rien. */
+  /** Devise hors XOF (GHS, KES…) : les seuils en XOF ne valent rien. */
   foreignCurrency?: boolean;
 };
 
@@ -39,13 +39,13 @@ export function scorePayout(f: PayoutRiskFacts): PayoutRisk {
 
   if (f.newBeneficiary) add(30, "Numéro bénéficiaire jamais payé");
   if (f.orgAgeDays < 30) add(20, "Organisation créée il y a moins de 30 jours");
-  if (f.amountFcfa >= 200_000) add(25, "Montant élevé (≥ 200 000 FCFA)");
+  if (f.amountFcfa >= 200_000) add(25, "Montant élevé (≥ 200 000 XOF)");
   else if (f.avgPastFcfa !== null && f.amountFcfa > 3 * f.avgPastFcfa) add(15, "Montant > 3× la moyenne des retraits");
   if (f.countLast24h >= 3) add(20, "3 retraits ou plus en 24 h");
-  if (f.amountLast24h + f.amountFcfa > 500_000) add(20, "Plus de 500 000 FCFA en 24 h");
+  if (f.amountLast24h + f.amountFcfa > 500_000) add(20, "Plus de 500 000 XOF en 24 h");
   if (!f.kycApproved) add(10, "Identité non vérifiée");
-  // ponytail: pas de conversion de devise ; les seuils FCFA ne s'appliquent pas.
-  if (f.foreignCurrency) reasons.push("Devise hors FCFA : seuils non applicables");
+  // ponytail: pas de conversion de devise ; les seuils XOF ne s'appliquent pas.
+  if (f.foreignCurrency) reasons.push("Devise hors XOF : seuils non applicables");
 
   score = Math.min(score, 100);
   return { score, reasons };

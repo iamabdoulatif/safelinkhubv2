@@ -165,7 +165,7 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
 
   // ── Faits pour le KYC et le score ─────────────────────────────────────────
   const since = new Date(Date.now() - 24 * 3600_000);
-  // Cumuls et moyennes en FCFA seulement : additionner des GHS à des XOF n'a pas de sens.
+  // Cumuls et moyennes en XOF seulement : additionner des GHS à des XOF n'a pas de sens.
   const inFcfa = inArray(orgPayouts.currency, [...FCFA_CURRENCIES]);
   const [[org], [cumulRow], [day], [past], [paidBefore], kycStatus] = await Promise.all([
     db.select({ createdAt: organizations.createdAt }).from(organizations).where(eq(organizations.id, session.orgId)).limit(1),
@@ -191,12 +191,12 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
   const cumul = cumulRow?.total ?? 0;
 
   const foreignCurrency = !FCFA_CURRENCIES.has(currency);
-  // Hors FCFA : pas de seuil KYC applicable, mais validation manuelle forcée par le score.
+  // Hors XOF : pas de seuil KYC applicable, mais validation manuelle forcée par le score.
   const gate = decideKycGate({ cumulPrecedentFcfa: cumul, montantFcfa: foreignCurrency ? 0 : amount, kycStatus });
   if (!gate.ok) {
     return {
       ok: false,
-      error: `Au-delà de ${KYC_THRESHOLD_FCFA.toLocaleString("fr-FR")} FCFA retirés au total, la vérification d'identité doit être validée. Ouvrez « Vérification » dans votre espace.`,
+      error: `Au-delà de ${KYC_THRESHOLD_FCFA.toLocaleString("fr-FR")} XOF retirés au total, la vérification d'identité doit être validée. Ouvrez « Vérification » dans votre espace.`,
     };
   }
 

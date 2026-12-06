@@ -28,7 +28,7 @@ import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
 
 function fcfa(n: number): string {
-  return `${n.toLocaleString("fr-FR")} FCFA`;
+  return `${n.toLocaleString("fr-FR")} XOF`;
 }
 
 function Shell({ children, error }: { children: ReactNode; error?: boolean }) {

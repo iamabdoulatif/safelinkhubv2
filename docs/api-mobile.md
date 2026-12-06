@@ -56,7 +56,7 @@ Brancher l'app sur `code`, pas sur le texte.
 `capabilities` ⊂ `members, billing, settings, routers, packages, tickets` —
 l'app masque les écrans non permis (le serveur refuse de toute façon).
 
-Montants du tableau de bord : FCFA entiers (les champs `*Cents` portent ce nom
+Montants du tableau de bord : XOF entiers (les champs `*Cents` portent ce nom
 pour des raisons historiques). Un routeur expose `id, name, model, status,
 connectionMethod, tunnelIp, activeUsers, cpuLoad, memoryUsage, uptimeSeconds,
 lastSyncAt` — jamais ses identifiants.

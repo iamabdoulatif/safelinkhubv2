@@ -12,13 +12,13 @@ const shipped = async (p) =>
   (await read(p)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
 /* Les cartes du hero ont affiché en production, pendant plusieurs jours,
- * 18 742 000 FCFA sur trente jours et 486 500 FCFA le jour même. Valeurs de
- * maquette parties en ligne. Mesuré le 20/08/2026 : 1 750 FCFA sur trente
+ * 18 742 000 XOF sur trente jours et 486 500 XOF le jour même. Valeurs de
+ * maquette parties en ligne. Mesuré le 20/08/2026 : 1 750 XOF sur trente
  * jours et zéro commande payée. Ces tests empêchent la rechute. */
 
 test("le hero n'annonce plus aucun montant", async () => {
   const hero = await shipped("src/components/landing/Hero.tsx");
-  assert.doesNotMatch(hero, /FCFA/, "aucun montant ne doit être affiché dans le hero");
+  assert.doesNotMatch(hero, /XOF/, "aucun montant ne doit être affiché dans le hero");
   // Et surtout pas les anciens.
   for (const faux of ["18 742 000", "486 500", "99,2", "1 842"]) {
     assert.ok(!hero.includes(faux), `« ${faux} » était une valeur inventée`);
@@ -71,5 +71,5 @@ test("les sections Control Room n'affichent aucune recette", async () => {
   // Le mobile money y est décrit, jamais chiffré : un montant de maquette
   // passerait pour une recette réelle.
   const sec = await shipped("src/components/landing/ControlRoomSections.tsx");
-  assert.doesNotMatch(sec, /FCFA|\bF CFA\b/);
+  assert.doesNotMatch(sec, /XOF|\bF CFA\b/);
 });

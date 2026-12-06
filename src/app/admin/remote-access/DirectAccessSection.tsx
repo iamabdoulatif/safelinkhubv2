@@ -89,7 +89,7 @@ function formatExpiry(date: Date | null) {
 }
 
 function formatFcfa(cents: number) {
-  return `${cents.toLocaleString("fr-FR")} FCFA`;
+  return `${cents.toLocaleString("fr-FR")} XOF`;
 }
 
 function CopyableAddress({ value }: { value: string }) {

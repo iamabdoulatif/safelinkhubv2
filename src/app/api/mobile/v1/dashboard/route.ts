@@ -5,8 +5,8 @@ import { scopeRoutersClause } from "@/lib/org/member-sites";
 /**
  * GET /api/mobile/v1/dashboard?from=AAAA-MM-JJ&to=AAAA-MM-JJ
  * Mêmes chiffres que le tableau de bord web (getDashboardData). Par défaut :
- * du 1er du mois à aujourd'hui. Montants en FCFA entiers (suffixe Cents
- * historique : la base stocke des FCFA).
+ * du 1er du mois à aujourd'hui. Montants en XOF entiers (suffixe Cents
+ * historique : la base stocke des XOF).
  */
 export async function GET(request: Request) {
   const auth = await requireMobileSession();

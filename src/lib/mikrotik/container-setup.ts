@@ -1200,9 +1200,9 @@ export async function provisionHotspotStack(
     : 0;
 
   // Source du débit quand l'auto-setup n'a PAS été payé d'avance : portefeuille
-  // FCFA en priorité, sinon Safecoins — même règle que payAutoSetupFromBalance
+  // XOF en priorité, sinon Safecoins — même règle que payAutoSetupFromBalance
   // et que l'accès distant. Avant, la simple EXISTENCE d'un compte Safecoin
-  // rendait le portefeuille inaccessible : une org avec de quoi payer en FCFA
+  // rendait le portefeuille inaccessible : une org avec de quoi payer en XOF
   // mais 0 SC était bloquée alors que son solde suffisait.
   let balanceSource: "wallet" | "safecoin" | null = null;
 
@@ -1217,7 +1217,7 @@ export async function provisionHotspotStack(
     });
     if (!balanceSource && safecoinAccount) {
       return {
-        error: `Solde insuffisant : il faut ${billableCents.toLocaleString("fr-FR")} FCFA au portefeuille ou ${(safecoinRequiredScCents / 100).toLocaleString("fr-FR")} SC pour configurer ce routeur supplémentaire (portefeuille : ${walletBalanceCents.toLocaleString("fr-FR")} FCFA, Safecoins : ${(safecoinAccount.balanceScCents / 100).toLocaleString("fr-FR")} SC).`,
+        error: `Solde insuffisant : il faut ${billableCents.toLocaleString("fr-FR")} XOF au portefeuille ou ${(safecoinRequiredScCents / 100).toLocaleString("fr-FR")} SC pour configurer ce routeur supplémentaire (portefeuille : ${walletBalanceCents.toLocaleString("fr-FR")} XOF, Safecoins : ${(safecoinAccount.balanceScCents / 100).toLocaleString("fr-FR")} SC).`,
         paywall: true as const,
         requiredScCents: safecoinRequiredScCents,
         requiredCents: billableCents,
@@ -1226,7 +1226,7 @@ export async function provisionHotspotStack(
     }
     if (!balanceSource) {
       return {
-        error: `Solde du portefeuille insuffisant : il faut ${billableCents.toLocaleString("fr-FR")} FCFA pour configurer ce routeur supplémentaire (solde actuel : ${walletBalanceCents.toLocaleString("fr-FR")} FCFA).`,
+        error: `Solde du portefeuille insuffisant : il faut ${billableCents.toLocaleString("fr-FR")} XOF pour configurer ce routeur supplémentaire (solde actuel : ${walletBalanceCents.toLocaleString("fr-FR")} XOF).`,
         paywall: true as const,
         requiredCents: billableCents,
         walletBalanceCents,
@@ -2662,7 +2662,7 @@ export async function provisionHotspotStack(
           );
         } else {
           log.push(
-            `OK: ${billableCents.toLocaleString("fr-FR")} FCFA débités du portefeuille pour cette configuration.`,
+            `OK: ${billableCents.toLocaleString("fr-FR")} XOF débités du portefeuille pour cette configuration.`,
           );
         }
       }

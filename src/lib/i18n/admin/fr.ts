@@ -70,7 +70,7 @@ export const adminFr = {
     reseller: {
       pendingTitle: "Votre compte revendeur attend son paiement",
       pendingText: (pack: string, quota: number, fee: string) =>
-        `Tant que le pack de ${pack} FCFA n'est pas réglé, vos installations restent au tarif public. Une fois payé : ${quota} poses à ${fee} FCFA, et le montant revient en crédit sur votre portefeuille.`,
+        `Tant que le pack de ${pack} XOF n'est pas réglé, vos installations restent au tarif public. Une fois payé : ${quota} poses à ${fee} XOF, et le montant revient en crédit sur votre portefeuille.`,
       pendingCta: "Régler le pack",
       active: (left: number, total: number) =>
         `Compte revendeur actif — ${left} installation${left > 1 ? "s" : ""} remisée${left > 1 ? "s" : ""} sur ${total}`,
@@ -176,7 +176,7 @@ export const adminFr = {
     },
     safecoin: {
       title: "Safecoin",
-      rate: (rate: string) => `1 SC = ${rate} FCFA`,
+      rate: (rate: string) => `1 SC = ${rate} XOF`,
       issued: "Émis",
       spent: "Consommés",
       circulating: "En circulation",
@@ -432,7 +432,7 @@ export const adminFr = {
         open: "+ Ajouter une dépense",
         title: "Ajouter une dépense",
         category: "Catégorie",
-        amount: "Montant (FCFA)",
+        amount: "Montant (XOF)",
         date: "Date",
         note: "Note (optionnel)",
         notePlaceholder: "Ex : facture fournisseur",

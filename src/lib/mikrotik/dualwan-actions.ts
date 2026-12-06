@@ -76,7 +76,7 @@ export async function readDualWanJobs(routerId: string) {
  * durant, sans la moindre alerte.
  *
  * L'option dual WAN étant PAYANTE, on ne la propose pas quand la pose ne peut
- * pas partir — sinon le client règle 25 000 FCFA pour une configuration qui
+ * pas partir — sinon le client règle 25 000 XOF pour une configuration qui
  * n'arrivera jamais sur son routeur.
  *
  * La sonde envoie une demande volontairement INCOMPLÈTE : le nœud « Valider la

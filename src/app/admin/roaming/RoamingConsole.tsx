@@ -1411,7 +1411,7 @@ export default function RoamingConsole({
                     </label>
                   </div>
                   <label className={`mt-4 ${labelClass}`}>
-                    Tarif catalogue (FCFA)
+                    Tarif catalogue (XOF)
                     <input
                       name="defaultPriceCents"
                       type="number"
