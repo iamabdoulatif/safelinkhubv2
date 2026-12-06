@@ -25,7 +25,7 @@ import { holdHoursFor, scorePayout } from "./payout-risk";
 import { logPayoutEvent, notifyAwaitingApproval, notifyRejected, notifyScheduled } from "./payout-flow";
 
 const MIN_PAYOUT = 100;
-const PAGE = "/admin/settings/payment-gateways";
+const PAGE = "/admin/float";
 /** Demandes encore annulables / en vol : une seule à la fois par organisation. */
 const OPEN = ["awaiting_approval", "scheduled", "submitting"];
 /** Ne comptent ni dans le cumul KYC ni dans les rafales. */

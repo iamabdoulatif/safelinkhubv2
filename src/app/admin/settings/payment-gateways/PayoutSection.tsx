@@ -54,7 +54,7 @@ export default async function PayoutSection() {
                 Ajoutez une <strong>clé de retrait (payout)</strong> sur la carte de votre fournisseur —
                 pour Genius Pay, la clé <code>pk_payout_…</code> de dash.geniuspay.ci → Payout — puis
                 cliquez sur Enregistrer.{" "}
-                <a href="#passerelle-genius_pay" className="underline">Aller à la carte Genius Pay</a>
+                <a href="/admin/settings/payment-gateways#passerelle-genius_pay" className="underline">Aller à la carte Genius Pay</a>
               </span>
             </li>
             <li className="flex gap-3">

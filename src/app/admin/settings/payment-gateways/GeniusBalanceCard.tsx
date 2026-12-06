@@ -43,7 +43,8 @@ export default async function GeniusBalanceCard() {
           ? "Soldes de votre application GeniusPay (dash.geniuspay.ci), mode Live — les mêmes que votre tableau de bord GeniusPay."
           : "Solde de votre compte marchand GeniusPay (ancienne API). Renseignez la clé v4 sur la carte Genius Pay pour lire l'application dash.geniuspay.ci."}{" "}
         SafeLinkHub ne touche jamais ces fonds. Seules les ventes marquées « payout » alimentent le wallet de retrait : cochez
-        « Verser mes ventes directement dans mon wallet de retrait » sur la carte Genius Pay.
+        « Verser mes ventes directement dans mon wallet de retrait » sur la carte Genius Pay
+        (<a href="/admin/settings/payment-gateways#passerelle-genius_pay" className="underline">Passerelles de paiement</a>).
       </p>
       <ScrollToPayout className="btn btn-sm btn-primary mt-3 inline-flex">Retirer mes gains</ScrollToPayout>
 
