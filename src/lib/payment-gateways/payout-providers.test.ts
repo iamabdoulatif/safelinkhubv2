@@ -130,3 +130,13 @@ test("Paystack : opérateur lu via /bank, destinataire puis virement en sous-uni
   assert.equal(calls[2].body?.recipient, "RCP_1");
   assert.deepEqual(r, { ok: true, payout: { id: "TRF_1", status: "processing", fee: null, failureReason: null } });
 });
+
+test("recharge portefeuille : numéro SafeLinkHub lu dans l'env, FCFA seulement", async () => {
+  const { parseTopupTarget, topupProvidersFor } = await import("./payout-catalog");
+  const t = parseTopupTarget(" CI:wave:+2250700000000 ");
+  assert.deepEqual(t, { iso2: "CI", methodId: "wave", phone: "+2250700000000" });
+  assert.equal(parseTopupTarget(""), null);
+  assert.equal(parseTopupTarget("CI:wave:07 00"), null, "format strict : rien de deviné");
+  assert.deepEqual(topupProvidersFor(t, ["genius_pay", "paystack", "pawapay"]), ["genius_pay", "pawapay"], "Paystack ne verse pas en XOF");
+  assert.deepEqual(topupProvidersFor(null, ["genius_pay"]), []);
+});

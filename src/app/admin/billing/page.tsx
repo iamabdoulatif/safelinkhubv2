@@ -207,6 +207,11 @@ export default async function BillingPage({
             <p className="mt-1 text-sm text-ink-soft">
               Paie les accès VPN directs (WinBox/WebFig/SSH/MikHmon) et les Auto-Setup.
             </p>
+            {process.env.WALLET_TOPUP_PAYOUT_TO && (
+              <a href="/admin/float#retrait" className="mt-1 inline-block text-xs text-ink underline">
+                Recharger depuis vos gains (wallet de retrait) →
+              </a>
+            )}
           </div>
           <WalletTopupModal
             defaultCountry={currentUser?.country ?? "CI"}

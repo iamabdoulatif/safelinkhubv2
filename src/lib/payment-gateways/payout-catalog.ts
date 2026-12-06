@@ -157,3 +157,25 @@ export function formatPayoutAmount(amount: number, currency: string): string {
   const unit = FCFA_CURRENCIES.has(currency) ? "FCFA" : currency;
   return `${new Intl.NumberFormat("fr-FR").format(amount)} ${unit}`;
 }
+
+/**
+ * Numéro de réception SafeLinkHub des recharges « portefeuille depuis mes
+ * gains », lu dans WALLET_TOPUP_PAYOUT_TO : "PAYS:moyen:numéro", ex.
+ * "CI:wave:+2250700000000". Pure (testée) ; null si absent ou mal formé.
+ */
+export function parseTopupTarget(raw: string | null | undefined): { iso2: string; methodId: string; phone: string } | null {
+  const m = /^([A-Z]{2}):([a-z_]+):(\+?\d{8,15})$/.exec((raw ?? "").trim());
+  return m ? { iso2: m[1], methodId: m[2], phone: m[3] } : null;
+}
+
+/** Fournisseurs capables de verser vers ce numéro, en FCFA seulement (le portefeuille est en FCFA). */
+export function topupProvidersFor(
+  target: { iso2: string; methodId: string } | null,
+  providers: PayoutProviderId[],
+): PayoutProviderId[] {
+  if (!target) return [];
+  return providers.filter((p) => {
+    const d = findPayoutDestination(p, target.iso2, target.methodId);
+    return d !== null && FCFA_CURRENCIES.has(d.country.currency);
+  });
+}

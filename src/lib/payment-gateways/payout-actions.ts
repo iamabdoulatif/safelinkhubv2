@@ -19,6 +19,8 @@ import {
   normalizePayoutPhone,
   PAYOUT_PROVIDER_LABELS,
   type PayoutProviderId,
+  parseTopupTarget,
+  topupProvidersFor,
 } from "./payout-catalog";
 import { getOrgPayoutCreds, listOrgPayoutProviders, readBalances, type Balance } from "./payout-providers";
 import { holdHoursFor, scorePayout } from "./payout-risk";
@@ -41,6 +43,7 @@ export type PayoutRow = {
   phone: string;
   operator: string;
   status: string;
+  purpose: string;
   failureReason: string | null;
   releaseAt: Date | null;
   createdAt: Date;
@@ -50,7 +53,14 @@ export type ProviderBalance = { provider: PayoutProviderId; balances: Balance[];
 
 export type PayoutPanel =
   | { configured: false; mfaEnabled: boolean }
-  | { configured: true; mfaEnabled: boolean; providers: ProviderBalance[]; payouts: PayoutRow[] };
+  | {
+      configured: true;
+      mfaEnabled: boolean;
+      providers: ProviderBalance[];
+      /** Fournisseurs qui peuvent recharger le portefeuille SafeLinkHub (vide = option masquée). */
+      topupProviders: PayoutProviderId[];
+      payouts: PayoutRow[];
+    };
 
 /** Données de la section « Retrait des gains » ; null = pas le droit. */
 export async function getPayoutPanel(): Promise<PayoutPanel | null> {
@@ -78,6 +88,7 @@ export async function getPayoutPanel(): Promise<PayoutPanel | null> {
     configured: true,
     mfaEnabled: Boolean(me?.mfa),
     providers,
+    topupProviders: topupProvidersFor(parseTopupTarget(process.env.WALLET_TOPUP_PAYOUT_TO), ids),
     // Le score et ses motifs restent côté superadmin : les montrer aiderait à les contourner.
     payouts: rows.map((r) => ({
       id: r.id,
@@ -89,6 +100,7 @@ export async function getPayoutPanel(): Promise<PayoutPanel | null> {
       phone: r.phone,
       operator: r.operator,
       status: r.status,
+      purpose: r.purpose,
       failureReason: r.failureReason,
       releaseAt: r.releaseAt,
       createdAt: r.createdAt,
@@ -104,15 +116,22 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
 
   const amount = Number(String(formData.get("amount") ?? "").replace(/\s/g, ""));
   const provider = String(formData.get("provider") ?? "");
-  const countryCode = String(formData.get("country") ?? "");
-  const operator = String(formData.get("method") ?? "");
-  const name = String(formData.get("name") ?? "").trim().slice(0, 80);
   const code = String(formData.get("code") ?? "").replace(/\s/g, "");
+  // Recharge du portefeuille : la destination est le numéro de réception
+  // SafeLinkHub, fixé côté serveur — jamais lu dans le formulaire.
+  const purpose = formData.get("purpose") === "wallet_topup" ? "wallet_topup" : "withdrawal";
+  const target = purpose === "wallet_topup" ? parseTopupTarget(process.env.WALLET_TOPUP_PAYOUT_TO) : null;
+  if (purpose === "wallet_topup" && !topupProvidersFor(target, [provider as PayoutProviderId]).length) {
+    return { ok: false, error: "La recharge du portefeuille depuis vos gains n'est pas disponible avec ce fournisseur." };
+  }
+  const countryCode = target ? target.iso2 : String(formData.get("country") ?? "");
+  const operator = target ? target.methodId : String(formData.get("method") ?? "");
+  const name = target ? "SafeLinkHub" : String(formData.get("name") ?? "").trim().slice(0, 80);
 
   const dest = findPayoutDestination(provider, countryCode, operator);
   if (!dest) return { ok: false, error: "Choisissez un fournisseur, un pays et un moyen de réception." };
   const { currency } = dest.country;
-  const phone = normalizePayoutPhone(String(formData.get("phone") ?? ""), dest.country);
+  const phone = normalizePayoutPhone(target ? target.phone : String(formData.get("phone") ?? ""), dest.country);
   if (!Number.isInteger(amount) || amount < MIN_PAYOUT) {
     return { ok: false, error: `Montant invalide (nombre entier, ${MIN_PAYOUT} minimum).` };
   }
@@ -203,6 +222,7 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
       provider,
       countryCode,
       currency,
+      purpose,
       beneficiaryName: name || null,
       requestedBy: session.userId,
       riskScore: risk.score,
@@ -223,7 +243,7 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
 
   return {
     ok: true,
-    message: `Demande de ${formatPayoutAmount(amount, currency)} enregistrée : elle sera vérifiée par notre équipe, puis exécutée après une courte réserve pendant laquelle vous pourrez l'annuler.`,
+    message: `${purpose === "wallet_topup" ? "Recharge" : "Demande"} de ${formatPayoutAmount(amount, currency)} enregistrée : elle sera vérifiée par notre équipe, puis exécutée après une courte réserve pendant laquelle vous pourrez l'annuler.`,
   };
 }
 
@@ -264,6 +284,7 @@ export type ReviewRow = {
   countryCode: string;
   phone: string;
   operator: string;
+  purpose: string;
   status: string;
   riskScore: number | null;
   riskReasons: string[];
@@ -284,6 +305,7 @@ export async function listPayoutsForReview(): Promise<{ awaiting: ReviewRow[]; r
     countryCode: orgPayouts.countryCode,
     phone: orgPayouts.phone,
     operator: orgPayouts.operator,
+    purpose: orgPayouts.purpose,
     status: orgPayouts.status,
     riskScore: orgPayouts.riskScore,
     riskReasons: orgPayouts.riskReasons,

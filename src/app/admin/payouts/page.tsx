@@ -6,8 +6,8 @@ import DecideButtons from "./DecideButtons";
 export const dynamic = "force-dynamic";
 
 const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" });
-const dest = (p: { provider: string; countryCode: string; operator: string; phone: string }) =>
-  `${payoutMethodLabel(p.provider, p.countryCode, p.operator)} ${p.countryCode} · ${p.phone} (${PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider})`;
+const dest = (p: { provider: string; countryCode: string; operator: string; phone: string; purpose: string }) =>
+  `${p.purpose === "wallet_topup" ? "↻ Recharge portefeuille — " : ""}${payoutMethodLabel(p.provider, p.countryCode, p.operator)} ${p.countryCode} · ${p.phone} (${PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider})`;
 
 /** File d'approbation de TOUS les retraits + derniers retraits du parc. Superadmin. */
 export default async function PayoutsReviewPage() {

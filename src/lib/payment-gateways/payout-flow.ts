@@ -13,6 +13,7 @@
 
 import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
+import { creditWalletFromPayout } from "@/lib/wallet/topup-confirmation";
 import { orgPayouts, payoutEvents, users } from "@/lib/db/schema";
 import { sendPayoutEmail } from "@/lib/auth/email";
 import { FINAL_PAYOUT_STATUSES } from "./geniuspay-payout";
@@ -97,16 +98,23 @@ export async function notifyAwaitingApproval(p: Payout): Promise<void> {
   ]);
 }
 
+/** Statut final atteint : crédite une recharge réussie, puis prévient l'org. */
+async function finalize(p: Payout): Promise<void> {
+  if (p.status === "succeeded" && p.purpose === "wallet_topup") await creditWalletFromPayout(p);
+  await notifyFinal(p);
+}
+
 async function notifyFinal(p: Payout): Promise<void> {
   const ok = p.status === "succeeded";
+  const to = p.purpose === "wallet_topup" ? "votre portefeuille SafeLinkHub" : p.phone;
   await mail(
     await orgAdminEmails(p.orgId),
     ok ? `retrait de ${money(p)} versé` : `retrait de ${money(p)} non versé`,
     ok ? "Retrait versé" : "Retrait non versé",
     ok
-      ? [`${money(p)} ont été envoyés vers ${p.phone}.`]
+      ? [p.purpose === "wallet_topup" ? `${money(p)} ont été crédités sur votre portefeuille SafeLinkHub.` : `${money(p)} ont été envoyés vers ${p.phone}.`]
       : [
-          `Le retrait de ${money(p)} vers ${p.phone} n'a pas abouti (${p.status}).`,
+          `Le retrait de ${money(p)} vers ${to} n'a pas abouti (${p.status}).`,
           ...(p.failureReason ? [`Motif : ${p.failureReason}`] : []),
           `En cas d'échec chez l'opérateur, ${providerName(p)} recrédite normalement le montant sur votre solde.`,
         ],
@@ -143,7 +151,7 @@ async function applyProviderState(p: Payout, next: { status: string; fee: number
     .returning();
   if (!updated) return; // un autre passage l'a déjà fait avancer
   await logPayoutEvent(p, `provider_${next.status}`, null, { failureReason: next.failureReason, fee: next.fee });
-  if (final) await notifyFinal(updated);
+  if (final) await finalize(updated);
 }
 
 /** Exécute UN retrait dont la réserve est échue (déjà réclamé en « submitting »). */
@@ -154,7 +162,7 @@ async function executeClaimed(p: Payout): Promise<void> {
     const reason = !key ? `Clé ${providerName(p)} absente ou passerelle désactivée.` : "Destination de retrait inconnue.";
     await getDb().update(orgPayouts).set({ status: "failed", failureReason: reason, updatedAt: new Date(), completedAt: new Date() }).where(eq(orgPayouts.id, p.id));
     await logPayoutEvent(p, "execution_failed", null, { error: !key ? "no_payout_key" : "unknown_destination" });
-    await notifyFinal({ ...p, status: "failed", failureReason: reason });
+    await finalize({ ...p, status: "failed", failureReason: reason });
     return;
   }
   await logPayoutEvent(p, "executing", null, { provider: p.provider });
@@ -181,7 +189,7 @@ async function executeClaimed(p: Payout): Promise<void> {
       .where(eq(orgPayouts.id, p.id))
       .returning();
     await logPayoutEvent(p, "submitted", null, { providerPayoutId: res.payout.id, status: res.payout.status, fee: res.payout.fee });
-    if (final) await notifyFinal(updated);
+    if (final) await finalize(updated);
     return;
   }
   // Erreur nette : rien n'est parti. Réponse perdue : « unknown », à vérifier
@@ -193,7 +201,7 @@ async function executeClaimed(p: Payout): Promise<void> {
     .where(eq(orgPayouts.id, p.id))
     .returning();
   await logPayoutEvent(p, status === "unknown" ? "execution_unknown" : "execution_failed", null, { error: res.error });
-  await notifyFinal(updated);
+  await finalize(updated);
 }
 
 /**
