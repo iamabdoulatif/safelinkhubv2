@@ -510,4 +510,19 @@ alter table org_payouts add column if not exists purpose text not null default '
   { id: "0041_router_portal_gateway", sql: `
 alter table routers add column if not exists portal_gateway text;
 `.trim() },
+  // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
+  // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
+  { id: "0042_portal_customers", sql: `
+create table if not exists portal_customers (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organizations(id) on delete cascade,
+  phone text not null,
+  first_name text not null,
+  last_name text not null,
+  email text not null,
+  created_at timestamp not null default now(),
+  updated_at timestamp not null default now(),
+  unique (org_id, phone)
+);
+`.trim() },
 ];
