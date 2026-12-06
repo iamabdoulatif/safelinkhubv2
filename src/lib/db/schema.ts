@@ -395,6 +395,10 @@ export const routers = pgTable("routers", {
     intervalMinutes: number;
     updatedAt: string;
   }>(),
+  // Passerelle de paiement du portail de CETTE zone : "genius_pay" | "saspay",
+  // null = automatique (SasPay si activé, sinon GeniusPay). Voir
+  // lib/portal/router-gateway.ts.
+  portalGateway: text("portal_gateway"),
 });
 
 // Verrou anti-abus de l'auto-setup : le numéro de série RouterOS d'un MikroTik

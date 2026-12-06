@@ -5,6 +5,8 @@ import { getSession } from "@/lib/auth/session";
 import { PROVIDERS } from "@/lib/payment-gateways/providers";
 import GatewayCard from "./GatewayCard";
 import ChannelPicker from "./ChannelPicker";
+import ZoneGateways from "./ZoneGateways";
+import { Suspense } from "react";
 
 export default async function PaymentGatewaysPage() {
   const gateways = await listPaymentGateways();
@@ -67,6 +69,10 @@ export default async function PaymentGatewaysPage() {
           );
         })}
       </div>
+
+      <Suspense fallback={null}>
+        <ZoneGateways />
+      </Suspense>
 
       <p className="mt-8 text-sm text-ink-soft">
         Soldes GeniusPay et retraits des gains :{" "}

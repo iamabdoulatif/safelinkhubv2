@@ -506,4 +506,8 @@ alter table org_payouts
   { id: "0040_payout_purpose", sql: `
 alter table org_payouts add column if not exists purpose text not null default 'withdrawal';
 `.trim() },
+  // Passerelle de paiement par zone (routeur). Miroir : scripts/add-router-portal-gateway.sql.
+  { id: "0041_router_portal_gateway", sql: `
+alter table routers add column if not exists portal_gateway text;
+`.trim() },
 ];

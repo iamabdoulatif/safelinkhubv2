@@ -14,6 +14,7 @@ import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { getOrgGeniusCreds, createOrgPayment } from "@/lib/payment-gateways/geniuspay-org";
 import { getOrgSaspayCreds, createSaspayCharge, saspayNetwork } from "@/lib/payment-gateways/saspay";
 import { preselectPaiementPro } from "@/lib/payment-gateways/paiementpro";
+import { resolvePortalGateway } from "@/lib/portal/router-gateway";
 import {
   V4_PORTAL_METHODS,
   getOrgGeniusV4Key,
@@ -101,10 +102,12 @@ export async function POST(
   }
 
   // ── Chemin SasPay ──────────────────────────────────────────────────────────
-  // Si l'org a activé SasPay, le portail encaisse par SasPay au lieu de GeniusPay.
+  // Passerelle choisie pour la ZONE de la commande (router-gateway.ts) ;
+  // automatique = SasPay s'il est activé, sinon GeniusPay.
   // MTN/Moov = push USSD (sans internet client, pas de voie de paiement) ;
   // Wave/Orange = redirection (checkout_url) → voie de paiement + redirection.
-  const saspayCreds = await getOrgSaspayCreds(org.id);
+  const gateway = await resolvePortalGateway(org.id, order.routerId);
+  const saspayCreds = gateway === "saspay" ? await getOrgSaspayCreds(org.id) : null;
   if (saspayCreds) {
     if (!saspayNetwork(methodRaw)) {
       return corsJson({ error: "Opérateur non pris en charge." }, { status: 400 });
