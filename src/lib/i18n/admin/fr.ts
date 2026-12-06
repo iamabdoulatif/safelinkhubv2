@@ -42,6 +42,7 @@ export const adminFr = {
       billing: "Facturation",
       support: "Support",
       kyc: "Vérifications KYC",
+      payouts: "Retraits",
       authorizations: "Autorisations",
       vpnAccess: "Accès VPN clients",
       analytics: "Analyse commerciale",

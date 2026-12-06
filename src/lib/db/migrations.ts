@@ -469,9 +469,31 @@ create table if not exists org_payouts (
 );
 create index if not exists org_payouts_org_created_idx on org_payouts (org_id, created_at);
 `.trim() },
+  // Flux de retrait robuste : score antifraude, MFA, approbation, réserve,
+  // journal. Miroir : scripts/add-payout-flow.sql.
+  { id: "0037_payout_flow", sql: `
+alter table org_payouts
+  add column if not exists risk_score integer,
+  add column if not exists risk_reasons jsonb,
+  add column if not exists mfa_verified_at timestamp,
+  add column if not exists decided_by uuid references users(id) on delete set null,
+  add column if not exists decided_at timestamp,
+  add column if not exists release_at timestamp;
+create index if not exists org_payouts_status_release_idx on org_payouts (status, release_at);
+create table if not exists payout_events (
+  id uuid primary key default gen_random_uuid(),
+  payout_id uuid not null references org_payouts(id) on delete cascade,
+  org_id uuid not null references organizations(id) on delete cascade,
+  actor_user_id uuid references users(id) on delete set null,
+  event text not null,
+  detail jsonb,
+  created_at timestamp not null default now()
+);
+create index if not exists payout_events_payout_idx on payout_events (payout_id, created_at);
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0037_portal_customers", sql: `
+  { id: "0038_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

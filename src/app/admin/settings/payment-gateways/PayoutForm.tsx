@@ -28,8 +28,8 @@ export default function PayoutForm({ operators }: { operators: { id: string; lab
         <Field id="payout-name" label="Nom du titulaire (facultatif)">
           <Input name="name" autoComplete="name" maxLength={80} />
         </Field>
-        <Field id="payout-password" label="Votre mot de passe SafeLinkHub" hint="Confirme que c'est bien vous." required className="sm:col-span-2">
-          <Input name="password" type="password" autoComplete="current-password" required />
+        <Field id="payout-code" label="Code de double authentification" hint="Les 6 chiffres de votre application d'authentification." required className="sm:col-span-2">
+          <Input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
         </Field>
       </div>
 
@@ -43,8 +43,12 @@ export default function PayoutForm({ operators }: { operators: { id: string; lab
       )}
 
       <button type="submit" disabled={pending} className="btn btn-md btn-primary mt-4 w-full">
-        {pending ? "Envoi du retrait…" : "Retirer"}
+        {pending ? "Vérification…" : "Demander le retrait"}
       </button>
+      <p className="mt-2 text-xs text-ink-soft">
+        Chaque retrait passe un contrôle antifraude puis une courte période de réserve pendant laquelle
+        vous pouvez l&apos;annuler. Vous êtes prévenu par e-mail à chaque étape.
+      </p>
     </form>
   );
 }
