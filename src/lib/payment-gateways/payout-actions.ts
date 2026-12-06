@@ -12,11 +12,19 @@ import { organizations, orgPayouts, users } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { verifyTotpCode } from "@/lib/auth/mfa";
 import { decideKycGate, getKycStatus, KYC_THRESHOLD_FCFA } from "@/lib/kyc/gate";
-import { getOrgPayoutKey, getPayoutWalletBalance, normalizeCiPhone, PAYOUT_OPERATORS, type PayoutOperator } from "./geniuspay-payout";
+import {
+  FCFA_CURRENCIES,
+  findPayoutDestination,
+  formatPayoutAmount,
+  normalizePayoutPhone,
+  PAYOUT_PROVIDER_LABELS,
+  type PayoutProviderId,
+} from "./payout-catalog";
+import { getOrgPayoutCreds, listOrgPayoutProviders, readBalances, type Balance } from "./payout-providers";
 import { HOLD_HOURS, scorePayout } from "./payout-risk";
 import { logPayoutEvent, notifyAwaitingApproval, notifyRejected, notifyScheduled } from "./payout-flow";
 
-const MIN_PAYOUT_FCFA = 100;
+const MIN_PAYOUT = 100;
 const PAGE = "/admin/settings/payment-gateways";
 /** Demandes encore annulables / en vol : une seule à la fois par organisation. */
 const OPEN = ["awaiting_approval", "scheduled", "submitting"];
@@ -27,6 +35,9 @@ export type PayoutRow = {
   id: string;
   amountFcfa: number;
   feeFcfa: number | null;
+  currency: string;
+  provider: string;
+  countryCode: string;
   phone: string;
   operator: string;
   status: string;
@@ -35,33 +46,43 @@ export type PayoutRow = {
   createdAt: Date;
 };
 
+export type ProviderBalance = { provider: PayoutProviderId; balances: Balance[]; error: string | null };
+
 export type PayoutPanel =
   | { configured: false }
-  | { configured: true; mfaEnabled: boolean; available: number | null; balanceError: string | null; payouts: PayoutRow[] };
+  | { configured: true; mfaEnabled: boolean; providers: ProviderBalance[]; payouts: PayoutRow[] };
 
 /** Données de la section « Retrait des gains » ; null = pas le droit. */
 export async function getPayoutPanel(): Promise<PayoutPanel | null> {
   const session = await requireCapability("billing");
   if (!session) return null;
-  const key = await getOrgPayoutKey(session.orgId);
-  if (!key) return { configured: false };
+  const ids = await listOrgPayoutProviders(session.orgId);
+  if (!ids.length) return { configured: false };
 
   const db = getDb();
-  const [rows, [me], bal] = await Promise.all([
+  const [rows, [me], providers] = await Promise.all([
     db.select().from(orgPayouts).where(eq(orgPayouts.orgId, session.orgId)).orderBy(desc(orgPayouts.createdAt)).limit(20),
     db.select({ mfa: users.mfaEnabled }).from(users).where(eq(users.id, session.userId)).limit(1),
-    getPayoutWalletBalance(key),
+    Promise.all(
+      ids.map(async (provider): Promise<ProviderBalance> => {
+        const key = await getOrgPayoutCreds(session.orgId, provider);
+        const r = key ? await readBalances(provider, key) : { ok: false as const, error: "Clé illisible." };
+        return { provider, balances: r.ok ? r.balances : [], error: r.ok ? null : r.error };
+      }),
+    ),
   ]);
   return {
     configured: true,
     mfaEnabled: Boolean(me?.mfa),
-    available: bal.ok ? bal.available : null,
-    balanceError: bal.ok ? null : bal.error,
+    providers,
     // Le score et ses motifs restent côté superadmin : les montrer aiderait à les contourner.
     payouts: rows.map((r) => ({
       id: r.id,
       amountFcfa: r.amountFcfa,
       feeFcfa: r.feeFcfa,
+      currency: r.currency,
+      provider: r.provider,
+      countryCode: r.countryCode,
       phone: r.phone,
       operator: r.operator,
       status: r.status,
@@ -79,16 +100,20 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
   if (!session) return { ok: false, error: "Réservé aux administrateurs de l'organisation." };
 
   const amount = Number(String(formData.get("amount") ?? "").replace(/\s/g, ""));
-  const operator = String(formData.get("operator") ?? "") as PayoutOperator;
-  const phone = normalizeCiPhone(String(formData.get("phone") ?? ""));
+  const provider = String(formData.get("provider") ?? "");
+  const countryCode = String(formData.get("country") ?? "");
+  const operator = String(formData.get("method") ?? "");
   const name = String(formData.get("name") ?? "").trim().slice(0, 80);
   const code = String(formData.get("code") ?? "").replace(/\s/g, "");
 
-  if (!Number.isInteger(amount) || amount < MIN_PAYOUT_FCFA) {
-    return { ok: false, error: `Montant invalide (entier, ${MIN_PAYOUT_FCFA} FCFA minimum).` };
+  const dest = findPayoutDestination(provider, countryCode, operator);
+  if (!dest) return { ok: false, error: "Choisissez un fournisseur, un pays et un moyen de réception." };
+  const { currency } = dest.country;
+  const phone = normalizePayoutPhone(String(formData.get("phone") ?? ""), dest.country);
+  if (!Number.isInteger(amount) || amount < MIN_PAYOUT) {
+    return { ok: false, error: `Montant invalide (nombre entier, ${MIN_PAYOUT} minimum).` };
   }
-  if (!PAYOUT_OPERATORS.some((o) => o.id === operator)) return { ok: false, error: "Choisissez un opérateur." };
-  if (!phone) return { ok: false, error: "Numéro invalide : 10 chiffres ivoiriens (ex. 07 00 00 00 00)." };
+  if (!phone) return { ok: false, error: `Numéro invalide pour ${dest.country.name} (indicatif +${dest.country.dial}).` };
 
   const db = getDb();
 
@@ -105,8 +130,8 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
     return { ok: false, error: "Code de double authentification incorrect." };
   }
 
-  if (!(await getOrgPayoutKey(session.orgId))) {
-    return { ok: false, error: "Renseignez d'abord la clé payout dans la carte GeniusPay." };
+  if (!(await getOrgPayoutCreds(session.orgId, provider))) {
+    return { ok: false, error: `Renseignez d'abord la clé payout dans la carte ${PAYOUT_PROVIDER_LABELS[provider as PayoutProviderId]}.` };
   }
 
   const [open] = await db
@@ -118,20 +143,22 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
 
   // ── Faits pour le KYC et le score ─────────────────────────────────────────
   const since = new Date(Date.now() - 24 * 3600_000);
+  // Cumuls et moyennes en FCFA seulement : additionner des GHS à des XOF n'a pas de sens.
+  const inFcfa = inArray(orgPayouts.currency, [...FCFA_CURRENCIES]);
   const [[org], [cumulRow], [day], [past], [paidBefore], kycStatus] = await Promise.all([
     db.select({ createdAt: organizations.createdAt }).from(organizations).where(eq(organizations.id, session.orgId)).limit(1),
     db
       .select({ total: sum(orgPayouts.amountFcfa).mapWith(Number) })
       .from(orgPayouts)
-      .where(and(eq(orgPayouts.orgId, session.orgId), notInArray(orgPayouts.status, VOID))),
+      .where(and(eq(orgPayouts.orgId, session.orgId), inFcfa, notInArray(orgPayouts.status, VOID))),
     db
       .select({ n: count(), total: sum(orgPayouts.amountFcfa).mapWith(Number) })
       .from(orgPayouts)
-      .where(and(eq(orgPayouts.orgId, session.orgId), notInArray(orgPayouts.status, VOID), gte(orgPayouts.createdAt, since))),
+      .where(and(eq(orgPayouts.orgId, session.orgId), inFcfa, notInArray(orgPayouts.status, VOID), gte(orgPayouts.createdAt, since))),
     db
       .select({ avg: avg(orgPayouts.amountFcfa).mapWith(Number) })
       .from(orgPayouts)
-      .where(and(eq(orgPayouts.orgId, session.orgId), eq(orgPayouts.status, "succeeded"))),
+      .where(and(eq(orgPayouts.orgId, session.orgId), inFcfa, eq(orgPayouts.status, "succeeded"))),
     db
       .select({ id: orgPayouts.id })
       .from(orgPayouts)
@@ -141,7 +168,9 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
   ]);
   const cumul = cumulRow?.total ?? 0;
 
-  const gate = decideKycGate({ cumulPrecedentFcfa: cumul, montantFcfa: amount, kycStatus });
+  const foreignCurrency = !FCFA_CURRENCIES.has(currency);
+  // Hors FCFA : pas de seuil KYC applicable, mais validation manuelle forcée par le score.
+  const gate = decideKycGate({ cumulPrecedentFcfa: cumul, montantFcfa: foreignCurrency ? 0 : amount, kycStatus });
   if (!gate.ok) {
     return {
       ok: false,
@@ -157,6 +186,7 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
     amountLast24h: day?.total ?? 0,
     avgPastFcfa: past?.avg ? past.avg : null,
     kycApproved: kycStatus === "approved",
+    foreignCurrency,
   });
 
   const now = new Date();
@@ -167,6 +197,9 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
       amountFcfa: amount,
       phone,
       operator,
+      provider,
+      countryCode,
+      currency,
       beneficiaryName: name || null,
       requestedBy: session.userId,
       riskScore: risk.score,
@@ -177,7 +210,7 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
     })
     .returning();
 
-  await logPayoutEvent(row, "requested", session.userId, { amount, operator, phone, score: risk.score, reasons: risk.reasons });
+  await logPayoutEvent(row, "requested", session.userId, { amount, currency, provider, country: countryCode, operator, phone, score: risk.score, reasons: risk.reasons });
   await logPayoutEvent(row, "mfa_verified", session.userId);
   if (risk.requiresApproval) {
     await logPayoutEvent(row, "awaiting_approval", null, { score: risk.score });
@@ -192,8 +225,8 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
   return {
     ok: true,
     message: risk.requiresApproval
-      ? `Demande de ${amount.toLocaleString("fr-FR")} FCFA enregistrée : elle sera vérifiée par notre équipe avant d'être programmée.`
-      : `Retrait de ${amount.toLocaleString("fr-FR")} FCFA programmé : exécution à partir du ${row.releaseAt!.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" })}. Vous pouvez l'annuler d'ici là.`,
+      ? `Demande de ${formatPayoutAmount(amount, currency)} enregistrée : elle sera vérifiée par notre équipe avant d'être programmée.`
+      : `Retrait de ${formatPayoutAmount(amount, currency)} programmé : exécution à partir du ${row.releaseAt!.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" })}. Vous pouvez l'annuler d'ici là.`,
   };
 }
 
@@ -229,6 +262,9 @@ export type ReviewRow = {
   id: string;
   orgName: string;
   amountFcfa: number;
+  currency: string;
+  provider: string;
+  countryCode: string;
   phone: string;
   operator: string;
   status: string;
@@ -246,6 +282,9 @@ export async function listPayoutsForReview(): Promise<{ awaiting: ReviewRow[]; r
     id: orgPayouts.id,
     orgName: organizations.name,
     amountFcfa: orgPayouts.amountFcfa,
+    currency: orgPayouts.currency,
+    provider: orgPayouts.provider,
+    countryCode: orgPayouts.countryCode,
     phone: orgPayouts.phone,
     operator: orgPayouts.operator,
     status: orgPayouts.status,

@@ -79,9 +79,10 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
       : webhookV4
         ? encryptSecret(webhookV4)
         : existing?.webhookSecretV4Encrypted ?? null;
-  // Clé pk_payout_… (retrait des gains), même convention.
-  const payoutKey = provider === "genius_pay" ? String(formData.get("payoutKey") ?? "").trim() : "";
-  if (payoutKey && payoutKey !== "-" && !PAYOUT_KEY_RE.test(payoutKey)) {
+  // Clé de retrait (GeniusPay : pk_payout_… ; autres : clé à scope payout,
+  // facultative — à défaut la clé API sert), même convention.
+  const payoutKey = String(formData.get("payoutKey") ?? "").trim();
+  if (provider === "genius_pay" && payoutKey && payoutKey !== "-" && !PAYOUT_KEY_RE.test(payoutKey)) {
     return { error: "Clé payout invalide : elle commence par pk_payout_ (GeniusPay → Payout)." };
   }
   const payoutKeyEncrypted =

@@ -495,9 +495,16 @@ create index if not exists payout_events_payout_idx on payout_events (payout_id,
   { id: "0038_sales_to_payout_wallet", sql: `
 alter table payment_gateways add column if not exists sales_to_payout_wallet boolean not null default false;
 `.trim() },
+  // Retraits multi-fournisseurs / multi-pays. Miroir : scripts/add-payout-destination.sql.
+  { id: "0039_payout_destination", sql: `
+alter table org_payouts
+  add column if not exists provider text not null default 'genius_pay',
+  add column if not exists country_code text not null default 'CI',
+  add column if not exists currency text not null default 'XOF';
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0039_portal_customers", sql: `
+  { id: "0040_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

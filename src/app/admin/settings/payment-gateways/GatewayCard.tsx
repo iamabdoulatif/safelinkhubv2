@@ -44,8 +44,8 @@ const SUBTITLES: Record<Provider, string> = {
 // its keys live at Paramètres → API on pay.genius.ci, not on the Transactions
 // page. The first field maps to the plaintext `merchantId` column (fine for the
 // publishable X-API-Key) and the second to the encrypted `apiKey` column (the
-// X-API-Secret, which must stay server-side). Paystack/PawaPay keep the generic
-// wording until their real credential models are wired.
+// X-API-Secret, which must stay server-side). Paystack and PawaPay authenticate
+// with a single Bearer secret (the encrypted key column).
 type FieldCopy = {
   idLabel: string;
   idPlaceholder: string;
@@ -55,17 +55,43 @@ type FieldCopy = {
   keyHint: string;
 };
 
-const GENERIC_FIELDS: FieldCopy = {
-  idLabel: "Identifiant marchand",
-  idPlaceholder: "ID marchand",
-  keyLabel: "Clé API",
-  keyPlaceholder: "Clé API",
-  keyHint: "Laissez vide pour conserver la clé actuelle.",
+// Clé de retrait par fournisseur. Hors GeniusPay, la clé API de collecte sert
+// aussi aux retraits si ce champ reste vide (passerelle activée).
+const PAYOUT_KEY_COPY: Record<Provider, { placeholder: string; hint: string }> = {
+  genius_pay: {
+    placeholder: "pk_payout_… (facultatif)",
+    hint: "dash.geniuspay.ci → Payout. Secrète malgré son préfixe pk_. Retraits Orange, MTN, Moov, Wave et carte Djamo (Côte d'Ivoire).",
+  },
+  pawapay: {
+    placeholder: "Jeton API PawaPay (facultatif)",
+    hint: "Jeton du tableau de bord PawaPay avec les payouts activés. Vide = le jeton API ci-dessus. Mobile money en CI, SN, BF, BJ, CM, GA, CG, RDC.",
+  },
+  saspay: {
+    placeholder: "sk_live_… à scope PAYOUT (facultatif)",
+    hint: "Clé app.saspay.me → Développeur avec le scope PAYOUT ou BOTH ; l'IP du serveur SafeLinkHub doit être en liste blanche. Vide = la clé secrète ci-dessus.",
+  },
+  paystack: {
+    placeholder: "sk_live_… (facultatif)",
+    hint: "Clé secrète Paystack. Paystack ne vire qu'en GHS et KES vers le mobile money (Ghana, Kenya), pas en XOF. Vide = la clé API ci-dessus.",
+  },
 };
 
 const FIELDS: Record<Provider, FieldCopy> = {
-  paystack: GENERIC_FIELDS,
-  pawapay: GENERIC_FIELDS,
+  paystack: {
+    idLabel: "Clé publique (optionnel)",
+    idPlaceholder: "pk_live_…",
+    keyLabel: "Clé secrète",
+    keyPlaceholder: "sk_live_…",
+    keyHint: "Clé secrète Paystack (Paramètres → API). Gardée chiffrée — laissez vide pour conserver.",
+  },
+  pawapay: {
+    idLabel: "Libellé (optionnel)",
+    idPlaceholder: "PawaPay",
+    idHint: "Repère interne — non utilisé pour l'authentification.",
+    keyLabel: "Jeton API",
+    keyPlaceholder: "Jeton PawaPay",
+    keyHint: "Le jeton API du tableau de bord PawaPay (envoyé en Authorization: Bearer). Gardé chiffré — laissez vide pour conserver.",
+  },
   saspay: {
     idLabel: "Libellé (optionnel)",
     idPlaceholder: "SasPay CI",
@@ -260,26 +286,23 @@ export default function GatewayCard({
             </p>
           </div>
         )}
-        {provider === "genius_pay" && (
-          <div>
-            <label className="mb-1 block text-xs font-medium text-ink-soft">
-              Clé Payout (retrait des gains){" "}
-              {hasPayoutKey && <span className="text-ok">(déjà enregistrée)</span>}
-            </label>
-            <input
-              name="payoutKey"
-              type="password"
-              placeholder={hasPayoutKey ? "••••••••••••" : "pk_payout_… (facultatif)"}
-              autoComplete="off"
-              className="field w-full"
-            />
-            <p className="mt-1 text-xs text-ink-soft">
-              dash.geniuspay.ci → Payout. Permet de retirer vos gains vers votre mobile money depuis
-              SafeLinkHub (section « Retrait des gains » plus bas). Secrète malgré son préfixe pk_.
-              Laissez vide pour conserver, « - » pour l&apos;effacer.
-            </p>
-          </div>
-        )}
+        <div>
+          <label className="mb-1 block text-xs font-medium text-ink-soft">
+            Clé de retrait (payout){" "}
+            {hasPayoutKey && <span className="text-ok">(déjà enregistrée)</span>}
+          </label>
+          <input
+            name="payoutKey"
+            type="password"
+            placeholder={hasPayoutKey ? "••••••••••••" : PAYOUT_KEY_COPY[provider].placeholder}
+            autoComplete="off"
+            className="field w-full"
+          />
+          <p className="mt-1 text-xs text-ink-soft">
+            {PAYOUT_KEY_COPY[provider].hint} Sert à la section « Retrait des gains » plus bas. Laissez
+            vide pour conserver, « - » pour l&apos;effacer.
+          </p>
+        </div>
         {provider === "genius_pay" && (
           <label className="flex items-start gap-2 text-sm text-ink">
             <input
