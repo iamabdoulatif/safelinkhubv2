@@ -45,7 +45,7 @@ export const fr = {
   },
   announce: {
     trial: (days: number) => `Essai offert : ${days} jours d'accès distant`,
-    detail: " — sans carte bancaire, dès la création du compte.",
+    detail: " — rien à payer, dès la création du compte.",
     cta: "Commencer",
     socials: "Réseaux sociaux",
   },
@@ -58,7 +58,7 @@ export const fr = {
     emailPlaceholder: "vous@votre-reseau.ci",
     submit: "Voir votre réseau",
     microcopy: (days: number) =>
-      `Plan gratuit · ${days} jours d'accès distant offerts · sans carte bancaire`,
+      `Plan gratuit · ${days} jours d'accès distant offerts · rien à payer à l'inscription`,
     watch: "Voir le tableau de bord en 60 secondes",
     routerAlt: "Routeur MikroTik hAP ax³ supervisé par SafeLinkHub",
     // Phrases qui défilent sur le film du hero, au rythme du scroll.
@@ -75,7 +75,7 @@ export const fr = {
       sessionsSub: "sur les routeurs joignables",
       trial: "Essai offert",
       trialValue: (days: number) => `${days} jours`,
-      trialSub: "accès distant, sans carte bancaire",
+      trialSub: "accès distant, rien à payer",
       mobileMoney: "Mobile money",
     },
     console: {
@@ -254,7 +254,7 @@ export const fr = {
   finalCta: {
     aria: "Créer un compte",
     title: "Transformez votre réseau en activité maîtrisée.",
-    lead: "Commencez gratuitement. Aucune carte bancaire requise, aucun engagement.",
+    lead: "Commencez gratuitement. Aucun paiement à l'inscription, aucun engagement.",
     primary: "Créer mon espace SafeLinkHub",
     secondary: "Demander une démo",
   },
@@ -464,7 +464,7 @@ export const fr = {
       perks: [
         "WinBox, WebFig, SSH/SFTP & MikHmon inclus",
         "Vouchers WiFi illimités",
-        "Aucune carte requise",
+        "Aucun paiement à l'inscription",
       ],
       cta: "Commencer gratuitement",
     },
@@ -680,7 +680,7 @@ export const fr = {
     categoriesLead: "Les sujets couverts aujourd'hui, et le nombre de guides pour chacun.",
     categoryCount: (n: number) => `${n} guide${n > 1 ? "s" : ""}`,
     ctaTitle: "Prêt à monter votre premier hotspot ?",
-    ctaText: "Créez votre compte : trente jours d'accès distant sont offerts, sans carte bancaire.",
+    ctaText: "Créez votre compte : trente jours d'accès distant sont offerts, sans rien payer.",
     ctaButton: "Commencer gratuitement",
     coursesTitle: "Parcours",
     coursesEmpty: "Les premiers parcours arrivent. En attendant, les articles ci-dessous couvrent l'essentiel.",
