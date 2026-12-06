@@ -9,6 +9,7 @@ import { encryptSecret } from "@/lib/mikrotik/crypto";
 import { getOrgGeniusCreds, getOrgGeniusBalance, ensureOrgWebhook, forgetOrgWebhook, type GeniusBalance } from "./geniuspay-org";
 import { PROVIDERS, type Provider } from "./providers";
 import { PAYOUT_KEY_RE } from "./geniuspay-payout";
+import { getOrgGeniusV4Key, getV4Balance, type V4Balance } from "./geniuspay-v4";
 
 export async function listPaymentGateways() {
   const session = await getSession();
@@ -141,17 +142,28 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
   return { success: true };
 }
 
+export type GeniusBalanceView =
+  | { ok: true; source: "v4"; balance: V4Balance; syncedAt: string }
+  | { ok: true; source: "v1"; balance: GeniusBalance; syncedAt: string }
+  | { ok: false; error: string };
+
 /**
- * Solde GeniusPay de l'organisation (lecture seule). Renvoie null si l'org n'a
- * pas de clés GeniusPay activées (rien à afficher), ou une erreur si l'appel a
- * échoué. Ne déclenche AUCUN mouvement d'argent.
+ * Solde GeniusPay de l'organisation, lu EN DIRECT chez GeniusPay à chaque
+ * affichage (lecture seule, aucun mouvement d'argent). Clé v4 présente → solde
+ * de l'application dash.geniuspay.ci (celle qui encaisse et paie) ; sinon solde
+ * du compte v1. null si GeniusPay n'est pas activé.
  */
-export async function getGeniusPayBalance(): Promise<
-  { ok: true; balance: GeniusBalance } | { ok: false; error: string } | null
-> {
+export async function getGeniusPayBalance(): Promise<GeniusBalanceView | null> {
   const session = await getSession();
   if (!session) return { ok: false, error: "Non authentifié." };
+  const syncedAt = new Date().toISOString();
+  const v4Key = await getOrgGeniusV4Key(session.orgId);
+  if (v4Key) {
+    const r = await getV4Balance(v4Key);
+    return r.ok ? { ok: true, source: "v4", balance: r.balance, syncedAt } : r;
+  }
   const creds = await getOrgGeniusCreds(session.orgId);
   if (!creds) return null; // pas de compte GeniusPay actif → pas de carte
-  return getOrgGeniusBalance(creds);
+  const r = await getOrgGeniusBalance(creds);
+  return r.ok ? { ok: true, source: "v1", balance: r.balance, syncedAt } : r;
 }

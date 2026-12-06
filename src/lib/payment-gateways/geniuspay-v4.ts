@@ -272,3 +272,52 @@ export async function getV4PaymentStatus(
   const d = (r.json.data && typeof r.json.data === "object" ? r.json.data : r.json) as Record<string, unknown>;
   return { ok: true, status: mapV4Status(str(d.status) ?? "") };
 }
+
+// ── Solde de l'application v4 (lecture seule) ───────────────────────────────
+//
+// GET /v2/balance (non documenté en détail, forme relevée en prod le 06/12/2026) :
+// { totals: [{ currency, mode: "live"|"sandbox", balance, available_balance,
+//   pending_balance, reserved_balance }], wallets: [{ type: "available" |
+//   "collected" | "cashout" | "payout", mode, balance, … }] }.
+// C'est le solde de l'APPLICATION dash.geniuspay.ci, pas celui du compte v1
+// (geniuspay.ci/api/v1/merchant/account/balance), qui renvoie d'autres chiffres.
+
+export type V4Balance = {
+  available: number;
+  pending: number;
+  reserved: number;
+  total: number;
+  /** Wallet payout (source des retraits), null si absent de la réponse. */
+  payoutWallet: number | null;
+  currency: string;
+};
+
+/** Pure (testée) : ne garde que le mode live. */
+export function parseV4Balance(json: Record<string, unknown>): V4Balance | null {
+  const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const live = (rows: unknown) =>
+    (Array.isArray(rows) ? rows : []).filter(
+      (r): r is Record<string, unknown> => !!r && typeof r === "object" && (r as Record<string, unknown>).mode === "live",
+    );
+  const total = live(json.totals)[0];
+  if (!total) return null;
+  const payout = live(json.wallets).find((w) => w.type === "payout");
+  return {
+    available: num(total.available_balance),
+    pending: num(total.pending_balance),
+    reserved: num(total.reserved_balance),
+    total: num(total.balance),
+    payoutWallet: payout ? num(payout.balance) : null,
+    currency: str(total.currency) ?? "XOF",
+  };
+}
+
+export async function getV4Balance(
+  key: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true; balance: V4Balance } | { ok: false; error: string }> {
+  const r = await call(key, "/balance", { method: "GET" }, fetchImpl);
+  if (!r.ok) return r;
+  const balance = parseV4Balance(r.json);
+  return balance ? { ok: true, balance } : { ok: false, error: "Solde GeniusPay v4 illisible." };
+}
