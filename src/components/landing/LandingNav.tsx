@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LangPillLinks } from "@/components/LangPill";
 import Link from "next/link";
 import { LayoutDashboard, Menu, Search, X } from "lucide-react";
 import ServicesMenu from "./ServicesMenu";
@@ -10,7 +11,6 @@ import { usePathname } from "next/navigation";
 import type { Dictionary } from "@/lib/i18n/fr";
 import {
   type Locale,
-  LOCALES,
   localeHref,
   switchLocalePath,
 } from "@/lib/i18n/config";
@@ -58,7 +58,6 @@ export default function LandingNav({
 }) {
   const links = navLinks(nav);
   const pathname = usePathname();
-  const autre = LOCALES.find((l) => l !== locale) ?? locale;
   const [open, setOpen] = useState(false);
   // Le cookie de session est httpOnly : on interroge /api/session côté
   // client plutôt que de lire cookies() dans les pages, ce qui rendrait
@@ -171,18 +170,14 @@ export default function LandingNav({
               </Link>
             </>
           )}
-          {/* Un LIEN, pas un bouton : la bascule doit fonctionner sans
-              JavaScript, s'ouvrir dans un nouvel onglet et rester partageable.
-              switchLocalePath renvoie l'ÉQUIVALENT de la page courante — depuis
-              /contact on veut /en/contact, pas l'accueil. */}
-          <Link
-            href={switchLocalePath(pathname, autre)}
-            hrefLang={autre}
-            aria-label={nav.switchLabel}
-            className="hidden min-h-11 items-center justify-center gap-1.5 rounded-full border border-line px-3 text-xs font-semibold text-ink-soft hover:bg-clay hover:text-ink xl:inline-flex"
-          >
-            {nav.switchTo}
-          </Link>
+          {/* Des LIENS : la bascule marche sans JavaScript et renvoie
+              l'ÉQUIVALENT de la page courante (/contact → /en/contact). */}
+          <LangPillLinks
+            locale={locale}
+            label={nav.switchLabel}
+            hrefFor={(to) => switchLocalePath(pathname, to)}
+            className="hidden sm:inline-flex"
+          />
 
           <button
             type="button"
@@ -247,15 +242,13 @@ export default function LandingNav({
                 {nav.search}
               </Link>
             </li>
-            <li>
-              <Link
-                href={switchLocalePath(pathname, autre)}
-                hrefLang={autre}
-                onClick={() => setOpen(false)}
-                className={mobileLinkClass}
-              >
-                {nav.switchTo}
-              </Link>
+            <li className="px-6 py-3 sm:hidden">
+              <LangPillLinks
+                locale={locale}
+                label={nav.switchLabel}
+                hrefFor={(to) => switchLocalePath(pathname, to)}
+                onNavigate={() => setOpen(false)}
+              />
             </li>
             <li>
               <Link
