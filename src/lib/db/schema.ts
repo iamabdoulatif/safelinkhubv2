@@ -589,10 +589,40 @@ export const paymentGateways = pgTable("payment_gateways", {
   // Secret whsec_ du webhook de cette application v4 (dash.geniuspay.ci →
   // Intégration → Webhooks), saisi par l'org. Signe X-GeniusPay-Signature.
   webhookSecretV4Encrypted: text("webhook_secret_v4_encrypted"),
+  // Clé pk_payout_… (dash.geniuspay.ci → Payout), saisie par l'org : retrait
+  // de ses gains depuis SON wallet payout (lib/payment-gateways/geniuspay-payout.ts).
+  payoutKeyEncrypted: text("payout_key_encrypted"),
   enabled: boolean("enabled").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+// Retraits de gains demandés depuis SafeLinkHub (GeniusPay Payouts). `id` sert
+// de `reference` ET de clé d'idempotence côté GeniusPay. Statuts : submitting
+// (envoi en cours) | unknown (réponse perdue, à vérifier dans GeniusPay) |
+// pending | processing | succeeded | failed | cancelled | reversed.
+export const orgPayouts = pgTable(
+  "org_payouts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    amountFcfa: integer("amount_fcfa").notNull(),
+    feeFcfa: integer("fee_fcfa"),
+    phone: text("phone").notNull(),
+    operator: text("operator").notNull(),
+    beneficiaryName: text("beneficiary_name"),
+    status: text("status").notNull().default("submitting"),
+    providerPayoutId: text("provider_payout_id"),
+    failureReason: text("failure_reason"),
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    completedAt: timestamp("completed_at"),
+  },
+  (t) => [index("org_payouts_org_created_idx").on(t.orgId, t.createdAt)],
+);
 
 export const smsGateways = pgTable("sms_gateways", {
   id: uuid("id").primaryKey().defaultRandom(),

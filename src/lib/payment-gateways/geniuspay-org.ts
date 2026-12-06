@@ -442,8 +442,7 @@ export async function getOrgPaymentStatus(
 // currency } }, montants en XOF ENTIER (pas de centimes — comme les montants de
 // paiement). `available` = « montant disponible pour retrait » : c'est le gain
 // encaissé que l'org peut sortir depuis SON compte GeniusPay. Lecture seule :
-// SafeLinkHub ne déclenche aucun retrait (l'API Payouts de GeniusPay est encore
-// en bêta ; voir la réponse à la question « retrait programmable »).
+// le retrait programmable passe par le wallet payout (geniuspay-payout.ts).
 
 export type GeniusBalance = {
   /** Disponible pour retrait, en FCFA (XOF entier). */

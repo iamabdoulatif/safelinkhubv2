@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { paymentGateways } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { getSession, requireCapability } from "@/lib/auth/session";
 import { encryptSecret } from "@/lib/mikrotik/crypto";
 import { getOrgGeniusCreds, getOrgGeniusBalance, ensureOrgWebhook, forgetOrgWebhook, type GeniusBalance } from "./geniuspay-org";
 import { PROVIDERS, type Provider } from "./providers";
+import { PAYOUT_KEY_RE } from "./geniuspay-payout";
 
 export async function listPaymentGateways() {
   const session = await getSession();
@@ -27,12 +28,14 @@ export async function listPaymentGateways() {
     hasApiKey: Boolean(r.apiKeyEncrypted),
     hasApiKeyV4: Boolean(r.apiKeyV4Encrypted),
     hasWebhookSecretV4: Boolean(r.webhookSecretV4Encrypted),
+    hasPayoutKey: Boolean(r.payoutKeyEncrypted),
   }));
 }
 
 export async function savePaymentGateway(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
-  if (!session) return { error: "Not authenticated." };
+  // Changer les clés marchandes = détourner les encaissements : admin seulement.
+  const session = await requireCapability("settings");
+  if (!session) return { error: "Réservé aux administrateurs de l'organisation." };
 
   const provider = String(formData.get("provider") ?? "");
   if (!PROVIDERS.includes(provider as Provider)) {
@@ -75,6 +78,13 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
       : webhookV4
         ? encryptSecret(webhookV4)
         : existing?.webhookSecretV4Encrypted ?? null;
+  // Clé pk_payout_… (retrait des gains), même convention.
+  const payoutKey = provider === "genius_pay" ? String(formData.get("payoutKey") ?? "").trim() : "";
+  if (payoutKey && payoutKey !== "-" && !PAYOUT_KEY_RE.test(payoutKey)) {
+    return { error: "Clé payout invalide : elle commence par pk_payout_ (GeniusPay → Payout)." };
+  }
+  const payoutKeyEncrypted =
+    payoutKey === "-" ? null : payoutKey ? encryptSecret(payoutKey) : existing?.payoutKeyEncrypted ?? null;
   // Un changement de compte/clés rend le secret du webhook précédent invalide.
   // On l'efface pour qu'ensureOrgWebhook crée un endpoint signé sur le nouveau
   // compte, sans jamais accepter une signature d'un ancien marchand.
@@ -90,6 +100,7 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
         apiKeyEncrypted,
         apiKeyV4Encrypted,
         webhookSecretV4Encrypted,
+        payoutKeyEncrypted,
         enabled,
         ...(geniusCredentialsChanged ? { webhookId: null, webhookSecretEncrypted: null } : {}),
         updatedAt: new Date(),
@@ -103,6 +114,7 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
       apiKeyEncrypted,
       apiKeyV4Encrypted,
       webhookSecretV4Encrypted,
+      payoutKeyEncrypted,
       enabled,
     });
   }

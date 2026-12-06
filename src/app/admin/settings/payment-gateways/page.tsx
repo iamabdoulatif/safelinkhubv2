@@ -6,6 +6,7 @@ import { PROVIDERS } from "@/lib/payment-gateways/providers";
 import GatewayCard from "./GatewayCard";
 import ChannelPicker from "./ChannelPicker";
 import GeniusBalanceCard from "./GeniusBalanceCard";
+import PayoutSection from "./PayoutSection";
 
 export default async function PaymentGatewaysPage() {
   const gateways = await listPaymentGateways();
@@ -60,6 +61,7 @@ export default async function PaymentGatewaysPage() {
               hasApiKey={g?.hasApiKey ?? false}
               hasApiKeyV4={g?.hasApiKeyV4 ?? false}
               hasWebhookSecretV4={g?.hasWebhookSecretV4 ?? false}
+              hasPayoutKey={g?.hasPayoutKey ?? false}
               webhookV4Url={webhookV4Url}
             />
           );
@@ -72,6 +74,12 @@ export default async function PaymentGatewaysPage() {
         }
       >
         <GeniusBalanceCard />
+      </Suspense>
+
+      <Suspense
+        fallback={<p className="mt-8 text-sm text-ink-soft">Lecture du wallet payout…</p>}
+      >
+        <PayoutSection />
       </Suspense>
 
       <p className="mt-6 border border-line bg-clay px-4 py-3 text-xs leading-5 text-ink rounded-xl">

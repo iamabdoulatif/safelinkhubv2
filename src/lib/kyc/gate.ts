@@ -4,8 +4,8 @@
 // LE DÉCLENCHEUR VISÉ est l'encaissement du gain par l'opérateur — cette
 // fonction n'existe pas encore dans le produit. En attendant, la porte se
 // pose là où l'argent transite RÉELLEMENT aujourd'hui : les rechargements du
-// portefeuille. Quand le retrait des gains existera, il appellera
-// `decideKycGate` avec le cumul retiré ; la règle n'aura pas à être réécrite.
+// portefeuille, et le retrait des gains (payout-actions.ts) appelle
+// `decideKycGate` avec le cumul retiré.
 
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
