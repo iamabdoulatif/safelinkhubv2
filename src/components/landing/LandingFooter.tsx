@@ -175,7 +175,7 @@ export default function LandingFooter({
               {dict.footer.rights(new Date().getFullYear())}
             </p>
             {/* Pages légales : FR seulement (localeHref garde l'URL française). */}
-            <nav aria-label="Informations légales" className="-mx-2 flex flex-wrap items-center">
+            <nav aria-label={dict.footer.legal} className="-mx-2 flex flex-wrap items-center">
               {[
                 { href: "/legal/terms", label: dict.footer.links.terms },
                 { href: "/legal/privacy", label: dict.footer.links.privacy },

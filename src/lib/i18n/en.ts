@@ -292,6 +292,7 @@ export const en: Dictionary = {
     },
     rights: (year: number) => `© ${year} SafeLinkHub. All rights reserved.`,
     socials: "Social networks",
+    legal: "Legal information",
   },
   content: {
     painPoints: [
