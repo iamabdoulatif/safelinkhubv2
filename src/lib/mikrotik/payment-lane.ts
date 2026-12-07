@@ -79,6 +79,23 @@ function androidProbeRejects(): [string, string][][] {
 
 const FORWARD_TO = "1.1.1.1";
 
+// REPRISE DANS CHROME (Android) : « Continuer quand même dans le navigateur »
+// ouvre Chrome sur http://connectivitycheck.gstatic.com/generate_204. Dans la
+// voie, tout HTTP (hors sondes iOS, walled-garden et routeur lui-même) part au
+// VPS par le tunnel : nginx <hub>:18080 répond 302 vers /portal/resume?t=<IP
+// tunnel du routeur>, qui rouvre la page de paiement du client — Chrome y
+// ouvre l'app Wave/opérateur (voir src/lib/portal/lane-resume.ts).
+export const LANE_RESUME_PORT = "18080";
+
+/** Hub VPS du tunnel (10.66.0.1 wg / 10.67.0.1 OpenVPN) d'après les adresses du routeur. */
+export function tunnelHub(addresses: string[]): string | null {
+  for (const a of addresses) {
+    const m = /^(10\.6[67]\.\d{1,3})\.\d{1,3}(\/\d+)?$/.exec(a.trim());
+    if (m) return `${m[1]}.1`;
+  }
+  return null;
+}
+
 /** Nom du user hotspot de la voie, dérivé du MAC (sans « : »). */
 export function paymentLaneUser(mac: string): string {
   return `pay-${mac.replace(/[^0-9a-f]/gi, "").toLowerCase()}`;
@@ -241,7 +258,43 @@ export async function ensurePaymentLane(
       timeoutMs,
     );
   }
+  await ensureLaneResume(client, walledGardenList, timeoutMs);
   return "installed";
+}
+
+/** NAT de la reprise dans Chrome (voir LANE_RESUME_PORT). Sans tunnel : rien. */
+async function ensureLaneResume(client: RouterOSClient, walledGardenList: string, timeoutMs: number) {
+  await removeByComment(client, "/ip/firewall/nat", timeoutMs);
+  const addrs = await client.talk(["/ip/address/print"], timeoutMs).catch(() => [] as Row[]);
+  const hub = tunnelHub(addrs.map((a) => a.address ?? ""));
+  if (!hub) return;
+  await client.talk(
+    ["/ip/firewall/address-list/add", `=list=${PAYMENT_LANE_OK_LIST}`, `=address=${hub}`, `=comment=${PAYMENT_LANE_COMMENT}`],
+    timeoutMs,
+  );
+  const http = [`=src-address-list=${PAYMENT_LANE_LIST}`, "=protocol=tcp", "=dst-port=80"];
+  // Chaque règle passe AVANT la première statique de sa chaîne : ajoutées
+  // dans l'ordre inverse → [accept sondes iOS, accept walled-garden, dst-nat].
+  const rules: [string, string[]][] = [
+    ["srcnat", [`=src-address-list=${PAYMENT_LANE_LIST}`, "=protocol=tcp", `=dst-address=${hub}`, `=dst-port=${LANE_RESUME_PORT}`, "=action=masquerade"]],
+    ["dstnat", [...http, "=dst-address-type=!local", "=action=dst-nat", `=to-addresses=${hub}`, `=to-ports=${LANE_RESUME_PORT}`]],
+    ["dstnat", [...http, `=dst-address-list=${walledGardenList}`, "=action=accept"]],
+    ["dstnat", [...http, `=dst-address-list=${PAYMENT_LANE_OK_LIST}`, "=action=accept"]],
+  ];
+  for (const [chain, props] of rules) {
+    const rows = await client.talk(["/ip/firewall/nat/print", `?chain=${chain}`], timeoutMs).catch(() => [] as Row[]);
+    const first = rows.find((r) => r.dynamic !== "true");
+    await client.talk(
+      [
+        "/ip/firewall/nat/add",
+        `=chain=${chain}`,
+        ...props,
+        `=comment=${PAYMENT_LANE_COMMENT}`,
+        ...(first?.[".id"] ? [`=place-before=${first[".id"]}`] : []),
+      ],
+      timeoutMs,
+    );
+  }
 }
 
 /** Le routeur porte-t-il la voie (profil présent) ? */
