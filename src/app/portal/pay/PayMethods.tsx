@@ -113,6 +113,16 @@ export default function PayMethods({
   const [pageUrl, setPageUrl] = useState("");
   const [copied, setCopied] = useState(false);
   const [captive, setCaptive] = useState(false);
+  // Fenêtre Wi-Fi ANDROID : elle ne lance JAMAIS d'app. Tout lien non-http
+  // (wave://, intent://…) y affiche « Le réseau… nécessite l'ouverture d'une
+  // autre application » et « Continuer quand même dans le navigateur » rouvre
+  // le PORTAIL dans le navigateur PAR DÉFAUT — VidMate, Phoenix… sur bien des
+  // Tecno/Infinix (vidéo du 07/12/2026). On guide donc vers Chrome nous-mêmes,
+  // ou vers le lien reçu par SMS (lien d'app vérifié : Wave s'ouvre direct).
+  const [androidCaptive, setAndroidCaptive] = useState(false);
+  const [handoff, setHandoff] = useState<{ method: string; label: string; link: string; checkoutUrl: string; orderId: string } | null>(null);
+  const [handoffCopied, setHandoffCopied] = useState(false);
+  const [handoffSms, setHandoffSms] = useState<"idle" | "sending" | "sent" | "off">("idle");
 
   // Wave préparé d'avance (fenêtre captive) : la tuile devient un VRAI lien
   // qr.pay.wave.com — voir /api/portal/[slug]/wave-prepare.
@@ -147,6 +157,7 @@ export default function PayMethods({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPageUrl(url);
     setCaptive(inCaptive);
+    setAndroidCaptive(inCaptive && /Android/i.test(ua));
     if (!inCaptive) return;
     // Retour du rechargement ci-dessous : paiement Wave déjà préparé et voie
     // ouverte — la tuile est un lien tout de suite, sans nouvelle préparation.
@@ -463,6 +474,36 @@ export default function PayMethods({
     }
   }
 
+  async function copyHandoff() {
+    if (!handoff) return;
+    try {
+      await navigator.clipboard.writeText(handoff.link);
+      setHandoffCopied(true);
+      window.setTimeout(() => setHandoffCopied(false), 2000);
+    } catch {
+      /* clipboard indisponible : le champ reste sélectionnable à la main */
+    }
+  }
+
+  // Lien Wave par SMS (passerelle SMS de l'org) : touché depuis l'app Messages,
+  // Android le confie à l'app Wave (liens d'app vérifiés de qr.pay.wave.com),
+  // quel que soit le navigateur par défaut. Sans passerelle : bouton masqué.
+  async function sendHandoffSms() {
+    if (!handoff) return;
+    setHandoffSms("sending");
+    try {
+      const r = await fetch(`/api/portal/${encodeURIComponent(slug)}/lane`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: handoff.orderId, checkoutUrl: handoff.checkoutUrl }),
+      });
+      const d = (await r.json().catch(() => ({}))) as { smsSent?: boolean };
+      setHandoffSms(d.smsSent ? "sent" : "off");
+    } catch {
+      setHandoffSms("off");
+    }
+  }
+
   async function copyLink() {
     const url = pageUrl || window.location.href;
     try {
@@ -496,7 +537,9 @@ export default function PayMethods({
   // (ligne Wave = lien qr.pay.wave.com) part vers Chrome puis l'app Wave ;
   // un changement de <select> suivi d'une navigation reste dans la fenêtre.
   const chosen = METHODS.find((m) => m.id === busy) ?? (waveLaunched ? METHODS[0] : null);
-  const triggerLabel = waveLaunched
+  const triggerLabel = handoff
+    ? `${handoff.label} — à ouvrir dans Chrome`
+    : waveLaunched
     ? "Wave ouvert…"
     : chosen
       ? `${chosen.label} — ouverture…`
@@ -651,7 +694,18 @@ export default function PayMethods({
               // puis qr.pay.wave.com ouvre l'app Wave.
               return (
                 <li key={m.id} role="option" aria-selected={false}>
-                  <a href={waveLink} className={styles.selectOption} onClick={() => { onWaveLinkTap(); setMenuOpen(false); }}>
+                  <a
+                    href={waveLink}
+                    className={styles.selectOption}
+                    onClick={(e) => {
+                      onWaveLinkTap();
+                      setMenuOpen(false);
+                      if (androidCaptive && wavePrep) {
+                        e.preventDefault();
+                        setHandoff({ method: "wave", label: "Wave", link: waveLink, checkoutUrl: wavePrep.checkoutUrl, orderId: wavePrep.orderId });
+                      }
+                    }}
+                  >
                     {optionContent(m, m.label, true)}
                   </a>
                 </li>
@@ -696,7 +750,14 @@ export default function PayMethods({
                     <a
                       href={link}
                       className={styles.selectOption}
-                      onClick={() => { setOpLaunched({ orderId: op.orderId, checkoutUrl: link }); setMenuOpen(false); }}
+                      onClick={(e) => {
+                        setOpLaunched({ orderId: op.orderId, checkoutUrl: link });
+                        setMenuOpen(false);
+                        if (androidCaptive && /^https:/i.test(link)) {
+                          e.preventDefault();
+                          setHandoff({ method: m.id, label: m.label, link, checkoutUrl: link, orderId: op.orderId });
+                        }
+                      }}
                     >
                       {optionContent(m, op.action?.kind === "app" ? `Ouvrir l’app ${m.label}` : m.label, false)}
                     </a>
@@ -754,6 +815,60 @@ export default function PayMethods({
             );
           })}
         </ul>
+      ) : null}
+
+      {handoff ? (
+        <div className={styles.notice} role="status" style={{ marginTop: 12 }}>
+          <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>
+            Sur Android, cette fenêtre Wi-Fi ne peut pas ouvrir l’app <b>{handoff.label}</b>. Terminez le
+            paiement dans <b>Chrome</b> :
+          </p>
+          {handoff.method === "wave" && handoffSms !== "off" ? (
+            handoffSms === "sent" ? (
+              <p className={styles.hint} style={{ margin: "0 0 10px" }}>
+                SMS envoyé : touchez le lien du SMS, l’app <b>Wave</b> s’ouvre directement.
+              </p>
+            ) : (
+              <button
+                type="button"
+                className={styles.primaryButton}
+                style={{ width: "100%", marginBottom: 10 }}
+                disabled={handoffSms === "sending"}
+                onClick={() => void sendHandoffSms()}
+              >
+                {handoffSms === "sending" ? "Envoi…" : "Recevoir le lien Wave par SMS"}
+              </button>
+            )
+          ) : null}
+          <div className={styles.linkRow}>
+            <input
+              readOnly
+              aria-label={`Lien de paiement ${handoff.label}`}
+              className={styles.linkInput}
+              value={handoff.link}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <button type="button" className={styles.copyButton} onClick={() => void copyHandoff()}>
+              {handoffCopied ? "Copié" : "Copier"}
+            </button>
+          </div>
+          <ol style={{ margin: "10px 0 0", paddingLeft: 20, lineHeight: 1.6, fontSize: ".9rem" }}>
+            <li>Copiez le lien ci-dessus.</li>
+            <li>
+              Ouvrez <b>Chrome</b>, collez-le dans la barre d’adresse et validez.
+            </li>
+            <li>
+              Confirmez dans <b>{handoff.label}</b>, puis revenez ici : votre <b>code Wi-Fi</b> s’affiche.
+            </li>
+          </ol>
+          <p className={styles.muted} style={{ margin: "10px 0 0", fontSize: ".8rem", lineHeight: 1.5 }}>
+            Une autre app s’ouvre (VidMate, Phoenix…) ? C’est le navigateur par défaut du téléphone :
+            passez par Chrome comme ci-dessus.
+          </p>
+          <a className={styles.textLink} href={handoff.link} style={{ display: "inline-block", marginTop: 8 }}>
+            Essayer quand même depuis cette fenêtre
+          </a>
+        </div>
       ) : null}
 
       {busy && !waveLaunched ? (
