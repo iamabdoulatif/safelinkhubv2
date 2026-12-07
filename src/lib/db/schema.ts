@@ -67,6 +67,9 @@ export const organizations = pgTable("organizations", {
     .$type<string[]>()
     .notNull()
     .default([]),
+  // Paramètres → Notifications : alertes × canaux (e-mail/SMS/WhatsApp) + numéro
+  // d'alerte. Null = jamais réglé → e-mail seul (normalizeNotificationPrefs).
+  notificationPrefs: jsonb("notification_prefs"),
   // Parrainage — code public partagé par cette org pour inviter (suffixe du
   // lien /auth/register?ref=…). Nullable : les orgs créées avant la
   // fonctionnalité n'en ont pas, il est frappé à la demande le jour où

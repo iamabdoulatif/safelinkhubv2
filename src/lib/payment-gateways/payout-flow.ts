@@ -16,6 +16,7 @@ import { getDb } from "@/lib/db";
 import { creditWalletFromPayout } from "@/lib/wallet/topup-confirmation";
 import { orgPayouts, payoutEvents, users } from "@/lib/db/schema";
 import { sendPayoutEmail } from "@/lib/auth/email";
+import { sendAlertExtras } from "@/lib/notifications/notification-delivery";
 import { FINAL_PAYOUT_STATUSES } from "./geniuspay-payout";
 import { findPayoutDestination, formatPayoutAmount, PAYOUT_PROVIDER_LABELS, type PayoutProviderId } from "./payout-catalog";
 import { getOrgPayoutCreds, readPayout, sendPayout } from "./payout-providers";
@@ -59,9 +60,16 @@ async function mail(to: string[], subject: string, title: string, lines: string[
   }
 }
 
+/** E-mail aux admins de l'org (toujours : il protège les gains) + SMS/WhatsApp selon Paramètres → Notifications. */
+async function orgMail(orgId: string, subject: string, title: string, lines: string[], cta: string, path: string) {
+  await Promise.all([
+    mail(await orgAdminEmails(orgId), subject, title, lines, cta, path),
+    sendAlertExtras(orgId, "payouts", `SafeLinkHub — ${subject}.`),
+  ]);
+}
+
 export async function notifyScheduled(p: Payout): Promise<void> {
-  await mail(
-    await orgAdminEmails(p.orgId),
+  await orgMail(p.orgId,
     `retrait de ${money(p)} programmé`,
     "Retrait programmé",
     [
@@ -76,8 +84,7 @@ export async function notifyScheduled(p: Payout): Promise<void> {
 
 export async function notifyAwaitingApproval(p: Payout): Promise<void> {
   await Promise.all([
-    mail(
-      await orgAdminEmails(p.orgId),
+    orgMail(p.orgId,
       `retrait de ${money(p)} en vérification`,
       "Retrait en cours de vérification",
       [
@@ -107,8 +114,7 @@ async function finalize(p: Payout): Promise<void> {
 async function notifyFinal(p: Payout): Promise<void> {
   const ok = p.status === "succeeded";
   const to = p.purpose === "wallet_topup" ? "votre portefeuille SafeLinkHub" : p.phone;
-  await mail(
-    await orgAdminEmails(p.orgId),
+  await orgMail(p.orgId,
     ok ? `retrait de ${money(p)} versé` : `retrait de ${money(p)} non versé`,
     ok ? "Retrait versé" : "Retrait non versé",
     ok
@@ -124,8 +130,7 @@ async function notifyFinal(p: Payout): Promise<void> {
 }
 
 export async function notifyRejected(p: Payout, reason: string): Promise<void> {
-  await mail(
-    await orgAdminEmails(p.orgId),
+  await orgMail(p.orgId,
     `retrait de ${money(p)} refusé`,
     "Retrait refusé",
     [`Votre demande de retrait de ${money(p)} vers ${p.phone} a été refusée.`, `Motif : ${reason}`, "Rien n'a été débité."],

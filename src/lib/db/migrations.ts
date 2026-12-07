@@ -510,4 +510,8 @@ alter table org_payouts add column if not exists purpose text not null default '
   { id: "0041_router_portal_gateway", sql: `
 alter table routers add column if not exists portal_gateway text;
 `.trim() },
+  // Paramètres → Notifications (alertes × canaux). Miroir : scripts/add-notification-prefs.sql.
+  { id: "0042_notification_prefs", sql: `
+alter table organizations add column if not exists notification_prefs jsonb;
+`.trim() },
 ];
