@@ -114,6 +114,19 @@ export default function PaidStatus({
   // (même numéro déjà vérifié). idle | loading | error.
   const [rebuyState, setRebuyState] = useState<"idle" | "loading" | "error">("idle");
   const [rebuyError, setRebuyError] = useState("");
+  // Échec : retour au CHOIX du moyen, si on vient de la page de paiement d'une
+  // AUTRE commande (copie préparée) — l'originale y est encore payable. Sinon
+  // (même commande, désormais échouée), ce lien bouclerait sur cet écran.
+  const [retryUrl, setRetryUrl] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const r = new URL(document.referrer);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (r.origin === window.location.origin && r.pathname === "/portal/pay" && r.searchParams.get("orderId") !== orderId) setRetryUrl(r.href);
+    } catch {
+      /* pas de provenance exploitable */
+    }
+  }, [orderId]);
 
   useEffect(() => {
     if (!canPoll) return;
@@ -539,9 +552,33 @@ export default function PaidStatus({
             <h1 style={{ fontSize: "1.25rem", fontWeight: 800, margin: "0 0 8px" }}>
               Paiement non abouti
             </h1>
-            <p style={{ color: INK_SOFT, fontSize: ".95rem", margin: 0 }}>
-              {error || "Le paiement n’a pas pu être finalisé. Revenez à l’onglet WiFi pour réessayer."}
+            <p style={{ color: INK, fontSize: ".98rem", fontWeight: 700, margin: "0 0 14px" }}>
+              {error || "Le paiement n’a pas pu être finalisé."}
             </p>
+            <div style={{ textAlign: "left", margin: "0 0 16px", padding: "12px 14px", border: `1px solid ${INK}`, borderRadius: 12, background: PAPER }}>
+              <p style={{ margin: "0 0 6px", fontSize: ".8rem", fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase" }}>
+                Avant de réessayer
+              </p>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: ".9rem", lineHeight: 1.55, color: INK_SOFT }}>
+                <li>Votre solde couvre le forfait <b>et les frais</b> de l’opérateur.</li>
+                <li>
+                  Le numéro est bien celui du compte choisi (<b>01</b> Moov, <b>05</b> MTN, <b>07</b> Orange).
+                </li>
+                <li>Validez la demande dès qu’elle s’affiche sur le téléphone.</li>
+              </ul>
+            </div>
+            {retryUrl ? (
+              <a
+                href={retryUrl}
+                style={{ display: "block", padding: "14px 16px", border: `2px solid ${INK}`, borderRadius: 12, background: BRAND, color: INK, fontSize: "1rem", fontWeight: 800, textAlign: "center", textDecoration: "none", boxShadow: `4px 4px 0 ${INK}` }}
+              >
+                Réessayer ou choisir un autre moyen
+              </a>
+            ) : (
+              <p style={{ color: INK_SOFT, fontSize: ".9rem", margin: 0 }}>
+                Revenez à l’onglet Wi-Fi pour réessayer avec un autre moyen.
+              </p>
+            )}
             <RecoverLink slug={slug} />
           </>
         ) : (

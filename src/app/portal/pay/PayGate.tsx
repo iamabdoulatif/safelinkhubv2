@@ -18,6 +18,7 @@ export default function PayGate({
   orderId,
   theme,
   operatorsV4 = false,
+  prefetch = [],
   djamo = false,
   card = true,
 }: {
@@ -27,6 +28,7 @@ export default function PayGate({
   orderId: string;
   theme: PortalTheme;
   operatorsV4?: boolean;
+  prefetch?: string[];
   djamo?: boolean;
   card?: boolean;
 }) {
@@ -34,5 +36,5 @@ export default function PayGate({
   if (!collected) {
     return <CustomerForm slug={slug} orderId={orderId} phone={phone} onDone={() => setCollected(true)} />;
   }
-  return <PayMethods slug={slug} orderId={orderId} theme={theme} phone={phone} operatorsV4={operatorsV4} djamo={djamo} card={card} />;
+  return <PayMethods slug={slug} orderId={orderId} theme={theme} phone={phone} operatorsV4={operatorsV4} prefetch={prefetch} djamo={djamo} card={card} />;
 }

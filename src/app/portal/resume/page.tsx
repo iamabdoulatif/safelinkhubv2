@@ -6,7 +6,7 @@ import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations, packages, portalOrders, routers } from "@/lib/db/schema";
 import { SLATE_PORTAL_THEME, portalCssVars } from "@/lib/portal/theme";
-import { laneNotes, latestPerMac, maskPhone, tunnelIpParam } from "@/lib/portal/lane-resume";
+import { laneNotes, latestPerPhone, maskPhone, tunnelIpParam } from "@/lib/portal/lane-resume";
 import styles from "../PortalExperience.module.css";
 
 export const dynamic = "force-dynamic";
@@ -52,7 +52,7 @@ export default async function PortalResumePage({ searchParams }: { searchParams:
         .orderBy(desc(portalOrders.createdAt))
         .limit(20)
     : [];
-  const orders = latestPerMac(rows);
+  const orders = latestPerPhone(rows);
   if (orders.length === 1) redirect(payHref(orders[0].id, orders[0].slug));
 
   return (

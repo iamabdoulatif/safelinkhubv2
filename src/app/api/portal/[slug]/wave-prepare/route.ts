@@ -127,7 +127,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
         headers: { "Content-Type": "application/json" },
         // method par défaut "wave" ; Orange/MTN/Moov passent aussi par ici pour
         // obtenir un vrai lien touché vers leur checkout (sortie du CNA → Chrome).
-        body: JSON.stringify({ orderId: copy.id, method, theme: body.theme, android: body.android === true }),
+        body: JSON.stringify({ orderId: copy.id, method, theme: body.theme, android: body.android === true, payPhone: body.payPhone }),
       }),
       { params: Promise.resolve({ slug }) },
     ),
@@ -143,10 +143,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     fallbackUrl?: string | null;
     action?: { kind: string; url?: string; instructions?: string };
     error?: string;
+    phoneMismatch?: boolean;
   };
   // GeniusPay v4 (Orange/MTN/Moov) : OTP et push n'ont PAS d'URL — l'action suffit.
   if (!res.ok || (!data.checkoutUrl && !data.action)) {
-    return corsJson({ error: data.error || "Préparation Wave impossible." }, { status: 422 });
+    return corsJson(
+      { error: data.error || "Préparation Wave impossible.", phoneMismatch: data.phoneMismatch === true },
+      { status: 422 },
+    );
   }
   const prepared = {
     orderId: copy.id,

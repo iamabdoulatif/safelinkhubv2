@@ -93,15 +93,16 @@ export async function GET(
       return corsJson({ status: "pending" });
     }
     if (chk.status === "failed") {
+      const failureReason = chk.failureReason || "Paiement échoué ou annulé.";
       await db
         .update(portalOrders)
-        .set({ status: "failed", failureReason: "Paiement échoué ou annulé." })
+        .set({ status: "failed", failureReason })
         .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "pending")));
       // Paiement échoué/annulé → fermer la voie de paiement tout de suite :
       // sans ça le téléphone reste « en ligne » (session restreinte) jusqu'aux
       // 10 min, donnant l'impression d'une connexion gratuite sans paiement.
       await closePaymentLaneForOrder(order.id);
-      return corsJson({ status: "failed", error: "Paiement échoué ou annulé." });
+      return corsJson({ status: "failed", error: failureReason });
     }
     if (chk.status !== "completed") {
       return corsJson({ status: "pending" });

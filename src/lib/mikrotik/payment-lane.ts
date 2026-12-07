@@ -268,10 +268,16 @@ async function ensureLaneResume(client: RouterOSClient, walledGardenList: string
   const addrs = await client.talk(["/ip/address/print"], timeoutMs).catch(() => [] as Row[]);
   const hub = tunnelHub(addrs.map((a) => a.address ?? ""));
   if (!hub) return;
-  await client.talk(
-    ["/ip/firewall/address-list/add", `=list=${PAYMENT_LANE_OK_LIST}`, `=address=${hub}`, `=comment=${PAYMENT_LANE_COMMENT}`],
-    timeoutMs,
-  );
+  await client
+    .talk(
+      ["/ip/firewall/address-list/add", `=list=${PAYMENT_LANE_OK_LIST}`, `=address=${hub}`, `=comment=${PAYMENT_LANE_COMMENT}`],
+      timeoutMs,
+    )
+    .catch((err: unknown) => {
+      // Hub déjà dans la liste : sans gravité. Avant, l'erreur sautait les
+      // règles NAT ci-dessous (HSPT-KANI, « entry already exists », 07/12).
+      if (!/already exists/i.test(err instanceof Error ? err.message : "")) throw err;
+    });
   const http = [`=src-address-list=${PAYMENT_LANE_LIST}`, "=protocol=tcp", "=dst-port=80"];
   // Chaque règle passe AVANT la première statique de sa chaîne : ajoutées
   // dans l'ordre inverse → [accept sondes iOS, accept walled-garden, dst-nat].

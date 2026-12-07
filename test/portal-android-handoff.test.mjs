@@ -8,11 +8,23 @@ import assert from "node:assert/strict";
 // de guide « copier → Chrome »), Orange par code #144*82# chez SasPay.
 test("fenêtre Wi-Fi Android : app Wave forcée, SMS à soi-même en repli", async () => {
   const src = await readFile(new URL("../src/app/portal/pay/PayMethods.tsx", import.meta.url), "utf8");
-  assert.match(src, /setAndroidCaptive\(inCaptive && \/Android\/i\.test\(ua\)\)/);
+  assert.match(src, /setAndroidCaptive\(inCaptive && isAndroid\)/);
   // L'app Wave est FORCÉE (intent:// package com.wave.personal) ; le guide reste en repli.
-  assert.match(src, /androidCaptive \? \(waveIntentHref\(/);
+  assert.match(src, /android \? \(waveIntentHref\(/);
+  // Chrome Android aussi : vrais liens (plus d'about:blank → « Finaliser le paiement »).
+  assert.match(src, /const linkMode = captive \|\| android;/);
+  assert.match(src, /CAPTIVE_OPERATORS\.includes\(m\.id\) && linkMode/);
   assert.doesNotMatch(src, /e\.preventDefault\(\);\s*setHandoff\(/);
   assert.match(src, /href=\{`sms:\+\$\{phone/);
   assert.doesNotMatch(src, /collez-le dans la barre d’adresse/);
   assert.match(src, /captive: false, android: androidCaptive \}/);
+});
+
+// MTN MoMo : l'app s'ouvre seule à la demande de paiement (Android hors
+// fenêtre Wi-Fi, où intent:// est refusé), une fois par commande.
+test("MTN / Moov : ouverture auto de l'app, hors fenêtre Wi-Fi Android", async () => {
+  const src = await readFile(new URL("../src/app/portal/pay/PayMethods.tsx", import.meta.url), "utf8");
+  assert.match(src, /const app = OPERATOR_APPS\[panel\.method\];/);
+  assert.match(src, /if \(!app \|\| !android \|\| androidCaptive \|\| pushAppLaunched\.current === panel\.orderId\) return;/);
+  assert.match(src, /window\.location\.href = appLaunchHref\(app\)/);
 });

@@ -22,7 +22,7 @@ import {
   portalThemeSearch,
 } from "@/lib/portal/theme";
 import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
-import { availablePortalGateways, resolvePortalGateway } from "@/lib/portal/router-gateway";
+import { availablePortalGateways, operatorGoesToGenius, resolvePortalGateway } from "@/lib/portal/router-gateway";
 import PayGate from "./PayGate";
 import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
@@ -120,11 +120,20 @@ export default async function PortalPayPage({
   // opérateur (Orange/MTN/Moov) s'ouvrent.
   const hasV4 = Boolean(order.orgId && (await getOrgGeniusV4Key(order.orgId)));
   const gateway = order.orgId ? await resolvePortalGateway(order.orgId, order.routerId) : null;
-  const available = order.orgId ? await availablePortalGateways(order.orgId) : new Set();
+  const available = order.orgId ? await availablePortalGateways(order.orgId) : new Set<never>();
   // Zone SasPay : MTN/Moov y restent (push direct) → préparés au tap, jamais
   // d'avance (sinon push pour un opérateur non choisi).
   const operatorsV4 = Boolean(order.orgId && (hasV4 || gateway === "saspay"));
   const card = gateway !== "saspay" || available.has("genius_pay");
+  // Préparés dès le chargement : seulement les moyens qui donnent un LIEN, sans
+  // demande envoyée au téléphone. v4 : préparer = vrai paiement → rien. SasPay :
+  // MTN/Moov = push → seuls ceux routés vers Genius Pay (lien d'app). Sinon
+  // (GeniusPay v1) : les trois opérateurs donnent une page de paiement.
+  const prefetch = hasV4
+    ? []
+    : gateway === "saspay"
+      ? ["orange_money"].filter((m) => operatorGoesToGenius(gateway, m, available))
+      : ["orange_money", "mtn_money", "moov_money"];
 
   return (
     <Shell>
@@ -143,6 +152,7 @@ export default async function PortalPayPage({
         orderId={orderId}
         theme={theme}
         operatorsV4={operatorsV4}
+        prefetch={prefetch}
         djamo={hasV4}
         card={card}
       />

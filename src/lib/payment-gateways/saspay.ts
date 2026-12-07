@@ -197,7 +197,7 @@ export async function createSaspayCharge(
 }
 
 export type SaspayStatusResult =
-  | { ok: true; status: SaspayStatus }
+  | { ok: true; status: SaspayStatus; failureReason?: string }
   | { ok: false; error: string };
 
 /** Statut d'une transaction par son id SasPay (autorité serveur). */
@@ -211,9 +211,12 @@ export async function getSaspayStatus(
       headers: { Authorization: `Bearer ${creds.apiKey}`, Accept: "application/json" },
       signal: AbortSignal.timeout(15000),
     });
-    const j = (await res.json().catch(() => null)) as Envelope<{ status?: string }> | null;
+    const j = (await res.json().catch(() => null)) as Envelope<{ status?: string; failure_reason?: string }> | null;
     if (!res.ok || !j?.data) return { ok: false, error: `Statut SasPay indisponible (${res.status}).` };
-    return { ok: true, status: normalizeSaspayStatus(j.data.status) };
+    // Motif de l'opérateur (« Refusé par l'opérateur. », « Transaction non
+    // confirmée par le client. ») : montré au client au lieu d'un échec muet.
+    const failureReason = String(j.data.failure_reason ?? "").trim().slice(0, 200) || undefined;
+    return { ok: true, status: normalizeSaspayStatus(j.data.status), failureReason };
   } catch {
     return { ok: false, error: "SasPay injoignable." };
   }

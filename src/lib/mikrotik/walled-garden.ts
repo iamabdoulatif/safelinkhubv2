@@ -107,14 +107,15 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
   },
   {
     group: "Moov Money (Moov Africa)",
-    description: "Page de validation web Moov Africa (.ci / .com selon le pays).",
-    hosts: ["moov-africa.ci", "*.moov-africa.ci", "*.moov-africa.com"],
+    description:
+      "Page de validation web Moov Africa (.ci / .com selon le pays) + serveurs de l'app Moov Money CI (*.greenpayci.com : crm., routinecommercial.) — sans eux l'app ouverte depuis le portail n'a pas de réseau.",
+    hosts: ["moov-africa.ci", "*.moov-africa.ci", "*.moov-africa.com", "greenpayci.com", "*.greenpayci.com"],
   },
   {
     group: "MTN MoMo",
     description:
-      "MoMo se valide surtout par USSD (approbation sur le téléphone, sans redirection navigateur) — souvent déjà couvert par un agrégateur ci-dessus. Ces hôtes ne sont utiles que si une page web MoMoPay est présentée au client.",
-    hosts: ["momo.mtn.com", "*.mtn.com", "*.mtn.ci"],
+      "App MoMo (MTN) : son API vit sur *.momo.africa (mobile.momo.africa, appbiz.momo.africa) — sans elle, l'app ouverte depuis le portail affiche « Erreur réseau » et la demande de paiement ne peut pas être validée (MOSQUEE-ADJA, 07/12/2026). *.mtn.com / *.mtn.ci : pages web MoMoPay.",
+    hosts: ["momo.mtn.com", "*.mtn.com", "*.mtn.ci", "momo.africa", "*.momo.africa"],
   },
   // NB : PAS de Wassoya ici. Wassoya est la passerelle SMS appelée CÔTÉ SERVEUR
   // (safelinkhub.io → api.wassoya.com) pour envoyer les codes ; le navigateur du
