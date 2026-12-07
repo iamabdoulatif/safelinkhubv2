@@ -7,25 +7,12 @@ import {
   type PayoutProviderId,
 } from "@/lib/payment-gateways/payout-catalog";
 import { Table, Th, Tr, Td } from "@/components/ui/Table";
+import { PAYOUT_STATUS as STATUS } from "@/lib/payment-gateways/payout-history";
 import PayoutForm from "./PayoutForm";
 import CancelPayoutButton from "./CancelPayoutButton";
 
 const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" });
 
-
-const STATUS: Record<string, { label: string; cls: string }> = {
-  awaiting_approval: { label: "En vérification", cls: "text-warn" },
-  scheduled: { label: "Programmé", cls: "text-ink" },
-  rejected: { label: "Refusé", cls: "text-err" },
-  submitting: { label: "Envoi…", cls: "text-ink-soft" },
-  pending: { label: "En cours", cls: "text-ink-soft" },
-  processing: { label: "En cours", cls: "text-ink-soft" },
-  succeeded: { label: "Versé", cls: "text-ok" },
-  failed: { label: "Échoué (recrédité)", cls: "text-err" },
-  cancelled: { label: "Annulé", cls: "text-err" },
-  reversed: { label: "Annulé (reversé)", cls: "text-err" },
-  unknown: { label: "À vérifier chez le fournisseur", cls: "text-warn" },
-};
 
 /** Section « Retrait des gains » (GeniusPay, PawaPay, SasPay, Paystack). Admins seulement. */
 export default async function PayoutSection() {
@@ -167,6 +154,9 @@ export default async function PayoutSection() {
               </tbody>
             </Table>
           )}
+          <a href="/admin/float/retraits" className="mt-3 inline-block text-sm font-semibold text-ink underline">
+            Voir tout l&apos;historique des retraits →
+          </a>
         </>
       )}
     </section>
