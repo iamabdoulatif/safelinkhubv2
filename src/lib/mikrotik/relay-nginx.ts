@@ -42,6 +42,12 @@ function relayForwardServer(forward: RelayWebForward): string {
     `    proxy_set_header Connection "";\n` +
     `    proxy_intercept_errors on;\n` +
     `    proxy_connect_timeout 5s;\n` +
+    /* Générer un lot de tickets MikHmon (ou un rapport de ventes) peut
+       dépasser la minute par défaut de nginx : le 504 tombait alors sur la
+       page « routeur hors ligne » alors que le routeur travaillait encore
+       (MAMBA-WIFI, 06/12). Un routeur mort reste détecté en 5 s (connexion). */
+    `    proxy_read_timeout 300s;\n` +
+    `    proxy_send_timeout 300s;\n` +
     `  }\n` +
     `}`
   );

@@ -27,7 +27,7 @@ import { fieldClass, labelClass, buttonClass, errorClass } from "@/components/au
 import type { Locale } from "@/lib/i18n/config";
 import type { AuthDictionary } from "@/lib/i18n/auth";
 
-const fmtFcfa = (cents: number) => `${new Intl.NumberFormat("fr-FR").format(cents)} FCFA`;
+const fmtFcfa = (cents: number) => `${new Intl.NumberFormat("fr-FR").format(cents)} XOF`;
 
 const iconClass = "absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft";
 
@@ -226,7 +226,7 @@ export default function RegisterForm({
               <span className="mt-1 block text-xs leading-5 text-ink-soft">
                 {/* Un SEUL nœud texte par montant : ce Next avale l'espace
                     entre {expr} et le texte adjacent au rendu serveur — d'où
-                    « 40 000FCFA » sinon. Même contournement que Pricing.tsx. */}
+                    « 40 000XOF » sinon. Même contournement que Pricing.tsx. */}
                 {`${t.resellerDetail} Pack ${fmtFcfa(RESELLER_PACK_FCFA)} / an: ${RESELLER_QUOTA} installations at ${fmtFcfa(RESELLER_SETUP_FEE_CENTS)} instead of ${fmtFcfa(10000)}.`}
               </span>
               <span className="mt-1.5 block text-xs font-semibold text-brand-deep">

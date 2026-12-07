@@ -106,8 +106,8 @@ test("les noms de marque ne sont pas traduits", async () => {
   for (const marque of ["MikroTik", "Safecoin", "SafeLinkHub", "Orange Money", "MTN MoMo", "Wave", "Moov Money", "PPPoE", "WinBox", "WebFig", "MikHmon"]) {
     assert.ok(texte.includes(marque), `« ${marque} » doit rester tel quel en anglais`);
   }
-  // Et les montants restent en FCFA dans les deux langues.
-  assert.ok(texte.includes("FCFA"));
+  // Et les montants restent en XOF dans les deux langues.
+  assert.ok(texte.includes("XOF"));
 });
 
 test("chaque période et chaque service facturé a son libellé dans les deux langues", async () => {
@@ -298,7 +298,7 @@ test("aucune chaîne française n'est restée en dur dans les composants de la l
       if (ignorable(v)) continue;
       if (motsOutils.test(v) || accents.test(v)) suspects.push(v);
     }
-    // Gabarits entre accents graves : `dès ${x} FCFA` s'affichait en français
+    // Gabarits entre accents graves : `dès ${x} XOF` s'affichait en français
     // sur /en sans qu'aucune chaîne entre guillemets ne le trahisse.
     for (const m of src.matchAll(/`([^`]{4,})`/g)) {
       const v = m[1];

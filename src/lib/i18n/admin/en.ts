@@ -29,6 +29,7 @@ export const adminEn: AdminDictionary = {
       float: "Float balance",
       expenses: "Expenses",
       users: "Users",
+      sites: "Sites & branches",
       members: "Members",
       transfers: "Router transfers",
       verification: "Verification",
@@ -36,6 +37,7 @@ export const adminEn: AdminDictionary = {
       billing: "Billing",
       support: "Support",
       kyc: "KYC verifications",
+      payouts: "Payouts",
       authorizations: "Authorisations",
       vpnAccess: "Customer VPN access",
       analytics: "Business analytics",
@@ -62,7 +64,7 @@ export const adminEn: AdminDictionary = {
     reseller: {
       pendingTitle: "Your reseller account is awaiting payment",
       pendingText: (pack, quota, fee) =>
-        `Until the ${pack} FCFA pack is paid, your installations stay at the public rate. Once paid: ${quota} installs at ${fee} FCFA, and the amount comes back as credit in your wallet.`,
+        `Until the ${pack} XOF pack is paid, your installations stay at the public rate. Once paid: ${quota} installs at ${fee} XOF, and the amount comes back as credit in your wallet.`,
       pendingCta: "Pay for the pack",
       active: (left, total) =>
         `Reseller account active — ${left} discounted install${left > 1 ? "s" : ""} of ${total}`,
@@ -165,7 +167,7 @@ export const adminEn: AdminDictionary = {
     },
     safecoin: {
       title: "Safecoin",
-      rate: (rate) => `1 SC = ${rate} FCFA`,
+      rate: (rate) => `1 SC = ${rate} XOF`,
       issued: "Issued",
       spent: "Spent",
       circulating: "In circulation",
@@ -421,7 +423,7 @@ export const adminEn: AdminDictionary = {
         open: "+ Add expense",
         title: "Add expense",
         category: "Category",
-        amount: "Amount (FCFA)",
+        amount: "Amount (XOF)",
         date: "Date",
         note: "Note (optional)",
         notePlaceholder: "For example: supplier invoice",

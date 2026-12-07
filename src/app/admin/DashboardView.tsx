@@ -112,15 +112,15 @@ function formatters(locale: Locale) {
     timeStyle: "short",
   });
   return {
-    formatFcfa: (cents: number) => `${fcfa.format(cents)} FCFA`,
-    /* Tuiles KPI : « 4,8 M FCFA » au-delà du million — sept chiffres collés ne
+    formatFcfa: (cents: number) => `${fcfa.format(cents)} XOF`,
+    /* Tuiles KPI : « 4,8 M XOF » au-delà du million — sept chiffres collés ne
        se lisent pas d'un coup d'œil, et c'est un coup d'œil qu'on demande à
        une tuile. La valeur exacte reste au survol (title) et dans les écrans
        de détail, qui gardent le format long. */
     formatFcfaCompact: (cents: number) =>
       Math.abs(cents) >= 1_000_000
-        ? `${compact.format(cents)} FCFA`
-        : `${fcfa.format(cents)} FCFA`,
+        ? `${compact.format(cents)} XOF`
+        : `${fcfa.format(cents)} XOF`,
     formatNumber: (n: number) => fcfa.format(n),
     formatDay: (day: string) => {
       const [y, m, d] = day.split("-").map(Number);

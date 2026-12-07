@@ -66,6 +66,18 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
     hosts: ["pawapay.io", "*.pawapay.io"],
   },
   {
+    group: "SasPay (agrégateur)",
+    description:
+      "Agrégateur CI (MTN push USSD, Moov, Orange, Wave). Init sur api.saspay.me (côté serveur) ; pages SasPay (saspay.me, checkout.saspay.me) joignables avant connexion, adresses épinglées. Wave/Orange redirigent ensuite vers leurs propres domaines (groupes Wave / Orange Money).",
+    hosts: ["saspay.me", "*.saspay.me"],
+  },
+  {
+    group: "PayDunya (via SasPay)",
+    description:
+      "SasPay encaisse Wave via PayDunya : après le paiement, le client passe par payment.paydunya.com (page de statut) avant de revenir au code. Derrière Cloudflare : autorisé par nom, jamais par adresse épinglée.",
+    hosts: ["paydunya.com", "payment.paydunya.com", "*.paydunya.com"],
+  },
+  {
     group: "PaiementPro",
     description:
       "Passerelle GeniusPay pour Orange, MTN et Moov (Côte d'Ivoire) : page sur www.paiementpro.net. Son formulaire MTN/Moov tourne en jQuery chargé depuis ajax.googleapis.com, cdnjs et code.jquery.com — sans eux il ne réagit pas (MTN bloqué, 13/10/2026).",
@@ -76,6 +88,12 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
       "cdnjs.cloudflare.com",
       "code.jquery.com",
     ],
+  },
+  {
+    group: "Djamo",
+    description:
+      "Paiement Djamo via GeniusPay : lien universel p.djamo.com qui ouvre l'app Djamo (iPhone et Android).",
+    hosts: ["djamo.com", "*.djamo.com"],
   },
   {
     group: "Wave",
@@ -230,6 +248,11 @@ export const WALLED_GARDEN_ADDRESS_LIST = "safelinkhub-walled-garden";
 const PINNED_PAYMENT_HOSTS: Record<string, string[]> = {
   "*.wave.com": ["pay.wave.com", "qr.pay.wave.com", "api.wave.com"],
   "wave.com": ["wave.com"],
+  // SasPay : serveurs dédiés (169.58.74.205 site/app/checkout, 141.95.162.168
+  // API OVH), pas un CDN partagé → épinglage sans ouvrir d'autres sites.
+  // (pay.saspay.me n'existe pas en DNS au 06/12/2026.)
+  "*.saspay.me": ["app.saspay.me", "checkout.saspay.me", "api.saspay.me"],
+  "saspay.me": ["saspay.me"],
 };
 
 /** Adresses IPv4 des hôtes épinglés non décochés (échecs de résolution ignorés). */

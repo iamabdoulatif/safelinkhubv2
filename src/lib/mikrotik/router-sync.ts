@@ -11,6 +11,7 @@ import {
 import { reconcileWalledGardenOnce } from "./walled-garden";
 import { reconcileHardeningOnce } from "./hardening-sync";
 import { reconcileMikhmonAutoUpdate } from "./mikhmon-auto-update";
+import { reconcilePortalFlowOnce } from "./portal-flow-sync";
 import { updateRouterUsage } from "./link-usage-reader";
 import { getOrgWalledGardenDisabledHosts } from "./walled-garden-config";
 import { ensureHotspotLoginByCode } from "./hotspot-login-mode";
@@ -386,6 +387,22 @@ export async function syncRouterStats(
         JSON.stringify({
           level: "warn",
           msg: "mikhmon auto-update failed",
+          routerId,
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    }
+
+    // Flux de paiement du portail : re-pousse login.html (bouton « Payer »
+    // direct, sans code SMS) sur les portails déjà installés, UNE fois par
+    // routeur, borné par process. Idempotent, repris si le routeur était absent.
+    try {
+      await reconcilePortalFlowOnce(routerId);
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          level: "warn",
+          msg: "portal flow self-heal failed",
           routerId,
           error: err instanceof Error ? err.message : String(err),
         }),

@@ -8,12 +8,11 @@ import {
   ChevronDown,
   Menu,
   X,
-  Languages,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import UserMenu from "./UserMenu";
 import Logo from "./landing/Logo";
-import { setLocale } from "@/lib/i18n/actions";
+import { LangPillForm } from "@/components/LangPill";
 import type { Locale } from "@/lib/i18n/config";
 import type { AdminDictionary } from "@/lib/i18n/admin/fr";
 import { KYC_TABS } from "@/lib/kyc/statuses";
@@ -338,17 +337,10 @@ export default function AdminSidebar({
 
         {/* Sélecteur de langue — action serveur : un cookie ne peut pas être
             posé pendant le rendu, les en-têtes sont déjà partis. */}
-        <form action={setLocale} className="border-t border-line-soft px-3 py-2">
-          <input type="hidden" name="locale" value={locale === "fr" ? "en" : "fr"} />
-          <button
-            type="submit"
-            className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium text-ink-soft transition-colors hover:bg-clay hover:text-ink"
-          >
-            <Languages className="h-4 w-4 flex-shrink-0" />
-            <span className="truncate">{language.label}</span>
-            <span className="ml-auto font-semibold text-ink">{language.switchTo}</span>
-          </button>
-        </form>
+        <div className="flex items-center gap-3 border-t border-line-soft px-5 py-2">
+          <span className="truncate text-sm font-medium text-ink-soft">{language.label}</span>
+          <LangPillForm locale={locale} label={language.label} className="ml-auto" />
+        </div>
 
         <UserMenu
           userName={userName}

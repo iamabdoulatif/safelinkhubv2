@@ -8,7 +8,7 @@
 // Ce qui n'est PAS traduit, volontairement : les noms de marque (SafeLinkHub,
 // MikroTik, Safecoin, Orange Money…), les identifiants techniques (PPPoE,
 // RADIUS, WinBox), et les MONTANTS, qui viennent de la configuration de
-// facturation et restent en FCFA dans les deux langues.
+// facturation et restent en XOF dans les deux langues.
 
 export const fr = {
   nav: {
@@ -45,7 +45,7 @@ export const fr = {
   },
   announce: {
     trial: (days: number) => `Essai offert : ${days} jours d'accès distant`,
-    detail: " — sans carte bancaire, dès la création du compte.",
+    detail: " — rien à payer, dès la création du compte.",
     cta: "Commencer",
     socials: "Réseaux sociaux",
   },
@@ -58,7 +58,7 @@ export const fr = {
     emailPlaceholder: "vous@votre-reseau.ci",
     submit: "Voir votre réseau",
     microcopy: (days: number) =>
-      `Plan gratuit · ${days} jours d'accès distant offerts · sans carte bancaire`,
+      `Plan gratuit · ${days} jours d'accès distant offerts · rien à payer à l'inscription`,
     watch: "Voir le tableau de bord en 60 secondes",
     routerAlt: "Routeur MikroTik hAP ax³ supervisé par SafeLinkHub",
     // Phrases qui défilent sur le film du hero, au rythme du scroll.
@@ -75,8 +75,8 @@ export const fr = {
       sessionsSub: "sur les routeurs joignables",
       trial: "Essai offert",
       trialValue: (days: number) => `${days} jours`,
-      trialSub: "accès distant, sans carte bancaire",
-      mobileMoney: "Mobile money",
+      trialSub: "accès distant, rien à payer",
+      mobileMoney: "Moyens de paiement",
     },
     console: {
       title: "Parc de routeurs",
@@ -150,38 +150,16 @@ export const fr = {
     done: "Routeur prêt à vendre",
   },
   payments: {
-    aria: "Encaissement mobile money",
+    aria: "Moyens de paiement et retraits",
     eyebrow: "Paiements",
-    titleA: "Les quatre opérateurs, ",
-    titleMark: "un seul flux",
-    lead: "Vos clients paient avec ce qu'ils ont déjà dans la poche. Vous ne gérez qu'un seul journal de recettes.",
-    preview: "Aperçu de la console",
-    example: "Exemple",
-    delivered: "Ticket délivré",
-    reconciled:
-      "Réconciliation automatique : chaque paiement est rattaché au forfait qu'il ouvre.",
-    operators: [
-      {
-        name: "Orange Money",
-        detail:
-          "Encaissement direct depuis le portail captif. Le forfait s'active dès la confirmation de l'opérateur, sans intervention.",
-      },
-      {
-        name: "MTN MoMo",
-        detail:
-          "Même parcours, même réconciliation. Chaque transaction est rapprochée du voucher qu'elle a payé.",
-      },
-      {
-        name: "Wave",
-        detail:
-          "Les frais réduits de Wave se répercutent sur votre marge : le montant net est celui qui remonte au tableau de bord.",
-      },
-      {
-        name: "Moov Money",
-        detail:
-          "Couverture complète des quatre opérateurs ivoiriens, sans agrégateur intermédiaire à rémunérer.",
-      },
-    ],
+    title: "Vos clients paient comme ils veulent.",
+    marker: "comme ils veulent",
+    lead: "Au portail Wi-Fi, le client choisit son moyen de paiement : l'app de son opérateur s'ouvre, il valide, son ticket s'active tout seul.",
+    collectTitle: "Encaissement au portail",
+    collectNote: "Mobile money, Djamo ou carte bancaire Visa / Mastercard (page sécurisée 3-D Secure).",
+    payoutTitle: "Retraits des organisateurs",
+    payoutNote: "Retirez vos gains quand vous voulez, vers votre mobile money ou votre carte Djamo (Visa).",
+    card: "Carte bancaire",
   },
   process: {
     aria: "Comment ça marche",
@@ -190,7 +168,7 @@ export const fr = {
     mark: "premier encaissement",
   },
   demo: {
-    fromPrice: (amount: string) => `dès ${amount} FCFA`,
+    fromPrice: (amount: string) => `dès ${amount} XOF`,
     trialValue: (days: number) => `${days} jours`,
     aria: "Démonstration produit",
     eyebrow: "Le produit",
@@ -276,7 +254,7 @@ export const fr = {
   finalCta: {
     aria: "Créer un compte",
     title: "Transformez votre réseau en activité maîtrisée.",
-    lead: "Commencez gratuitement. Aucune carte bancaire requise, aucun engagement.",
+    lead: "Commencez gratuitement. Aucun paiement à l'inscription, aucun engagement.",
     primary: "Créer mon espace SafeLinkHub",
     secondary: "Demander une démo",
   },
@@ -440,7 +418,7 @@ export const fr = {
       },
       {
         q: "Qu'est-ce que le Safecoin ?",
-        a: "Safecoin (SC) est le crédit interne de SafeLinkHub : 1 SC vaut actuellement 100 FCFA. Vous rechargez votre solde une fois, puis il sert à activer vos accès VPN et vos Auto-Setup. Les quotas offerts et promotions ne débitent pas de Safecoin.",
+        a: "Safecoin (SC) est le crédit interne de SafeLinkHub : 1 SC vaut actuellement 100 XOF. Vous rechargez votre solde une fois, puis il sert à activer vos accès VPN et vos Auto-Setup. Les quotas offerts et promotions ne débitent pas de Safecoin.",
       },
       {
         q: "Comment fonctionne la surveillance réseau ?",
@@ -469,7 +447,7 @@ export const fr = {
       title: "Accès distant sécurisé",
       sub: "Tunnel chiffré vers votre MikroTik, par service et par durée.",
       note: (rate: string) =>
-        `Même tarif pour chaque service. Conversion affichée au taux 1 SC = ${rate} FCFA.`,
+        `Même tarif pour chaque service. Conversion affichée au taux 1 SC = ${rate} XOF.`,
     },
     autoSetup: {
       title: "Installation auto-setup",
@@ -486,7 +464,7 @@ export const fr = {
       perks: [
         "WinBox, WebFig, SSH/SFTP & MikHmon inclus",
         "Vouchers WiFi illimités",
-        "Aucune carte requise",
+        "Aucun paiement à l'inscription",
       ],
       cta: "Commencer gratuitement",
     },
@@ -507,7 +485,7 @@ export const fr = {
       eyebrow: "Le circuit en trois gestes",
       title: "Rechargez une fois. Gardez la main sur chaque dépense.",
       steps: [
-        { number: "01", title: "Recharge", text: "Ajoutez des FCFA par votre passerelle de paiement." },
+        { number: "01", title: "Recharge", text: "Ajoutez des XOF par votre passerelle de paiement." },
         { number: "02", title: "Crédit", text: "Votre compte reçoit automatiquement ses SC." },
         { number: "03", title: "Activation", text: "VPN et Auto-Setup débitent le bon montant." },
       ],
@@ -702,7 +680,7 @@ export const fr = {
     categoriesLead: "Les sujets couverts aujourd'hui, et le nombre de guides pour chacun.",
     categoryCount: (n: number) => `${n} guide${n > 1 ? "s" : ""}`,
     ctaTitle: "Prêt à monter votre premier hotspot ?",
-    ctaText: "Créez votre compte : trente jours d'accès distant sont offerts, sans carte bancaire.",
+    ctaText: "Créez votre compte : trente jours d'accès distant sont offerts, sans rien payer.",
     ctaButton: "Commencer gratuitement",
     coursesTitle: "Parcours",
     coursesEmpty: "Les premiers parcours arrivent. En attendant, les articles ci-dessous couvrent l'essentiel.",

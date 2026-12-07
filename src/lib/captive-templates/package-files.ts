@@ -22,7 +22,7 @@ export type PackageVendor = {
 export type PortalPlan = {
   id: string; // package id — envoyé à /api/portal/<slug>/initiate au paiement
   name: string; // technical voucher-profile name, e.g. "3j"
-  priceCents: number; // stored as whole FCFA units across the app
+  priceCents: number; // stored as whole XOF units across the app
   durationValue: number;
   durationUnit: string; // "Minutes" | "Hours" | "Days" | "Weeks" | "Months"
   // true = affiché mais NON payable en ligne (le clic ne déclenche pas le
@@ -58,6 +58,11 @@ export type PackageBrandingVars = {
   // numéro local, le serveur reconstitue l'international.
   dialCode?: string | null; // ex. "+225"
   countryIso2?: string | null; // ex. "CI"
+  // Espace « compte » (identifiant + mot de passe) à côté du formulaire code
+  // d'accès, pour les utilisateurs hotspot RouterOS créés avec un login.
+  // Injecté dans {{ACCOUNT_LOGIN_HTML}} (false/absent = aucun espace compte).
+  accountLogin?: boolean | null;
+  accountLoginTitle?: string | null; // titre personnalisable (null = défaut)
 };
 
 function escapeHtml(value: string): string {
@@ -146,6 +151,66 @@ function renderBannerHtml(backgroundImage?: string | null): string {
   return `<div class="portal-banner"><img class="portal-banner-img" src="${src}" alt="" /></div>`;
 }
 
+// Espace « compte » (identifiant + mot de passe) affiché à côté du formulaire
+// « code d'accès », pour les utilisateurs hotspot RouterOS créés avec un login
+// (opts.defaultHotspotUsers de l'auto-setup, abonnements…). Le bloc poste sur
+// $(link-login-only) comme le formulaire code. En CHAP (portail servi en HTTP),
+// le mot de passe doit partir haché md5(chap-id + mdp + chap-challenge) via un
+// formulaire caché — exactement comme le login voucher, mais SANS recopier
+// l'identifiant dans le mot de passe. On détecte la fonction md5 présente sur
+// la page (hexMD5 côté Baraka, md5.hex côté SafeLinkHub) pour rester portable.
+// Hors CHAP (HTTPS), le navigateur poste identifiant+mot de passe en clair et
+// RouterOS authentifie directement — aucun script requis. Bloc auto-stylé en
+// inline (neutre, theme-agnostic) pour s'afficher correctement sur tout portail.
+// Vide si la case n'est pas cochée dans le SaaS.
+function renderAccountLoginHtml(enabled?: boolean | null, title?: string | null): string {
+  if (!enabled) return "";
+  const heading = escapeHtml((title ?? "").trim() || "Connexion par compte");
+  const inputStyle =
+    "width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line-soft,#cbd5e1);border-radius:10px;font-size:1rem;background:var(--input-bg,#fff);color:var(--text-primary,#0f172a);margin-bottom:10px;";
+  return `
+      <!-- ESPACE COMPTE (identifiant + mot de passe) -->
+      <div class="account-login-section" style="margin-top:22px;padding-top:20px;border-top:1px solid var(--line-soft,#e2e8f0);">
+        <div style="text-align:center;margin-bottom:14px;">
+          <span style="display:inline-block;font-size:0.72rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-secondary,#64748b);">${heading}</span>
+          <p style="margin:4px 0 0;font-size:0.82rem;color:var(--text-muted,#94a3b8);">Vous avez un identifiant et un mot de passe ?</p>
+        </div>
+        <form name="accountlogin" action="$(link-login-only)" method="post" id="account-login-form" autocomplete="off" $(if chap-id) onSubmit="return doAccountLogin()" $(endif)>
+          <input type="hidden" name="dst" value="$(link-orig)" />
+          <input type="hidden" name="popup" value="true" />
+          <input type="text" name="username" id="account-username" placeholder="Identifiant" autocapitalize="off" autocorrect="off" spellcheck="false" required style="${inputStyle}" />
+          <input type="password" name="password" id="account-password" placeholder="Mot de passe" required style="${inputStyle}" />
+          <button type="submit" style="width:100%;box-sizing:border-box;padding:13px 14px;border:none;border-radius:10px;font-size:1rem;font-weight:700;cursor:pointer;background:var(--primary,#10b981);color:#fff;">Se connecter</button>
+        </form>
+      </div>
+      $(if chap-id)
+      <form name="accountsendin" action="$(link-login-only)" method="post" style="display:none">
+        <input type="hidden" name="username" />
+        <input type="hidden" name="password" />
+        <input type="hidden" name="dst" value="$(link-orig)" />
+        <input type="hidden" name="popup" value="true" />
+      </form>
+      <script>
+        /* md5.js est déjà chargé par le bloc $(if chap-id) du portail ci-dessus ;
+           on détecte la fonction présente (hexMD5 / md5.hex). */
+        function doAccountLogin() {
+          var form = document.accountlogin;
+          var sendin = document.accountsendin;
+          if (!form.username.value) { return false; }
+          var h = (typeof hexMD5 === "function")
+            ? hexMD5("$(chap-id)" + form.password.value + "$(chap-challenge)")
+            : (typeof md5 !== "undefined" && md5.hex)
+              ? md5.hex("$(chap-id)" + form.password.value + "$(chap-challenge)")
+              : form.password.value;
+          sendin.username.value = form.username.value;
+          sendin.password.value = h;
+          sendin.submit();
+          return false;
+        }
+      </script>
+      $(endif)`;
+}
+
 const DURATION_UNIT_LABELS: Record<string, { singular: string; plural: string; short: string }> = {
   Minutes: { singular: "Minute", plural: "Minutes", short: "min" },
   Hours: { singular: "Heure", plural: "Heures", short: "h" },
@@ -162,7 +227,7 @@ function planDisplayName(plan: PortalPlan): string {
 }
 
 function formatFcfa(amount: number): string {
-  return `${amount.toLocaleString("fr-FR")} FCFA`;
+  return `${amount.toLocaleString("fr-FR")} XOF`;
 }
 
 // Card markup matching the plan-card/plan-info/plan-name/plan-details/
@@ -173,7 +238,7 @@ function formatFcfa(amount: number): string {
 // Plus de bouton « Acheter » par carte (redondant avec le bouton « Payer »
 // global) : les `data-*` sont portés par la carte elle-même — taper la carte
 // ouvre le modal d'achat (le binder universel matche tout `[data-package-id]`,
-// voir PORTAL_PAY_SCRIPT). La carte porte le `data-price` humain ("200 FCFA",
+// voir PORTAL_PAY_SCRIPT). La carte porte le `data-price` humain ("200 XOF",
 // pour le toast JS du portail), un `data-price-cents` machine pour le paiement,
 // et `data-plan` (libellé affiché).
 function renderPlansHtml(plans: PortalPlan[] | null | undefined): string {
@@ -504,7 +569,10 @@ export function contentTypeForPath(relativePath: string) {
  * org's live Forfaits ({{PLANS_HTML}} for the SafeLinkHub card family,
  * {{PRICE_CARDS_HTML}} for the SafeLink Africa / Yahya one), and
  * {{SUPPORT_PHONE}} / {{SUPPORT_PHONE_TEL}} / {{SUPPORT_WHATSAPP}} with
- * the template's support contact.
+ * the template's support contact, and {{ACCOUNT_LOGIN_HTML}} with the
+ * optional « compte » login space (identifiant + mot de passe, activé par
+ * `packageAccountLogin` dans le SaaS ; vide si désactivé) — voir
+ * renderAccountLoginHtml.
  */
 // Script de paiement UNIVERSEL injecté dans chaque login.html au rendu, quel
 // que soit le portail (bundled OU importé). Un listener délégué en phase
@@ -873,12 +941,12 @@ const PORTAL_PAY_SCRIPT = `(function(){
   // priment sur ceux cuits dans la page (SLH_PLANS, repli hors-ligne / walled-
   // garden pas encore ouvert). Voir fetchLivePlans + endpoint /plans.
   var LIVE_PLANS = null;
-  // Passerelle SMS de l organisation. VRAI par defaut : tant qu on ne sait pas,
-  // on garde le parcours avec code, et c est le serveur qui tranche (il repond
-  // "sms_unavailable" et le portail saute l etape). Passe a FAUX des que /plans
-  // repond que la passerelle est decochee -> la page ne promet plus un SMS qui
-  // ne partira pas, et n a plus besoin d appeler /otp/send pour l apprendre.
-  var SMS_ON = true;
+  // Verification du numero par code SMS DESACTIVEE sur tout le SaaS
+  // (2026-12-01). FAUX par defaut : le portail affiche "Payer" et lance le
+  // paiement des le numero saisi, sans aucun aller-retour de code, meme si
+  // /plans n est pas encore joignable (plus de flash "Recevoir le code").
+  // /plans confirme smsEnabled:false ; rien ne le repasse a VRAI.
+  var SMS_ON = false;
   function slhPlans(){
     if(LIVE_PLANS && LIVE_PLANS.length) return LIVE_PLANS;
     return (window.SLH_PLANS && window.SLH_PLANS.length) ? window.SLH_PLANS : [];
@@ -1075,6 +1143,7 @@ export function renderPackageFile(file: PackageFile, vars: PackageBrandingVars):
     .replaceAll("{{ORG_SLUG}}", vars.slug ?? "")
     .replaceAll("{{ROUTER_ID}}", vars.routerId ?? "")
     .replaceAll("{{PORTAL_BANNER_HTML}}", renderBannerHtml(vars.backgroundImage))
+    .replaceAll("{{ACCOUNT_LOGIN_HTML}}", renderAccountLoginHtml(vars.accountLogin, vars.accountLoginTitle))
     // Placeholder explicite pour les portails qui veulent placer eux-mêmes la
     // bande des logos de paiement. Les portails qui n'en ont pas la reçoivent
     // via l'injection auto de login.html ci-dessous.

@@ -239,7 +239,7 @@ function ManageForm({
             </label>
           </div>
           <label className={label}>
-            Tarif catalogue (FCFA)
+            Tarif catalogue (XOF)
             <input
               name="defaultPriceCents"
               type="number"
@@ -259,14 +259,14 @@ function ManageForm({
       ) : (
         <div>
           <label className={label}>
-            Tarif du groupe (FCFA)
+            Tarif du groupe (XOF)
             <input
               name="priceOverrideCents"
               type="number"
               min="0"
               max="2147483647"
               defaultValue={entity.priceOverrideCents ?? ""}
-              placeholder={`Catalogue : ${entity.defaultPriceCents} FCFA`}
+              placeholder={`Catalogue : ${entity.defaultPriceCents} XOF`}
               className={input}
             />
           </label>

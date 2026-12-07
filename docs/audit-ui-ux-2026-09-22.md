@@ -13,12 +13,12 @@ La page Formations cumulait 8 sections : hero + recherche, arguments, thèmes, p
 **Correction :** section `Testimonials` retirée de /formations (elle reste sur la landing, seul endroit où elle convertit). La page passe de 8 à 7 sections, toutes orientées contenu.
 
 ### P2 — Dashboard : montants illisibles dans les tuiles KPI
-Les tuiles affichaient « 4821500 FCFA » en toutes lettres : sept chiffres collés, impossibles à lire d'un coup d'œil — c'est précisément le désordre ressenti sur l'écran d'accueil du dashboard.
-**Correction :** format compact au-delà du million (« 4,8 M FCFA »), valeur exacte conservée au survol (`title`) et dans les écrans de détail. Appliqué aux 5 tuiles monétaires (Encaissé, Revenu net, Commissions, Dépenses, Crédit portefeuille).
+Les tuiles affichaient « 4821500 XOF » en toutes lettres : sept chiffres collés, impossibles à lire d'un coup d'œil — c'est précisément le désordre ressenti sur l'écran d'accueil du dashboard.
+**Correction :** format compact au-delà du million (« 4,8 M XOF »), valeur exacte conservée au survol (`title`) et dans les écrans de détail. Appliqué aux 5 tuiles monétaires (Encaissé, Revenu net, Commissions, Dépenses, Crédit portefeuille).
 
 ### P3 — /admin/vouchers : prix formatés en anglais dans une UI française
-`formatPrice` utilisait `toLocaleString("en-US")` et préfixait la devise : « FCFA 1,000 » au milieu d'une interface française.
-**Correction :** « 1 000 FCFA » (espace fine insécable, devise suffixée), cohérent avec le reste de l'admin.
+`formatPrice` utilisait `toLocaleString("en-US")` et préfixait la devise : « XOF 1,000 » au milieu d'une interface française.
+**Correction :** « 1 000 XOF » (espace fine insécable, devise suffixée), cohérent avec le reste de l'admin.
 
 ## Recommandations (non appliquées — à valider)
 

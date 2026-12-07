@@ -34,7 +34,7 @@ export const organizations = pgTable("organizations", {
   // Compte revendeur (voir lib/billing/reseller.ts). "user" par défaut :
   // les comptes créés avant cette fonctionnalité restent des comptes simples.
   //
-  // resellerActivatedAt reste NULL tant que les 40 000 FCFA du pack ne sont pas
+  // resellerActivatedAt reste NULL tant que les 40 000 XOF du pack ne sont pas
   // encaissés. C'est cette colonne — et non accountType — qui conditionne la
   // remise : demander le statut à l'inscription ne suffit jamais à l'obtenir.
   accountType: text("account_type").notNull().default("user"),
@@ -42,6 +42,14 @@ export const organizations = pgTable("organizations", {
   resellerExpiresAt: timestamp("reseller_expires_at"),
   /** Installations déjà posées au tarif remisé sur le pack en cours. */
   resellerQuotaUsed: integer("reseller_quota_used").notNull().default(0),
+
+  // « Appareils par code » : connexions simultanées autorisées pour un même code
+  // voucher (= shared-users du profil hotspot). 1 = anti-partage (défaut
+  // historique). Appliqué à TOUS les profils vendables à l'auto-setup / à la
+  // création à la demande, et poussé sur le parc par le bouton « Appliquer à mes
+  // routeurs ». default / slh-paiement / ILLIMITE restent à 1. Cf.
+  // voucher-profiles.ts (sharedUsers) et devices-per-voucher-actions.ts.
+  devicesPerVoucher: integer("devices_per_voucher").notNull().default(1),
 
   // Superadmin-controlled VPN billing override for the SaaS org. "default"
   // keeps the normal trial/wallet behavior, "free_until" and "unlimited"
@@ -247,6 +255,10 @@ export const routers = pgTable("routers", {
   // skin). Persisté pour ne déposer+redémarrer qu'UNE fois par version, sans
   // rejouer un redémarrage à chaque déploiement. Voir mikhmon-auto-update.ts.
   mikhmonUiVersion: text("mikhmon_ui_version"),
+  // Flux de paiement du portail déjà baqué dans login.html. Persisté pour ne
+  // re-pousser le portail (bouton « Payer » direct, sans code SMS) qu'UNE fois
+  // par routeur et par version, au fil des synchros. Voir portal-flow-sync.ts.
+  portalFlowVersion: text("portal_flow_version"),
   // Null = jamais relevé (routeur jamais synchronisé depuis ce correctif).
   // Distinguer « pas de conteneur » (relevé, image nulle) de « pas encore vu ».
   mikhmonSeenAt: timestamp("mikhmon_seen_at"),
@@ -298,6 +310,13 @@ export const routers = pgTable("routers", {
   locationNeighbourhood: text("location_neighbourhood"),
   locationCommune: text("location_commune"),
   locationCountry: text("location_country"),
+  // Site (agence/succursale) auquel ce routeur est rattaché, ou NULL s'il n'est
+  // rangé dans aucun. Un routeur est physiquement dans UN seul site → simple FK
+  // nullable plutôt qu'une jointure M2M (voir `sites` plus bas). `set null` à la
+  // suppression du site : le routeur redevient « non rangé », jamais orphelin.
+  siteId: uuid("site_id").references((): AnyPgColumn => sites.id, {
+    onDelete: "set null",
+  }),
   // Branding du portail captif SCOPÉ AU ROUTEUR, saisi dans l'auto-setup :
   // contact support/paiement + « espaces vendeurs » (vendeurs agréés). Rendu
   // par le portail de CE routeur avec priorité sur le branding du modèle
@@ -376,6 +395,10 @@ export const routers = pgTable("routers", {
     intervalMinutes: number;
     updatedAt: string;
   }>(),
+  // Passerelle de paiement du portail de CETTE zone : "genius_pay" | "saspay",
+  // null = automatique (SasPay si activé, sinon GeniusPay). Voir
+  // lib/portal/router-gateway.ts.
+  portalGateway: text("portal_gateway"),
 });
 
 // Verrou anti-abus de l'auto-setup : le numéro de série RouterOS d'un MikroTik
@@ -534,6 +557,12 @@ export const captiveTemplates = pgTable("captive_templates", {
   // Bandeau/image de fond personnalisable par org : data: URL base64 plafonnée,
   // injectée dans {{PORTAL_BANNER_HTML}} au rendu (vide = aucune image).
   packageBackgroundImage: text("package_background_image"),
+  // Espace « compte » (identifiant + mot de passe) affiché à côté du formulaire
+  // code d'accès : pour les utilisateurs hotspot RouterOS créés avec un login.
+  // Injecté dans {{ACCOUNT_LOGIN_HTML}} au rendu (off = aucun espace compte).
+  packageAccountLogin: boolean("package_account_login").notNull().default(false),
+  // Titre affiché au-dessus de l'espace compte (null = libellé par défaut).
+  packageAccountLoginTitle: text("package_account_login_title"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -556,10 +585,89 @@ export const paymentGateways = pgTable("payment_gateways", {
   // l'API de paiement (dont le statut peut avoir quelques secondes de retard).
   webhookId: text("webhook_id"),
   webhookSecretEncrypted: text("webhook_secret_encrypted"),
+  // GeniusPay v4 (api.geniuspay.ci/v2) : clé sk_ d'une APPLICATION créée sur
+  // dash.geniuspay.ci, envoyée en Authorization: Bearer. Distincte de la paire
+  // v1 ci-dessus (refusée par la v4 : « API key is invalid »). Présente → le
+  // portail encaisse Orange/MTN/Moov en v4 (deep_link vers l'app, OTP, push).
+  apiKeyV4Encrypted: text("api_key_v4_encrypted"),
+  // Secret whsec_ du webhook de cette application v4 (dash.geniuspay.ci →
+  // Intégration → Webhooks), saisi par l'org. Signe X-GeniusPay-Signature.
+  webhookSecretV4Encrypted: text("webhook_secret_v4_encrypted"),
+  // Clé pk_payout_… (dash.geniuspay.ci → Payout), saisie par l'org : retrait
+  // de ses gains depuis SON wallet payout (lib/payment-gateways/geniuspay-payout.ts).
+  payoutKeyEncrypted: text("payout_key_encrypted"),
+  // Opt-in de l'org : les ventes portail v4 sont créées avec purpose "payout"
+  // → elles alimentent le wallet payout (retirable d'ici) au lieu du solde.
+  salesToPayoutWallet: boolean("sales_to_payout_wallet").notNull().default(false),
   enabled: boolean("enabled").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+// Retraits de gains demandés depuis SafeLinkHub (GeniusPay Payouts). `id` sert
+// de `reference` ET de clé d'idempotence côté GeniusPay. Flux (payout-flow.ts) :
+//   demande (MFA + KYC + score) → awaiting_approval (score élevé, superadmin)
+//   → scheduled (réserve jusqu'à release_at, annulable) → submitting (cron)
+//   → pending | processing → succeeded | failed | cancelled | reversed.
+// Hors flux : rejected (superadmin), unknown (réponse perdue, à vérifier).
+export const orgPayouts = pgTable(
+  "org_payouts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    // Montant et frais en unités de `currency` (XOF avant les retraits multi-pays).
+    amountFcfa: integer("amount_fcfa").notNull(),
+    feeFcfa: integer("fee_fcfa"),
+    phone: text("phone").notNull(),
+    // Moyen choisi (id de payout-catalog.ts : orange_money, wave, djamo…).
+    operator: text("operator").notNull(),
+    provider: text("provider").notNull().default("genius_pay"),
+    countryCode: text("country_code").notNull().default("CI"),
+    currency: text("currency").notNull().default("XOF"),
+    // "withdrawal" = vers le mobile money de l'org ; "wallet_topup" = vers le
+    // numéro de réception SafeLinkHub, crédité au portefeuille XOF au succès.
+    purpose: text("purpose").notNull().default("withdrawal"),
+    beneficiaryName: text("beneficiary_name"),
+    status: text("status").notNull().default("submitting"),
+    providerPayoutId: text("provider_payout_id"),
+    failureReason: text("failure_reason"),
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    riskScore: integer("risk_score"),
+    riskReasons: jsonb("risk_reasons").$type<string[]>(),
+    mfaVerifiedAt: timestamp("mfa_verified_at"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at"),
+    releaseAt: timestamp("release_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    completedAt: timestamp("completed_at"),
+  },
+  (t) => [
+    index("org_payouts_org_created_idx").on(t.orgId, t.createdAt),
+    index("org_payouts_status_release_idx").on(t.status, t.releaseAt),
+  ],
+);
+
+// Journal append-only du flux de retrait : qui a fait quoi, quand.
+export const payoutEvents = pgTable(
+  "payout_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    payoutId: uuid("payout_id")
+      .notNull()
+      .references(() => orgPayouts.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+    event: text("event").notNull(),
+    detail: jsonb("detail").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("payout_events_payout_idx").on(t.payoutId, t.createdAt)],
+);
 
 export const smsGateways = pgTable("sms_gateways", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -643,10 +751,67 @@ export const packages = pgTable("packages", {
   active: boolean("active").notNull().default(true),
   // Forfait AFFICHÉ sur le portail captif mais NON payable en ligne (le clic ne
   // déclenche pas le paiement) — ex. petits forfaits vendus seulement en espèces
-  // par un vendeur, ou sous le minimum de l'agrégateur (GeniusPay = 200 FCFA).
+  // par un vendeur, ou sous le minimum de l'agrégateur (GeniusPay = 200 XOF).
   portalPayDisabled: boolean("portal_pay_disabled").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+// Site = agence/succursale d'une entreprise : un regroupement de routeurs à
+// l'INTÉRIEUR d'une org (l'org reste l'entreprise). Fondation de l'offre
+// entreprise (SD-WAN, VPN employés, supervision par site…). Un routeur porte
+// un `site_id` nullable (voir table routers) ; le lien est donc 1 site → N
+// routeurs, pas une jointure M2M (contrairement aux groupes roaming, qui
+// servent le roaming inter-zones). `code` = identifiant court saisi par
+// l'opérateur, unique par org.
+export const sites = pgTable(
+  "sites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    code: text("code").notNull(),
+    // Adresse du site : même convention que les routeurs (texte libre + coord.
+    // filtrables), tout optionnel — un site peut n'être qu'un nom au départ.
+    locationCommune: text("location_commune"),
+    locationCountry: text("location_country"),
+    latitude: numeric("latitude", { precision: 9, scale: 6 }),
+    longitude: numeric("longitude", { precision: 9, scale: 6 }),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("sites_org_code_idx").on(t.orgId, t.code),
+    index("sites_org_created_idx").on(t.orgId, t.createdAt),
+  ],
+);
+
+// Restriction d'un membre à certains sites (RBAC par site). Un membre SANS
+// aucune ligne ici n'est pas restreint (voit tout le parc de l'org) ; avec ≥1
+// ligne, il ne voit que ces sites. admin/superadmin ne sont jamais restreints,
+// quoi qu'il y ait ici. Périmètre « visible » : filtre les écrans de parc, pas
+// (encore) la page détail ni les actions — durcissement au chantier suivant.
+export const siteMembers = pgTable(
+  "site_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("site_members_user_site_idx").on(t.userId, t.siteId),
+    index("site_members_org_user_idx").on(t.orgId, t.userId),
+  ],
+);
 
 // Catalogue commun de profils destinés aux groupes roaming. Les forfaits
 // classiques restent rattachés à un routeur ; ces profils, eux, représentent
@@ -1086,10 +1251,10 @@ export const walletTransactions = pgTable("wallet_transactions", {
     .references(() => organizations.id, { onDelete: "cascade" }),
   type: text("type").notNull(), // "topup" | "charge"
   // À quoi sert ce dépôt. "topup" = recharge ordinaire, "reseller_pack" = les
-  // 40 000 FCFA qui activent le statut revendeur.
+  // 40 000 XOF qui activent le statut revendeur.
   //
   // Colonne EXPLICITE plutôt que déduction sur le montant : un client qui
-  // recharge 40 000 FCFA par hasard ne doit pas devenir revendeur. Et plutôt
+  // recharge 40 000 XOF par hasard ne doit pas devenir revendeur. Et plutôt
   // que sur la note, que la confirmation réécrit.
   purpose: text("purpose").notNull().default("topup"),
   amountCents: integer("amount_cents").notNull(),
@@ -1113,7 +1278,7 @@ export const walletTransactions = pgTable("wallet_transactions", {
 
 /**
  * Safecoin is an internal, non-withdrawable service credit. It intentionally
- * lives in its own ledger so the historical FCFA wallet remains auditable and
+ * lives in its own ledger so the historical XOF wallet remains auditable and
  * backwards compatible.
  */
 export const safecoinSettings = pgTable("safecoin_settings", {
@@ -1386,7 +1551,7 @@ export const autoSetupAuthorizations = pgTable("auto_setup_authorizations", {
   serialNumber: text("serial_number"),
   // Type de MikroTik : détermine le tarif (avec/sans container).
   supportsContainers: boolean("supports_containers").notNull(),
-  // Montant déclaré par l'utilisateur, en FCFA (XOF n'a pas de sous-unité).
+  // Montant déclaré par l'utilisateur, en XOF (XOF n'a pas de sous-unité).
   amountFcfa: integer("amount_fcfa").notNull(),
   paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay
   proofUrl: text("proof_url"), // capture de paiement (Vercel Blob)

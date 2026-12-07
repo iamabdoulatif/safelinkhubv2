@@ -10,7 +10,7 @@
 
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { organizations, packages, routers, routerSerialLocks, portalOrders, portalOtps } from "@/lib/db/schema";
+import { organizations, packages, routers, routerSerialLocks, portalOrders } from "@/lib/db/schema";
 import { resolveOrderRouterId } from "@/lib/portal/router-resolve";
 import { packageProfileName } from "@/lib/mikrotik/package-voucher-profile";
 import { normalizeMac } from "@/lib/portal/fulfill";
@@ -19,8 +19,8 @@ import { getOrgDial } from "@/lib/portal/org-dial";
 import { sanitizeClientDial, toInternational } from "@/lib/portal/otp";
 import { appendPortalTheme, portalThemeFromUnknown } from "@/lib/portal/theme";
 import { getOrgGeniusCreds, ensureOrgWebhook } from "@/lib/payment-gateways/geniuspay-org";
-import { isOrgSmsEnabled } from "@/lib/sms/send";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
+import { availablePortalGateways } from "@/lib/portal/router-gateway";
 
 function appUrl(): string {
   return (process.env.NEXT_PUBLIC_APP_URL || "https://safelinkhub.io").replace(/\/+$/, "");
@@ -71,45 +71,14 @@ export async function POST(
   const phone = toInternational(String(body.phone ?? ""), dialCode);
   if (phone.length < 8) return corsJson({ error: "Numéro invalide." }, { status: 400 });
 
-  // Gate OTP : le numéro doit avoir été vérifié au moins une fois pour cette
-  // org (mémorisation permanente — voir otp/send). Un numéro jamais vérifié
-  // (nouveau téléphone) doit d'abord passer par le code.
-  const [otp] = await db
-    .select({ verifiedAt: portalOtps.verifiedAt })
-    .from(portalOtps)
-    .where(and(eq(portalOtps.orgId, org.id), eq(portalOtps.phone, phone)))
-    .limit(1);
-  if (!otp?.verifiedAt) {
-    /* Pas de passerelle SMS active = aucune vérification POSSIBLE. Exiger un
-       numéro « vérifié » reviendrait alors à interdire toute vente en ligne,
-       ce qui est l'inverse du service rendu : la vérification protège contre
-       les faux numéros, elle ne vaut pas la peine d'un chiffre d'affaires nul.
-       On laisse donc passer, et on mémorise le numéro comme vérifié pour que
-       le reste du parcours (statut, ticket, rachat) reste cohérent.
-       Quand la passerelle est active, le code reste exigé : rien ne change. */
-    if (await isOrgSmsEnabled(org.id)) {
-      return corsJson({ error: "Numéro non vérifié." }, { status: 403 });
-    }
-    const maintenant = new Date();
-    await db
-      .insert(portalOtps)
-      .values({
-        orgId: org.id,
-        phone,
-        codeHash: "",
-        expiresAt: maintenant,
-        attempts: 0,
-        verifiedAt: maintenant,
-        lastSentAt: maintenant,
-      })
-      .onConflictDoUpdate({
-        target: [portalOtps.orgId, portalOtps.phone],
-        set: { verifiedAt: maintenant },
-      });
-  }
+  // Vérification du numéro par code SMS DÉSACTIVÉE sur tout le SaaS
+  // (2026-12-01) : aucune gate OTP ici. Un numéro valide paie directement.
+  // L'envoi du ticket par SMS après paiement reste géré par la passerelle de
+  // l'org (fulfill.ts), inchangé.
 
-  const creds = await getOrgGeniusCreds(org.id);
-  if (!creds) {
+  // Au moins une passerelle du portail (GeniusPay ou SasPay) : laquelle
+  // encaisse se décide par zone au moment du paiement (pay/route.ts).
+  if ((await availablePortalGateways(org.id)).size === 0) {
     return corsJson({ error: "Paiement en ligne non configuré." }, { status: 400 });
   }
 
@@ -117,7 +86,8 @@ export async function POST(
   // faut pas le décaler après la réponse : un paiement Wave très rapide pouvait
   // réussir avant l'inscription du webhook et retomber sur le polling lent.
   // La fonction reste best-effort et le polling demeure le filet de secours.
-  await ensureOrgWebhook(creds, org.id);
+  const creds = await getOrgGeniusCreds(org.id);
+  if (creds) await ensureOrgWebhook(creds, org.id);
 
   const [pkg] = await db
     .select()

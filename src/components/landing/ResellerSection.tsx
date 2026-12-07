@@ -16,7 +16,7 @@ import { type Locale, localeHref } from "@/lib/i18n/config";
  * recopiés : la page ne peut pas annoncer un prix que le débit ne pratique pas.
  * Si le pack change dans lib/billing/reseller.ts, cette section suit. */
 
-const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n)} FCFA`;
+const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n)} XOF`;
 const economie = RESELLER_QUOTA * (AUTO_SETUP_FEE_CENTS.hotspotOnly - RESELLER_SETUP_FEE_CENTS);
 
 const buildPlans = (dict: Dictionary) =>

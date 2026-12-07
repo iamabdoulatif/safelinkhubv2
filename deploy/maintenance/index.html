@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SafeLinkHub — mise à jour en cours</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23D6F344'/%3E%3Cpath d='M48 16 H26 V32 H38 V46.4 H15.6' fill='none' stroke='%23151515' stroke-width='7.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='45' y='9' width='12' height='12' rx='3.2' fill='%23151515'/%3E%3C/svg%3E">
+<!--
+  Page servie par le conteneur slh-maintenance (nginx) quand l'application
+  ne répond pas : pendant la bascule d'un déploiement, ou en maintenance
+  manuelle (/root/slh-maintenance.sh on). Autonome : aucune ressource externe,
+  car toute autre URL renvoie elle aussi cette page.
+-->
+<style>
+  :root { --bg:#12301D; --line:#24462F; --soft:#A9BFB0; --lime:#D6F344; --ink:#FAF9F7; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid; place-items: center; padding: 24px;
+    background: var(--bg); color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { width: 100%; max-width: 460px; text-align: center; }
+  .mark { width: 64px; height: 64px; }
+  h1 { margin: 28px 0 10px; font-size: 26px; line-height: 1.25; letter-spacing: -0.01em; }
+  p { margin: 0; color: var(--soft); }
+  .bar { position: relative; height: 4px; margin: 32px auto 0; max-width: 220px;
+         background: var(--line); border-radius: 2px; overflow: hidden; }
+  .bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%;
+                background: var(--lime); border-radius: 2px; animation: slide 1.6s ease-in-out infinite; }
+  @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) { .bar::after { animation: none; width: 100%; opacity: .5; } }
+  small { display: block; margin-top: 18px; font-size: 13px; color: var(--soft); }
+  .en { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <svg class="mark" viewBox="0 0 64 64" aria-label="SafeLinkHub" role="img">
+    <rect width="64" height="64" rx="14" fill="#D6F344"/>
+    <path d="M48 16 H26 V32 H38 V46.4 H15.6" fill="none" stroke="#151515" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="45" y="9" width="12" height="12" rx="3.2" fill="#151515"/>
+  </svg>
+  <h1>Mise à jour en cours</h1>
+  <p>SafeLinkHub s'améliore. Le service revient dans quelques instants&nbsp;: cette page se rechargera toute seule.</p>
+  <div class="bar" role="progressbar" aria-label="Mise à jour en cours"></div>
+  <small id="status" aria-live="polite">Vos routeurs et vos clients Wi-Fi continuent de fonctionner normalement.</small>
+  <p class="en" lang="en">We're updating SafeLinkHub. We'll be back in a moment — this page reloads by itself.</p>
+</main>
+<script>
+  // Recharge dès que l'application répond à nouveau (toutes les 10 s).
+  setInterval(function () {
+    fetch(location.href, { cache: "no-store", redirect: "manual" })
+      .then(function (r) { if (r.status !== 503) location.reload(); })
+      .catch(function () {});
+  }, 10000);
+</script>
+</body>
+</html>

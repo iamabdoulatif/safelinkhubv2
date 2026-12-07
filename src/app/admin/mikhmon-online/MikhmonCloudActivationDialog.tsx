@@ -281,7 +281,7 @@ export default function MikhmonCloudActivationDialog({
                           >
                             <span className="block text-xs font-semibold">{option.label}</span>
                             <span className={`mt-1 block text-sm font-bold ${selected ? "text-brand" : "text-brand-deep"}`}>
-                              {price.toLocaleString("fr-FR")} F CFA
+                              {price.toLocaleString("fr-FR")} XOF
                             </span>
                           </button>
                         );

@@ -140,7 +140,7 @@ export async function updateWalletTransaction(_prevState: unknown, formData: For
   const db = getDb();
   // Cette action peut faire passer une ligne en « completed » et en changer le
   // montant : sans garde, elle serait le contournement du seuil (créer un
-  // dépôt de 200 FCFA, puis l'éditer). On retranche ce que la ligne pèse déjà
+  // dépôt de 200 XOF, puis l'éditer). On retranche ce que la ligne pèse déjà
   // pour ne pas compter deux fois une simple correction de libellé.
   const [avant] = await db
     .select({
@@ -189,12 +189,12 @@ export async function startWalletTopupPayment(_prevState: unknown, formData: For
       : Math.round(Number(formData.get("amount") ?? 0));
   const paymentMethod = String(formData.get("paymentMethod") ?? "");
   const countryIso2 = String(formData.get("countryIso2") ?? "").toUpperCase();
-  // Minimum GeniusPay v3 = 200 FCFA (l'API rejette 422 en dessous).
+  // Minimum GeniusPay v3 = 200 XOF (l'API rejette 422 en dessous).
   if (!Number.isInteger(amountCents) || amountCents < 200) {
-    return { error: "Le montant minimum est de 200 FCFA." };
+    return { error: "Le montant minimum est de 200 XOF." };
   }
   if (amountCents > 5_000_000) {
-    return { error: "Le montant maximum par dépôt est de 5 000 000 FCFA." };
+    return { error: "Le montant maximum par dépôt est de 5 000 000 XOF." };
   }
   if (!isWalletPaymentMethod(paymentMethod)) return { error: "Moyen de paiement invalide." };
   if (!isWalletEligibleCountry(countryIso2)) return { error: "Pays non éligible pour ce paiement." };
@@ -243,7 +243,7 @@ export async function startWalletTopupPayment(_prevState: unknown, formData: For
     description:
       purpose === "reseller_pack"
         ? `Pack revendeur SafeLinkHub — ${RESELLER_QUOTA} installations`
-        : `Recharge portefeuille SafeLinkHub — ${amountCents.toLocaleString("fr-FR")} FCFA`,
+        : `Recharge portefeuille SafeLinkHub — ${amountCents.toLocaleString("fr-FR")} XOF`,
     customer: {
       name: session.name,
       email: session.email,

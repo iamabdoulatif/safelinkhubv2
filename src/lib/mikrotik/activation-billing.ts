@@ -4,7 +4,7 @@
  * Trois voies, toutes déjà en place dans le produit :
  *   1. Safecoin — débité si l'organisation a un compte SC, avec contrôle du
  *      solde et ANNULATION de l'accès si le débit ne passe pas ;
- *   2. portefeuille FCFA — pour les organisations d'avant Safecoin ;
+ *   2. portefeuille XOF — pour les organisations d'avant Safecoin ;
  *   3. GeniusPay — le paiement en ligne du modal, ou une autorisation accordée
  *      par le superadmin depuis /admin/authorizations.
  *
@@ -42,7 +42,7 @@ export function verdictDebitWallet(soldeCents: number, prixCents: number): Verdi
 export function messageSoldeInsuffisant(manqueCents: number): string {
   const manque = manqueCents.toLocaleString("fr-FR");
   return (
-    `Solde du portefeuille insuffisant : il manque ${manque} FCFA. ` +
+    `Solde du portefeuille insuffisant : il manque ${manque} XOF. ` +
     `Rechargez le portefeuille, ou payez cette activation en ligne.`
   );
 }
