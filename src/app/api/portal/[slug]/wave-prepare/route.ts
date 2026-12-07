@@ -19,6 +19,8 @@ import { POST as startPayment } from "../pay/route";
 import { openPaymentLaneForOrder } from "@/lib/portal/payment-lane-open";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { forgetPrepared, getPrepared, preparedKey, setPrepared } from "@/lib/portal/wave-prepare-cache";
+import { noteLane } from "@/lib/portal/lane-resume";
+import { waveQrHref } from "@/lib/portal/browser-href";
 
 export function OPTIONS() {
   return corsPreflight();
@@ -89,6 +91,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
               { sms: false },
             )
           : { lane: false };
+      if (laneRes.lane) noteWaveLane(prev, method, reused.checkoutUrl);
       return corsJson({ ...reused, lane: laneRes.lane });
     }
     forgetPrepared(key);
@@ -124,7 +127,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
         headers: { "Content-Type": "application/json" },
         // method par défaut "wave" ; Orange/MTN/Moov passent aussi par ici pour
         // obtenir un vrai lien touché vers leur checkout (sortie du CNA → Chrome).
-        body: JSON.stringify({ orderId: copy.id, method, theme: body.theme }),
+        body: JSON.stringify({ orderId: copy.id, method, theme: body.theme, android: body.android === true }),
       }),
       { params: Promise.resolve({ slug }) },
     ),
@@ -153,5 +156,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   };
   // Seul un LIEN se réutilise ; un code OTP ou un push est propre à chaque essai.
   if (prepared.checkoutUrl && !prepared.action) setPrepared(key, prepared);
+  if (laneRes.lane) noteWaveLane(prev, method, prepared.checkoutUrl);
   return corsJson({ ...prepared, lane: laneRes.lane });
+}
+
+/** Voie ouverte pour Wave : /portal/resume y renverra Chrome (fenêtre Wi-Fi Android). */
+function noteWaveLane(prev: { routerId: string; mac: string; phone: string }, method: string, checkoutUrl: string | null) {
+  const link = method === "wave" && checkoutUrl ? waveQrHref(checkoutUrl) : null;
+  if (link) noteLane(prev.routerId, { mac: prev.mac, phone: prev.phone, link });
 }

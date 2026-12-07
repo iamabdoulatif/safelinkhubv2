@@ -32,6 +32,9 @@ test("zone SasPay : Orange chez Genius Pay (app), MTN/Moov/Wave restent chez Sas
   for (const m of ["mtn_money", "moov_money", "wave"]) assert.equal(operatorGoesToGenius("saspay", m, both), false);
   assert.equal(operatorGoesToGenius("saspay", "orange_money", set("saspay")), false);
   assert.equal(operatorGoesToGenius("genius_pay", "orange_money", both), false);
+  // Fenêtre Wi-Fi Android : Orange reste chez SasPay (code #144*82# via tel:).
+  assert.equal(operatorGoesToGenius("saspay", "orange_money", both, true), false);
+  assert.equal(operatorGoesToGenius("saspay", "djamo", both, true), true);
 });
 
 test("vue par moyen : ce que voit le client selon la zone", () => {

@@ -40,12 +40,19 @@ export function pickPortalGateway(
  * d'app. SasPay garde aussi Wave. Djamo n'existe que chez Genius Pay, et la
  * carte aussi : SasPay ne prend pas les cartes (« Opérateur non pris en
  * charge » au portail avant ce correctif).
+ *
+ * Fenêtre Wi-Fi ANDROID (`android`) : l'inverse pour Orange. Elle n'ouvre
+ * aucune app (le lien Genius Pay y finit sur « nécessite l'ouverture d'une
+ * autre application »), mais son lien tel: ouvre le composeur — le code
+ * #144*82# de SasPay s'y fait sans quitter la fenêtre.
  */
 export function operatorGoesToGenius(
   gateway: PortalGateway | null,
   method: string,
   available: ReadonlySet<PortalGateway>,
+  android = false,
 ): boolean {
+  if (android && method === "orange_money") return false;
   return (
     gateway === "saspay" &&
     (method === "orange_money" || method === "djamo" || method === "card") &&

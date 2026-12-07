@@ -6,7 +6,7 @@ import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations, packages, portalOrders, routers } from "@/lib/db/schema";
 import { SLATE_PORTAL_THEME, portalCssVars } from "@/lib/portal/theme";
-import { latestPerMac, maskPhone, tunnelIpParam } from "@/lib/portal/lane-resume";
+import { laneNotes, latestPerMac, maskPhone, tunnelIpParam } from "@/lib/portal/lane-resume";
 import styles from "../PortalExperience.module.css";
 
 export const dynamic = "force-dynamic";
@@ -20,9 +20,16 @@ export default async function PortalResumePage({ searchParams }: { searchParams:
   const [router] = tunnelIp
     ? await db.select({ id: routers.id }).from(routers).where(eq(routers.tunnelIp, tunnelIp)).limit(1)
     : [];
-  // Commandes « originales » (sans référence : la page /portal/pay les
-  // exige) des 30 dernières minutes sur ce routeur.
-  const rows = router
+  // Voie Wave ouverte sur ce routeur : Chrome part DROIT sur le lien Wave —
+  // redirection dans la foulée de l'intent de la fenêtre Wi-Fi, l'app Wave
+  // s'ouvre sans autre tap. Plusieurs clients en même temps : chacun touche
+  // son numéro (jamais le lien d'un autre : il paierait SA commande).
+  const lanes = router ? laneNotes(router.id) : [];
+  if (lanes.length === 1) redirect(lanes[0].link);
+  // Repli (voie non notée, ex. redéploiement entre-temps) : commandes
+  // « originales » (sans référence : la page /portal/pay les exige) des 30
+  // dernières minutes sur ce routeur.
+  const rows = router && lanes.length === 0
     ? await db
         .select({
           id: portalOrders.id,
@@ -53,7 +60,17 @@ export default async function PortalResumePage({ searchParams }: { searchParams:
       <div className={styles.frame}>
         <section className={styles.card}>
           <p className={styles.eyebrow}>Paiement Wi-Fi</p>
-          {orders.length === 0 ? (
+          {lanes.length > 1 ? (
+            <>
+              <h1 className={styles.title}>Ouvrir Wave</h1>
+              <p className={styles.copy}>Touchez votre numéro :</p>
+              {lanes.map((l) => (
+                <a key={l.mac} className={styles.primaryButton} style={{ display: "block", textAlign: "center", marginTop: 10 }} href={l.link}>
+                  {maskPhone(l.phone)}
+                </a>
+              ))}
+            </>
+          ) : orders.length === 0 ? (
             <>
               <h1 className={styles.title}>Aucun paiement en cours</h1>
               <p className={styles.copy}>Reconnectez-vous au Wi-Fi et choisissez votre forfait sur le portail.</p>
