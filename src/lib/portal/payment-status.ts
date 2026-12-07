@@ -10,7 +10,7 @@ import { getOrgGeniusV4Key, getV4PaymentStatus } from "@/lib/payment-gateways/ge
 export type PortalPaymentStatus = "pending" | "completed" | "failed" | "unknown";
 
 export type PortalPaymentCheck =
-  | { ok: true; status: PortalPaymentStatus }
+  | { ok: true; status: PortalPaymentStatus; failureReason?: string }
   | { ok: false; error: string; reason: "no_gateway" | "check_failed" };
 
 /** Interroge la bonne passerelle pour le statut d'un paiement (référence = merchant_transaction_id côté CinetPay). */
@@ -38,7 +38,7 @@ export async function checkPortalPaymentStatus(
     if (!creds) return { ok: false, error: "Passerelle SasPay indisponible.", reason: "no_gateway" };
     const st = await getSaspayStatus(creds, reference);
     if (!st.ok) return { ok: false, error: `Confirmation SasPay indisponible : ${st.error}`, reason: "check_failed" };
-    return { ok: true, status: st.status };
+    return { ok: true, status: st.status, failureReason: st.failureReason };
   }
   const creds = await getOrgGeniusCreds(orgId);
   if (!creds) return { ok: false, error: "Passerelle GeniusPay indisponible.", reason: "no_gateway" };

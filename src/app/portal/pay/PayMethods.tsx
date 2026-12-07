@@ -80,6 +80,16 @@ function isIosDevice(): boolean {
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 }
 
+/** Sous-titre de chaque moyen : ce qui va se passer au tap. */
+const METHOD_HINTS: Record<string, string> = {
+  wave: "Ouvre l’app Wave",
+  orange_money: "App Max it ou code #144*82#",
+  mtn_money: "Validation sur votre téléphone",
+  moov_money: "Validation sur votre téléphone",
+  djamo: "Ouvre l’app Djamo",
+  card: "Visa · Mastercard",
+};
+
 function checkoutHref(url: string): string | null {
   const wave = waveQrHref(url);
   if (wave) return wave;
@@ -96,6 +106,7 @@ export default function PayMethods({
   theme,
   phone = "",
   operatorsV4 = false,
+  prefetch = [],
   djamo = false,
   card = true,
 }: {
@@ -107,6 +118,9 @@ export default function PayMethods({
   /** Orange/MTN/Moov se préparent AU TAP (GeniusPay v4 ou SasPay) : préparer
    * d'avance initierait un vrai paiement (push) pour des opérateurs non choisis. */
   operatorsV4?: boolean;
+  /** Moyens SANS demande au téléphone (liens) à préparer dès le chargement, un
+   *  par un : prêts avant même l'ouverture du menu. Jamais MTN/Moov en push. */
+  prefetch?: string[];
   /** Djamo proposé (clé GeniusPay v4 de l'org présente). */
   djamo?: boolean;
   /** Carte proposée (faux en zone SasPay sans Genius Pay : SasPay ne prend pas les cartes). */
@@ -149,6 +163,11 @@ export default function PayMethods({
   // secondes) plutôt que de lancer l'ancien parcours en cas de tap précoce.
   // Elle ne repasse en bouton classique qu'en cas d'échec.
   const [wavePreparing, setWavePreparing] = useState(false);
+  // Préparation Wave terminée (réussie ou non) : la suite peut démarrer sans
+  // requête concurrente (le mini-navigateur iOS les avorte).
+  const [waveSettled, setWaveSettled] = useState(false);
+  const [prefetchDone, setPrefetchDone] = useState(0);
+  const prefetchStarted = useRef(false);
   // Relance manuelle de la préparation Wave (bouton « réessayer » en captif) :
   // incrémenté, il re-déclenche l'effet ci-dessous jusqu'à obtenir le vrai lien.
   const [retryTick, setRetryTick] = useState(0);
@@ -185,6 +204,7 @@ export default function PayMethods({
     const readyCheckout = sp.get("wcu");
     if (readyOrder && readyCheckout && checkoutHref(readyCheckout)) {
       setWavePrep({ orderId: readyOrder, checkoutUrl: readyCheckout, lane: true });
+      setWaveSettled(true);
       return;
     }
     let alive = true;
@@ -221,7 +241,10 @@ export default function PayMethods({
       })
       .finally(() => {
         // Rechargement en cours (voie ouverte) : la tuile reste « Préparation… ».
-        if (alive && !reloading) setWavePreparing(false);
+        if (alive && !reloading) {
+          setWavePreparing(false);
+          setWaveSettled(true);
+        }
       });
     return () => {
       alive = false;
@@ -359,7 +382,7 @@ export default function PayMethods({
         const prep: OpPrep = { orderId: d.orderId, checkoutUrl: d.checkoutUrl ?? null, action: d.action ?? null };
         setOpPreps((prev) => ({ ...prev, [method]: prep }));
         // OTP / push : rien à toucher — la consigne s'affiche tout de suite.
-        if (!prep.checkoutUrl && prep.action) {
+        if (!prep.checkoutUrl && prep.action && !opts.auto) {
           setPanel({ orderId: prep.orderId, method, action: prep.action });
           setMenuOpen(false);
         }
@@ -381,22 +404,21 @@ export default function PayMethods({
   // JAMAIS en GeniusPay v4 : préparer = INITIER un vrai paiement, qui envoie une
   // demande de code PIN (push MTN/Moov) au téléphone du client pour des
   // opérateurs qu'il n'a pas choisis. En v4, l'opérateur se prépare au tap.
+  //
+  // Dès le CHARGEMENT (plus à l'ouverture du menu), juste après Wave : quand le
+  // client touche « Choisir un moyen », les liens sont déjà prêts.
   useEffect(() => {
-    if (!menuOpen || !captive || operatorsV4) return;
-    let cancelled = false;
+    if (!linkMode || !waveSettled || !prefetch.length || prefetchStarted.current) return;
+    prefetchStarted.current = true;
     // Différé hors du rendu synchrone (prepareOperator pose un état tout de suite).
-    const t = window.setTimeout(async () => {
-      for (const m of CAPTIVE_OPERATORS) {
-        if (cancelled) break;
+    window.setTimeout(async () => {
+      for (const m of prefetch) {
         await prepareOperator(m, { auto: true });
+        setPrefetchDone((n) => n + 1);
       }
     }, 0);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(t);
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuOpen, captive]);
+  }, [linkMode, waveSettled]);
 
   // Retour dans la fenêtre Wi-Fi après l'app opérateur : on sonde le statut de la
   // COPIE payée (le code s'affiche dès la confirmation), comme pour Wave.
@@ -578,14 +600,35 @@ export default function PayMethods({
       ? `${chosen.label} — ouverture…`
       : "Choisir un moyen de paiement";
 
-  const optionContent = (m: Method, label: string, badge?: boolean) => (
+  // Préparation en fond (Wave puis liens opérateurs) : barre de progression en
+  // tête du menu tant que tout n'est pas prêt.
+  const prefetchTotal = linkMode ? prefetch.length : 0;
+  const prepTotal = (linkMode ? 1 : 0) + prefetchTotal;
+  const prepDone = (linkMode && waveSettled ? 1 : 0) + Math.min(prefetchDone, prefetchTotal);
+  const preparingAll = linkMode && prepDone < prepTotal;
+
+  const optionContent = (
+    m: Method,
+    label: string,
+    { badge = false, state = "ready" }: { badge?: boolean; state?: "ready" | "wait" | "retry" } = {},
+  ) => (
     <>
       <span className={styles.selectLogo}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={m.logo} alt="" />
       </span>
-      <span className={styles.selectLabel}>{label}</span>
-      {badge ? <span className={styles.selectBadge}>Le plus rapide</span> : null}
+      <span className={styles.selectLabel}>
+        <span className={styles.selectTitle}>{label}</span>
+        <span className={styles.selectHint}>
+          {state === "wait" ? "Préparation sécurisée…" : state === "retry" ? "Touchez pour réessayer" : METHOD_HINTS[m.id] ?? ""}
+        </span>
+      </span>
+      {badge && state === "ready" ? <span className={styles.selectBadge}>Le plus rapide</span> : null}
+      {state === "wait" ? (
+        <span aria-hidden="true" className={styles.paySpinner} />
+      ) : (
+        <span aria-hidden="true" className={styles.selectGo}>›</span>
+      )}
     </>
   );
 
@@ -613,8 +656,8 @@ export default function PayMethods({
         {busy ? (
           <span aria-hidden="true" className={styles.paySpinner} />
         ) : (
-          <span aria-hidden="true" className={styles.selectChevron}>
-            {menuOpen ? "▴" : "▾"}
+          <span aria-hidden="true" className={`${styles.selectChevron} ${menuOpen ? styles.selectChevronOpen : ""}`}>
+            ▾
           </span>
         )}
       </button>
@@ -794,7 +837,17 @@ export default function PayMethods({
       ) : null}
 
       {menuOpen && !busy && !panel ? (
-        <ul className={styles.selectMenu} role="listbox" aria-labelledby="slh-pay-label">
+        <ul className={styles.selectMenu} role="listbox" aria-labelledby="slh-pay-label" aria-busy={preparingAll}>
+          {preparingAll ? (
+            <li role="presentation" className={styles.selectStatus} aria-live="polite">
+              <span>
+                Préparation des paiements… <b>{prepDone}/{prepTotal}</b>
+              </span>
+              <span className={styles.selectProgress}>
+                <span style={{ width: `${Math.max(12, (prepDone / prepTotal) * 100)}%` }} />
+              </span>
+            </li>
+          ) : null}
           {methods.map((m) => {
             const waveLink = m.id === "wave" && wavePrep ? checkoutHref(wavePrep.checkoutUrl) : null;
             if (waveLink) {
@@ -815,7 +868,7 @@ export default function PayMethods({
                       }
                     }}
                   >
-                    {optionContent(m, m.label, true)}
+                    {optionContent(m, m.label, { badge: true })}
                   </a>
                 </li>
               );
@@ -835,10 +888,7 @@ export default function PayMethods({
                     className={`${styles.selectOption} ${styles.selectOptionWait}`}
                     onClick={() => { if (!wavePreparing) setRetryTick((n) => n + 1); }}
                   >
-                    {optionContent(m, wavePreparing ? "Wave — préparation…" : "Wave — réessayer", true)}
-                    {wavePreparing ? (
-                      <span aria-hidden="true" className={styles.paySpinner} style={{ marginLeft: "auto" }} />
-                    ) : null}
+                    {optionContent(m, "Wave", { badge: true, state: wavePreparing || !waveSettled ? "wait" : "retry" })}
                   </button>
                 </li>
               );
@@ -867,7 +917,7 @@ export default function PayMethods({
                         }
                       }}
                     >
-                      {optionContent(m, op.action?.kind === "app" ? `Ouvrir l’app ${m.label}` : m.label, false)}
+                      {optionContent(m, op.action?.kind === "app" ? `Ouvrir l’app ${m.label}` : m.label)}
                     </a>
                   </li>
                 );
@@ -881,28 +931,25 @@ export default function PayMethods({
                       className={styles.selectOption}
                       onClick={() => { setPanel({ orderId: op.orderId, method: m.id, action }); setMenuOpen(false); }}
                     >
-                      {optionContent(m, m.label, false)}
+                      {optionContent(m, m.label)}
                     </button>
                   </li>
                 );
               }
-              const preparing = opPreparing === m.id;
+              // En attente : en cours, ou encore dans la file de préparation.
+              const queued = linkMode && prefetch.includes(m.id) && prefetch.indexOf(m.id) >= prefetchDone;
+              const preparing = opPreparing === m.id || queued;
               return (
                 <li key={m.id} role="option" aria-selected={false} aria-disabled={preparing}>
                   <button
                     type="button"
                     disabled={preparing}
-                    className={`${styles.selectOption} ${preparing || !operatorsV4 ? styles.selectOptionWait : ""}`}
+                    className={`${styles.selectOption} ${preparing ? styles.selectOptionWait : ""}`}
                     onClick={() => { if (!preparing) void prepareOperator(m.id); }}
                   >
-                    {optionContent(
-                      m,
-                      preparing ? `${m.label} — préparation…` : operatorsV4 ? m.label : `${m.label} — réessayer`,
-                      false,
-                    )}
-                    {preparing ? (
-                      <span aria-hidden="true" className={styles.paySpinner} style={{ marginLeft: "auto" }} />
-                    ) : null}
+                    {optionContent(m, m.label, {
+                      state: preparing ? "wait" : operatorsV4 || !prefetch.includes(m.id) ? "ready" : "retry",
+                    })}
                   </button>
                 </li>
               );
@@ -917,7 +964,7 @@ export default function PayMethods({
                     void pay(m.id);
                   }}
                 >
-                  {optionContent(m, m.label, m.id === "wave")}
+                  {optionContent(m, m.label, { badge: m.id === "wave" })}
                 </button>
               </li>
             );
