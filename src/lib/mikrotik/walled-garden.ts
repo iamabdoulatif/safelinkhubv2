@@ -107,8 +107,9 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
   },
   {
     group: "Moov Money (Moov Africa)",
-    description: "Page de validation web Moov Africa (.ci / .com selon le pays).",
-    hosts: ["moov-africa.ci", "*.moov-africa.ci", "*.moov-africa.com"],
+    description:
+      "Page de validation web Moov Africa (.ci / .com selon le pays) + serveurs de l'app Moov Money CI (*.greenpayci.com : crm., routinecommercial.) — sans eux l'app ouverte depuis le portail n'a pas de réseau.",
+    hosts: ["moov-africa.ci", "*.moov-africa.ci", "*.moov-africa.com", "greenpayci.com", "*.greenpayci.com"],
   },
   {
     group: "MTN MoMo",
