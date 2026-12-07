@@ -222,16 +222,16 @@ export default function PayMethods({
     };
   }, [slug, orderId, theme, retryTick]);
 
-  // MTN MoMo : la demande de paiement (push) arrive ; on OUVRE l'app MoMo dans
-  // la foulée (Android hors fenêtre Wi-Fi : Chrome / onglet capport). Une fois
-  // par commande. ponytail: MTN seulement (approbations visibles dans l'app),
-  // Moov garde le bouton.
-  const momoLaunched = useRef<string | null>(null);
+  // MTN / Moov : la demande de paiement (push) arrive ; on OUVRE l'app de
+  // l'opérateur dans la foulée (Android hors fenêtre Wi-Fi : Chrome / onglet
+  // capport). Une fois par commande.
+  const pushAppLaunched = useRef<string | null>(null);
   useEffect(() => {
-    if (!panel || panel.action.kind !== "push" || panel.method !== "mtn_money") return;
-    if (!android || androidCaptive || momoLaunched.current === panel.orderId) return;
-    momoLaunched.current = panel.orderId;
-    window.location.href = appLaunchHref(OPERATOR_APPS.mtn_money);
+    if (!panel || panel.action.kind !== "push") return;
+    const app = OPERATOR_APPS[panel.method];
+    if (!app || !android || androidCaptive || pushAppLaunched.current === panel.orderId) return;
+    pushAppLaunched.current = panel.orderId;
+    window.location.href = appLaunchHref(app);
   }, [panel, android, androidCaptive]);
 
   function paidUrlFor(id: string): URL {

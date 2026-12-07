@@ -22,9 +22,9 @@ test("fenêtre Wi-Fi Android : app Wave forcée, SMS à soi-même en repli", asy
 
 // MTN MoMo : l'app s'ouvre seule à la demande de paiement (Android hors
 // fenêtre Wi-Fi, où intent:// est refusé), une fois par commande.
-test("MTN MoMo : ouverture auto de l'app, hors fenêtre Wi-Fi Android", async () => {
+test("MTN / Moov : ouverture auto de l'app, hors fenêtre Wi-Fi Android", async () => {
   const src = await readFile(new URL("../src/app/portal/pay/PayMethods.tsx", import.meta.url), "utf8");
-  assert.match(src, /panel\.method !== "mtn_money"/);
-  assert.match(src, /if \(!android \|\| androidCaptive \|\| momoLaunched\.current === panel\.orderId\) return;/);
-  assert.match(src, /window\.location\.href = appLaunchHref\(OPERATOR_APPS\.mtn_money\)/);
+  assert.match(src, /const app = OPERATOR_APPS\[panel\.method\];/);
+  assert.match(src, /if \(!app \|\| !android \|\| androidCaptive \|\| pushAppLaunched\.current === panel\.orderId\) return;/);
+  assert.match(src, /window\.location\.href = appLaunchHref\(app\)/);
 });
