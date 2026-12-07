@@ -54,10 +54,14 @@ export async function getWhatsappRecipients(): Promise<WhatsappRecipient[]> {
 export type WhatsappSendResult = { ok: boolean; error?: string; configured: boolean };
 
 /** Envoi via l'API WhatsApp Cloud (Meta). Modèle approuvé requis pour un envoi à froid. */
-export async function sendWhatsappCloud(digits: string, message: string): Promise<WhatsappSendResult> {
+export async function sendWhatsappCloud(
+  digits: string,
+  message: string,
+  opts: { template?: string } = {},
+): Promise<WhatsappSendResult> {
   const token = process.env.WHATSAPP_TOKEN;
   const phoneId = process.env.WHATSAPP_PHONE_ID;
-  const template = process.env.WHATSAPP_TEMPLATE_NAME;
+  const template = opts.template ?? process.env.WHATSAPP_TEMPLATE_NAME;
   const lang = process.env.WHATSAPP_TEMPLATE_LANG || "fr";
   if (!token || !phoneId) {
     return { ok: false, configured: false, error: "WHATSAPP_TOKEN / WHATSAPP_PHONE_ID absents." };

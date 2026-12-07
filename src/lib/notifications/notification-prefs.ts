@@ -88,3 +88,16 @@ export function parseNotificationForm(fd: FormData): { prefs: NotificationPrefs;
   if (needsPhone && !phone) return { prefs, error: "Indiquez le numéro qui recevra les alertes SMS ou WhatsApp." };
   return { prefs };
 }
+
+/**
+ * Texte d'alerte → paramètre {{1}} du modèle WhatsApp. Le modèle porte déjà
+ * « SafeLinkHub » ; Meta refuse dans un paramètre les retours à la ligne, les
+ * tabulations et plus de 4 espaces d'affilée.
+ */
+export function toWhatsappAlertParam(text: string): string {
+  return text
+    .replace(/^\s*SafeLinkHub\s*[:—–-]\s*/i, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 900);
+}
