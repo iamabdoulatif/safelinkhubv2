@@ -286,6 +286,8 @@ export const en: Dictionary = {
       blog: "Blog",
       terms: "Terms of use",
       privacy: "Privacy policy",
+      cookies: "Cookie policy",
+      cookieSettings: "Cookie settings",
       support: "Support",
     },
     rights: (year: number) => `© ${year} SafeLinkHub. All rights reserved.`,

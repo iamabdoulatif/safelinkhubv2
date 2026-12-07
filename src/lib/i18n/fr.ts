@@ -287,6 +287,8 @@ export const fr = {
       blog: "Blog",
       terms: "Conditions d'utilisation",
       privacy: "Politique de confidentialité",
+      cookies: "Politique cookies",
+      cookieSettings: "Gérer les cookies",
       support: "Support",
     },
     rights: (year: number) => `© ${year} SafeLinkHub. Tous droits réservés.`,
