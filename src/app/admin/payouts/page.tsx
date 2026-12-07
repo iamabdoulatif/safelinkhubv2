@@ -1,4 +1,6 @@
 import { listPayoutsForReview } from "@/lib/payment-gateways/payout-actions";
+import { getAllPayoutHistory } from "@/lib/payment-gateways/payout-history";
+import PayoutHistoryView from "@/components/admin/PayoutHistoryView";
 import { formatPayoutAmount, PAYOUT_PROVIDER_LABELS, payoutMethodLabel, type PayoutProviderId } from "@/lib/payment-gateways/payout-catalog";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
 import DecideButtons from "./DecideButtons";
@@ -9,10 +11,18 @@ const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyl
 const dest = (p: { provider: string; countryCode: string; operator: string; phone: string; purpose: string }) =>
   `${p.purpose === "wallet_topup" ? "↻ Recharge portefeuille — " : ""}${payoutMethodLabel(p.provider, p.countryCode, p.operator)} ${p.countryCode} · ${p.phone} (${PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider})`;
 
-/** File d'approbation de TOUS les retraits + derniers retraits du parc. Superadmin. */
-export default async function PayoutsReviewPage() {
-  const data = await listPayoutsForReview();
-  if (!data) return <p className="text-sm text-ink-soft">Accès réservé au superadmin.</p>;
+/** File d'approbation de TOUS les retraits + historique complet du parc. Superadmin. */
+export default async function PayoutsReviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ statut?: string; org?: string; page?: string }>;
+}) {
+  const sp = await searchParams;
+  const [data, history] = await Promise.all([
+    listPayoutsForReview(),
+    getAllPayoutHistory({ group: sp.statut, orgId: sp.org, page: sp.page }),
+  ]);
+  if (!data || !history) return <p className="text-sm text-ink-soft">Accès réservé au superadmin.</p>;
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
@@ -62,36 +72,11 @@ export default async function PayoutsReviewPage() {
         )}
       </section>
 
-      <section>
-        <h2 className="font-display text-lg font-bold text-ink">Derniers retraits</h2>
-        <Table className="mt-3" caption="Derniers retraits">
-          <thead>
-            <tr>
-              <Th>Demandé</Th>
-              <Th>Organisation</Th>
-              <Th>Vers</Th>
-              <Th numeric>Montant</Th>
-              <Th>Score</Th>
-              <Th>Statut</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.recent.map((p) => (
-              <Tr key={p.id}>
-                <Td>{at(p.createdAt)}</Td>
-                <Td>{p.orgName}</Td>
-                <Td>{dest(p)}</Td>
-                <Td numeric>{formatPayoutAmount(p.amountFcfa, p.currency)}</Td>
-                <Td>{p.riskScore ?? "—"}</Td>
-                <Td>
-                  {p.status}
-                  {p.status === "scheduled" && p.releaseAt && <span className="block text-xs text-ink-soft">à partir du {at(p.releaseAt)}</span>}
-                  {p.failureReason && <span className="block text-xs text-ink-soft">{p.failureReason}</span>}
-                </Td>
-              </Tr>
-            ))}
-          </tbody>
-        </Table>
+      <section id="historique">
+        <h2 className="font-display text-lg font-bold text-ink">Historique des retraits</h2>
+        <div className="mt-3">
+          <PayoutHistoryView data={history} basePath="/admin/payouts" orgs={history.orgs} />
+        </div>
       </section>
     </div>
   );
