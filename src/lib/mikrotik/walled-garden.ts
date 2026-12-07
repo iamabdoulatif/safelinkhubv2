@@ -113,8 +113,8 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
   {
     group: "MTN MoMo",
     description:
-      "MoMo se valide surtout par USSD (approbation sur le téléphone, sans redirection navigateur) — souvent déjà couvert par un agrégateur ci-dessus. Ces hôtes ne sont utiles que si une page web MoMoPay est présentée au client.",
-    hosts: ["momo.mtn.com", "*.mtn.com", "*.mtn.ci"],
+      "App MoMo (MTN) : son API vit sur *.momo.africa (mobile.momo.africa, appbiz.momo.africa) — sans elle, l'app ouverte depuis le portail affiche « Erreur réseau » et la demande de paiement ne peut pas être validée (MOSQUEE-ADJA, 07/12/2026). *.mtn.com / *.mtn.ci : pages web MoMoPay.",
+    hosts: ["momo.mtn.com", "*.mtn.com", "*.mtn.ci", "momo.africa", "*.momo.africa"],
   },
   // NB : PAS de Wassoya ici. Wassoya est la passerelle SMS appelée CÔTÉ SERVEUR
   // (safelinkhub.io → api.wassoya.com) pour envoyer les codes ; le navigateur du
