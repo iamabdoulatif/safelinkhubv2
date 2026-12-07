@@ -6,3 +6,8 @@ test("app MoMo : son API *.momo.africa est autorisée avant connexion (sinon « 
   assert.ok(PAYMENT_WALLED_GARDEN_HOSTS.includes("*.momo.africa"));
   assert.ok(wildcardDomains().includes("momo.africa"));
 });
+
+test("app Moov Money : ses serveurs *.greenpayci.com sont autorisés avant connexion", () => {
+  assert.ok(PAYMENT_WALLED_GARDEN_HOSTS.includes("*.greenpayci.com"));
+  assert.ok(wildcardDomains().includes("greenpayci.com"));
+});
