@@ -18,9 +18,10 @@
 // page de suivi guide le client vers l'app Wave. Après paiement, un CODE WiFi
 // s'affiche (+ SMS) : le client le saisit sur le portail pour se connecter.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PortalTheme } from "@/lib/portal/theme";
 import { isCaptiveBrowser, waveIntentHref, waveQrHref } from "@/lib/portal/browser-href";
+import { OPERATOR_APPS, appLaunchHref, storeHref, ussdHref } from "@/lib/portal/operator-apps";
 import styles from "../PortalExperience.module.css";
 
 type Method = { id: string; label: string; logo: string };
@@ -130,6 +131,7 @@ export default function PayMethods({
   // paiement » : un tap de plus (vidéo du 07/12/2026, 20:34).
   const [android, setAndroid] = useState(false);
   const linkMode = captive || android;
+  const [ios, setIos] = useState(false);
   const [handoff, setHandoff] = useState<{ method: string; label: string; link: string; checkoutUrl: string; orderId: string } | null>(null);
 
   // Wave préparé d'avance (fenêtre captive) : la tuile devient un VRAI lien
@@ -167,6 +169,7 @@ export default function PayMethods({
     setCaptive(inCaptive);
     const isAndroid = /Android/i.test(ua);
     setAndroid(isAndroid);
+    setIos(isIosDevice());
     setAndroidCaptive(inCaptive && isAndroid);
     if (!inCaptive && !isAndroid) return;
     // Retour du rechargement ci-dessous : paiement Wave déjà préparé et voie
@@ -218,6 +221,18 @@ export default function PayMethods({
       alive = false;
     };
   }, [slug, orderId, theme, retryTick]);
+
+  // MTN MoMo : la demande de paiement (push) arrive ; on OUVRE l'app MoMo dans
+  // la foulée (Android hors fenêtre Wi-Fi : Chrome / onglet capport). Une fois
+  // par commande. ponytail: MTN seulement (approbations visibles dans l'app),
+  // Moov garde le bouton.
+  const momoLaunched = useRef<string | null>(null);
+  useEffect(() => {
+    if (!panel || panel.action.kind !== "push" || panel.method !== "mtn_money") return;
+    if (!android || androidCaptive || momoLaunched.current === panel.orderId) return;
+    momoLaunched.current = panel.orderId;
+    window.location.href = appLaunchHref(OPERATOR_APPS.mtn_money);
+  }, [panel, android, androidCaptive]);
 
   function paidUrlFor(id: string): URL {
     const u = new URL("/portal/paid", window.location.origin);
@@ -643,6 +658,37 @@ export default function PayMethods({
                 <b>code secret {METHODS.find((x) => x.id === panel.method)?.label ?? ""}</b> pour la valider.
                 Rien ne s’affiche ? Vérifiez que le numéro saisi est bien celui de ce compte.
               </p>
+              {(() => {
+                const app = OPERATOR_APPS[panel.method];
+                if (!app) return null;
+                return (
+                  <>
+                    {android && !androidCaptive ? (
+                      <a
+                        className={styles.secondaryButton}
+                        href={appLaunchHref(app)}
+                        style={{ display: "block", textAlign: "center", marginBottom: 8 }}
+                      >
+                        Ouvrir l’app {app.app}
+                      </a>
+                    ) : null}
+                    <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                      Pas d’app ?{" "}
+                      {app.ussd ? (
+                        <>
+                          Composez{" "}
+                          {android ? <a href={ussdHref(app.ussd)}><b>{app.ussd}</b></a> : <b>{app.ussd}</b>}{" "}
+                          (menu {METHODS.find((x) => x.id === panel.method)?.label ?? ""}) ou{" "}
+                        </>
+                      ) : null}
+                      <a href={storeHref(app, ios)} target="_blank" rel="noopener noreferrer">
+                        téléchargez {app.app}
+                      </a>
+                      .
+                    </p>
+                  </>
+                );
+              })()}
               <button
                 type="button"
                 className={styles.primaryButton}
@@ -877,6 +923,32 @@ export default function PayMethods({
           Déjà payé ? Retrouver mon code
         </a>
       </div>
+
+      {/* Aide : où télécharger chaque app, ou le code USSD à composer sans app. */}
+      <details className={styles.fallbackDetails}>
+        <summary>Pas l’app ? Téléchargez-la ou payez par code</summary>
+        <ul style={{ margin: "8px 0", paddingLeft: 18, lineHeight: 1.7 }}>
+          {methods.map((m) => {
+            const app = OPERATOR_APPS[m.id];
+            if (!app) return null;
+            return (
+              <li key={m.id}>
+                <b>{m.label}</b> :{" "}
+                <a href={storeHref(app, ios)} target="_blank" rel="noopener noreferrer">
+                  {app.app} sur {ios ? "l’App Store" : "Google Play"}
+                </a>
+                {app.ussd ? (
+                  <>
+                    {" "}· sans app :{" "}
+                    {android ? <a href={ussdHref(app.ussd)}><b>{app.ussd}</b></a> : <b>{app.ussd}</b>}
+                  </>
+                ) : null}
+                {m.id === "orange_money" ? <> (code de paiement : <b>#144*82#</b>)</> : null}
+              </li>
+            );
+          })}
+        </ul>
+      </details>
 
       {/* Repli rare : rouvrir cette page dans Chrome/Safari. Replié par défaut. */}
       <details className={styles.fallbackDetails}>

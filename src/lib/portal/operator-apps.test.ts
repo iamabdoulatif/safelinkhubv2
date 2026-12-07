@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { OPERATOR_APPS, appLaunchHref, storeHref, ussdHref } from "./operator-apps";
+
+test("boutiques : Play Store par paquet, App Store CI par id", () => {
+  const momo = OPERATOR_APPS.mtn_money;
+  assert.equal(storeHref(momo, false), "https://play.google.com/store/apps/details?id=mtnft.momo.consumer");
+  assert.equal(storeHref(momo, true), "https://apps.apple.com/ci/app/id6532622230");
+});
+
+test("ouverture Android via market://launch, repli fiche Play Store", () => {
+  const href = appLaunchHref(OPERATOR_APPS.mtn_money);
+  assert.match(href, /^intent:\/\/launch\?id=mtnft\.momo\.consumer#Intent;scheme=market;package=com\.android\.vending;/);
+  assert.match(href, /S\.browser_fallback_url=https%3A%2F%2Fplay\.google\.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dmtnft\.momo\.consumer;end$/);
+});
+
+test("USSD : # encodé", () => {
+  assert.equal(ussdHref("#144#"), "tel:%23144%23");
+  assert.equal(ussdHref("*133#"), "tel:*133%23");
+});
