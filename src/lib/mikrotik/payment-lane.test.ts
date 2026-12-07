@@ -32,3 +32,10 @@ test("paymentLaneScriptLines : sondes Android rejetées, en tête, jamais autori
   const http = lines.findIndex((l) => l.includes('content="_204 HTTP/"'));
   assert.ok(http > acceptWg);
 });
+
+test("tunnelHub : hub VPS déduit de l'adresse tunnel du routeur", async () => {
+  const { tunnelHub } = await import("./payment-lane");
+  assert.equal(tunnelHub(["192.168.88.1/24", "10.66.0.37/24"]), "10.66.0.1");
+  assert.equal(tunnelHub(["10.67.0.4/24"]), "10.67.0.1");
+  assert.equal(tunnelHub(["10.0.2.1/24"]), null);
+});
