@@ -31,7 +31,7 @@ export function pickPortalGateway(
 }
 
 /**
- * En zone SasPay, seul Orange part chez Genius Pay (s'il est actif) : SasPay
+ * En zone SasPay, Orange (et Moov, voir plus bas) part chez Genius Pay (s'il est actif) : SasPay
  * exige pour lui un code #144*82# infaisable depuis la fenêtre Wi-Fi iPhone,
  * alors que Genius Pay a une route Orange DIRECTE qui ouvre l'app.
  * MTN/Moov restent chez SasPay : push direct sur le téléphone (PIN, sans
@@ -55,7 +55,9 @@ export function operatorGoesToGenius(
   if (android && method === "orange_money") return false;
   return (
     gateway === "saspay" &&
-    (method === "orange_money" || method === "djamo" || method === "card") &&
+    // Moov : SasPay le refuse systématiquement (« Refusé par l'opérateur. »,
+    // 5/5 au 07/12/2026, même avec un vrai numéro Moov) → Genius Pay.
+    (method === "orange_money" || method === "moov_money" || method === "djamo" || method === "card") &&
     available.has("genius_pay")
   );
 }
