@@ -22,4 +22,17 @@ test("échec SasPay : motif de l'opérateur affiché, pas « échoué ou annulé
   assert.match(route, /const failureReason = chk\.failureReason \|\| "Paiement échoué ou annulé\."/);
   const saspay = await read("src/lib/payment-gateways/saspay.ts");
   assert.match(saspay, /failure_reason/);
+  // Le webhook et le cron écrivent EN PREMIER : ils doivent garder le motif.
+  const hook = await read("src/app/api/payments/saspay/webhook/route.ts");
+  assert.match(hook, /failureReason: st\.failureReason \|\| "Paiement échoué ou annulé\."/);
+  const rec = await read("src/lib/portal/reconcile.ts");
+  assert.match(rec, /failureReason: payment\.failureReason \|\| "Paiement échoué ou annulé\."/);
+});
+
+// MTN/Moov : l'ouverture auto est bloquée par Chrome si la passerelle tarde →
+// le bouton « Ouvrir … pour valider » est le bouton principal (vrai tap).
+test("push : bouton principal pour ouvrir l'app de l'opérateur", async () => {
+  const src = await read("src/app/portal/pay/PayMethods.tsx");
+  assert.match(src, /className=\{styles\.primaryButton\}\s*href=\{appLaunchHref\(app\)\}/);
+  assert.match(src, /Ouvrir \{app\.app\} pour valider/);
 });
