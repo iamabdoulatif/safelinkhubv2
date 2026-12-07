@@ -20,7 +20,7 @@
 
 import { useEffect, useState } from "react";
 import type { PortalTheme } from "@/lib/portal/theme";
-import { isCaptiveBrowser, waveQrHref } from "@/lib/portal/browser-href";
+import { isCaptiveBrowser, waveIntentHref, waveQrHref } from "@/lib/portal/browser-href";
 import styles from "../PortalExperience.module.css";
 
 type Method = { id: string; label: string; logo: string };
@@ -695,13 +695,14 @@ export default function PayMethods({
               return (
                 <li key={m.id} role="option" aria-selected={false}>
                   <a
-                    href={waveLink}
+                    href={androidCaptive ? (waveIntentHref(wavePrep!.checkoutUrl) ?? waveLink) : waveLink}
                     className={styles.selectOption}
-                    onClick={(e) => {
+                    onClick={() => {
                       onWaveLinkTap();
                       setMenuOpen(false);
+                      // Android : l'intent ouvre l'app Wave de force ; si la
+                      // fenêtre Wi-Fi la refuse, le guide reste au retour.
                       if (androidCaptive && wavePrep) {
-                        e.preventDefault();
                         setHandoff({ method: "wave", label: "Wave", link: waveLink, checkoutUrl: wavePrep.checkoutUrl, orderId: wavePrep.orderId });
                       }
                     }}
@@ -750,11 +751,10 @@ export default function PayMethods({
                     <a
                       href={link}
                       className={styles.selectOption}
-                      onClick={(e) => {
+                      onClick={() => {
                         setOpLaunched({ orderId: op.orderId, checkoutUrl: link });
                         setMenuOpen(false);
                         if (androidCaptive && /^https:/i.test(link)) {
-                          e.preventDefault();
                           setHandoff({ method: m.id, label: m.label, link, checkoutUrl: link, orderId: op.orderId });
                         }
                       }}
@@ -820,8 +820,8 @@ export default function PayMethods({
       {handoff ? (
         <div className={styles.notice} role="status" style={{ marginTop: 12 }}>
           <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>
-            Sur Android, cette fenêtre Wi-Fi ne peut pas ouvrir l’app <b>{handoff.label}</b>. Terminez le
-            paiement dans <b>Chrome</b> :
+            L’app <b>{handoff.label}</b> ne s’est pas ouverte ? Sur certains Android, la fenêtre Wi-Fi
+            l’interdit : terminez le paiement dans <b>Chrome</b> :
           </p>
           {handoff.method === "wave" && handoffSms !== "off" ? (
             handoffSms === "sent" ? (
