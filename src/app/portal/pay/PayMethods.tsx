@@ -787,12 +787,15 @@ export default function PayMethods({
                 return (
                   <>
                     {android && !androidCaptive ? (
+                      // Bouton PRINCIPAL : l'ouverture auto (après la réponse de la
+                      // passerelle) est bloquée par Chrome quand la réponse tarde
+                      // (> ~5 s, plus de geste récent). Un vrai tap l'ouvre toujours.
                       <a
-                        className={styles.secondaryButton}
+                        className={styles.primaryButton}
                         href={appLaunchHref(app)}
                         style={{ display: "block", textAlign: "center", marginBottom: 8 }}
                       >
-                        Ouvrir l’app {app.app}
+                        Ouvrir {app.app} pour valider
                       </a>
                     ) : null}
                     <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
@@ -814,7 +817,7 @@ export default function PayMethods({
               })()}
               <button
                 type="button"
-                className={styles.primaryButton}
+                className={android && !androidCaptive && OPERATOR_APPS[panel.method] ? styles.secondaryButton : styles.primaryButton}
                 style={{ width: "100%" }}
                 onClick={() => window.location.assign(paidUrlFor(panel.orderId))}
               >
