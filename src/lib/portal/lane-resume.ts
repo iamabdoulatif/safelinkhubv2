@@ -13,10 +13,12 @@ export function tunnelIpParam(v: unknown): string | null {
   return typeof v === "string" && /^10\.6[67]\.\d{1,3}\.\d{1,3}$/.test(v) ? v : null;
 }
 
-/** Commandes candidates (récentes d'abord) → la plus récente par appareil. */
-export function latestPerMac<T extends { mac: string }>(rows: T[]): T[] {
+/** Commandes candidates (récentes d'abord) → la plus récente par client
+ * (numéro) : un même client essaie souvent depuis plusieurs MAC (vidéo du
+ * 07/12 : trois « •••• 52 » à choisir). */
+export function latestPerPhone<T extends { phone: string }>(rows: T[]): T[] {
   const seen = new Set<string>();
-  return rows.filter((r) => (seen.has(r.mac) ? false : (seen.add(r.mac), true)));
+  return rows.filter((r) => (seen.has(r.phone) ? false : (seen.add(r.phone), true)));
 }
 
 /** « 0709100552 » → « •••• 52 » (choix entre plusieurs clients du même routeur). */
@@ -27,21 +29,24 @@ export function maskPhone(phone: string): string {
 // Lien Wave préparé quand la voie s'ouvre (wave-prepare, fenêtre captive) :
 // la reprise y renvoie Chrome DIRECTEMENT — la redirection suit l'intent de
 // la fenêtre Wi-Fi, Chrome confie alors qr.pay.wave.com à l'app Wave.
-// ponytail: mémoire du processus (un seul conteneur, comme wave-prepare-cache) ;
-// perdue au redéploiement → repli sur la commande en base (/portal/pay).
+// Sur globalThis : Next empaquette chaque route à part, une Map de module
+// n'était PAS partagée entre wave-prepare et /portal/resume (vidéo du 07/12).
+// ponytail: mémoire du processus (un seul conteneur) ; perdue au
+// redéploiement → repli sur la commande en base (/portal/pay).
 export type LaneNote = { mac: string; phone: string; link: string; at: number };
 
 /** Durée de la voie de paiement (session pay-<mac> de 10 min). */
 export const LANE_NOTE_TTL_MS = 10 * 60 * 1000;
 
-const notes = new Map<string, LaneNote[]>();
+const g = globalThis as { __slhLaneNotes?: Map<string, LaneNote[]> };
+const notes = (g.__slhLaneNotes ??= new Map<string, LaneNote[]>());
 
 export function noteLane(routerId: string, note: Omit<LaneNote, "at">, now = Date.now()): void {
-  const kept = (notes.get(routerId) ?? []).filter((n) => n.mac !== note.mac && now - n.at <= LANE_NOTE_TTL_MS);
+  const kept = (notes.get(routerId) ?? []).filter((n) => n.phone !== note.phone && now - n.at <= LANE_NOTE_TTL_MS);
   notes.set(routerId, [{ ...note, at: now }, ...kept]);
 }
 
-/** Voies encore ouvertes sur ce routeur, la plus récente d'abord, une par appareil. */
+/** Voies encore ouvertes sur ce routeur, la plus récente d'abord, une par client. */
 export function laneNotes(routerId: string, now = Date.now()): LaneNote[] {
   return (notes.get(routerId) ?? []).filter((n) => now - n.at <= LANE_NOTE_TTL_MS);
 }

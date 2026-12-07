@@ -123,6 +123,13 @@ export default function PayMethods({
   // Tecno/Infinix (vidéo du 07/12/2026). On guide donc vers Chrome nous-mêmes,
   // ou vers le lien reçu par SMS (lien d'app vérifié : Wave s'ouvre direct).
   const [androidCaptive, setAndroidCaptive] = useState(false);
+  // Android (Chrome compris) : comme en fenêtre captive, Wave et les
+  // opérateurs sont préparés puis rendus en VRAIS liens touchés — l'app s'ouvre
+  // au 1er tap. L'ancien parcours (onglet about:blank puis navigation par
+  // script) finissait sur la page web « Payez avec Wave → Finaliser le
+  // paiement » : un tap de plus (vidéo du 07/12/2026, 20:34).
+  const [android, setAndroid] = useState(false);
+  const linkMode = captive || android;
   const [handoff, setHandoff] = useState<{ method: string; label: string; link: string; checkoutUrl: string; orderId: string } | null>(null);
 
   // Wave préparé d'avance (fenêtre captive) : la tuile devient un VRAI lien
@@ -158,8 +165,10 @@ export default function PayMethods({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPageUrl(url);
     setCaptive(inCaptive);
-    setAndroidCaptive(inCaptive && /Android/i.test(ua));
-    if (!inCaptive) return;
+    const isAndroid = /Android/i.test(ua);
+    setAndroid(isAndroid);
+    setAndroidCaptive(inCaptive && isAndroid);
+    if (!inCaptive && !isAndroid) return;
     // Retour du rechargement ci-dessous : paiement Wave déjà préparé et voie
     // ouverte — la tuile est un lien tout de suite, sans nouvelle préparation.
     const sp = new URLSearchParams(window.location.search);
@@ -175,7 +184,7 @@ export default function PayMethods({
     fetch(`/api/portal/${encodeURIComponent(slug)}/wave-prepare`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId, theme, captive: true }),
+      body: JSON.stringify({ orderId, theme, captive: inCaptive }),
     })
       .then((r) => r.json())
       .then((d: { orderId?: string; checkoutUrl?: string; lane?: boolean }) => {
@@ -296,7 +305,7 @@ export default function PayMethods({
   // ouverte au chargement, couvre déjà la MAC. Une COPIE de commande par
   // opérateur préparé (expire en 3 h si non payée).
   async function prepareOperator(method: string) {
-    if (!captive || opPreps[method] || opPreparing === method) return;
+    if (!linkMode || opPreps[method] || opPreparing === method) return;
     setOpPreparing(method);
     try {
       const r = await fetch(`/api/portal/${encodeURIComponent(slug)}/wave-prepare`, {
@@ -668,7 +677,7 @@ export default function PayMethods({
               return (
                 <li key={m.id} role="option" aria-selected={false}>
                   <a
-                    href={androidCaptive ? (waveIntentHref(wavePrep!.checkoutUrl) ?? waveLink) : waveLink}
+                    href={android ? (waveIntentHref(wavePrep!.checkoutUrl) ?? waveLink) : waveLink}
                     className={styles.selectOption}
                     onClick={() => {
                       onWaveLinkTap();
@@ -691,7 +700,7 @@ export default function PayMethods({
             // Wave… »). On n'offre donc JAMAIS le bouton classique pour Wave en
             // captif — seulement « préparation… » (auto) ou « réessayer » (relance
             // wave-prepare) jusqu'à obtenir le vrai lien qr.pay.wave.com touché.
-            if (m.id === "wave" && captive) {
+            if (m.id === "wave" && linkMode) {
               return (
                 <li key={m.id} role="option" aria-selected={false} aria-disabled={wavePreparing}>
                   <button
@@ -713,7 +722,7 @@ export default function PayMethods({
             // (navigation sur place) : vrai lien touché vers le checkout quand
             // prêt (→ « Ouvrir dans Chrome » → app opérateur), sinon
             // « préparation… / réessayer ».
-            if (CAPTIVE_OPERATORS.includes(m.id) && captive) {
+            if (CAPTIVE_OPERATORS.includes(m.id) && linkMode) {
               const op = opPreps[m.id];
               if (op?.checkoutUrl) {
                 const link = op.checkoutUrl;
