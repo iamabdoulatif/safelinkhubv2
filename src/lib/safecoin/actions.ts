@@ -67,8 +67,8 @@ export async function startSafecoinTopupPayment(_prevState: unknown, formData: F
   }
   if (!isWalletPaymentMethod(paymentMethod)) return { error: "Moyen de paiement invalide." };
   if (!isWalletEligibleCountry(countryIso2)) return { error: "Pays non éligible pour ce paiement." };
-  // Minimum GeniusPay v3 = 200 FCFA (l'API rejette 422 en dessous).
-  if (amountFcfa < 200) return { error: "Le montant minimum est de 200 FCFA." };
+  // Minimum GeniusPay v3 = 200 XOF (l'API rejette 422 en dessous).
+  if (amountFcfa < 200) return { error: "Le montant minimum est de 200 XOF." };
   // Numéro requis pour Orange/MTN (PawaPay).
   const phone = toIntlPhone(String(formData.get("phone") ?? ""), countryIso2);
   if (MOBILE_MONEY_METHODS.has(paymentMethod) && phone.replace(/[^0-9]/g, "").length < 8) {
@@ -105,7 +105,7 @@ export async function startSafecoinTopupPayment(_prevState: unknown, formData: F
 
   const payment = await createPlatformV3Payment({
     amountFcfa,
-    description: `Recharge Safecoin — ${amountFcfa.toLocaleString("fr-FR")} FCFA`,
+    description: `Recharge Safecoin — ${amountFcfa.toLocaleString("fr-FR")} XOF`,
     customer: {
       name: session.name,
       email: session.email,

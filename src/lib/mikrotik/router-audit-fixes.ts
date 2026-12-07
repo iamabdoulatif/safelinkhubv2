@@ -200,33 +200,41 @@ export async function unbindMacBoundTickets(
   client: RouterOSClient,
   timeoutMs = 20000,
 ): Promise<MacBoundTicketsResult> {
-  const users = await client
-    .talk(["/ip/hotspot/user/print", "=.proplist=.id,name,mac-address"], timeoutMs)
-    .catch(() => [] as Record<string, string>[]);
-
+  const heavyMs = Math.max(timeoutMs, 60000);
   const normalize = (value: string | undefined) => (value ?? "").trim().toUpperCase();
+
+  const users = await client
+    .talk(["/ip/hotspot/user/print", "=.proplist=.id,name,mac-address"], heavyMs)
+    .catch(() => [] as Record<string, string>[]);
   const bound = users.filter((user) => {
     const mac = normalize(user["mac-address"]);
     return mac !== "" && mac !== "00:00:00:00:00:00";
   });
-  const roaming = bound.filter((user) => normalize(user.name) === normalize(user["mac-address"]));
-  const target = bound.filter((user) => normalize(user.name) !== normalize(user["mac-address"]));
+  const roaming = bound.filter((u) => normalize(u.name) === normalize(u["mac-address"]));
+  const target = bound.filter((u) => normalize(u.name) !== normalize(u["mac-address"]));
+  const sample = target.slice(0, 5).map((u) => `${u.name} (${normalize(u["mac-address"])})`);
 
-  const sample: string[] = [];
+  // COMMENT ON DÉLIE. RouterOS 7.x REFUSE `set mac-address=` (vide, « mac address
+  // required ») et n'offre ni commande `unset` ni `!mac-address` par l'API ou le
+  // moteur de script (tous rejetés — vérifié sur routeur). En revanche
+  // `mac-address=00:00:00:00:00:00` est ACCEPTÉ et VIDE le champ : RouterOS traite
+  // le MAC nul comme « aucune liaison », et le champ se relit vide ensuite. C'est
+  // donc ça, délier un ticket. On épargne les comptes de roaming (name = MAC) et
+  // on ne SUPPRIME jamais le ticket (le client garde son code et son expiration).
   let unbound = 0;
-  for (const user of target) {
-    const id = user[".id"];
+  for (const u of target) {
+    const id = u[".id"];
     if (!id) continue;
     try {
-      // Valeur vide = champ effacé côté RouterOS.
-      await client.talk(["/ip/hotspot/user/set", `=numbers=${id}`, "=mac-address="], timeoutMs);
+      await client.talk(
+        ["/ip/hotspot/user/set", `=.id=${id}`, "=mac-address=00:00:00:00:00:00"],
+        timeoutMs,
+      );
       unbound += 1;
-      if (sample.length < 5) sample.push(`${user.name} (${normalize(user["mac-address"])})`);
     } catch {
       // Un échec isolé ne doit pas arrêter le balayage du routeur.
     }
   }
-
   return { found: target.length, unbound, skippedRoaming: roaming.length, sample };
 }
 
@@ -287,6 +295,7 @@ export async function rewriteIsoExpiryComments(
 
 // ── Balayage aveugle à l'horloge ISO ─────────────────────────────────────
 import { inspectProfileOnLogin, inspectSweepSchedulers } from "./expiry-sweep-script";
+import { ensureOwnerSweep, overwritesSaleOwner, rewriteIsoSalesRecords } from "./mikhmon-sales";
 
 export type SweepRepairResult = {
   /** Balayages trouvés sur le routeur. */
@@ -380,6 +389,56 @@ export async function repairExpirySweeps(
   }
 
   return { total, stale: stale.length, repaired, failed, profiles, onLoginRepaired };
+}
+
+// ── Affichage des ventes (revenus) aveugle à l'horloge ISO ───────────────
+export type SalesDisplayResult = {
+  /** Planificateur qui rend leur owner aux ventes (7.24+) : posé, déjà là, ou non pertinent. */
+  ownerSweep: "added" | "present" | "skipped";
+  /** Ventes au format ISO trouvées (nom/owner illisibles par les rapports). */
+  found: number;
+  /** Ventes réécrites au format MikHmon. */
+  rewritten: number;
+  failed: number;
+};
+
+/**
+ * L'AUTRE symptôme de l'horloge ISO : les ventes (et donc revenus du jour/mois)
+ * qui n'apparaissent plus dans les rapports MikHmon. Même cause que la
+ * non-expiration — `$date` rendu « 2026-10-13 » —, autre moitié du script
+ * `on-login`, qui écrit chaque vente en `/system script` (voir mikhmon-sales.ts).
+ *
+ * Deux gestes, repris TELS QUELS du module testé mikhmon-sales.ts :
+ *  - `ensureOwnerSweep` (7.24+ seulement, où le contexte `*sys` écrase le
+ *    `owner=` : le planificateur le repose) — prévient les ventes FUTURES ;
+ *  - `rewriteIsoSalesRecords` — rend lisibles les ventes DÉJÀ enregistrées.
+ *
+ * Le `on-login` lui-même est déjà corrigé par repairExpirySweeps
+ * (patchOnLoginForIsoClock), qui répare du même coup le format de date des
+ * ventes à venir. Fonctionne pour n'importe quelle version de MikHmon
+ * (laksa19/mikhmonv3 d'origine comme mikhmon-sf-v1).
+ */
+export async function repairSalesDisplay(
+  client: RouterOSClient,
+  timeoutMs = 60000,
+): Promise<SalesDisplayResult> {
+  let ownerSweep: SalesDisplayResult["ownerSweep"] = "skipped";
+  try {
+    const res = (await client.talk(
+      ["/system/resource/print", "=.proplist=version"],
+      timeoutMs,
+    )) as Record<string, string>[];
+    // Le planificateur owner ne sert QUE là où RouterOS écrase le owner (7.24+).
+    // Version inconnue → on s'abstient de poser un planificateur inutile ;
+    // la réécriture des ventes existantes, elle, reste sans risque.
+    if (overwritesSaleOwner(res[0]?.version ?? "")) {
+      ownerSweep = await ensureOwnerSweep(client, timeoutMs);
+    }
+  } catch {
+    /* version illisible : on garde ownerSweep="skipped" et on réécrit quand même. */
+  }
+  const sales = await rewriteIsoSalesRecords(client, timeoutMs);
+  return { ownerSweep, found: sales.found, rewritten: sales.rewritten, failed: sales.failed };
 }
 
 // ── Services superflus ──────────────────────────────────────────────────────

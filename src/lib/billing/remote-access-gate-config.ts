@@ -1,7 +1,7 @@
 // TEMPORAIRE — config de la porte de monétisation manuelle des accès distants
 // (WinBox/WebFig/SSH/MikHmon). Module "plain" (pas de "use server") :
 // importable côté client (modal) pour l'affichage. MikHmon Online suit son
-// propre barème lisible (500 / 1 500 / 3 000 / 6 000 FCFA) ; les accès directs
+// propre barème lisible (500 / 1 500 / 3 000 / 6 000 XOF) ; les accès directs
 // historiques conservent la grille de billing-plans.ts.
 // TODO: Remplacer par système de paiement intégré.
 
@@ -33,7 +33,7 @@ export const BILLING_PERIODS: { id: BillingPeriod; label: string }[] = [
 
 /**
  * MikHmon Online is billed independently from the legacy direct-access grid.
- * The operator requested a linear 500 FCFA/month price, while WinBox, WebFig
+ * The operator requested a linear 500 XOF/month price, while WinBox, WebFig
  * and SSH keep their existing discounted durations below.
  */
 export const MIKHMON_ONLINE_PRICE_FCFA: Record<BillingPeriod, number> = {
@@ -48,7 +48,7 @@ export function isBillingPeriod(value: string): value is BillingPeriod {
 }
 
 /**
- * Tarif FCFA appliqué par service. The one-argument form is retained for
+ * Tarif XOF appliqué par service. The one-argument form is retained for
  * public generic pricing surfaces that intentionally describe the old grid.
  */
 export function remoteAccessPriceFcfa(period: BillingPeriod): number;

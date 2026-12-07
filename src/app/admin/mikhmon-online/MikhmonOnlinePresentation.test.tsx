@@ -56,7 +56,7 @@ describe("station MikHmon Online", () => {
     assert.match(html, /MikHmon v6 — sans conteneur, domaine dédié/);
     assert.match(html, /Capacité pas encore déterminée/);
     assert.match(html, /Générer MikHmon Online/);
-    assert.match(html, /500 F CFA \/ mois/);
+    assert.match(html, /500 XOF \/ mois/);
     assert.match(html, /WireGuard/);
     assert.match(html, /OpenVPN/);
     assert.match(html, /L2TP/);

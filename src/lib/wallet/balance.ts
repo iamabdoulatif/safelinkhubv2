@@ -16,7 +16,7 @@ import { getDb } from "@/lib/db";
 import { walletTransactions } from "@/lib/db/schema";
 
 /**
- * Solde en FCFA : somme des dépôts confirmés moins les débits.
+ * Solde en XOF : somme des dépôts confirmés moins les débits.
  *
  * `orgId` est une donnée de confiance — l'appelant doit l'avoir tirée d'une
  * session vérifiée, jamais d'une entrée client.

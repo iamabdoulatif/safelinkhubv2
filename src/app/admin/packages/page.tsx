@@ -1,9 +1,12 @@
-import { eq, asc, desc } from "drizzle-orm";
+import { and, eq, asc, desc } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { packages, routers } from "@/lib/db/schema";
 import { getSession } from "@/lib/auth/session";
+import { scopeRoutersClause } from "@/lib/org/member-sites";
 import CreatePackageModal from "./CreatePackageModal";
 import PackageCatalog from "./PackageCatalog";
+import DevicesPerVoucherCard from "./DevicesPerVoucherCard";
+import { getOrgDevicesPerVoucher } from "@/lib/org/devices-per-voucher";
 import { grouperForfaits } from "./package-ladder";
 
 export default async function PackagesPage() {
@@ -39,12 +42,14 @@ export default async function PackagesPage() {
     ? await db
         .select({ id: routers.id, name: routers.name })
         .from(routers)
-        .where(eq(routers.orgId, session.orgId))
+        // Périmètre par site : forfaits rattachés aux routeurs de ses agences.
+        .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
         .orderBy(asc(routers.name))
     : [];
 
   const zones = grouperForfaits(orgPackages);
   const zonesARevoir = zones.filter((z) => z.forfaits.some((f) => f.inversion)).length;
+  const devicesPerVoucher = session ? await getOrgDevicesPerVoucher(session.orgId) : 1;
 
   return (
     <div className="animate-fade-in-up">
@@ -70,6 +75,8 @@ export default async function PackagesPage() {
         </div>
         <CreatePackageModal routers={orgRouters} />
       </div>
+
+      {session ? <DevicesPerVoucherCard initial={devicesPerVoucher} /> : null}
 
       {/* Ont disparu d'ici : un bouton « Colonnes », un champ « Filtrer » et
           une pagination « Précédent / Suivant » qui ne faisaient RIEN, des

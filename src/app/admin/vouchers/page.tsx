@@ -12,6 +12,7 @@ import {
   captiveTemplates,
 } from "@/lib/db/schema";
 import { getSession } from "@/lib/auth/session";
+import { scopeRoutersClause } from "@/lib/org/member-sites";
 import {
   computeVoucherExpiry,
   durationFromProfileName,
@@ -37,11 +38,11 @@ function formatDate(date: Date | null) {
   }).format(date);
 }
 
-/* « 1 000 FCFA », pas « FCFA 1,000 » : l'interface est française, le prix se
+/* « 1 000 XOF », pas « XOF 1,000 » : l'interface est française, le prix se
  * lit montant d'abord, groupement à la française (espace fine insécable). */
 function formatPrice(cents: number | null | undefined) {
   if (cents == null) return null;
-  return `${cents.toLocaleString("fr-FR")} FCFA`;
+  return `${cents.toLocaleString("fr-FR")} XOF`;
 }
 
 export default async function VouchersPage() {
@@ -72,7 +73,8 @@ export default async function VouchersPage() {
     ? await db
         .select({ id: routers.id, name: routers.name, status: routers.status })
         .from(routers)
-        .where(eq(routers.orgId, session.orgId))
+        // Périmètre par site : on ne génère des tickets que pour ses agences.
+        .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
         .orderBy(desc(routers.status))
     : [];
 

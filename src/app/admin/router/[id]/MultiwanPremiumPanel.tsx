@@ -35,7 +35,7 @@ const primary = {
   borderColor: "var(--brand)",
   color: "var(--slate-deep)",
 };
-const money = (n: number) => `${n.toLocaleString("fr-FR")} FCFA`;
+const money = (n: number) => `${n.toLocaleString("fr-FR")} XOF`;
 const MODES = {
   local: {
     label: "Local",
@@ -189,7 +189,7 @@ export default function MultiwanPremiumPanel({
               Activé pour ce routeur
             </>
           ) : (
-            <>30 000 FCFA · paiement unique</>
+            <>30 000 XOF · paiement unique</>
           )}
         </span>
       </header>

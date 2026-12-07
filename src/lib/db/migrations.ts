@@ -370,4 +370,148 @@ alter table router_regulation add column if not exists fup_ticket_state jsonb;` 
   // Passerelle de paiement par commande portail (GeniusPay par défaut, CinetPay
   // pour MTN/Moov en API directe). Miroir : scripts/add-portal-order-provider.sql.
   { id: "0022_portal_order_provider", sql: `alter table portal_orders add column if not exists provider text not null default 'genius_pay';` },
+  // Inventaire du conteneur MikHmon relevé à chaque synchro : sert à connaître
+  // la répartition v3/v7 du parc sans interroger les routeurs en direct.
+  // Miroir : scripts/add-mikhmon-container-inventory.sql.
+  { id: "0023_mikhmon_container_inventory", sql: `alter table routers add column if not exists mikhmon_image text;
+alter table routers add column if not exists mikhmon_root_dir text;
+alter table routers add column if not exists mikhmon_container_running boolean;
+alter table routers add column if not exists mikhmon_seen_at timestamp;` },
+  // Marque qu'un routeur a reçu l'ouverture de l'accès LOCAL MikHmon (dst-nat
+  // 8087 + accepts walled-garden). La synchro réconcilie une seule fois par
+  // routeur sur ce drapeau. Miroir : scripts/add-mikhmon-local-access.sql.
+  { id: "0024_mikhmon_local_access", sql: `alter table routers add column if not exists mikhmon_local_access_at timestamp;` },
+  // Ré-arme la réconciliation de l'accès local : la 1re version ne couvrait pas
+  // le client CONNECTÉ (il manquait le dst-nat pre-hotspot). On remet le drapeau
+  // à null pour que la synchro repasse UNE fois sur tout le parc avec le correctif
+  // complet. Idempotent (rejoué = re-null, sans effet). Miroir : scripts/rearm-mikhmon-local-access.sql.
+  { id: "0025_rearm_mikhmon_local_access", sql: `update routers set mikhmon_local_access_at = null;` },
+  // Version d'habillage MikHmon déposée+servie (après redémarrage conteneur).
+  // Colonne null = jamais appliquée → la synchro dépose + redémarre une fois.
+  // Miroir : scripts/add-mikhmon-ui-version.sql.
+  { id: "0026_mikhmon_ui_version", sql: `alter table routers add column if not exists mikhmon_ui_version text;` },
+  // Bandeau/image de fond personnalisable par org pour les portails « package »
+  // (data URL base64 plafonnée), injectée dans {{PORTAL_BANNER_HTML}} au rendu.
+  // Miroir : scripts/add-captive-template-package-background.sql.
+  { id: "0027_captive_template_package_background", sql: `alter table captive_templates add column if not exists package_background_image text;` },
+  // Sites (agences/succursales) : regroupement de routeurs à l'intérieur d'une
+  // org. Fondation de l'offre entreprise. code unique par org (index partiel
+  // inutile : un site n'a pas de doublon légitime). Miroir : scripts/create-sites.sql.
+  { id: "0028_sites", sql: `
+create table if not exists sites (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organizations(id) on delete cascade,
+  name text not null,
+  code text not null,
+  location_commune text,
+  location_country text,
+  latitude numeric(9, 6),
+  longitude numeric(9, 6),
+  active boolean not null default true,
+  created_at timestamp not null default now()
+);
+create unique index if not exists sites_org_code_idx on sites (org_id, code);
+create index if not exists sites_org_created_idx on sites (org_id, created_at);
+`.trim() },
+  // Rattache un routeur à un site (nullable : « non rangé » reste valide). set
+  // null à la suppression du site → jamais d'orphelin. Miroir : scripts/add-routers-site-id.sql.
+  { id: "0029_routers_site_id", sql: `alter table routers add column if not exists site_id uuid references sites(id) on delete set null;` },
+  // RBAC par site : restreint un membre à certains sites. Aucune ligne pour un
+  // membre = non restreint. Miroir : scripts/create-site-members.sql.
+  { id: "0030_site_members", sql: `
+create table if not exists site_members (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organizations(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  site_id uuid not null references sites(id) on delete cascade,
+  created_at timestamp not null default now()
+);
+create unique index if not exists site_members_user_site_idx on site_members (user_id, site_id);
+create index if not exists site_members_org_user_idx on site_members (org_id, user_id);
+`.trim() },
+  // « Appareils par code » : shared-users appliqué aux profils vendables.
+  // Miroir : scripts/add-devices-per-voucher.sql.
+  { id: "0031_devices_per_voucher", sql: `alter table organizations add column if not exists devices_per_voucher integer not null default 1;` },
+  { id: "0032_portal_flow_version", sql: `alter table routers add column if not exists portal_flow_version text;` },
+  // Espace « compte » (identifiant + mot de passe) du portail « package »,
+  // affiché à côté du formulaire code d'accès, + son titre personnalisable.
+  // Injectés dans {{ACCOUNT_LOGIN_HTML}} au rendu. Miroir : scripts/add-captive-template-account-login.sql.
+  { id: "0033_captive_template_account_login", sql: `
+alter table captive_templates
+  add column if not exists package_account_login boolean not null default false,
+  add column if not exists package_account_login_title text;
+`.trim() },
+  // Clé GeniusPay v4 (application dash.geniuspay.ci) par org : ouvre l'app
+  // Orange/MTN/Moov au portail. Miroir : scripts/add-payment-gateway-v4-key.sql.
+  { id: "0034_payment_gateway_v4_key", sql: `alter table payment_gateways add column if not exists api_key_v4_encrypted text;` },
+  // Secret du webhook GeniusPay v4 par org (confirmation instantanée des
+  // paiements Orange/MTN/Moov). Miroir : scripts/add-payment-gateway-v4-webhook-secret.sql.
+  { id: "0035_payment_gateway_v4_webhook_secret", sql: `alter table payment_gateways add column if not exists webhook_secret_v4_encrypted text;` },
+  // Retrait des gains (GeniusPay Payouts) : clé pk_payout_ par org + historique.
+  // Miroir : scripts/add-org-payouts.sql.
+  { id: "0036_org_payouts", sql: `
+alter table payment_gateways add column if not exists payout_key_encrypted text;
+create table if not exists org_payouts (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organizations(id) on delete cascade,
+  amount_fcfa integer not null,
+  fee_fcfa integer,
+  phone text not null,
+  operator text not null,
+  beneficiary_name text,
+  status text not null default 'submitting',
+  provider_payout_id text,
+  failure_reason text,
+  requested_by uuid references users(id) on delete set null,
+  created_at timestamp not null default now(),
+  updated_at timestamp not null default now(),
+  completed_at timestamp
+);
+create index if not exists org_payouts_org_created_idx on org_payouts (org_id, created_at);
+`.trim() },
+  // Flux de retrait robuste : score antifraude, MFA, approbation, réserve,
+  // journal. Miroir : scripts/add-payout-flow.sql.
+  { id: "0037_payout_flow", sql: `
+alter table org_payouts
+  add column if not exists risk_score integer,
+  add column if not exists risk_reasons jsonb,
+  add column if not exists mfa_verified_at timestamp,
+  add column if not exists decided_by uuid references users(id) on delete set null,
+  add column if not exists decided_at timestamp,
+  add column if not exists release_at timestamp;
+create index if not exists org_payouts_status_release_idx on org_payouts (status, release_at);
+create table if not exists payout_events (
+  id uuid primary key default gen_random_uuid(),
+  payout_id uuid not null references org_payouts(id) on delete cascade,
+  org_id uuid not null references organizations(id) on delete cascade,
+  actor_user_id uuid references users(id) on delete set null,
+  event text not null,
+  detail jsonb,
+  created_at timestamp not null default now()
+);
+create index if not exists payout_events_payout_idx on payout_events (payout_id, created_at);
+`.trim() },
+  // Opt-in : ventes portail v4 versées au wallet payout. Miroir : scripts/add-sales-to-payout.sql.
+  { id: "0038_sales_to_payout_wallet", sql: `
+alter table payment_gateways add column if not exists sales_to_payout_wallet boolean not null default false;
+`.trim() },
+  // Retraits multi-fournisseurs / multi-pays. Miroir : scripts/add-payout-destination.sql.
+  { id: "0039_payout_destination", sql: `
+alter table org_payouts
+  add column if not exists provider text not null default 'genius_pay',
+  add column if not exists country_code text not null default 'CI',
+  add column if not exists currency text not null default 'XOF';
+`.trim() },
+  // Recharge du portefeuille SafeLinkHub depuis les gains. Miroir : scripts/add-payout-purpose.sql.
+  { id: "0040_payout_purpose", sql: `
+alter table org_payouts add column if not exists purpose text not null default 'withdrawal';
+`.trim() },
+  // Passerelle de paiement par zone (routeur). Miroir : scripts/add-router-portal-gateway.sql.
+  { id: "0041_router_portal_gateway", sql: `
+alter table routers add column if not exists portal_gateway text;
+`.trim() },
+  // Paramètres → Notifications (alertes × canaux). Miroir : scripts/add-notification-prefs.sql.
+  { id: "0042_notification_prefs", sql: `
+alter table organizations add column if not exists notification_prefs jsonb;
+`.trim() },
 ];

@@ -19,17 +19,13 @@ import { readFile } from "node:fs/promises";
  */
 const lire = (chemin: string) => readFile(new URL(chemin, import.meta.url), "utf8");
 
-describe("crédit SMS épuisé", () => {
-  it("le serveur ouvre la voie au lieu de refuser la vente", async () => {
+describe("vérification par code SMS désactivée", () => {
+  it("/otp/send n'envoie aucun code et répond verified", async () => {
     const src = await lire("../../app/api/portal/[slug]/otp/send/route.ts");
-    const bloc = src.slice(src.indexOf("if (!sms.ok)"));
-    // Le numéro est marqué vérifié : sans cela, /initiate refuserait le paiement.
-    assert.match(bloc, /verifiedAt: new Date\(now\)/, "le numéro n'est pas débloqué");
-    assert.match(bloc, /status: "sms_unavailable"/);
-    /* Et AUCUNE sortie en 400 : une passerelle décochée ne bloque plus la
-       vente. C'était l'ancienne règle ; elle punissait l'opérateur qui avait
-       volontairement coupé le SMS. */
-    assert.doesNotMatch(bloc, /status: 400/);
+    // Le portail passe droit au paiement : plus de code, plus d'aller-retour.
+    assert.match(src, /return corsJson\(\{ status: "verified" \}\)/, "le portail doit sauter l'étape du code");
+    assert.doesNotMatch(src, /sendOrgSms/, "aucun code ne doit partir");
+    assert.doesNotMatch(src, /generateOtpCode/, "aucun code ne doit être généré");
   });
 
   it("le SMS du ticket ne s'obstine pas quand la passerelle est décochée", async () => {
@@ -60,12 +56,16 @@ describe("crédit SMS épuisé", () => {
   });
 });
 
-describe("bypass du code quand la passerelle est décochée", () => {
-  it("/initiate n'exige plus de numéro vérifié", async () => {
+describe("paiement direct sans code (tout le SaaS)", () => {
+  it("/initiate n'a plus de gate OTP (jamais de 403 « Numéro non vérifié »)", async () => {
     const source = await readFile("src/app/api/portal/[slug]/initiate/route.ts", "utf8");
-    // La garde subsiste, mais seulement quand une vérification est POSSIBLE.
-    assert.match(source, /if \(await isOrgSmsEnabled\(org\.id\)\) \{\s*return corsJson\(\{ error: "Numéro non vérifié\." \}/);
-    // Et le numéro est mémorisé vérifié pour que la suite du parcours tienne.
-    assert.match(source, /verifiedAt: maintenant/);
+    assert.doesNotMatch(source, /Numéro non vérifié/, "la gate OTP doit être retirée");
+    assert.doesNotMatch(source, /portalOtps/, "plus aucune lecture/écriture OTP à l'achat");
+  });
+  it("/plans annonce smsEnabled:false à tout le parc installé", async () => {
+    const source = await readFile("src/app/api/portal/[slug]/plans/route.ts", "utf8");
+    // Les portails déjà sur les routeurs lisent ce champ en direct → bouton
+    // « Payer », pas de promesse SMS, paiement dès le numéro saisi.
+    assert.match(source, /smsEnabled: false/);
   });
 });

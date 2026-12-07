@@ -4,9 +4,9 @@
 // RÈGLE DE CE FICHIER : on ne publie que ce que la base peut confirmer, et on
 // ne publie AUCUN montant.
 //
-// Les quatre cartes du hero annonçaient jusqu'ici 18 742 000 FCFA sur trente
-// jours et 486 500 FCFA le jour même. C'étaient des valeurs de maquette parties
-// en production. Mesuré le 20/08/2026 : 1 750 FCFA sur trente jours, et zéro
+// Les quatre cartes du hero annonçaient jusqu'ici 18 742 000 XOF sur trente
+// jours et 486 500 XOF le jour même. C'étaient des valeurs de maquette parties
+// en production. Mesuré le 20/08/2026 : 1 750 XOF sur trente jours, et zéro
 // commande payée dans portal_orders depuis l'origine. Publier des recettes
 // inventées est une affirmation fausse ; publier les vraies ne vendrait rien.
 // On montre donc ce que le produit SUPERVISE — des volumes réels et
@@ -24,9 +24,9 @@ export type PlatformStats = {
   /** Sessions en cours, comptées sur les seuls routeurs joignables. */
   sessions: number;
   vendors: number;
-  /** Opérateurs mobile money, nommés. La carte bancaire en est exclue : la
-   *  landing parle de mobile money, et un compte « 5 » sous une légende qui
-   *  n'en nomme que quatre se contredit tout seul. */
+  /** Moyens de paiement du portail, nommés : le compte affiché est la
+   *  longueur de CETTE liste, jamais un chiffre à part (un « 5 » sous une
+   *  légende qui n'en nommait que quatre s'est déjà vu). */
   mobileMoney: readonly string[];
 };
 
@@ -36,7 +36,14 @@ export type PlatformStats = {
  *  dans payment-options.ts met les deux à jour, il n'y a rien à recopier. */
 const PRODUCT_FACTS = {
   vendors: vendors.length,
-  mobileMoney: WALLET_PAYMENT_METHODS.filter((m) => m.id !== "card").map((m) => m.label),
+  // Djamo (GeniusPay v4) et la carte sont pris au portail mais pas au
+  // portefeuille : ajoutés ici. « Visa / Mastercard » plutôt que « Carte
+  // bancaire » : la légende est la même en français et en anglais.
+  mobileMoney: [
+    ...WALLET_PAYMENT_METHODS.filter((m) => m.id !== "card").map((m) => m.label),
+    "Djamo",
+    "Visa / Mastercard",
+  ],
 };
 
 export async function getPlatformStats(): Promise<PlatformStats> {

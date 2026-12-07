@@ -17,7 +17,7 @@ export type SalesSummary = {
 
 /**
  * Chiffres de la page Ventes. Fonction PURE : c'est de l'argent, elle se
- * vérifie sans base. Montants en FCFA entiers (les champs *Cents portent ce
+ * vérifie sans base. Montants en XOF entiers (les champs *Cents portent ce
  * nom pour des raisons historiques).
  */
 export function summarizeSales(sales: Sale[], range: { from: Date; to: Date }, now = new Date()): SalesSummary {
@@ -62,16 +62,36 @@ export function summarizeSales(sales: Sale[], range: { from: Date; to: Date }, n
 
 /** Export CSV (séparateur « ; » : Excel en français l'ouvre sans assistant). */
 export function salesCsv(
-  sales: { createdAt: Date; username: string; routerName: string | null; packageName: string; priceCents: number; commissionCents: number }[],
+  sales: {
+    createdAt: Date;
+    username: string;
+    phone: string;
+    paymentReference: string | null;
+    routerName: string | null;
+    packageName: string;
+    priceCents: number;
+    commissionCents: number;
+  }[],
 ): string {
   const cell = (v: string | number) => {
-    const s = String(v);
+    const s = String(v ?? "");
     return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const lines = [["Date", "Ticket", "Zone", "Forfait", "Montant FCFA", "Commission FCFA"].join(";")];
+  const lines = [
+    ["Date", "Référence GeniusPay", "Ticket", "Téléphone", "Zone", "Forfait", "Montant XOF", "Commission XOF"].join(";"),
+  ];
   for (const s of sales) {
     lines.push(
-      [s.createdAt.toISOString(), s.username, s.routerName ?? "", s.packageName, s.priceCents, s.commissionCents]
+      [
+        s.createdAt.toISOString(),
+        s.paymentReference ?? "",
+        s.username,
+        s.phone,
+        s.routerName ?? "",
+        s.packageName,
+        s.priceCents,
+        s.commissionCents,
+      ]
         .map(cell)
         .join(";"),
     );

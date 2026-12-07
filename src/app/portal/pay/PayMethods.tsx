@@ -25,6 +25,18 @@ import styles from "../PortalExperience.module.css";
 
 type Method = { id: string; label: string; logo: string };
 
+// Action client renvoyée par GeniusPay v4 (miroir de V4NextAction, lib serveur
+// non importable ici) : ouvrir l'app de l'opérateur / sa page, saisir un OTP
+// (Orange *144*82#) ou valider la demande de code PIN reçue (push MTN/Moov).
+type V4Action =
+  | { kind: "app" | "redirect"; url: string }
+  // resubmit : SasPay Orange — le code se transmet en RAPPELANT /pay (la
+  // charge n'existe pas encore), pas via /pay-otp. dial : code USSD à composer.
+  | { kind: "otp"; instructions: string; dial?: string; resubmit?: boolean }
+  | { kind: "push" };
+
+type OpPrep = { orderId: string; checkoutUrl: string | null; action: V4Action | null };
+
 // Liste des moyens affichés (logo + nom). Depuis le 2026-07-23, GeniusPay route
 // TOUT rail forcé sauf Wave vers checkout.paystack.com (canal marchand cassé :
 // « transaction pas valide / déjà effectuée ») — vérifié en créant une
@@ -37,21 +49,65 @@ const METHODS: Method[] = [
   { id: "orange_money", label: "Orange Money", logo: "/payment/orange.png" },
   { id: "mtn_money", label: "MTN MoMo", logo: "/payment/mtn-momo.png" },
   { id: "moov_money", label: "Moov Money", logo: "/payment/moov.png" },
+  // Djamo : GeniusPay v4 seulement (deep_link p.djamo.com → app Djamo).
+  { id: "djamo", label: "Djamo", logo: "/payment/djamo.png" },
   // Carte Visa/Mastercard : routée (comme "hosted") vers le checkout hébergé
   // GeniusPay qui saisit la carte. Déjà atteignable via le lien « Carte bancaire
   // ou autre moyen » en bas — ici on la promeut en moyen à part entière.
   { id: "card", label: "Carte bancaire", logo: "/payment/visa.svg" },
 ];
 
+// Opérateurs qui, comme Wave, lancent une APP (Orange Money/Max it, MTN MoMo,
+// Moov Money) et souffrent donc du même piège en fenêtre captive iOS : il leur
+// faut un VRAI lien touché vers leur checkout (sortie vers Chrome) + le vrai
+// internet (voie de paiement, déjà ouverte par la préparation Wave au chargement).
+const CAPTIVE_OPERATORS = ["orange_money", "mtn_money", "moov_money", "djamo"];
+
+/**
+ * Lien touché pour Wave : lien universel qr.pay.wave.com pour un checkout
+ * GeniusPay (pay.wave.com), sinon le checkout tel quel (SasPay renvoie sa
+ * propre URL, qui redirige vers l'app Wave — refusée jusqu'ici → « Wave —
+ * réessayer » en zone SasPay). HTTPS seulement.
+ * ponytail: pas de liste d'hôtes (celui de SasPay n'est pas documenté) ;
+ * restreindre si le paramètre `wcu` sert de redirection abusive.
+ */
+/** iPhone / iPad (iPadOS se présente en Mac tactile). Lu au rendu d'un panneau
+ *  ouvert par un tap, donc jamais au rendu serveur. */
+function isIosDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+}
+
+function checkoutHref(url: string): string | null {
+  const wave = waveQrHref(url);
+  if (wave) return wave;
+  try {
+    return new URL(url).protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function PayMethods({
   slug,
   orderId,
   theme,
+  operatorsV4 = false,
+  djamo = false,
+  card = true,
 }: {
   slug: string;
   orderId: string;
   theme: PortalTheme;
+  /** Orange/MTN/Moov se préparent AU TAP (GeniusPay v4 ou SasPay) : préparer
+   * d'avance initierait un vrai paiement (push) pour des opérateurs non choisis. */
+  operatorsV4?: boolean;
+  /** Djamo proposé (clé GeniusPay v4 de l'org présente). */
+  djamo?: boolean;
+  /** Carte proposée (faux en zone SasPay sans Genius Pay : SasPay ne prend pas les cartes). */
+  card?: boolean;
 }) {
+  const methods = METHODS.filter((m) => (m.id !== "djamo" || djamo) && (m.id !== "card" || card));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [pageUrl, setPageUrl] = useState("");
@@ -67,6 +123,21 @@ export default function PayMethods({
   // secondes) plutôt que de lancer l'ancien parcours en cas de tap précoce.
   // Elle ne repasse en bouton classique qu'en cas d'échec.
   const [wavePreparing, setWavePreparing] = useState(false);
+  // Relance manuelle de la préparation Wave (bouton « réessayer » en captif) :
+  // incrémenté, il re-déclenche l'effet ci-dessous jusqu'à obtenir le vrai lien.
+  const [retryTick, setRetryTick] = useState(0);
+  // Checkout PaiementPro pré-préparé par opérateur (captif) : rend la tuile en
+  // VRAI lien touché vers Chrome. Pas de nouvelle voie par opérateur — celle de
+  // Wave (ouverte au chargement) donne déjà du vrai internet à la MAC.
+  const [opPreps, setOpPreps] = useState<Record<string, OpPrep>>({});
+  const [opPreparing, setOpPreparing] = useState<string | null>(null);
+  const [opLaunched, setOpLaunched] = useState<{ orderId: string; checkoutUrl: string } | null>(null);
+  // v4 sans lien à ouvrir : saisie de l'OTP Orange ou attente du code PIN (push).
+  const [panel, setPanel] = useState<{ orderId: string; method: string; action: V4Action } | null>(null);
+  const [otp, setOtp] = useState("");
+  const [dialCopied, setDialCopied] = useState(false);
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpError, setOtpError] = useState("");
 
   useEffect(() => {
     // client-only : window absent au rendu serveur.
@@ -82,7 +153,7 @@ export default function PayMethods({
     const sp = new URLSearchParams(window.location.search);
     const readyOrder = sp.get("wave");
     const readyCheckout = sp.get("wcu");
-    if (readyOrder && readyCheckout && waveQrHref(readyCheckout)) {
+    if (readyOrder && readyCheckout && checkoutHref(readyCheckout)) {
       setWavePrep({ orderId: readyOrder, checkoutUrl: readyCheckout, lane: true });
       return;
     }
@@ -96,7 +167,7 @@ export default function PayMethods({
     })
       .then((r) => r.json())
       .then((d: { orderId?: string; checkoutUrl?: string; lane?: boolean }) => {
-        if (alive && d.orderId && d.checkoutUrl && waveQrHref(d.checkoutUrl)) {
+        if (alive && d.orderId && d.checkoutUrl && checkoutHref(d.checkoutUrl)) {
           if (d.lane === true) {
             // La fenêtre Wi-Fi iOS ne revérifie la connexion (✕ → ✓) qu'au
             // CHARGEMENT d'une page. Tant que ✓ n'est pas affiché, un tap sur
@@ -125,7 +196,7 @@ export default function PayMethods({
     return () => {
       alive = false;
     };
-  }, [slug, orderId, theme]);
+  }, [slug, orderId, theme, retryTick]);
 
   function paidUrlFor(id: string): URL {
     const u = new URL("/portal/paid", window.location.origin);
@@ -153,6 +224,41 @@ export default function PayMethods({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waveLaunched, wavePrep]);
 
+  // Paiement par notification (MTN/Moov : PIN validé sur le téléphone) : la
+  // page sondait seulement au tap « J'ai validé ». On sonde le statut en
+  // fond et on bascule SEULS vers la page du code (affichage + auto-connexion)
+  // dès que le paiement est confirmé — ou refusé, pour montrer l'erreur.
+  const pushOrderId = panel?.action.kind === "push" ? panel.orderId : null;
+  useEffect(() => {
+    if (!pushOrderId) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const res = await fetch(
+          `/api/portal/${encodeURIComponent(slug)}/status?orderId=${encodeURIComponent(pushOrderId)}`,
+          { cache: "no-store" },
+        );
+        const data = (await res.json()) as { status?: string };
+        if (!alive) return;
+        if (data.status === "fulfilled" || data.status === "failed") {
+          window.location.assign(paidUrlFor(pushOrderId));
+          return;
+        }
+      } catch {
+        // Réseau capricieux : on réessaie au tour suivant.
+      }
+      if (alive) timer = setTimeout(poll, 2000);
+    };
+    timer = setTimeout(poll, 2000);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+    // paidUrlFor ne dépend que de slug/theme, stables pendant le panneau.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushOrderId, slug]);
+
   // Tap sur la tuile Wave préparée : le lien part vers le navigateur puis
   // l'app Wave ; en parallèle on demande au routeur d'ouvrir la voie de
   // paiement (réseau pour l'app Wave). sendBeacon survit au départ de la page.
@@ -171,6 +277,107 @@ export default function PayMethods({
       fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(() => {});
     }
     setWaveLaunched(true);
+  }
+
+  // Pré-prépare le checkout d'un opérateur (Orange/MTN/Moov) pour en faire un
+  // vrai lien touché. Pas de nouvelle voie (captive:false) : celle de Wave,
+  // ouverte au chargement, couvre déjà la MAC. Une COPIE de commande par
+  // opérateur préparé (expire en 3 h si non payée).
+  async function prepareOperator(method: string) {
+    if (!captive || opPreps[method] || opPreparing === method) return;
+    setOpPreparing(method);
+    try {
+      const r = await fetch(`/api/portal/${encodeURIComponent(slug)}/wave-prepare`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, method, theme, captive: false }),
+      });
+      const d = (await r.json()) as { orderId?: string; checkoutUrl?: string | null; action?: V4Action | null };
+      if (r.ok && d.orderId && (d.checkoutUrl || d.action)) {
+        const prep: OpPrep = { orderId: d.orderId, checkoutUrl: d.checkoutUrl ?? null, action: d.action ?? null };
+        setOpPreps((prev) => ({ ...prev, [method]: prep }));
+        // OTP / push : rien à toucher — la consigne s'affiche tout de suite.
+        if (!prep.checkoutUrl && prep.action) {
+          setPanel({ orderId: prep.orderId, method, action: prep.action });
+          setMenuOpen(false);
+        }
+      }
+    } catch {
+      /* échec : la tuile proposera « réessayer » */
+    } finally {
+      setOpPreparing((cur) => (cur === method ? null : cur));
+    }
+  }
+
+  // À l'ouverture du menu en captif, on prépare les opérateurs EN SÉQUENCE (pas
+  // 3 fetch simultanés) : le mini-navigateur captif iOS (CNA) avorte les requêtes
+  // concurrentes — le serveur aboutit (la commande est créée) mais la réponse ne
+  // revient pas au client, et la tuile reste coincée sur « réessayer ». Une seule
+  // requête à la fois (comme Wave, qui marche) : les tuiles deviennent des liens
+  // l'une après l'autre (~1 s chacune).
+  //
+  // JAMAIS en GeniusPay v4 : préparer = INITIER un vrai paiement, qui envoie une
+  // demande de code PIN (push MTN/Moov) au téléphone du client pour des
+  // opérateurs qu'il n'a pas choisis. En v4, l'opérateur se prépare au tap.
+  useEffect(() => {
+    if (!menuOpen || !captive || operatorsV4) return;
+    let cancelled = false;
+    // Différé hors du rendu synchrone (prepareOperator pose un état tout de suite).
+    const t = window.setTimeout(async () => {
+      for (const m of CAPTIVE_OPERATORS) {
+        if (cancelled) break;
+        await prepareOperator(m);
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuOpen, captive]);
+
+  // Retour dans la fenêtre Wi-Fi après l'app opérateur : on sonde le statut de la
+  // COPIE payée (le code s'affiche dès la confirmation), comme pour Wave.
+  useEffect(() => {
+    if (!opLaunched) return;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const u = paidUrlFor(opLaunched.orderId);
+      u.searchParams.set("lane", "1");
+      u.searchParams.set("pay", opLaunched.checkoutUrl);
+      window.location.assign(u);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opLaunched]);
+
+  // Orange (v4 awaiting_otp, ou SasPay avant création) : transmet le code généré par *144*82#, puis
+  // passe au suivi — le code Wi-Fi s'y affiche dès la confirmation.
+  async function submitOtp() {
+    if (!panel || otpBusy) return;
+    setOtpBusy(true);
+    setOtpError("");
+    try {
+      const resubmit = panel.action.kind === "otp" && panel.action.resubmit;
+      const r = resubmit
+        ? await fetch(`/api/portal/${encodeURIComponent(slug)}/pay`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ orderId: panel.orderId, method: panel.method, theme, otp, captive: false }),
+          })
+        : await fetch(`/api/portal/${encodeURIComponent(slug)}/pay-otp`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ orderId: panel.orderId, otp }),
+          });
+      const d = (await r.json().catch(() => ({}))) as { error?: string };
+      if (!r.ok) throw new Error(d.error || "Code refusé. Réessayez.");
+      window.location.assign(paidUrlFor(panel.orderId));
+    } catch (e) {
+      setOtpError(e instanceof Error ? e.message : "Erreur réseau. Réessayez.");
+      setOtpBusy(false);
+    }
   }
 
   async function pay(method: string) {
@@ -202,14 +409,24 @@ export default function PayMethods({
       const data = (await res.json().catch(() => ({
         error: "Le service de paiement ne répond pas. Réessayez dans un instant.",
       }))) as {
-        checkoutUrl?: string;
+        checkoutUrl?: string | null;
+        action?: V4Action | null;
         error?: string;
         lane?: boolean;
         smsSent?: boolean;
       };
-      if (!res.ok || !data.checkoutUrl) {
+      if (!res.ok || (!data.checkoutUrl && !data.action)) {
         throw new Error(data.error || "Paiement impossible. Réessayez.");
       }
+      // GeniusPay v4 sans lien (OTP Orange / push PIN MTN-Moov) : la fenêtre
+      // vide ne sert à rien, on affiche la consigne sur cette page.
+      if (!data.checkoutUrl && data.action) {
+        if (win && !win.closed) win.close();
+        setBusy(null);
+        setPanel({ orderId, method, action: data.action });
+        return;
+      }
+      if (!data.checkoutUrl) throw new Error("Paiement impossible. Réessayez.");
       const paidUrl = new URL("/portal/paid", window.location.origin);
       paidUrl.searchParams.set("orderId", orderId);
       paidUrl.searchParams.set("slug", slug);
@@ -326,24 +543,198 @@ export default function PayMethods({
         )}
       </button>
 
-      {menuOpen && !busy ? (
+      {panel ? (
+        <div className={styles.notice} role="status" style={{ marginTop: 12 }}>
+          {panel.action.kind === "otp" ? (
+            <>
+              <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>{panel.action.instructions}</p>
+              {panel.method === "orange_money" ? (
+                isIosDevice() ? (
+                  // iOS IGNORE tout lien tel: contenant * ou # (règle Apple anti
+                  // détournement d'appel) : le bouton « Composer » ne faisait
+                  // rien sur iPhone. On copie le code, le client le colle dans
+                  // l'app Téléphone.
+                  <>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      style={{ display: "block", width: "100%", textAlign: "center", marginBottom: 6 }}
+                      onClick={() => {
+                        void navigator.clipboard
+                          ?.writeText(panel.action.kind === "otp" ? panel.action.dial ?? "#144*82#" : "#144*82#")
+                          .then(() => setDialCopied(true))
+                          .catch(() => {});
+                      }}
+                    >
+                      {dialCopied ? "Copié ✓" : `Copier ${panel.action.dial ?? "#144*82#"}`}
+                    </button>
+                    <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                      Ouvrez l’app <b>Téléphone</b>, composez (ou collez) <b>{panel.action.dial ?? "#144*82#"}</b>,
+                      appelez, choisissez <b>2</b>, puis revenez saisir le code reçu.
+                    </p>
+                  </>
+                ) : (
+                  // Android : tel: ouvre le composeur avec le code USSD (# encodé en %23).
+                  <a
+                    className={styles.secondaryButton}
+                    href={`tel:${(panel.action.dial ?? "#144*82#").replace(/#/g, "%23")}`}
+                    style={{ display: "block", textAlign: "center", marginBottom: 10 }}
+                  >
+                    Composer {panel.action.dial ?? "#144*82#"}
+                  </a>
+                )
+              ) : null}
+              <label className={styles.fieldLabel} htmlFor="slh-pay-otp">
+                Code reçu
+              </label>
+              <input
+                id="slh-pay-otp"
+                className={styles.input}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={8}
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ""))}
+              />
+              <button
+                type="button"
+                className={styles.primaryButton}
+                style={{ marginTop: 10, width: "100%" }}
+                disabled={otpBusy || otp.length < 4}
+                onClick={() => void submitOtp()}
+              >
+                {otpBusy ? "Validation…" : "Valider le paiement"}
+              </button>
+              {otpError ? (
+                <p className={styles.error} role="alert" style={{ marginTop: 8 }}>
+                  {otpError}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>
+                Une demande de paiement a été envoyée sur votre téléphone. Saisissez votre{" "}
+                <b>code secret {METHODS.find((x) => x.id === panel.method)?.label ?? ""}</b> pour la valider.
+                Rien ne s’affiche ? Vérifiez que le numéro saisi est bien celui de ce compte.
+              </p>
+              <button
+                type="button"
+                className={styles.primaryButton}
+                style={{ width: "100%" }}
+                onClick={() => window.location.assign(paidUrlFor(panel.orderId))}
+              >
+                J’ai validé — afficher mon code Wi-Fi
+              </button>
+            </>
+          )}
+          {/* Seules les COPIES (captif) laissent l'original payable autrement. */}
+          {panel.orderId !== orderId ? (
+            <button
+              type="button"
+              className={styles.textLink}
+              style={{ marginTop: 10 }}
+              onClick={() => { setPanel(null); setOtp(""); setOtpError(""); setDialCopied(false); }}
+            >
+              Choisir un autre moyen
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {menuOpen && !busy && !panel ? (
         <ul className={styles.selectMenu} role="listbox" aria-labelledby="slh-pay-label">
-          {METHODS.map((m) => {
-            const waveLink = m.id === "wave" && wavePrep ? waveQrHref(wavePrep.checkoutUrl) : null;
-            if (m.id === "wave" && !waveLink && wavePreparing) {
-              return (
-                <li key={m.id} role="option" aria-selected={false} aria-disabled className={`${styles.selectOption} ${styles.selectOptionWait}`}>
-                  {optionContent(m, "Wave — préparation…", true)}
-                  <span aria-hidden="true" className={styles.paySpinner} style={{ marginLeft: "auto" }} />
-                </li>
-              );
-            }
+          {methods.map((m) => {
+            const waveLink = m.id === "wave" && wavePrep ? checkoutHref(wavePrep.checkoutUrl) : null;
             if (waveLink) {
+              // Vrai lien universel touché : iOS propose « Ouvrir dans Chrome »,
+              // puis qr.pay.wave.com ouvre l'app Wave.
               return (
                 <li key={m.id} role="option" aria-selected={false}>
                   <a href={waveLink} className={styles.selectOption} onClick={() => { onWaveLinkTap(); setMenuOpen(false); }}>
                     {optionContent(m, m.label, true)}
                   </a>
+                </li>
+              );
+            }
+            // En fenêtre captive (CNA iOS), le parcours CLASSIQUE de Wave
+            // dead-end : window.location.assign charge pay.wave.com SUR PLACE et
+            // l'app ne s'ouvre jamais (bloqué sur « Ouverture de l'application
+            // Wave… »). On n'offre donc JAMAIS le bouton classique pour Wave en
+            // captif — seulement « préparation… » (auto) ou « réessayer » (relance
+            // wave-prepare) jusqu'à obtenir le vrai lien qr.pay.wave.com touché.
+            if (m.id === "wave" && captive) {
+              return (
+                <li key={m.id} role="option" aria-selected={false} aria-disabled={wavePreparing}>
+                  <button
+                    type="button"
+                    disabled={wavePreparing}
+                    className={`${styles.selectOption} ${styles.selectOptionWait}`}
+                    onClick={() => { if (!wavePreparing) setRetryTick((n) => n + 1); }}
+                  >
+                    {optionContent(m, wavePreparing ? "Wave — préparation…" : "Wave — réessayer", true)}
+                    {wavePreparing ? (
+                      <span aria-hidden="true" className={styles.paySpinner} style={{ marginLeft: "auto" }} />
+                    ) : null}
+                  </button>
+                </li>
+              );
+            }
+            // Orange/MTN/Moov en captif : MÊME piège que Wave (leur app ne
+            // s'ouvre pas depuis le CNA). On n'offre donc pas le bouton classique
+            // (navigation sur place) : vrai lien touché vers le checkout quand
+            // prêt (→ « Ouvrir dans Chrome » → app opérateur), sinon
+            // « préparation… / réessayer ».
+            if (CAPTIVE_OPERATORS.includes(m.id) && captive) {
+              const op = opPreps[m.id];
+              if (op?.checkoutUrl) {
+                const link = op.checkoutUrl;
+                // v4 deep_link : 2e tap = vrai geste (comme le lien Wave) → l'app
+                // de l'opérateur s'ouvre ; la page de suivi prend le relais au retour.
+                return (
+                  <li key={m.id} role="option" aria-selected={false}>
+                    <a
+                      href={link}
+                      className={styles.selectOption}
+                      onClick={() => { setOpLaunched({ orderId: op.orderId, checkoutUrl: link }); setMenuOpen(false); }}
+                    >
+                      {optionContent(m, op.action?.kind === "app" ? `Ouvrir l’app ${m.label}` : m.label, false)}
+                    </a>
+                  </li>
+                );
+              }
+              if (op?.action) {
+                const action = op.action;
+                return (
+                  <li key={m.id} role="option" aria-selected={false}>
+                    <button
+                      type="button"
+                      className={styles.selectOption}
+                      onClick={() => { setPanel({ orderId: op.orderId, method: m.id, action }); setMenuOpen(false); }}
+                    >
+                      {optionContent(m, m.label, false)}
+                    </button>
+                  </li>
+                );
+              }
+              const preparing = opPreparing === m.id;
+              return (
+                <li key={m.id} role="option" aria-selected={false} aria-disabled={preparing}>
+                  <button
+                    type="button"
+                    disabled={preparing}
+                    className={`${styles.selectOption} ${preparing || !operatorsV4 ? styles.selectOptionWait : ""}`}
+                    onClick={() => { if (!preparing) void prepareOperator(m.id); }}
+                  >
+                    {optionContent(
+                      m,
+                      preparing ? `${m.label} — préparation…` : operatorsV4 ? m.label : `${m.label} — réessayer`,
+                      false,
+                    )}
+                    {preparing ? (
+                      <span aria-hidden="true" className={styles.paySpinner} style={{ marginLeft: "auto" }} />
+                    ) : null}
+                  </button>
                 </li>
               );
             }

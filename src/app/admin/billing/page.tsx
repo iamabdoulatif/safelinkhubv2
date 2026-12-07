@@ -39,7 +39,7 @@ function formatDateTime(date: Date) {
 }
 
 function formatFcfa(cents: number) {
-  return `FCFA ${cents.toLocaleString("fr-FR")}`;
+  return `XOF ${cents.toLocaleString("fr-FR")}`;
 }
 
 /**
@@ -48,7 +48,7 @@ function formatFcfa(cents: number) {
  * questions qu'on vient s'y poser, dans cet ordre : combien me reste-t-il,
  * combien coûte ce que je m'apprête à faire, et qu'est-ce qui a été débité.
  *
- * Les deux portefeuilles (FCFA et Safecoin) portent désormais la MÊME forme de
+ * Les deux portefeuilles (XOF et Safecoin) portent désormais la MÊME forme de
  * carte — solde à gauche, bouton de rechargement à droite, journal en dessous.
  * Le crédit interne s'affichait auparavant dans un bandeau noir à ombre portée
  * qui n'avait rien à voir avec son voisin : deux traitements pour deux choses
@@ -195,7 +195,7 @@ export default async function BillingPage({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
-              Portefeuille FCFA
+              Portefeuille XOF
             </h2>
             <p
               className={`mt-1 font-display text-3xl font-bold tabular-nums ${
@@ -207,6 +207,11 @@ export default async function BillingPage({
             <p className="mt-1 text-sm text-ink-soft">
               Paie les accès VPN directs (WinBox/WebFig/SSH/MikHmon) et les Auto-Setup.
             </p>
+            {process.env.WALLET_TOPUP_PAYOUT_TO && (
+              <a href="/admin/float#retrait" className="mt-1 inline-block text-xs text-ink underline">
+                Recharger depuis vos gains (wallet de retrait) →
+              </a>
+            )}
           </div>
           <WalletTopupModal
             defaultCountry={currentUser?.country ?? "CI"}
@@ -237,7 +242,7 @@ export default async function BillingPage({
               {reseller.expired ? "Votre pack revendeur a expiré" : "Pack revendeur — à régler"}
             </p>
             <p className="mt-1 text-xs leading-5 text-ink-soft">
-              {`${new Intl.NumberFormat("fr-FR").format(RESELLER_PACK_FCFA)} FCFA par an : ${RESELLER_QUOTA} installations à ${new Intl.NumberFormat("fr-FR").format(RESELLER_SETUP_FEE_CENTS)} FCFA au lieu de ${new Intl.NumberFormat("fr-FR").format(10000)} FCFA. Le montant revient intégralement en crédit sur ce portefeuille.`}
+              {`${new Intl.NumberFormat("fr-FR").format(RESELLER_PACK_FCFA)} XOF par an : ${RESELLER_QUOTA} installations à ${new Intl.NumberFormat("fr-FR").format(RESELLER_SETUP_FEE_CENTS)} XOF au lieu de ${new Intl.NumberFormat("fr-FR").format(10000)} XOF. Le montant revient intégralement en crédit sur ce portefeuille.`}
             </p>
             <div className="mt-4">
               <WalletTopupModal

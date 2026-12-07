@@ -17,7 +17,7 @@ function formatFcfa(cents: number) {
   // fr-FR : espace insécable comme séparateur de milliers, comme partout
   // ailleurs dans l'administration. En en-US, « 1,500 » se lit « 1,5 » pour un
   // francophone — le pire malentendu possible sur un montant.
-  return `FCFA ${cents.toLocaleString("fr-FR")}`;
+  return `XOF ${cents.toLocaleString("fr-FR")}`;
 }
 
 function formatDate(date: Date) {

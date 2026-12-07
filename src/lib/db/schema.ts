@@ -34,7 +34,7 @@ export const organizations = pgTable("organizations", {
   // Compte revendeur (voir lib/billing/reseller.ts). "user" par défaut :
   // les comptes créés avant cette fonctionnalité restent des comptes simples.
   //
-  // resellerActivatedAt reste NULL tant que les 40 000 FCFA du pack ne sont pas
+  // resellerActivatedAt reste NULL tant que les 40 000 XOF du pack ne sont pas
   // encaissés. C'est cette colonne — et non accountType — qui conditionne la
   // remise : demander le statut à l'inscription ne suffit jamais à l'obtenir.
   accountType: text("account_type").notNull().default("user"),
@@ -42,6 +42,14 @@ export const organizations = pgTable("organizations", {
   resellerExpiresAt: timestamp("reseller_expires_at"),
   /** Installations déjà posées au tarif remisé sur le pack en cours. */
   resellerQuotaUsed: integer("reseller_quota_used").notNull().default(0),
+
+  // « Appareils par code » : connexions simultanées autorisées pour un même code
+  // voucher (= shared-users du profil hotspot). 1 = anti-partage (défaut
+  // historique). Appliqué à TOUS les profils vendables à l'auto-setup / à la
+  // création à la demande, et poussé sur le parc par le bouton « Appliquer à mes
+  // routeurs ». default / slh-paiement / ILLIMITE restent à 1. Cf.
+  // voucher-profiles.ts (sharedUsers) et devices-per-voucher-actions.ts.
+  devicesPerVoucher: integer("devices_per_voucher").notNull().default(1),
 
   // Superadmin-controlled VPN billing override for the SaaS org. "default"
   // keeps the normal trial/wallet behavior, "free_until" and "unlimited"
@@ -59,6 +67,9 @@ export const organizations = pgTable("organizations", {
     .$type<string[]>()
     .notNull()
     .default([]),
+  // Paramètres → Notifications : alertes × canaux (e-mail/SMS/WhatsApp) + numéro
+  // d'alerte. Null = jamais réglé → e-mail seul (normalizeNotificationPrefs).
+  notificationPrefs: jsonb("notification_prefs"),
   // Parrainage — code public partagé par cette org pour inviter (suffixe du
   // lien /auth/register?ref=…). Nullable : les orgs créées avant la
   // fonctionnalité n'en ont pas, il est frappé à la demande le jour où
@@ -228,6 +239,37 @@ export const routers = pgTable("routers", {
   // SafeLinkHub à la place du « 1234 » d'usine (hardening.ts), chiffré
   // (encryptSecret). Consultable par le propriétaire dans l'admin du routeur.
   mikhmonAdminPasswordEncrypted: text("mikhmon_admin_password_encrypted"),
+  // INVENTAIRE DU CONTENEUR MikHmon, relevé à chaque synchro.
+  //
+  // `reconcileMikhmonAutoUpdate` lisait déjà /container/print toutes les 5 min
+  // sur chaque routeur, puis jetait le résultat. On le garde : sans ça, aucune
+  // réponse à « combien de routeurs sont encore en MikHmon v3 ? » sans
+  // interroger les 59 routeurs en direct — lent, et faux pour ceux hors ligne.
+  //
+  // `mikhmonImage` est l'image BRUTE (`latif225/mikhmonv3-safelinkhub:latest`,
+  // `ghcr.io/iamabdoulatif/mikhmon-v7:prix-corrige`…) : on classe v3/v7 à la
+  // LECTURE, pas à l'écriture — une génération future ne demandera pas de
+  // migration de données.
+  mikhmonImage: text("mikhmon_image"),
+  mikhmonRootDir: text("mikhmon_root_dir"),
+  mikhmonContainerRunning: boolean("mikhmon_container_running"),
+  // Version d'habillage MikHmon réellement DÉPOSÉE + servie sur ce routeur
+  // (après redémarrage du conteneur pour servir les fichiers neufs comme la
+  // skin). Persisté pour ne déposer+redémarrer qu'UNE fois par version, sans
+  // rejouer un redémarrage à chaque déploiement. Voir mikhmon-auto-update.ts.
+  mikhmonUiVersion: text("mikhmon_ui_version"),
+  // Flux de paiement du portail déjà baqué dans login.html. Persisté pour ne
+  // re-pousser le portail (bouton « Payer » direct, sans code SMS) qu'UNE fois
+  // par routeur et par version, au fil des synchros. Voir portal-flow-sync.ts.
+  portalFlowVersion: text("portal_flow_version"),
+  // Null = jamais relevé (routeur jamais synchronisé depuis ce correctif).
+  // Distinguer « pas de conteneur » (relevé, image nulle) de « pas encore vu ».
+  mikhmonSeenAt: timestamp("mikhmon_seen_at"),
+  // Accès LOCAL MikHmon (walled-garden hotspot) réconcilié une fois par routeur
+  // par la synchro : non-null = le dst-nat 8087 + les accepts walled-garden ont
+  // été posés. Borne le correctif à UN passage (≈7 appels API) au lieu de le
+  // rejouer à chaque sync. Voir mikhmon-local-access.ts.
+  mikhmonLocalAccessAt: timestamp("mikhmon_local_access_at"),
   installTokenHash: text("install_token_hash"),
   installTokenExpiresAt: timestamp("install_token_expires_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -271,6 +313,13 @@ export const routers = pgTable("routers", {
   locationNeighbourhood: text("location_neighbourhood"),
   locationCommune: text("location_commune"),
   locationCountry: text("location_country"),
+  // Site (agence/succursale) auquel ce routeur est rattaché, ou NULL s'il n'est
+  // rangé dans aucun. Un routeur est physiquement dans UN seul site → simple FK
+  // nullable plutôt qu'une jointure M2M (voir `sites` plus bas). `set null` à la
+  // suppression du site : le routeur redevient « non rangé », jamais orphelin.
+  siteId: uuid("site_id").references((): AnyPgColumn => sites.id, {
+    onDelete: "set null",
+  }),
   // Branding du portail captif SCOPÉ AU ROUTEUR, saisi dans l'auto-setup :
   // contact support/paiement + « espaces vendeurs » (vendeurs agréés). Rendu
   // par le portail de CE routeur avec priorité sur le branding du modèle
@@ -349,6 +398,10 @@ export const routers = pgTable("routers", {
     intervalMinutes: number;
     updatedAt: string;
   }>(),
+  // Passerelle de paiement du portail de CETTE zone : "genius_pay" | "saspay",
+  // null = automatique (SasPay si activé, sinon GeniusPay). Voir
+  // lib/portal/router-gateway.ts.
+  portalGateway: text("portal_gateway"),
 });
 
 // Verrou anti-abus de l'auto-setup : le numéro de série RouterOS d'un MikroTik
@@ -504,6 +557,15 @@ export const captiveTemplates = pgTable("captive_templates", {
   packageSupportWhatsapp: text("package_support_whatsapp"),
   packageSupportPhone: text("package_support_phone"),
   packageVendors: jsonb("package_vendors"), // Array of { name, location, phone }
+  // Bandeau/image de fond personnalisable par org : data: URL base64 plafonnée,
+  // injectée dans {{PORTAL_BANNER_HTML}} au rendu (vide = aucune image).
+  packageBackgroundImage: text("package_background_image"),
+  // Espace « compte » (identifiant + mot de passe) affiché à côté du formulaire
+  // code d'accès : pour les utilisateurs hotspot RouterOS créés avec un login.
+  // Injecté dans {{ACCOUNT_LOGIN_HTML}} au rendu (off = aucun espace compte).
+  packageAccountLogin: boolean("package_account_login").notNull().default(false),
+  // Titre affiché au-dessus de l'espace compte (null = libellé par défaut).
+  packageAccountLoginTitle: text("package_account_login_title"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -526,10 +588,89 @@ export const paymentGateways = pgTable("payment_gateways", {
   // l'API de paiement (dont le statut peut avoir quelques secondes de retard).
   webhookId: text("webhook_id"),
   webhookSecretEncrypted: text("webhook_secret_encrypted"),
+  // GeniusPay v4 (api.geniuspay.ci/v2) : clé sk_ d'une APPLICATION créée sur
+  // dash.geniuspay.ci, envoyée en Authorization: Bearer. Distincte de la paire
+  // v1 ci-dessus (refusée par la v4 : « API key is invalid »). Présente → le
+  // portail encaisse Orange/MTN/Moov en v4 (deep_link vers l'app, OTP, push).
+  apiKeyV4Encrypted: text("api_key_v4_encrypted"),
+  // Secret whsec_ du webhook de cette application v4 (dash.geniuspay.ci →
+  // Intégration → Webhooks), saisi par l'org. Signe X-GeniusPay-Signature.
+  webhookSecretV4Encrypted: text("webhook_secret_v4_encrypted"),
+  // Clé pk_payout_… (dash.geniuspay.ci → Payout), saisie par l'org : retrait
+  // de ses gains depuis SON wallet payout (lib/payment-gateways/geniuspay-payout.ts).
+  payoutKeyEncrypted: text("payout_key_encrypted"),
+  // Opt-in de l'org : les ventes portail v4 sont créées avec purpose "payout"
+  // → elles alimentent le wallet payout (retirable d'ici) au lieu du solde.
+  salesToPayoutWallet: boolean("sales_to_payout_wallet").notNull().default(false),
   enabled: boolean("enabled").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+// Retraits de gains demandés depuis SafeLinkHub (GeniusPay Payouts). `id` sert
+// de `reference` ET de clé d'idempotence côté GeniusPay. Flux (payout-flow.ts) :
+//   demande (MFA + KYC + score) → awaiting_approval (score élevé, superadmin)
+//   → scheduled (réserve jusqu'à release_at, annulable) → submitting (cron)
+//   → pending | processing → succeeded | failed | cancelled | reversed.
+// Hors flux : rejected (superadmin), unknown (réponse perdue, à vérifier).
+export const orgPayouts = pgTable(
+  "org_payouts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    // Montant et frais en unités de `currency` (XOF avant les retraits multi-pays).
+    amountFcfa: integer("amount_fcfa").notNull(),
+    feeFcfa: integer("fee_fcfa"),
+    phone: text("phone").notNull(),
+    // Moyen choisi (id de payout-catalog.ts : orange_money, wave, djamo…).
+    operator: text("operator").notNull(),
+    provider: text("provider").notNull().default("genius_pay"),
+    countryCode: text("country_code").notNull().default("CI"),
+    currency: text("currency").notNull().default("XOF"),
+    // "withdrawal" = vers le mobile money de l'org ; "wallet_topup" = vers le
+    // numéro de réception SafeLinkHub, crédité au portefeuille XOF au succès.
+    purpose: text("purpose").notNull().default("withdrawal"),
+    beneficiaryName: text("beneficiary_name"),
+    status: text("status").notNull().default("submitting"),
+    providerPayoutId: text("provider_payout_id"),
+    failureReason: text("failure_reason"),
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    riskScore: integer("risk_score"),
+    riskReasons: jsonb("risk_reasons").$type<string[]>(),
+    mfaVerifiedAt: timestamp("mfa_verified_at"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at"),
+    releaseAt: timestamp("release_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    completedAt: timestamp("completed_at"),
+  },
+  (t) => [
+    index("org_payouts_org_created_idx").on(t.orgId, t.createdAt),
+    index("org_payouts_status_release_idx").on(t.status, t.releaseAt),
+  ],
+);
+
+// Journal append-only du flux de retrait : qui a fait quoi, quand.
+export const payoutEvents = pgTable(
+  "payout_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    payoutId: uuid("payout_id")
+      .notNull()
+      .references(() => orgPayouts.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+    event: text("event").notNull(),
+    detail: jsonb("detail").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("payout_events_payout_idx").on(t.payoutId, t.createdAt)],
+);
 
 export const smsGateways = pgTable("sms_gateways", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -613,10 +754,67 @@ export const packages = pgTable("packages", {
   active: boolean("active").notNull().default(true),
   // Forfait AFFICHÉ sur le portail captif mais NON payable en ligne (le clic ne
   // déclenche pas le paiement) — ex. petits forfaits vendus seulement en espèces
-  // par un vendeur, ou sous le minimum de l'agrégateur (GeniusPay = 200 FCFA).
+  // par un vendeur, ou sous le minimum de l'agrégateur (GeniusPay = 200 XOF).
   portalPayDisabled: boolean("portal_pay_disabled").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+// Site = agence/succursale d'une entreprise : un regroupement de routeurs à
+// l'INTÉRIEUR d'une org (l'org reste l'entreprise). Fondation de l'offre
+// entreprise (SD-WAN, VPN employés, supervision par site…). Un routeur porte
+// un `site_id` nullable (voir table routers) ; le lien est donc 1 site → N
+// routeurs, pas une jointure M2M (contrairement aux groupes roaming, qui
+// servent le roaming inter-zones). `code` = identifiant court saisi par
+// l'opérateur, unique par org.
+export const sites = pgTable(
+  "sites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    code: text("code").notNull(),
+    // Adresse du site : même convention que les routeurs (texte libre + coord.
+    // filtrables), tout optionnel — un site peut n'être qu'un nom au départ.
+    locationCommune: text("location_commune"),
+    locationCountry: text("location_country"),
+    latitude: numeric("latitude", { precision: 9, scale: 6 }),
+    longitude: numeric("longitude", { precision: 9, scale: 6 }),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("sites_org_code_idx").on(t.orgId, t.code),
+    index("sites_org_created_idx").on(t.orgId, t.createdAt),
+  ],
+);
+
+// Restriction d'un membre à certains sites (RBAC par site). Un membre SANS
+// aucune ligne ici n'est pas restreint (voit tout le parc de l'org) ; avec ≥1
+// ligne, il ne voit que ces sites. admin/superadmin ne sont jamais restreints,
+// quoi qu'il y ait ici. Périmètre « visible » : filtre les écrans de parc, pas
+// (encore) la page détail ni les actions — durcissement au chantier suivant.
+export const siteMembers = pgTable(
+  "site_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("site_members_user_site_idx").on(t.userId, t.siteId),
+    index("site_members_org_user_idx").on(t.orgId, t.userId),
+  ],
+);
 
 // Catalogue commun de profils destinés aux groupes roaming. Les forfaits
 // classiques restent rattachés à un routeur ; ces profils, eux, représentent
@@ -1056,10 +1254,10 @@ export const walletTransactions = pgTable("wallet_transactions", {
     .references(() => organizations.id, { onDelete: "cascade" }),
   type: text("type").notNull(), // "topup" | "charge"
   // À quoi sert ce dépôt. "topup" = recharge ordinaire, "reseller_pack" = les
-  // 40 000 FCFA qui activent le statut revendeur.
+  // 40 000 XOF qui activent le statut revendeur.
   //
   // Colonne EXPLICITE plutôt que déduction sur le montant : un client qui
-  // recharge 40 000 FCFA par hasard ne doit pas devenir revendeur. Et plutôt
+  // recharge 40 000 XOF par hasard ne doit pas devenir revendeur. Et plutôt
   // que sur la note, que la confirmation réécrit.
   purpose: text("purpose").notNull().default("topup"),
   amountCents: integer("amount_cents").notNull(),
@@ -1083,7 +1281,7 @@ export const walletTransactions = pgTable("wallet_transactions", {
 
 /**
  * Safecoin is an internal, non-withdrawable service credit. It intentionally
- * lives in its own ledger so the historical FCFA wallet remains auditable and
+ * lives in its own ledger so the historical XOF wallet remains auditable and
  * backwards compatible.
  */
 export const safecoinSettings = pgTable("safecoin_settings", {
@@ -1356,7 +1554,7 @@ export const autoSetupAuthorizations = pgTable("auto_setup_authorizations", {
   serialNumber: text("serial_number"),
   // Type de MikroTik : détermine le tarif (avec/sans container).
   supportsContainers: boolean("supports_containers").notNull(),
-  // Montant déclaré par l'utilisateur, en FCFA (XOF n'a pas de sous-unité).
+  // Montant déclaré par l'utilisateur, en XOF (XOF n'a pas de sous-unité).
   amountFcfa: integer("amount_fcfa").notNull(),
   paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay
   proofUrl: text("proof_url"), // capture de paiement (Vercel Blob)
@@ -1675,95 +1873,6 @@ export const routerRestoreJobs = pgTable(
   ],
 );
 
-// ── Régulation du trafic pilotée par n8n ─────────────────────────────────────
-// La DÉCISION (rythme du quota, blocage des téléchargeurs abusifs) vit dans le
-// workflow n8n « Regulation quota » ; la plateforme lui sert de source de
-// vérité pour les SEUILS (édités à l'écran, plus jamais des constantes dans un
-// nœud Code) et de mémoire pour l'ÉTAT (n8n n'a plus de $getWorkflowStaticData,
-// qui se perd à chaque republication). n8n ne parle jamais au routeur : il lit
-// et applique via /api/internal/n8n/regulation, qui passe par le tunnel avec
-// les identifiants déjà en base. Voir lib/mikrotik/regulation.ts.
-export type RegulationState = {
-  /** ok | throttle | critical | block */
-  decision: string;
-  previous: string;
-  /** max-limit RouterOS appliqué (« up/down »), « 0/0 » = illimité. */
-  limit: string;
-  wanInterface: string | null;
-  /** Dernier relevé BRUT rx+tx de l'interface WAN (détection de reboot). */
-  counters: number;
-  monthBytes: number;
-  dayBytes: number;
-  monthKey: string;
-  dayKey: string;
-  at: string;
-  changedAt: string | null;
-  stats?: Record<string, number | string>;
-  /** rate-limit d'origine de chaque profil hotspot bridé (nom → « up/down »), pour le rétablir. */
-  profileLimits?: Record<string, string>;
-  /** Régulation désactivée ET routeur nettoyé (files, profils, blocages) —
-   *  posé par /api/cron/regulation. Une réactivation réécrit l'état entier. */
-  released?: string;
-};
-
-export type RegulationWatchEntry = {
-  bytesOut: number;
-  blockedUntil: number;
-  offenseCount: number;
-  permanent: boolean;
-  /** Fin du bridage individuel (ms epoch) ; 0 = pas bridé. */
-  throttledUntil?: number;
-  /** Instant du relevé qui a donné `bytesOut` (ms epoch) — sert à mesurer un
-   *  DÉBIT et non un volume brut : sans lui, une interruption de la régulation
-   *  ferait passer l'accumulation du trou pour un téléchargement abusif. */
-  at?: number;
-  /** Code suspendu définitivement : le ticket lui-même est désactivé. */
-  suspended?: boolean;
-  address?: string;
-  user?: string;
-};
-
-export const routerRegulation = pgTable("router_regulation", {
-  routerId: uuid("router_id")
-    .primaryKey()
-    .references(() => routers.id, { onDelete: "cascade" }),
-  enabled: boolean("enabled").notNull().default(false),
-  // Opt-in FUP v2 : jamais exécuté par la cascade historique. Par WAN, cycles
-  // et baselines explicitement confirmés, en octets décimaux.
-  fupLinks: jsonb("fup_links").$type<import("../mikrotik/starlink-fup").FupLink[]>(),
-  fupLedger: jsonb("fup_ledger").$type<Record<string, import("../mikrotik/starlink-fup").FupLedger>>(),
-  fupObservation: jsonb("fup_observation").$type<{ at: string; state: Record<string, unknown>; watch: Record<string, unknown> }>(),
-  fupPooled: boolean("fup_pooled").notNull().default(false),
-  fupTicketPolicy: jsonb("fup_ticket_policy").$type<import("../mikrotik/fup-ticket-policy").TicketPolicy>(),
-  fupTicketState: jsonb("fup_ticket_state").$type<import("../mikrotik/fup-ticket-policy").TicketStates>(),
-  fupMode: text("fup_mode").notNull().default("observation"),
-  fupRuntime: jsonb("fup_runtime").$type<import("../mikrotik/starlink-fup-router").FupRuntime>(),
-  // Seuils du rythme mensuel (lus par n8n). Cible à respecter, plafond absolu,
-  // marge sur le budget du jour, avance tolérée avant de freiner.
-  softCapMb: integer("soft_cap_mb").notNull(),
-  hardCapMb: integer("hard_cap_mb").notNull(),
-  safety: numeric("safety", { precision: 4, scale: 3 }).notNull().default("0.950"),
-  dayCriticalRatio: numeric("day_critical_ratio", { precision: 4, scale: 3 }).notNull().default("1.100"),
-  // Débit plancher quand le plafond absolu est atteint (« up/down » RouterOS).
-  blockLimit: text("block_limit").notNull().default("64k/64k"),
-  // Téléchargeur abusif : volume par passage (Mo) au-delà duquel on bloque,
-  // durée du blocage, nombre d'avertissements avant blocage définitif.
-  abuseThresholdMb: integer("abuse_threshold_mb").notNull().default(1024),
-  abuseBlockMinutes: integer("abuse_block_minutes").notNull().default(180),
-  abuseMaxOffenses: integer("abuse_max_offenses").notNull().default(3),
-  // Pendant un freinage, chaque profil hotspot garde ce % de son rate-limit
-  // (0 = les profils ne bougent pas, seule la file partagée bride).
-  profileThrottlePct: integer("profile_throttle_pct").notNull().default(0),
-  // Débit laissé au téléchargeur abusif pendant son bridage, AVANT tout
-  // blocage : « le téléchargement lourd n'aboutit pas », la navigation passe.
-  abuseThrottleLimit: text("abuse_throttle_limit").notNull().default("256k/256k"),
-  // État écrit par n8n à chaque passage (voir RegulationState) et mémoire des
-  // appareils surveillés (par MAC).
-  state: jsonb("state").$type<RegulationState>(),
-  watch: jsonb("watch").$type<Record<string, RegulationWatchEntry>>(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
-
 // Provisionnement dual WAN Starlink délégué à n8n (docs/n8n/dualwan.md) : une
 // ligne par lancement. La plateforme POSTe le webhook avec callback_url
 // = /api/internal/n8n/dualwan/<id>, n8n y renvoie la notification finale.
@@ -1784,22 +1893,6 @@ export const routerDualwanJobs = pgTable(
     finishedAt: timestamp("finished_at"),
   },
   (t) => [index("router_dualwan_jobs_router_idx").on(t.routerId, t.createdAt)],
-);
-
-// Journal lisible à l'écran : changements de décision et blocages.
-export const routerRegulationEvents = pgTable(
-  "router_regulation_events",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    routerId: uuid("router_id")
-      .notNull()
-      .references(() => routers.id, { onDelete: "cascade" }),
-    // decision | block | permanent_block
-    kind: text("kind").notNull(),
-    payload: jsonb("payload").notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-  },
-  (t) => [index("router_regulation_events_router_idx").on(t.routerId, t.createdAt)],
 );
 
 // ── Liaison de l'agent local à une organisation (architecture A) ──────────────
@@ -1851,42 +1944,6 @@ export const routerTrafficIncidents = pgTable("router_traffic_incidents", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, table => [index("router_traffic_incidents_router_idx").on(table.routerId, table.startedAt)]);
 
-/** Separate from platform marketing credentials: one private bot per organization. */
-export const orgTelegramSettings = pgTable('org_telegram_settings', {
-  orgId: uuid('org_id').primaryKey().references(()=>organizations.id,{onDelete:'cascade'}),
-  botId: text('bot_id').notNull().unique(),
-  botName: text('bot_name').notNull(),
-  botUsername: text('bot_username').notNull(),
-  tokenEncrypted: text('token_encrypted').notNull(),
-  revision: uuid('revision').notNull().defaultRandom(),
-  pending: jsonb('pending').$type<import('@/lib/notifications/telegram').TelegramPending>(),
-  chatId: text('chat_id'),
-  chatLabel: text('chat_label'),
-  testedAt: timestamp('tested_at'),
-  enabled: boolean('enabled').notNull().default(false),
-  preferences: jsonb('preferences').$type<import('@/lib/notifications/telegram').TelegramPreferences>().notNull().default({changes:false,quota:false,releases:false,daily:false}),
-  routerIds: jsonb('router_ids').$type<string[]>().notNull().default([]),
-  activatedAt: timestamp('activated_at'),
-  lastCallAt: timestamp('last_call_at'),
-  lastProcessedAt: timestamp('last_processed_at'),
-  lastError: text('last_error'),
-  updatedAt: timestamp('updated_at').notNull().defaultNow(),
-});
-export const orgTelegramDeliveries = pgTable('org_telegram_deliveries', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  orgId: uuid('org_id').notNull().references(()=>organizations.id,{onDelete:'cascade'}),
-  revision: uuid('revision').notNull(),
-  routerId: uuid('router_id').notNull().references(()=>routers.id,{onDelete:'cascade'}),
-  eventKey: text('event_key').notNull(),
-  text: text('text').notNull(),
-  status: text('status').notNull().default('pending'),
-  attempts: integer('attempts').notNull().default(0),
-  nextAttemptAt: timestamp('next_attempt_at').notNull().defaultNow(),
-  lastError: text('last_error'),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-  sentAt: timestamp('sent_at'),
-}, t=>[uniqueIndex('org_telegram_deliveries_event_idx').on(t.orgId,t.eventKey),index('org_telegram_deliveries_pending_idx').on(t.status,t.nextAttemptAt)]);
-
 /** A permanent, paid entitlement; scoped to organization AND router. */
 export const routerMultiwanLicenses = pgTable("router_multiwan_licenses", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -1902,3 +1959,20 @@ export const routerMultiwanLicenses = pgTable("router_multiwan_licenses", {
   generatedAt: timestamp("generated_at"),
   purchasedAt: timestamp("purchased_at").notNull().defaultNow(),
 },t=>[uniqueIndex("router_multiwan_licenses_org_id_router_id_key").on(t.orgId,t.routerId)]);
+
+/* Liaison SafeLink Auto-Pilot (app.safelinkhub.io, même VPS) : une organisation
+   génère un code à usage unique, Auto-Pilot l'échange contre un jeton et liste
+   les routeurs déjà joignables par le tunnel WireGuard de SafeLinkHub — un seul
+   gestionnaire WireGuard, aucun second tunnel sur les routeurs. Seuls les hashs
+   sont stockés. */
+export const autopilotLinks = pgTable("autopilot_links", {
+  orgId: uuid("org_id")
+    .primaryKey()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  codeHash: text("code_hash"),
+  codeExpiresAt: timestamp("code_expires_at"),
+  tokenHash: text("token_hash").unique(),
+  linkedAt: timestamp("linked_at"),
+  lastUsedAt: timestamp("last_used_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});

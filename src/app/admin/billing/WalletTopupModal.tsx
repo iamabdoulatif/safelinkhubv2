@@ -11,7 +11,7 @@ import {
 import { countryFlag } from "@/lib/intl/countries";
 import { RESELLER_PACK_FCFA, RESELLER_QUOTA, RESELLER_SETUP_FEE_CENTS } from "@/lib/billing/reseller";
 
-const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n)} FCFA`;
+const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n)} XOF`;
 
 type TopupMode = "online" | "manual";
 
@@ -139,9 +139,9 @@ export default function WalletTopupModal({
                   </div>
                 ) : (
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-ink">Montant à ajouter (FCFA)</label>
+                    <label className="mb-1 block text-sm font-medium text-ink">Montant à ajouter (XOF)</label>
                     <input name="amount" type="number" min={200} max={5000000} step={100} required placeholder="15000" className="field w-full" />
-                    <p className="mt-1 text-xs text-ink-soft">Minimum 200 FCFA · maximum 5 000 000 FCFA</p>
+                    <p className="mt-1 text-xs text-ink-soft">Minimum 200 XOF · maximum 5 000 000 XOF</p>
                   </div>
                 )}
 
@@ -211,7 +211,7 @@ export default function WalletTopupModal({
                   Le dépôt manuel est réservé aux montants déjà confirmés avec l&apos;équipe SafeLinkHub (virement, mobile money ou autre accord).
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-ink">Montant confirmé (FCFA)</label>
+                  <label className="mb-1 block text-sm font-medium text-ink">Montant confirmé (XOF)</label>
                   <input name="amount" type="number" min={1} required placeholder="5000" className="field w-full" />
                 </div>
                 <div>

@@ -1,0 +1,98 @@
+// SELF-HEAL du flux de paiement du portail, au fil des synchros.
+//
+// Le flux de paiement (sendOtp/startPayment…) est BAQUÉ dans login.html à
+// l'installation. Depuis 2026-12-01 la vérification du numéro par code SMS est
+// désactivée sur tout le SaaS : le serveur (/plans) le dit déjà en direct, donc
+// les portails déjà posés affichent « Payer » dès que /plans répond. Il reste un
+// bref « Recevoir le code » avant cette réponse, cuit dans la vieille page.
+//
+// Pour l'effacer PARTOUT sans SSH de masse risqué, on re-pousse login.html
+// (qui porte désormais SMS_ON=false par défaut) UNE fois par routeur, au fil des
+// synchros : idempotent (routers.portal_flow_version), non-fatal, repris
+// automatiquement si le routeur était injoignable, et BORNÉ par process pour ne
+// pas provoquer de pic de connexions au relais (cf. relay-ssh-handshake-storm).
+//
+// On réutilise l'installation éprouvée (le bouton « Reposer le portail ») plutôt
+// que d'écrire un second chemin d'écriture : elle re-rend login.html côté app
+// avec le flux courant et le re-pousse. Zéro risque de config baquée fausse.
+
+import { eq } from "drizzle-orm";
+import { getDb } from "@/lib/db";
+import { captiveTemplates, routers } from "@/lib/db/schema";
+import { portailAReposer } from "@/lib/captive-templates/portail-a-reposer";
+
+/** À bumper pour re-soigner tout le parc (une passe par routeur). */
+export const PORTAL_FLOW_VERSION = "pay-direct-1";
+
+/** Déploiement PROGRESSIF : au plus N re-poses par process. Chaque re-pose ouvre
+ * une connexion au routeur (installTemplateOnRouter) ; sans plafond, la première
+ * synchro après déploiement en ouvrirait une pour CHAQUE routeur non encore
+ * soigné du même passage — un pic de handshakes au relais. Le reste du parc est
+ * soigné aux passes suivantes. Même esprit que IMAGE_UPDATE_MAX_PER_WINDOW. */
+const MAX_HEALS_PER_PROCESS = 4;
+let healedThisProcess = 0;
+
+/** Tests uniquement : remet le compteur de process à zéro. */
+export function resetPortalFlowHealStateForTests(): void {
+  healedThisProcess = 0;
+}
+
+/**
+ * Re-pousse le portail de CE routeur une seule fois (par version), s'il en a un.
+ * Ne lève jamais : un échec ne doit pas faire échouer la synchro.
+ */
+export async function reconcilePortalFlowOnce(routerId: string): Promise<void> {
+  const db = getDb();
+  const [router] = await db
+    .select({
+      id: routers.id,
+      orgId: routers.orgId,
+      captiveTemplateId: routers.captiveTemplateId,
+      flow: routers.portalFlowVersion,
+    })
+    .from(routers)
+    .where(eq(routers.id, routerId))
+    .limit(1);
+  // Jamais vu, ou déjà soigné à cette version : rien à faire (idempotent).
+  if (!router || router.flow === PORTAL_FLOW_VERSION) return;
+
+  const stamp = () =>
+    db
+      .update(routers)
+      .set({ portalFlowVersion: PORTAL_FLOW_VERSION })
+      .where(eq(routers.id, routerId))
+      .catch(() => {});
+
+  // Quel portail re-poser (assigné au routeur, sinon défaut de l'org) ?
+  const modeles = await db
+    .select({
+      id: captiveTemplates.id,
+      name: captiveTemplates.name,
+      isDefault: captiveTemplates.isDefault,
+      templateType: captiveTemplates.templateType,
+    })
+    .from(captiveTemplates)
+    .where(eq(captiveTemplates.orgId, router.orgId));
+
+  const verdict = portailAReposer(router.captiveTemplateId, modeles);
+  // Aucun portail « package » à soigner (routeur sans portail, ou portail d'un
+  // type non ré-installable) : on marque pour ne pas réévaluer à chaque synchro.
+  // Un portail posé PLUS TARD utilisera déjà le nouveau flux (template à jour).
+  if (!verdict.ok) {
+    await stamp();
+    return;
+  }
+
+  // Plafond atteint : différé au prochain process (NON marqué → sera repris).
+  if (healedThisProcess >= MAX_HEALS_PER_PROCESS) return;
+  healedThisProcess++;
+
+  // Import dynamique : évite le cycle router-sync → portal-flow-sync → actions
+  // → router-sync (actions importe connectToRouter de router-sync).
+  const { installTemplateForOrg } = await import("@/lib/captive-templates/install-on-router");
+  const res = await installTemplateForOrg(routerId, verdict.templateId, router.orgId);
+
+  // On ne marque QUE sur succès. Échec (routeur injoignable, hotspot absent,
+  // hiccup) : pas de marque → repris à la prochaine synchro réussie.
+  if (!("error" in res) || !res.error) await stamp();
+}

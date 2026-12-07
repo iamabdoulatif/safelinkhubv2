@@ -7,6 +7,7 @@ import { eq, count, isNotNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers, organizations } from "@/lib/db/schema";
 import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { denyRouterForSession } from "@/lib/org/member-sites";
 import { getAppUrl } from "@/lib/net/app-url";
 import { RouterOSClient } from "./client";
 import { encryptSecret } from "./crypto";
@@ -24,6 +25,7 @@ import {
 } from "./router-throughput";
 import { auditRouter } from "./router-audit";
 import { ensureMikhmonLocalAccess } from "./mikhmon-local-access";
+import { isResetMode, resetCommand, resetModeSpec, type ResetMode } from "./routeros-reset";
 import { describeApiPortVerdict, probeApiPortWith } from "./api-port-probe";
 import { openRouterTunnel } from "./relay";
 import {
@@ -31,6 +33,7 @@ import {
   apiGroupPolicyCommand,
   rewriteIsoExpiryComments,
   repairExpirySweeps,
+  repairSalesDisplay,
   unbindMacBoundTickets,
   upgradeRouterboardFirmware,
   superfluousServicesToDisable,
@@ -45,9 +48,10 @@ import { ensureWalledGarden, walledGardenHosts } from "./walled-garden";
 import { resolveAppAddresses } from "@/lib/net/app-addresses";
 import { getOrgWalledGardenDisabledHosts } from "./walled-garden-config";
 import { resolveMikhmonContainerAddress } from "./mikhmon-tunnel-access";
-import { WIFI_ENABLE_ANY_VERSION } from "./provisioning-commands";
+import { createVpnInstall } from "./vpn-install";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
 import { writeMikhmonSession } from "./mikhmon-session";
+import { repostMikhmonSession } from "./mikhmon-session-repost";
 import { getOrCreateMikhmonAdminPassword } from "./mikhmon-admin-password";
 import { decryptSecret } from "./crypto";
 import { MIKHMON_DEFAULT_PASSWORD } from "./hardening";
@@ -96,7 +100,7 @@ export async function connectRouter(_prevState: unknown, formData: FormData) {
   if (!session) return { error: "Not authenticated." };
 
   // Lier un MikroTik est GRATUIT (plus d'approbation superadmin). La
-  // facturation est portée par l'auto-setup (15 000 FCFA, payé en ligne) et par
+  // facturation est portée par l'auto-setup (15 000 XOF, payé en ligne) et par
   // les services d'accès distant (par onglet × durée), pas par le liage.
 
   const name = String(formData.get("name") ?? "").trim();
@@ -171,11 +175,11 @@ export async function updateRouterLocation(_prevState: unknown, formData: FormDa
 
   const db = getDb();
   const [router] = await db
-    .select({ id: routers.id, orgId: routers.orgId })
+    .select({ id: routers.id, orgId: routers.orgId, siteId: routers.siteId })
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -197,7 +201,7 @@ export async function refreshRouterStats(routerId: string) {
     .where(eq(routers.id, routerId))
     .limit(1);
 
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Router not found." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -237,7 +241,7 @@ export async function optimizeRouterWifi(routerId: string) {
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -288,7 +292,7 @@ export async function fixRouterWifiDfs(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -343,7 +347,7 @@ export async function upgradeRouterFirmware(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -408,7 +412,7 @@ export async function fixRouterMikhmonApiAccess(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -479,7 +483,7 @@ export async function fixRouterApiGroupPolicy(
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -556,7 +560,7 @@ export async function fixRouterMacBoundTickets(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -688,6 +692,8 @@ export async function fixAllRoutersTicketExpiryFormat(): Promise<
       rewritten: number;
       /** Balayages remis en service — le correctif de fond. */
       sweepsRepaired: number;
+      /** Ventes réécrites au format MikHmon — revenus de nouveau comptés. */
+      salesRewritten: number;
       repaired: string[];
       unreachable: string[];
       /** Routeurs non traités faute de temps — relancer pour les reprendre. */
@@ -707,6 +713,7 @@ export async function fixAllRoutersTicketExpiryFormat(): Promise<
   let found = 0;
   let rewritten = 0;
   let sweepsRepaired = 0;
+  let salesRewritten = 0;
   const repaired: string[] = [];
   const unreachable: string[] = [];
   const echeance = Date.now() + BUDGET_FLOTTE_MS;
@@ -730,10 +737,15 @@ export async function fixAllRoutersTicketExpiryFormat(): Promise<
       const res = await rewriteIsoExpiryComments(client);
       found += res.found;
       rewritten += res.rewritten;
-      if (res.rewritten > 0 || sweep.repaired > 0) {
+      /* L'AFFICHAGE est l'autre moitié de la même panne ISO : ventes/revenus
+         qui n'apparaissent plus dans les rapports. Même passage, même routeur. */
+      const disp = await repairSalesDisplay(client);
+      salesRewritten += disp.rewritten;
+      if (res.rewritten > 0 || sweep.repaired > 0 || disp.rewritten > 0) {
         const detail = [
           res.rewritten > 0 ? `${res.rewritten} date(s)` : null,
           sweep.repaired > 0 ? `${sweep.repaired} balayage(s)` : null,
+          disp.rewritten > 0 ? `${disp.rewritten} vente(s)` : null,
         ].filter(Boolean).join(", ");
         repaired.push(`${router.name} (${detail})`);
       }
@@ -751,6 +763,7 @@ export async function fixAllRoutersTicketExpiryFormat(): Promise<
     found,
     rewritten,
     sweepsRepaired,
+    salesRewritten,
     repaired,
     unreachable,
     remaining: fleet.length - traites,
@@ -789,7 +802,7 @@ export async function fixRouterPortalTls(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -860,7 +873,7 @@ export async function fixRouterWalledGarden(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -921,7 +934,7 @@ export async function cleanupRouterServices(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -979,7 +992,7 @@ export async function fixRouterExpirySweep(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -996,8 +1009,16 @@ export async function fixRouterExpirySweep(routerId: string) {
   }
   try {
     const res = await repairExpirySweeps(client);
-    if (res.stale === 0 && res.onLoginRepaired === 0) {
-      return { success: true, summary: `Les ${res.total} balayage(s) savent déjà lire l'horloge — rien à corriger.` };
+    /* Même racine ISO : les ventes/revenus illisibles dans les rapports. On
+       répare l'AFFICHAGE dans le même geste que l'expiration. */
+    const disp = await repairSalesDisplay(client);
+    if (
+      res.stale === 0 &&
+      res.onLoginRepaired === 0 &&
+      disp.rewritten === 0 &&
+      disp.ownerSweep !== "added"
+    ) {
+      return { success: true, summary: `Les ${res.total} balayage(s) savent déjà lire l'horloge et les ventes sont lisibles — rien à corriger.` };
     }
     revalidatePath(`/admin/router/${routerId}`);
     return {
@@ -1007,6 +1028,12 @@ export async function fixRouterExpirySweep(routerId: string) {
         (res.profiles.length > 0 ? ` (${res.profiles.join(", ")})` : "") +
         (res.onLoginRepaired > 0
           ? `, ${res.onLoginRepaired} script(s) de connexion complété(s) — les prochains tickets seront datés lisiblement`
+          : "") +
+        (disp.rewritten > 0
+          ? `, ${disp.rewritten} vente(s) réécrite(s) — les revenus réapparaissent dans les rapports`
+          : "") +
+        (disp.ownerSweep === "added"
+          ? `, planificateur de revenus posé (RouterOS 7.24+)`
           : "") +
         (res.failed > 0 ? `, ${res.failed} en échec` : "") +
         `. Les tickets périmés partiront au prochain passage (~2 min 30).`,
@@ -1030,7 +1057,7 @@ export async function fixRouterTicketExpiryFormat(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -1180,7 +1207,7 @@ export async function optimizeRouterThroughput(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -1254,7 +1281,7 @@ export async function startMikhmonContainer(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -1333,7 +1360,7 @@ export async function repairMikhmonRemoteAccess(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -1367,7 +1394,7 @@ export async function repairMikhmonStorage(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -1405,11 +1432,11 @@ export async function getMikhmonAdminCredentials(routerId: string) {
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
   const [router] = await db
-    .select({ orgId: routers.orgId, enc: routers.mikhmonAdminPasswordEncrypted })
+    .select({ orgId: routers.orgId, siteId: routers.siteId, enc: routers.mikhmonAdminPasswordEncrypted })
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.enc) {
@@ -1433,7 +1460,7 @@ export async function reconfigureMikhmonSession(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -1452,42 +1479,10 @@ export async function reconfigureMikhmonSession(routerId: string) {
     };
   }
   try {
-    const conts = await client.talk(["/container/print", "=detail"]).catch(() => [] as Record<string, string>[]);
-    const mk = conts.find(
-      (c) => /mikhmon/i.test(String(c.name ?? "")) || /mikhmon/i.test(String(c["root-dir"] ?? "")),
-    );
-    if (!mk?.[".id"]) return { error: "Aucun conteneur MikHmon sur ce routeur." };
-    const rootDir = String(mk["root-dir"] ?? "").replace(/^\//, "");
-
-    const profs = await client.talk(["/ip/hotspot/profile/print", "=detail"]).catch(() => [] as Record<string, string>[]);
-    const prof = profs.find((p) => p.name && p.name !== "default") ?? {};
-    const hotspot = String(prof.name ?? router.name);
-    const dns = String(prof["hotspot-address"] ?? "");
-
-    const wrote = await writeMikhmonSession(
-      client,
-      rootDir,
-      "SafeLinkHub",
-      {
-        ip: "11.11.11.1",
-        user: router.username,
-        pass: decryptSecret(router.passwordEncrypted),
-        hotspot,
-        dns,
-        adminPassword: await getOrCreateMikhmonAdminPassword(routerId),
-        currency: "fcfa",
-        autoload: 10,
-        iface: 1,
-        infolp: "",
-        idle: "disable",
-        livereport: "enable",
-      },
-      mk[".id"],
-    );
-    if (!wrote.ok) return { error: `Écriture impossible : ${wrote.error}` };
-    await db.update(routers).set({ mikhmonSessionAt: new Date() }).where(eq(routers.id, routerId));
+    const res = await repostMikhmonSession(client, router);
+    if (!res.ok) return { error: res.error };
     revalidatePath(`/admin/router/${routerId}`);
-    return { success: true, summary: `Session MikHmon « SafeLinkHub » reconfigurée (hotspot ${hotspot}, DNS ${dns}).` };
+    return { success: true, summary: `Session MikHmon « SafeLinkHub » reconfigurée (hotspot ${res.hotspot}, DNS ${res.dns}).` };
   } catch (err) {
     return { error: err instanceof Error ? `Échec : ${err.message}` : "Échec de la reconfiguration." };
   } finally {
@@ -1502,7 +1497,7 @@ export async function resetMikhmonAdminPassword(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -1597,7 +1592,7 @@ export async function fixRouterApiPort(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -1628,7 +1623,7 @@ export async function runRouterAudit(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -1689,7 +1684,7 @@ export async function setRouterBandwidthCap(routerId: string, targetMbps: number
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -1729,7 +1724,7 @@ export async function speedTestRouter(routerId: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (!router.host || !router.username || !router.passwordEncrypted) {
@@ -1793,51 +1788,15 @@ export async function generateInstallScript(
     .limit(1);
   if (!org) return { error: "Organization not found." };
 
-  // The VPN peer itself is allocated lazily when the router actually fetches
-  // the script (see the install-vpn route handler) so that the peer's
-  // private key never needs to be persisted server-side.
-  const apiPassword = randomBytes(18).toString("base64url");
-  const installToken = randomUUID();
-
-  const [router] = await db
-    .insert(routers)
-    .values({
-      orgId: session.orgId,
-      name,
-      apiPort: 8728,
-      username: API_USERNAME,
-      passwordEncrypted: encryptSecret(apiPassword),
-      status: "pending",
-      connectionMethod: "vpn",
-      installTokenHash: hashToken(installToken),
-      installTokenExpiresAt: new Date(Date.now() + INSTALL_TOKEN_TTL_MS),
-      relayShard: await nextRelayShard(db),
-      ...readLocation(formData),
-    })
-    .returning();
-
-  const appUrl = getAppUrl();
-
-  const scriptUrl = `${appUrl}/api/router/v1/${org.slug}/scripts/install-vpn`;
-  const fetchMode = scriptUrl.startsWith("https://") ? "https" : "http";
-  // [find name=ether1] resolves to the port's real internal .id under the
-  // hood — unlike passing "ether1" as the API's bare =numbers= convenience
-  // (which doesn't reliably resolve for physical ethernet ports, see
-  // container-setup.ts's WAN rename), the RouterOS CLI's own [find ...]
-  // selector always does. A no-op (not an error) if ether1 doesn't exist
-  // or was already renamed, so this is safe to run on every install.
-  // WIFI_ENABLE_ANY_VERSION enables every WiFi radio the board has (no-op if
-  // it has none) — just the on/off flag here, not the band/width/SSID/country
-  // tuning provisionHotspotStack does, since this one-shot script only ever
-  // runs the VPN install, not the full auto-setup. It is version-tolerant
-  // (RouterOS 7.9 → 7.23.x): the WiFi menu path differs across versions/drivers
-  // (/interface/wifi vs /interface/wifiwave2 vs /interface/wireless) and a
-  // missing menu would otherwise fail at PARSE time and abort the whole pasted
-  // line — see provisioning-commands.ts.
-  const command = `/interface/ethernet/set [find name=ether1] name=E1-WAN-FAI; ${WIFI_ENABLE_ANY_VERSION}; /tool fetch url="${scriptUrl}" http-header-field="Authorization: Bearer ${installToken}" dst-path="vpn.rsc" mode=${fetchMode}; :delay 2s; /import file-name="vpn.rsc"; :delay 1s; /ip route remove [find dst-address=10.66.0.0/24 gateway=safelinkhub-wg0]; /ip route add dst-address=10.66.0.0/24 gateway=safelinkhub-wg0; :delay 1s; /file remove "vpn.rsc"`;
+  const { routerId, command } = await createVpnInstall({
+    orgId: session.orgId,
+    orgSlug: org.slug,
+    name,
+    location: readLocation(formData),
+  });
 
   revalidatePath("/admin/settings/router-setup");
-  return { success: true, routerId: router.id, command };
+  return { success: true, routerId, command };
 }
 
 /**
@@ -1860,7 +1819,7 @@ export async function renameRouter(routerId: string, rawName: string) {
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   if (name === router.name) return { success: true, name };
@@ -1901,7 +1860,7 @@ export async function deleteRouter(routerId: string) {
     .where(eq(routers.id, routerId))
     .limit(1);
 
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Router not found." };
   }
 
@@ -1986,7 +1945,8 @@ export async function deleteRouter(routerId: string) {
      relais injoignable ne doit pas empêcher de retirer le routeur. */
   try {
     const { removeCloudMikhmonInstance } = await import("./mikhmon-cloud");
-    await removeCloudMikhmonInstance(routerId);
+    // Le routeur disparaît : son instance aussi, données comprises.
+    await removeCloudMikhmonInstance(routerId, { purgeData: true });
   } catch {
     // Le conteneur survivra ; provisionCloudMikhmon sait désormais le retirer
     // avant d'en créer un du même nom.
@@ -2026,7 +1986,7 @@ export async function resetRouterDevice(routerId: string) {
     .where(eq(routers.id, routerId))
     .limit(1);
 
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Router not found." };
   }
 
@@ -2097,6 +2057,56 @@ export async function resetRouterDevice(routerId: string) {
     message: deviceReset
       ? "Commande de réinitialisation envoyée au routeur — il redémarre à l'état d'usine. Reconnectez-vous-y directement (WinBox/MAC) pour le relier à nouveau."
       : "Routeur inaccessible — seule la configuration SafeLinkHub a été supprimée. Réinitialisez l'appareil manuellement (bouton reset) avant de le relier à nouveau.",
+  };
+}
+
+/**
+ * Réinitialiser le ROUTEUR (sans le retirer du parc), selon un des modes de
+ * routeros-reset.ts. À la différence de resetRouterDevice — qui efface ET
+ * supprime la fiche SafeLinkHub — on garde la fiche : le routeur retombe
+ * hors-ligne (tunnel coupé) et sera à re-provisionner, mais son historique
+ * reste. Même détection « reboot = succès » que resetRouterDevice : la commande
+ * redémarre l'appareil sans réponse normale, donc une coupure APRÈS l'envoi est
+ * le signal de réussite, alors qu'un vrai refus (!trap) doit remonter.
+ */
+export async function resetRouterConfiguration(routerId: string, mode: ResetMode) {
+  const session = await getSession();
+  if (!session) return { error: "Non authentifié." };
+  if (!isResetMode(mode)) return { error: "Mode de réinitialisation inconnu." };
+
+  const db = getDb();
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) {
+    return { error: "Routeur introuvable." };
+  }
+
+  let client: RouterOSClient;
+  try {
+    client = await connectToRouter(router, 8000);
+  } catch {
+    return {
+      error:
+        "Routeur injoignable — impossible d'envoyer la réinitialisation. Réinitialisez l'appareil manuellement (bouton reset) ou réessayez quand il est en ligne.",
+    };
+  }
+  try {
+    await client.talk(resetCommand(mode));
+  } catch (err) {
+    // Coupure/timeout = le reboot a eu lieu (succès). Un !trap (mauvais
+    // paramètre, permission) répond AVANT de redémarrer et doit remonter.
+    const msg = err instanceof Error ? err.message : "";
+    const looksLikeConnectionDrop = /econnreset|closed|timeout|not connected|length prefix|EOF/i.test(msg);
+    if (!looksLikeConnectionDrop && msg !== "") {
+      try { client.close(); } catch { /* best-effort */ }
+      return { error: `RouterOS a refusé la réinitialisation : ${msg}` };
+    }
+  } finally {
+    try { client.close(); } catch { /* best-effort */ }
+  }
+
+  revalidatePath(`/admin/router/${routerId}`);
+  return {
+    summary: `Réinitialisation « ${resetModeSpec(mode).label} » envoyée — ${router.name} redémarre et sort du parc. Reliez-le à nouveau (WinBox/MAC) une fois redémarré.`,
   };
 }
 
@@ -2182,7 +2192,7 @@ export async function checkRouterConnection(routerId: string) {
     .where(eq(routers.id, routerId))
     .limit(1);
 
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Router not found." };
   }
   if (router.status === "online") {
@@ -2215,7 +2225,7 @@ export async function fixRouterMikhmonLocalAccess(routerId: string) {
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   let client: RouterOSClient;
@@ -2230,6 +2240,7 @@ export async function fixRouterMikhmonLocalAccess(routerId: string) {
     revalidatePath(`/admin/router/${routerId}`);
     const parts = [
       r.natAdded ? "redirection 8087 ajoutée" : null,
+      r.preHotspotNatAdded ? "redirection pre-hotspot ajoutée (client connecté)" : null,
       r.walledGardenAdded ? "règle hotspot ajoutée" : null,
       r.containerWalledGardenAdded ? "accès conteneur autorisé" : null,
     ].filter(Boolean);
@@ -2272,7 +2283,7 @@ export async function fixAllRoutersMikhmonLocalAccess(): Promise<
     }
     try {
       const r = await ensureMikhmonLocalAccess(client);
-      if (r.gateway && (r.natAdded || r.walledGardenAdded || r.containerWalledGardenAdded)) opened.push(router.name);
+      if (r.gateway && (r.natAdded || r.preHotspotNatAdded || r.walledGardenAdded || r.containerWalledGardenAdded)) opened.push(router.name);
       else if (r.gateway) already.push(router.name);
     } catch {
       unreachable.push(router.name);

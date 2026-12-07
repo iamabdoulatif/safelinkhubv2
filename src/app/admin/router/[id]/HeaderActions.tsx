@@ -15,6 +15,7 @@ import {
   PackageOpen,
   Pencil,
   RefreshCw,
+  RotateCcw,
   Trash2,
   Wrench,
   Zap,
@@ -35,6 +36,8 @@ import { reposerPortailRouteur } from "@/lib/captive-templates/actions";
 import type { ActionDestructive } from "@/lib/mikrotik/action-destructive";
 import RouterDangerDialog from "../RouterDangerDialog";
 import MikhmonCredentialsDialog from "./MikhmonCredentialsDialog";
+import RouterOsDowngradeDialog from "./RouterOsDowngradeDialog";
+import RouterResetDialog from "./RouterResetDialog";
 
 /**
  * Barre d'actions de la fiche routeur — quatre niveaux, pas huit boutons.
@@ -58,6 +61,8 @@ const GHOST = `${BTN} border-transparent bg-transparent text-ink-soft hover:bg-c
 const DANGER = `${BTN} border-err/40 bg-paper text-err hover:bg-err hover:border-err hover:text-white`;
 
 type Notice = { kind: "ok" | "err"; text: string } | null;
+/** Dernier résultat d'une action du panneau, affiché sur sa ligne. */
+type RowResult = { kind: "ok" | "err"; text: string; at: string };
 
 export default function HeaderActions({
   routerId,
@@ -76,6 +81,7 @@ export default function HeaderActions({
   const [pending, start] = useTransition();
   const [running, setRunning] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  const [results, setResults] = useState<Record<string, RowResult>>({});
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState<ActionDestructive | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -86,6 +92,8 @@ export default function HeaderActions({
   const [mikhmonError, setMikhmonError] = useState<string | null>(null);
   const [mikhmonSuccess, setMikhmonSuccess] = useState<string | null>(null);
   const [mikhmonRevealed, setMikhmonRevealed] = useState(false);
+  const [downgradeOpen, setDowngradeOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDialogElement>(null);
 
@@ -108,16 +116,20 @@ export default function HeaderActions({
     setNotice(null);
     setRunning(key);
     start(async () => {
+      let out: NonNullable<Notice>;
       try {
         const res = await task();
-        if (res?.error) setNotice({ kind: "err", text: res.error });
-        else setNotice({ kind: "ok", text: res?.summary ?? okText ?? "Terminé." });
+        out = res?.error
+          ? { kind: "err", text: res.error }
+          : { kind: "ok", text: res?.summary ?? okText ?? "Terminé." };
       } catch {
-        setNotice({ kind: "err", text: "L’opération a échoué. Veuillez réessayer." });
-      } finally {
-        setRunning(null);
-        router.refresh();
+        out = { kind: "err", text: "L’opération a échoué. Veuillez réessayer." };
       }
+      setNotice(out);
+      const at = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      setResults((prev) => ({ ...prev, [key]: { ...out, at } }));
+      setRunning(null);
+      router.refresh();
     });
   }
 
@@ -270,34 +282,38 @@ export default function HeaderActions({
               if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setMenuOpen(false);
             }
           }}
-          className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-none border-0 border-l border-line bg-paper p-0 text-ink shadow-modal backdrop:bg-slate-deep/40 sm:w-[440px]"
+          /* Téléphone : feuille qui monte du bas. Tablette et plus : panneau latéral. */
+          className="fixed inset-x-0 bottom-0 top-auto m-0 h-auto max-h-[88dvh] w-full max-w-none rounded-t-2xl border-0 border-t border-line bg-paper p-0 text-ink shadow-modal backdrop:bg-slate-deep/40 sm:inset-y-0 sm:left-auto sm:right-0 sm:top-0 sm:h-dvh sm:max-h-dvh sm:w-[480px] sm:rounded-none sm:border-l sm:border-t-0"
         >
-          <div className="flex h-full flex-col">
-            <header className="flex shrink-0 items-start gap-3 border-b border-line bg-paper px-5 py-5 sm:px-6">
+          <div className="flex h-full max-h-[88dvh] flex-col sm:max-h-none">
+            <span aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line sm:hidden" />
+            <header className="flex shrink-0 items-center gap-3 border-b border-line bg-paper px-5 py-3 sm:px-6 sm:py-5">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand text-slate-deep"><Wrench className="h-5 w-5" aria-hidden="true" /></span>
               <div className="min-w-0 flex-1">
                 <h2 id="maintenance-title" className="text-lg font-bold">Maintenance</h2>
-                <p className="mt-1 truncate text-sm text-ink-soft">{routerName}</p>
+                <p className="truncate text-sm text-ink-soft">{routerName}</p>
               </div>
               <button type="button" onClick={() => setMenuOpen(false)} aria-label="Fermer la maintenance" className="rounded-full p-2 text-ink-soft hover:bg-clay focus-visible:outline-2 focus-visible:outline-brand-deep"><X className="h-5 w-5" aria-hidden="true" /></button>
             </header>
-            <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-6">
-              <p className="mb-6 text-sm leading-6 text-ink-soft">Choisissez une action pour consulter ses détails avant de la lancer.</p>
-              <fieldset disabled={busy} className="min-w-0 space-y-6 disabled:opacity-60">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-6">
+              <p className="mb-4 text-sm leading-6 text-ink-soft">Un toucher lance l&apos;action ; son résultat s&apos;affiche sur la ligne.</p>
+              <fieldset disabled={busy} className="min-w-0 space-y-5">
               <section aria-label="Réseau">
                 <GroupTitle>Réseau</GroupTitle>
                 <div className="divide-y divide-line-soft overflow-hidden rounded-xl border border-line">
-                  <MenuItem icon={Gauge} label="Optimiser le Wi-Fi" hint="Unifie le SSID (band steering), règle le 5 GHz en 80 MHz et le 2,4 GHz en 20 MHz." onClick={() => run("wifi", () => optimizeRouterWifi(routerId), "Wi-Fi optimisé.")} />
-                  <MenuItem icon={Zap} label="Optimiser le débit" hint="Active Fasttrack sur les connexions établies, sans modifier le filtrage." onClick={() => run("tune", () => optimizeRouterThroughput(routerId), "Débit optimisé.")} />
+                  <ActionRow icon={Gauge} label="Optimiser le Wi-Fi" hint="Unifie le SSID, 5 GHz en 80 MHz et 2,4 GHz en 20 MHz." running={running === "wifi"} result={results.wifi} onClick={() => run("wifi", () => optimizeRouterWifi(routerId), "Wi-Fi optimisé.")} />
+                  <ActionRow icon={Zap} label="Optimiser le débit" hint="Active Fasttrack, sans toucher au filtrage." running={running === "tune"} result={results.tune} onClick={() => run("tune", () => optimizeRouterThroughput(routerId), "Débit optimisé.")} />
                 </div>
               </section>
               <section aria-label="Portail captif">
                 <GroupTitle>Portail captif</GroupTitle>
                 <div className="overflow-hidden rounded-xl border border-line">
-                  <MenuItem
+                  <ActionRow
                     icon={LayoutTemplate}
                     label="Réappliquer le portail"
-                    hint="Met à jour le portail captif avec les tarifs actuels de la page Forfaits."
+                    hint="Remet le portail avec les tarifs de la page Forfaits."
+                    running={running === "repose"}
+                    result={results.repose}
                     onClick={() =>
                       run(
                         "repose",
@@ -315,16 +331,19 @@ export default function HeaderActions({
               <section aria-label="MikHmon">
                 <GroupTitle>MikHmon</GroupTitle>
                 <div className="divide-y divide-line-soft overflow-hidden rounded-xl border border-line">
-                  <MenuItem
+                  <ActionRow
                     icon={KeyRound}
-                    label="Voir les identifiants"
-                    hint="Consultez le mot de passe d’administration MikHmon de ce routeur."
+                    label="Identifiants"
+                    hint="Mot de passe d’administration MikHmon."
+                    cta="Voir"
                     onClick={openMikhmonCredentials}
                   />
-                  <MenuItem
+                  <ActionRow
                     icon={Globe}
                     label="Autoriser l’accès local"
-                    hint="Permet d’ouvrir MikHmon depuis le Wi-Fi du routeur à l’adresse http://<passerelle>:8087."
+                    hint="MikHmon depuis le Wi-Fi du routeur (port 8087)."
+                    running={running === "mikhmon-local"}
+                    result={results["mikhmon-local"]}
                     onClick={() =>
                       run(
                         "mikhmon-local",
@@ -333,10 +352,12 @@ export default function HeaderActions({
                       )
                     }
                   />
-                  <MenuItem
+                  <ActionRow
                     icon={RefreshCw}
                     label="Restaurer la session"
-                    hint="Régénère la configuration MikHmon (suppression accidentelle)."
+                    hint="Régénère la configuration MikHmon."
+                    running={running === "mikhmon"}
+                    result={results.mikhmon}
                     onClick={() =>
                       run(
                         "mikhmon",
@@ -347,13 +368,13 @@ export default function HeaderActions({
                   />
                 </div>
               </section>
-              <details className="group border-t border-line pt-4">
-                <summary className="flex cursor-pointer list-none items-center justify-between py-2 text-xs font-bold uppercase tracking-wider text-ink-soft">Options avancées<ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
-                <div className="mt-3 overflow-hidden rounded-xl border border-err/30">
-                  <MenuItem
+              <details className="group border-t border-line pt-3">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-xs font-bold uppercase tracking-wider text-err">Options avancées<ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
+                <div className="mt-2 divide-y divide-line-soft overflow-hidden rounded-xl border border-err/30">
+                  <ActionRow
                     icon={PackageOpen}
                     label="Réinstaller MikHmon"
-                    hint="Supprime et recrée le conteneur (1 à 3 min). Demande confirmation."
+                    hint="Supprime et recrée le conteneur (1 à 3 min)."
                     danger
                     onClick={() => {
                       setMenuOpen(false);
@@ -361,11 +382,31 @@ export default function HeaderActions({
                       setConfirming("reinstall");
                     }}
                   />
+                  <ActionRow
+                    icon={RotateCcw}
+                    label="Réinitialiser RouterOS"
+                    hint="Efface la configuration ; le routeur redémarre et sort du parc."
+                    danger
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setResetOpen(true);
+                    }}
+                  />
+                  <ActionRow
+                    icon={PackageOpen}
+                    label="Rétrograder RouterOS"
+                    hint="Installe une version plus ancienne ; Wi-Fi coupé quelques minutes."
+                    danger
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setDowngradeOpen(true);
+                    }}
+                  />
                 </div>
               </details>
               </fieldset>
             </div>
-            <footer className="shrink-0 border-t border-line bg-clay/40 px-5 py-4 sm:px-6" aria-live="polite">
+            <footer className="shrink-0 border-t border-line bg-clay/40 px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6" aria-live="polite">
               {busy ? <p role="status" className="flex items-center gap-2 text-sm font-semibold text-ink">{spinner} Opération en cours…</p> : notice ? <p role={notice.kind === "err" ? "alert" : "status"} className={`text-sm font-medium ${notice.kind === "err" ? "text-err" : "text-ok"}`}>{notice.text}</p> : <p className="text-xs leading-5 text-ink-soft">Les actions s’appliquent uniquement à ce routeur.</p>}
             </footer>
           </div>
@@ -402,35 +443,74 @@ export default function HeaderActions({
           }}
         />
       )}
+
+      {downgradeOpen && (
+        <RouterOsDowngradeDialog
+          routerId={routerId}
+          routerName={routerName}
+          onClose={() => setDowngradeOpen(false)}
+        />
+      )}
+
+      {resetOpen && (
+        <RouterResetDialog
+          routerId={routerId}
+          routerName={routerName}
+          onClose={() => setResetOpen(false)}
+        />
+      )}
     </div>
   );
 }
 
-function MenuItem({
+/** Une action = une ligne : nom, aide courte, bouton direct à droite et
+ *  dernier résultat (✓ heure ou erreur) sous le nom. Les actions sensibles
+ *  ouvrent leur dialogue de confirmation. */
+function ActionRow({
   icon: Icon,
   label,
   hint,
   danger,
+  cta,
+  running = false,
+  result,
   onClick,
 }: {
   icon: typeof Gauge;
   label: string;
   hint: string;
   danger?: boolean;
+  /** Libellé du bouton (défaut : Lancer / Relancer / Continuer). */
+  cta?: string;
+  running?: boolean;
+  result?: RowResult;
   onClick: () => void;
 }) {
+  const text = cta ?? (danger ? "Continuer" : result?.kind === "ok" ? "Relancer" : "Lancer");
   return (
-    <details className="group/action">
-      <summary className={`flex cursor-pointer list-none items-center gap-3 px-4 py-4 transition-colors focus-visible:outline-2 focus-visible:outline-brand-deep ${danger ? "text-err hover:bg-err-soft" : "text-ink hover:bg-clay"}`}>
-        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${danger ? "bg-err-soft" : "bg-clay text-brand-deep"}`}><Icon aria-hidden="true" className="h-4 w-4" /></span>
-        <span className="min-w-0 flex-1 text-sm font-semibold">{label}</span>
-        <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-open/action:rotate-180" />
-      </summary>
-      <div className="px-4 pb-4 pl-16">
-        <p className="text-sm leading-6 text-ink-soft">{hint}</p>
-        <button type="button" onClick={onClick} className={`mt-3 ${danger ? DANGER : PRIMARY}`}>{danger ? "Continuer vers la confirmation" : label}</button>
+    <div className={`flex items-center gap-3 px-3 py-3 sm:px-4 ${danger ? "text-err" : "text-ink"}`}>
+      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${danger ? "bg-err-soft" : "bg-clay text-brand-deep"}`}><Icon aria-hidden="true" className="h-4 w-4" /></span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold">{label}</p>
+        {running ? (
+          <p role="status" className="text-xs text-ink">En cours…</p>
+        ) : result ? (
+          <p title={result.text} className={`line-clamp-2 text-xs ${result.kind === "ok" ? "text-ok" : "text-err"}`}>
+            {result.kind === "ok" ? `✓ Fait à ${result.at}` : `${result.at} · ${result.text}`}
+          </p>
+        ) : (
+          <p className="line-clamp-2 text-xs leading-5 text-ink-soft">{hint}</p>
+        )}
       </div>
-    </details>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={`${text} : ${label}`}
+        className={`${danger ? DANGER : SECONDARY} min-h-11 shrink-0 justify-center px-4`}
+      >
+        {running ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : text}
+      </button>
+    </div>
   );
 }
 

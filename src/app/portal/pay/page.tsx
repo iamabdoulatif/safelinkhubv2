@@ -21,12 +21,14 @@ import {
   portalThemeFromParams,
   portalThemeSearch,
 } from "@/lib/portal/theme";
+import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
+import { availablePortalGateways, resolvePortalGateway } from "@/lib/portal/router-gateway";
 import PayMethods from "./PayMethods";
 import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
 
 function fcfa(n: number): string {
-  return `${n.toLocaleString("fr-FR")} FCFA`;
+  return `${n.toLocaleString("fr-FR")} XOF`;
 }
 
 function Shell({ children, error }: { children: ReactNode; error?: boolean }) {
@@ -78,6 +80,8 @@ export default async function PortalPayPage({
       priceCents: portalOrders.priceCents,
       packageName: packages.name,
       orgSlug: organizations.slug,
+      orgId: portalOrders.orgId,
+      routerId: portalOrders.routerId,
     })
     .from(portalOrders)
     .leftJoin(packages, eq(packages.id, portalOrders.packageId))
@@ -102,6 +106,10 @@ export default async function PortalPayPage({
     );
   }
 
+  const hasV4 = Boolean(order.orgId && (await getOrgGeniusV4Key(order.orgId)));
+  const gateway = order.orgId ? await resolvePortalGateway(order.orgId, order.routerId) : null;
+  const available = order.orgId ? await availablePortalGateways(order.orgId) : new Set();
+
   return (
     <Shell>
       <p className={styles.eyebrow}>Achat Wi-Fi</p>
@@ -112,7 +120,20 @@ export default async function PortalPayPage({
         <p className={styles.planName}>{order.packageName ?? "Forfait Wi-Fi"}</p>
         <p className={styles.planPrice}>{fcfa(order.priceCents ?? 0)}</p>
       </div>
-      <PayMethods slug={slug} orderId={orderId} theme={theme} />
+      <PayMethods
+        slug={slug}
+        orderId={orderId}
+        theme={theme}
+        djamo={hasV4}
+        card={gateway !== "saspay" || available.has("genius_pay")}
+        operatorsV4={Boolean(
+          order.orgId &&
+            (hasV4 ||
+              // Zone SasPay : MTN/Moov y restent (push direct) → préparés au
+              // tap, jamais d'avance (sinon push pour un opérateur non choisi).
+              gateway === "saspay"),
+        )}
+      />
     </Shell>
   );
 }

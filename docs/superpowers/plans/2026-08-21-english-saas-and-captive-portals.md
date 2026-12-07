@@ -120,12 +120,12 @@ const { pendingBadge, ...nav } = dict.nav;
   pendingLabel={pendingAuthorizations ? pendingBadge(pendingAuthorizations) : undefined} />
 ~~~
 
-DashboardView stays database-free, receives its dashboard slice and uses HTML_LANG[locale] for dates and FCFA grouping.
+DashboardView stays database-free, receives its dashboard slice and uses HTML_LANG[locale] for dates and XOF grouping.
 
 - [ ] **Step 4: Verify shell behavior and formatting**
 
 Run: npx tsx --test test/i18n-admin-parity.test.mjs test/landing-nav-slate.test.mjs && npm run typecheck  
-Expected: English catalog parity passes; formatting differs by locale but continues to append FCFA.
+Expected: English catalog parity passes; formatting differs by locale but continues to append XOF.
 
 - [ ] **Step 5: Commit**
 
@@ -292,11 +292,11 @@ Expected: failure before all business slices exist.
 
 - [ ] **Step 3: Implement catalog slices and controlled formatting**
 
-Translate system labels, plural text, destructive confirmations, empty states, filters and ARIA labels. Keep FCFA and Safecoin numeric values unchanged and use locale only for grouping.
+Translate system labels, plural text, destructive confirmations, empty states, filters and ARIA labels. Keep XOF and Safecoin numeric values unchanged and use locale only for grouping.
 
 ~~~ts
 const money = new Intl.NumberFormat(HTML_LANG[locale]);
-const amount = money.format(cents) + " FCFA";
+const amount = money.format(cents) + " XOF";
 const label = dict.finance.transactionCount(rows.length);
 ~~~
 

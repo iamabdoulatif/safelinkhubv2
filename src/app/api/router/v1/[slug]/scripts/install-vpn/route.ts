@@ -43,7 +43,7 @@ function buildScript(opts: {
 /interface/wireguard/remove [find name=safelinkhub-wg0]
 /interface wireguard add name=safelinkhub-wg0 private-key="${opts.peerPrivateKey}" listen-port=${randomListenPort()}
 /interface wireguard peers remove [find interface=safelinkhub-wg0]
-/interface wireguard peers add interface=safelinkhub-wg0 public-key="${opts.serverPublicKey}" endpoint-address=${endpointHost} endpoint-port=${endpointPort} allowed-address=10.66.0.0/24 persistent-keepalive=25s
+/interface wireguard peers add interface=safelinkhub-wg0 public-key="${opts.serverPublicKey}" endpoint-address=${endpointHost} endpoint-port=${endpointPort} allowed-address=10.66.0.0/24 persistent-keepalive=15s
 /ip address remove [find interface=safelinkhub-wg0]
 /ip address add address=${opts.peerAddress} interface=safelinkhub-wg0
 
@@ -94,13 +94,20 @@ function buildScript(opts: {
 # re-running this script never wipes a stick that already has data on it.
 :do {
   :if ([:len [/disk find where slot="usb1" and file-system!="ext4"]] > 0) do={
-    # /disk format-drive goes through [:parse] for the same reason as the veth
-    # and container blocks: on a board/ROS build where its CLI signature differs
-    # (e.g. no "slot=" parameter) an inline command fails at PARSE time, which
-    # aborts the whole /import ("expected end of command") and cannot be caught
-    # by on-error. A runtime :parse failure is catchable, so the install
-    # continues and USB formatting is simply skipped on those boards.
-    :local fmtDrive [:parse "/disk format-drive slot=usb1 file-system=ext4"]
+    # The drive is selected positionally via [find where slot=...], the same
+    # idiom every other /disk operation in this script uses — NOT "slot=usb1"
+    # as a named parameter, which /disk format-drive does not accept in the CLI
+    # (MikroTik's documented form takes the drive positionally). The bad form
+    # runtime-errors and the on-error below silently swallowed it, so the stick
+    # was never formatted and had to be done by hand in WinBox.
+    #
+    # /disk format-drive still goes through [:parse] for the same reason as the
+    # veth and container blocks: on a board/ROS build where its CLI signature
+    # differs, an inline command fails at PARSE time, which aborts the whole
+    # /import ("expected end of command") and cannot be caught by on-error. A
+    # runtime :parse failure is catchable, so the install continues and USB
+    # formatting is simply skipped on those boards.
+    :local fmtDrive [:parse "/disk format-drive [find where slot=\\"usb1\\"] file-system=ext4"]
     $fmtDrive
   }
 } on-error={ :log warning "SafeLinkHub could not format USB stick during VPN install; auto-setup will retry" }

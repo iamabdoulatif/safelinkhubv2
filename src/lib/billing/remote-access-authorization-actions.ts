@@ -9,7 +9,9 @@ import { headers } from "next/headers";
 import { getDb } from "@/lib/db";
 import { routers, remoteAccessAuthorizations, safecoinSettings } from "@/lib/db/schema";
 import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { createGeniusPayment, isGeniusPayCheckoutEnabled } from "@/lib/payment-gateways/geniuspay";
+import { getUserGeniusCustomer } from "@/lib/payment-gateways/customer";
 import { getWalletBalanceCents } from "@/lib/wallet/balance";
 import { getSafecoinBalance, appendSafecoinDebit } from "@/lib/safecoin/ledger";
 import { vpnActivationChargeScCents } from "@/lib/safecoin/service-charges";
@@ -75,7 +77,7 @@ export async function submitRemoteAccessAuthorizationRequest(formData: FormData)
   const [router] = await db
     .select({ id: routers.id, name: routers.name, orgId: routers.orgId })
     .from(routers)
-    .where(and(eq(routers.id, routerId), eq(routers.orgId, session.orgId)))
+    .where(and(eq(routers.id, routerId), eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
     .limit(1);
   if (!router) return { error: "Routeur introuvable." };
 
@@ -191,6 +193,9 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
   const routerId = String(formData.get("routerId") ?? "");
   const service = String(formData.get("service") ?? "");
   const billingPeriod = String(formData.get("billingPeriod") ?? "");
+  // Numéro saisi au paiement : prime sur celui du profil (souvent absent) pour
+  // que GeniusPay reçoive un téléphone sur chaque transaction d'accès distant.
+  const phoneInput = String(formData.get("phone") ?? "").trim();
 
   if (!routerId) return { error: "Routeur manquant." };
   if (!isRemoteAccessService(service)) return { error: "Service invalide." };
@@ -203,7 +208,7 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
   const [router] = await db
     .select({ id: routers.id, name: routers.name, orgId: routers.orgId })
     .from(routers)
-    .where(and(eq(routers.id, routerId), eq(routers.orgId, session.orgId)))
+    .where(and(eq(routers.id, routerId), eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
     .limit(1);
   if (!router) return { error: "Routeur introuvable." };
 
@@ -230,7 +235,7 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
   const payment = await createGeniusPayment({
     amountFcfa,
     description: `Accès distant ${serviceLabel(service)} — ${periodLabel(billingPeriod)} — ${router.name ?? "routeur"}`,
-    customer: { name: session.name, email: session.email },
+    customer: { ...(await getUserGeniusCustomer(session.userId)), ...(phoneInput ? { phone: phoneInput } : {}) },
     metadata: {
       kind: "remote_access",
       authorizationId: row.id,
@@ -256,7 +261,7 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
   return { paymentUrl: payment.paymentUrl };
 }
 
-/** Soldes de l'org (portefeuille FCFA + Safecoins) pour le paiement par solde. */
+/** Soldes de l'org (portefeuille XOF + Safecoins) pour le paiement par solde. */
 export async function getRemoteAccessBalancesPublic(): Promise<{
   walletFcfa: number;
   safecoinScCents: number;
@@ -277,7 +282,7 @@ export async function getRemoteAccessBalancesPublic(): Promise<{
 }
 
 /**
- * Paie un accès distant DEPUIS LE SOLDE : débite le portefeuille FCFA en
+ * Paie un accès distant DEPUIS LE SOLDE : débite le portefeuille XOF en
  * priorité, sinon les Safecoins, puis APPROUVE l'autorisation immédiatement
  * (l'accès s'ouvre au prochain clic sur le service). Le tarif est imposé côté
  * serveur. Renvoie la source débitée, ou une erreur si les deux soldes sont
@@ -300,7 +305,7 @@ export async function payRemoteAccessFromBalance(formData: FormData): Promise<
   const [router] = await db
     .select({ id: routers.id, name: routers.name, orgId: routers.orgId })
     .from(routers)
-    .where(and(eq(routers.id, routerId), eq(routers.orgId, session.orgId)))
+    .where(and(eq(routers.id, routerId), eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
     .limit(1);
   if (!router) return { error: "Routeur introuvable." };
 
@@ -334,7 +339,7 @@ export async function payRemoteAccessFromBalance(formData: FormData): Promise<
     billingPeriod,
     amountFcfa,
     paymentMethod: source,
-    adminNote: source === "wallet" ? "Payé avec le portefeuille (FCFA)" : "Payé avec les Safecoins",
+    adminNote: source === "wallet" ? "Payé avec le portefeuille (XOF)" : "Payé avec les Safecoins",
   });
   } catch {
     return { error: "Paiement portefeuille refusé. Actualisez votre solde puis réessayez." };

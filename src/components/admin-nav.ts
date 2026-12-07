@@ -102,6 +102,9 @@ const businessGroups: NavGroup[] = [
     icon: Users,
     links: [
       { href: "/admin/users", key: "users" },
+      // Regroupement des routeurs par agence/succursale — fondation de l'offre
+      // entreprise. Même capacité que le parc : organiser, c'est gérer le parc.
+      { href: "/admin/sites", key: "sites", need: "routers" },
       { href: "/admin/members", key: "members", need: "members" },
       { href: "/admin/router-transfers", key: "transfers", need: "routers" },
       { href: "/admin/verification", key: "verification" },
@@ -123,11 +126,11 @@ const accountLinks: NavLink[] = [
 const superadminLinks: NavLink[] = [
   { href: "/admin/authorizations", key: "authorizations" },
   { href: "/admin/kyc", key: "kyc" },
+  { href: "/admin/payouts", key: "payouts" },
   { href: "/admin/vpn-access", key: "vpnAccess" },
   { href: "/admin/analytics", key: "analytics" },
   { href: "/admin/safecoin", key: "safecoin" },
   { href: "/admin/notifications", key: "notifications" },
-  { href: "/admin/remote-computers", key: "remoteComputers" },
   { href: "/admin/contact", key: "contact" },
   { href: "/admin/testimonials", key: "testimonials" },
   { href: "/admin/blog", key: "blog" },

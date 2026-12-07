@@ -1,12 +1,15 @@
+import { Suspense } from "react";
 import { eq, desc } from "drizzle-orm";
 import { Droplet } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { floatTransactions } from "@/lib/db/schema";
 import { getSession } from "@/lib/auth/session";
 import FloatTransactionModal from "./FloatTransactionModal";
+import GeniusBalanceCard from "../settings/payment-gateways/GeniusBalanceCard";
+import PayoutSection from "../settings/payment-gateways/PayoutSection";
 
 function formatFcfa(cents: number) {
-  return `FCFA ${cents.toLocaleString("en-US")}`;
+  return `XOF ${cents.toLocaleString("en-US")}`;
 }
 
 function formatDate(date: Date) {
@@ -40,11 +43,23 @@ export default async function FloatPage() {
         <h1 className="text-ink text-2xl font-semibold tracking-tight">Solde flottant</h1>
       </div>
       <p className="mt-1 text-sm text-ink-soft">
-        Suivez la liquidité disponible pour payer les commissions et gérer
-        les opérations courantes.
+        Votre wallet chez l&apos;agrégateur, le retrait de vos gains et la caisse
+        des opérations courantes.
       </p>
 
-      <div className="mt-6 border border-line bg-paper p-6 hover-lift rounded-xl">
+      <Suspense fallback={<p className="mt-8 text-sm text-ink-soft">Lecture du solde GeniusPay…</p>}>
+        <GeniusBalanceCard />
+      </Suspense>
+      <Suspense fallback={<p className="mt-8 text-sm text-ink-soft">Lecture du wallet payout…</p>}>
+        <PayoutSection />
+      </Suspense>
+
+      <h2 className="mt-10 font-display text-lg font-bold text-ink">Caisse</h2>
+      <p className="mt-1 text-sm text-ink-soft">
+        Liquidité tenue à la main pour payer les commissions et les opérations courantes.
+      </p>
+
+      <div className="mt-3 border border-line bg-paper p-6 hover-lift rounded-xl">
         <p className="text-sm font-medium text-ink-soft">Solde actuel</p>
         <p
           className={`mt-1 text-3xl font-bold ${

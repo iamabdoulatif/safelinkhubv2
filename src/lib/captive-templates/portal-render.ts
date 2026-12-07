@@ -71,6 +71,7 @@ export async function buildPortalVars(opts: {
       routerVendors && routerVendors.length > 0
         ? routerVendors
         : (template.packageVendors as PackageVendor[] | null),
+    backgroundImage: template.packageBackgroundImage,
     plans,
     appUrl,
     slug,
@@ -78,5 +79,7 @@ export async function buildPortalVars(opts: {
     serial,
     countryIso2: iso2,
     dialCode,
+    accountLogin: template.packageAccountLogin,
+    accountLoginTitle: template.packageAccountLoginTitle,
   };
 }
