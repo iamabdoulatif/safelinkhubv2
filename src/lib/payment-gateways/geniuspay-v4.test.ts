@@ -134,6 +134,6 @@ test("solde v4 : mode live seul, wallet payout repéré par son type", async () 
       { type: "payout", mode: "live", balance: 250 },
     ],
   };
-  assert.deepEqual(parseV4Balance(json), { available: 1000, pending: 300, reserved: 200, total: 1500, payoutWallet: 250, currency: "XOF" });
+  assert.deepEqual(parseV4Balance(json), { available: 1000, pending: 300, reserved: 200, total: 1500, payoutWallet: 250, collectedWallet: 1200, availableWallet: null, currency: "XOF" });
   assert.equal(parseV4Balance({ totals: [{ mode: "sandbox", balance: 1 }] }), null, "jamais de chiffres sandbox affichés comme réels");
 });

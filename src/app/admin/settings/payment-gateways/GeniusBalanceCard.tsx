@@ -2,6 +2,8 @@ import { Wallet, TriangleAlert, ArrowDownToLine, Clock, ArrowUpFromLine } from "
 import { getGeniusPayBalance } from "@/lib/payment-gateways/actions";
 import ScrollToPayout from "./ScrollToPayout";
 import BalanceSync from "./BalanceSync";
+import GeniusWithdrawChoices from "./GeniusWithdrawChoices";
+import { getSession } from "@/lib/auth/session";
 
 /** « 1 325 000 XOF » — montants GeniusPay en XOF entier (pas de centimes). */
 function fcfa(n: number): string {
@@ -30,6 +32,7 @@ function Tile({ icon, label, value, hint, accent }: { icon: React.ReactNode; lab
 export default async function GeniusBalanceCard() {
   const res = await getGeniusPayBalance();
   if (res === null) return null; // pas de compte GeniusPay actif
+  const session = await getSession();
 
   const icon = "h-4 w-4";
   return (
@@ -68,6 +71,13 @@ export default async function GeniusBalanceCard() {
             )}
             <Tile icon={<Wallet aria-hidden="true" className={icon} />} label="Solde total" value={fcfa(res.balance.total)} hint={res.source === "v4" && res.balance.reserved > 0 ? `Dont ${fcfa(res.balance.reserved)} réservés.` : "Tous wallets confondus."} />
           </div>
+          {res.source === "v4" && session ? (
+            <GeniusWithdrawChoices
+              orgId={session.orgId}
+              collected={res.balance.collectedWallet}
+              available={res.balance.availableWallet}
+            />
+          ) : null}
           <BalanceSync syncedAt={res.syncedAt} />
         </>
       )}
