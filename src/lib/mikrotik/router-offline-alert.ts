@@ -12,6 +12,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations, routers, users } from "@/lib/db/schema";
 import { sendRouterOfflineEmail } from "@/lib/auth/email";
+import { getNotificationPrefs, sendAlertExtras } from "@/lib/notifications/notification-delivery";
 
 /**
  * À appeler APRÈS avoir marqué un routeur hors ligne. N'alerte QUE si l'état
@@ -43,6 +44,10 @@ export async function notifyRouterWentOffline(
       .from(organizations)
       .where(eq(organizations.id, router.orgId))
       .limit(1);
+
+    // Paramètres → Notifications : SMS/WhatsApp en plus, e-mail désactivable.
+    void sendAlertExtras(router.orgId, "router_offline", `SafeLinkHub : ${router.name} est hors ligne (liaison coupée). Vérifiez Internet et l'alimentation du routeur.`);
+    if (!(await getNotificationPrefs(router.orgId)).alerts.router_offline.email) return;
 
     // Destinataires : les membres VÉRIFIÉS de l'org (ceux qui peuvent agir).
     const admins = await db
