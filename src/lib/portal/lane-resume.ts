@@ -23,3 +23,25 @@ export function latestPerMac<T extends { mac: string }>(rows: T[]): T[] {
 export function maskPhone(phone: string): string {
   return `•••• ${phone.replace(/\D/g, "").slice(-2)}`;
 }
+
+// Lien Wave préparé quand la voie s'ouvre (wave-prepare, fenêtre captive) :
+// la reprise y renvoie Chrome DIRECTEMENT — la redirection suit l'intent de
+// la fenêtre Wi-Fi, Chrome confie alors qr.pay.wave.com à l'app Wave.
+// ponytail: mémoire du processus (un seul conteneur, comme wave-prepare-cache) ;
+// perdue au redéploiement → repli sur la commande en base (/portal/pay).
+export type LaneNote = { mac: string; phone: string; link: string; at: number };
+
+/** Durée de la voie de paiement (session pay-<mac> de 10 min). */
+export const LANE_NOTE_TTL_MS = 10 * 60 * 1000;
+
+const notes = new Map<string, LaneNote[]>();
+
+export function noteLane(routerId: string, note: Omit<LaneNote, "at">, now = Date.now()): void {
+  const kept = (notes.get(routerId) ?? []).filter((n) => n.mac !== note.mac && now - n.at <= LANE_NOTE_TTL_MS);
+  notes.set(routerId, [{ ...note, at: now }, ...kept]);
+}
+
+/** Voies encore ouvertes sur ce routeur, la plus récente d'abord, une par appareil. */
+export function laneNotes(routerId: string, now = Date.now()): LaneNote[] {
+  return (notes.get(routerId) ?? []).filter((n) => now - n.at <= LANE_NOTE_TTL_MS);
+}

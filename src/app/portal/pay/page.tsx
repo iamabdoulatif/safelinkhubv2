@@ -82,6 +82,7 @@ export default async function PortalPayPage({
       orgSlug: organizations.slug,
       orgId: portalOrders.orgId,
       routerId: portalOrders.routerId,
+      phone: portalOrders.phone,
     })
     .from(portalOrders)
     .leftJoin(packages, eq(packages.id, portalOrders.packageId))
@@ -124,6 +125,7 @@ export default async function PortalPayPage({
         slug={slug}
         orderId={orderId}
         theme={theme}
+        phone={order.phone}
         djamo={hasV4}
         card={gateway !== "saspay" || available.has("genius_pay")}
         operatorsV4={Boolean(

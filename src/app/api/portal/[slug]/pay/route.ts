@@ -113,7 +113,7 @@ export async function POST(
   // ou code #144*82# pour Orange — infaisable depuis la fenêtre Wi-Fi iPhone).
   // En zone SasPay, ces opérateurs passent donc par Genius Pay s'il est actif
   // (lien vers l'app de l'opérateur) ; SasPay garde Wave.
-  const operatorViaGenius = operatorGoesToGenius(gateway, methodRaw, await availablePortalGateways(org.id));
+  const operatorViaGenius = operatorGoesToGenius(gateway, methodRaw, await availablePortalGateways(org.id), body.android === true);
   const saspayCreds =
     gateway === "saspay" && !operatorViaGenius ? await getOrgSaspayCreds(org.id) : null;
   if (saspayCreds) {

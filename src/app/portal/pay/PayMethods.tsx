@@ -92,6 +92,7 @@ export default function PayMethods({
   slug,
   orderId,
   theme,
+  phone = "",
   operatorsV4 = false,
   djamo = false,
   card = true,
@@ -99,6 +100,8 @@ export default function PayMethods({
   slug: string;
   orderId: string;
   theme: PortalTheme;
+  /** Numéro du client (SMS à soi-même du lien de paiement, fenêtre Wi-Fi Android). */
+  phone?: string;
   /** Orange/MTN/Moov se préparent AU TAP (GeniusPay v4 ou SasPay) : préparer
    * d'avance initierait un vrai paiement (push) pour des opérateurs non choisis. */
   operatorsV4?: boolean;
@@ -121,8 +124,6 @@ export default function PayMethods({
   // ou vers le lien reçu par SMS (lien d'app vérifié : Wave s'ouvre direct).
   const [androidCaptive, setAndroidCaptive] = useState(false);
   const [handoff, setHandoff] = useState<{ method: string; label: string; link: string; checkoutUrl: string; orderId: string } | null>(null);
-  const [handoffCopied, setHandoffCopied] = useState(false);
-  const [handoffSms, setHandoffSms] = useState<"idle" | "sending" | "sent" | "off">("idle");
 
   // Wave préparé d'avance (fenêtre captive) : la tuile devient un VRAI lien
   // qr.pay.wave.com — voir /api/portal/[slug]/wave-prepare.
@@ -301,7 +302,9 @@ export default function PayMethods({
       const r = await fetch(`/api/portal/${encodeURIComponent(slug)}/wave-prepare`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId, method, theme, captive: false }),
+        // android : Orange reste chez SasPay (code #144*82# composé via tel:,
+        // seul moyen sans app depuis la fenêtre Wi-Fi Android).
+        body: JSON.stringify({ orderId, method, theme, captive: false, android: androidCaptive }),
       });
       const d = (await r.json()) as { orderId?: string; checkoutUrl?: string | null; action?: V4Action | null };
       if (r.ok && d.orderId && (d.checkoutUrl || d.action)) {
@@ -375,7 +378,7 @@ export default function PayMethods({
         ? await fetch(`/api/portal/${encodeURIComponent(slug)}/pay`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ orderId: panel.orderId, method: panel.method, theme, otp, captive: false }),
+            body: JSON.stringify({ orderId: panel.orderId, method: panel.method, theme, otp, captive: false, android: androidCaptive }),
           })
         : await fetch(`/api/portal/${encodeURIComponent(slug)}/pay-otp`, {
             method: "POST",
@@ -474,36 +477,6 @@ export default function PayMethods({
     }
   }
 
-  async function copyHandoff() {
-    if (!handoff) return;
-    try {
-      await navigator.clipboard.writeText(handoff.link);
-      setHandoffCopied(true);
-      window.setTimeout(() => setHandoffCopied(false), 2000);
-    } catch {
-      /* clipboard indisponible : le champ reste sélectionnable à la main */
-    }
-  }
-
-  // Lien Wave par SMS (passerelle SMS de l'org) : touché depuis l'app Messages,
-  // Android le confie à l'app Wave (liens d'app vérifiés de qr.pay.wave.com),
-  // quel que soit le navigateur par défaut. Sans passerelle : bouton masqué.
-  async function sendHandoffSms() {
-    if (!handoff) return;
-    setHandoffSms("sending");
-    try {
-      const r = await fetch(`/api/portal/${encodeURIComponent(slug)}/lane`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: handoff.orderId, checkoutUrl: handoff.checkoutUrl }),
-      });
-      const d = (await r.json().catch(() => ({}))) as { smsSent?: boolean };
-      setHandoffSms(d.smsSent ? "sent" : "off");
-    } catch {
-      setHandoffSms("off");
-    }
-  }
-
   async function copyLink() {
     const url = pageUrl || window.location.href;
     try {
@@ -538,7 +511,7 @@ export default function PayMethods({
   // un changement de <select> suivi d'une navigation reste dans la fenêtre.
   const chosen = METHODS.find((m) => m.id === busy) ?? (waveLaunched ? METHODS[0] : null);
   const triggerLabel = handoff
-    ? `${handoff.label} — à ouvrir dans Chrome`
+    ? `${handoff.label} — voir ci-dessous`
     : waveLaunched
     ? "Wave ouvert…"
     : chosen
@@ -818,56 +791,38 @@ export default function PayMethods({
       ) : null}
 
       {handoff ? (
+        // Fenêtre Wi-Fi Android : aucune app ne s'y ouvre (code AOSP). Deux
+        // sorties : « Continuer dans le navigateur » (→ /portal/resume, qui
+        // relance l'app), ou le lien envoyé par SMS à soi-même — touché dans
+        // Messages, Android l'ouvre dans l'app (liens d'app vérifiés), quel
+        // que soit le navigateur par défaut (VidMate, Phoenix…).
         <div className={styles.notice} role="status" style={{ marginTop: 12 }}>
           <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>
-            L’app <b>{handoff.label}</b> ne s’est pas ouverte ? Sur certains Android, la fenêtre Wi-Fi
-            l’interdit : terminez le paiement dans <b>Chrome</b> :
+            Android interdit à la fenêtre Wi-Fi d’ouvrir l’app <b>{handoff.label}</b>. Sur le message
+            d’Android, touchez <b>« Continuer dans le navigateur »</b> : {handoff.label} s’ouvre ensuite.
           </p>
-          {handoff.method === "wave" && handoffSms !== "off" ? (
-            handoffSms === "sent" ? (
-              <p className={styles.hint} style={{ margin: "0 0 10px" }}>
-                SMS envoyé : touchez le lien du SMS, l’app <b>Wave</b> s’ouvre directement.
-              </p>
-            ) : (
-              <button
-                type="button"
-                className={styles.primaryButton}
-                style={{ width: "100%", marginBottom: 10 }}
-                disabled={handoffSms === "sending"}
-                onClick={() => void sendHandoffSms()}
-              >
-                {handoffSms === "sending" ? "Envoi…" : "Recevoir le lien Wave par SMS"}
-              </button>
-            )
-          ) : null}
-          <div className={styles.linkRow}>
-            <input
-              readOnly
-              aria-label={`Lien de paiement ${handoff.label}`}
-              className={styles.linkInput}
-              value={handoff.link}
-              onFocus={(e) => e.currentTarget.select()}
-            />
-            <button type="button" className={styles.copyButton} onClick={() => void copyHandoff()}>
-              {handoffCopied ? "Copié" : "Copier"}
-            </button>
-          </div>
-          <ol style={{ margin: "10px 0 0", paddingLeft: 20, lineHeight: 1.6, fontSize: ".9rem" }}>
-            <li>Copiez le lien ci-dessus.</li>
-            <li>
-              Ouvrez <b>Chrome</b>, collez-le dans la barre d’adresse et validez.
-            </li>
-            <li>
-              Confirmez dans <b>{handoff.label}</b>, puis revenez ici : votre <b>code Wi-Fi</b> s’affiche.
-            </li>
-          </ol>
-          <p className={styles.muted} style={{ margin: "10px 0 0", fontSize: ".8rem", lineHeight: 1.5 }}>
-            Une autre app s’ouvre (VidMate, Phoenix…) ? C’est le navigateur par défaut du téléphone :
-            passez par Chrome comme ci-dessus.
-          </p>
-          <a className={styles.textLink} href={handoff.link} style={{ display: "inline-block", marginTop: 8 }}>
-            Essayer quand même depuis cette fenêtre
+          <a
+            className={styles.primaryButton}
+            href={handoff.method === "wave" ? waveIntentHref(handoff.checkoutUrl) ?? handoff.link : handoff.link}
+            style={{ display: "block", textAlign: "center", marginBottom: 10 }}
+          >
+            Ouvrir {handoff.label}
           </a>
+          {phone ? (
+            <>
+              <a
+                className={styles.secondaryButton}
+                href={`sms:+${phone.replace(/\D/g, "")}?body=${encodeURIComponent(handoff.link)}`}
+                style={{ display: "block", textAlign: "center" }}
+              >
+                Ça ne marche pas ? M’envoyer le lien par SMS
+              </a>
+              <p className={styles.muted} style={{ margin: "8px 0 0", fontSize: ".8rem", lineHeight: 1.5 }}>
+                Envoyez le SMS à votre numéro puis touchez le lien : l’app <b>{handoff.label}</b> s’ouvre
+                directement. Votre <b>code Wi-Fi</b> s’affiche ici après le paiement.
+              </p>
+            </>
+          ) : null}
         </div>
       ) : null}
 
