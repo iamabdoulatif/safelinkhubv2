@@ -112,6 +112,10 @@ export type SaspayChargeInput = {
   description: string;
   /** Code pré-paiement (Orange CI : #144*82# option 2). */
   otp?: string;
+  /** Page où la page de paiement hébergée (Wave → PayDunya) renvoie le client
+   *  après un paiement RÉUSSI. Sans elle, il reste bloqué sur la page « statut »
+   *  de PayDunya (06/12/2026). Optionnelle pour le mobile money (docs SasPay). */
+  returnUrl?: string;
 };
 
 /**
@@ -137,6 +141,7 @@ export function buildSaspaySoftpayBody(
     },
     metadata: { reference: input.reference },
     ...(input.otp ? { otp: input.otp } : {}),
+    ...(input.returnUrl ? { return_url: input.returnUrl } : {}),
   };
 }
 

@@ -1,9 +1,14 @@
+"use client";
+
 // Injection des tags marketing (pixels & analytics) dans le site public.
 // Rendu depuis le root layout à partir des réglages superadmin. Chaque tag
-// n'est émis que si son identifiant est renseigné. `afterInteractive` charge
-// les scripts après hydratation (pas de blocage du rendu).
+// n'est émis que si son identifiant est renseigné ET que le visiteur a donné
+// son accord pour sa catégorie (bandeau cookies, components/consent) :
+//   mesure d'audience → GA4, GTM ; publicité → Meta, TikTok, AdSense.
+// `afterInteractive` charge les scripts après hydratation.
 
 import Script from "next/script";
+import { useConsent } from "@/components/consent/consent";
 import type { MarketingSettings } from "@/lib/marketing/queries";
 
 function jsString(value: string): string {
@@ -11,7 +16,14 @@ function jsString(value: string): string {
 }
 
 export default function AnalyticsScripts({ settings }: { settings: MarketingSettings }) {
-  const { metaPixelId, ga4MeasurementId, gtmId, tiktokPixelId, adsenseClientId } = settings;
+  const consent = useConsent();
+  const analytics = consent?.analytics === true;
+  const marketing = consent?.marketing === true;
+  const ga4MeasurementId = analytics ? settings.ga4MeasurementId : null;
+  const gtmId = analytics ? settings.gtmId : null;
+  const metaPixelId = marketing ? settings.metaPixelId : null;
+  const tiktokPixelId = marketing ? settings.tiktokPixelId : null;
+  const adsenseClientId = marketing ? settings.adsenseClientId : null;
 
   return (
     <>

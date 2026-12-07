@@ -348,6 +348,12 @@ export default function RegisterForm({
       >
         {pending ? t.pending : t.submit}
       </button>
+      <p className="text-center text-xs leading-5 text-ink-soft">
+        {t.legalStart}{" "}
+        <a href="/legal/terms" target="_blank" className="underline underline-offset-2">{t.legalTerms}</a>{" "}
+        {t.legalAnd}{" "}
+        <a href="/legal/privacy" target="_blank" className="underline underline-offset-2">{t.legalPrivacy}</a>.
+      </p>
     </form>
   );
 }

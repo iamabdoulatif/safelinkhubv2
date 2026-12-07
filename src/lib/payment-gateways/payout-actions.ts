@@ -6,7 +6,7 @@
 // Côté org : capacité « billing » (administrateurs). Côté approbation : superadmin.
 
 import { revalidatePath } from "next/cache";
-import { and, avg, count, desc, eq, gte, inArray, notInArray, sql, sum } from "drizzle-orm";
+import { and, avg, count, desc, eq, gte, inArray, notInArray, sum } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations, orgPayouts, users } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
@@ -293,7 +293,7 @@ export type ReviewRow = {
   createdAt: Date;
 };
 
-export async function listPayoutsForReview(): Promise<{ awaiting: ReviewRow[]; recent: ReviewRow[] } | null> {
+export async function listPayoutsForReview(): Promise<{ awaiting: ReviewRow[] } | null> {
   if (!(await requireSuperadmin())) return null;
   const db = getDb();
   const cols = {
@@ -313,12 +313,9 @@ export async function listPayoutsForReview(): Promise<{ awaiting: ReviewRow[]; r
     failureReason: orgPayouts.failureReason,
     createdAt: orgPayouts.createdAt,
   };
-  const [awaiting, recent] = await Promise.all([
-    db.select(cols).from(orgPayouts).innerJoin(organizations, eq(organizations.id, orgPayouts.orgId)).where(eq(orgPayouts.status, "awaiting_approval")).orderBy(orgPayouts.createdAt),
-    db.select(cols).from(orgPayouts).innerJoin(organizations, eq(organizations.id, orgPayouts.orgId)).where(sql`${orgPayouts.status} <> 'awaiting_approval'`).orderBy(desc(orgPayouts.createdAt)).limit(50),
-  ]);
-  const norm = (r: (typeof awaiting)[number]): ReviewRow => ({ ...r, riskReasons: r.riskReasons ?? [] });
-  return { awaiting: awaiting.map(norm), recent: recent.map(norm) };
+  // L'historique complet (paginé, filtrable) vit dans payout-history.ts.
+  const awaiting = await db.select(cols).from(orgPayouts).innerJoin(organizations, eq(organizations.id, orgPayouts.orgId)).where(eq(orgPayouts.status, "awaiting_approval")).orderBy(orgPayouts.createdAt);
+  return { awaiting: awaiting.map((r): ReviewRow => ({ ...r, riskReasons: r.riskReasons ?? [] })) };
 }
 
 export async function decidePayout(

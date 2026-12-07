@@ -287,10 +287,13 @@ export const fr = {
       blog: "Blog",
       terms: "Conditions d'utilisation",
       privacy: "Politique de confidentialité",
+      cookies: "Politique cookies",
+      cookieSettings: "Gérer les cookies",
       support: "Support",
     },
     rights: (year: number) => `© ${year} SafeLinkHub. Tous droits réservés.`,
     socials: "Réseaux sociaux",
+    legal: "Informations légales",
   },
   /* Contenu éditorial. La STRUCTURE (icône, largeur de colonne) reste dans
      content.ts ; seul le texte vit ici, dans le même ordre. Un test vérifie que
