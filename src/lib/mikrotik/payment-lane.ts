@@ -38,10 +38,9 @@ export const PAYMENT_LANE_OK_LIST = "slh-paiement-ok";
 export const PAYMENT_LANE_COMMENT = "safelinkhub-paiement";
 export const PAYMENT_LANE_SESSION = "10m";
 
-// Sondes de connectivité : tant qu'elles échouent, iOS garde la fenêtre captive
-// ouverte (et Android son avis « réseau sans internet »). Autorisées SEULEMENT
-// pour la voie de paiement — jamais dans le walled-garden, sinon le portail ne
-// « jaillit » plus (voir walled-garden.ts).
+// Sondes de connectivité iOS : tant qu'elles échouent, iOS garde la fenêtre
+// captive ouverte. Autorisées SEULEMENT pour la voie de paiement — jamais dans
+// le walled-garden, sinon le portail ne « jaillit » plus (voir walled-garden.ts).
 export const CONNECTIVITY_PROBE_HOSTS = [
   "captive.apple.com",
   "www.apple.com",
@@ -50,9 +49,33 @@ export const CONNECTIVITY_PROBE_HOSTS = [
   "www.ibook.info",
   "www.airport.us",
   "www.thinkdifferent.us",
+];
+
+// Sondes ANDROID : c'est l'inverse, elles doivent ÉCHOUER dans la voie. La
+// fenêtre « Se connecter à <Wi-Fi> » d'Android re-sonde après chaque page
+// chargée (http://…/generate_204) et SE FERME dès qu'elle reçoit 204 : le
+// client se retrouvait dans les réglages Wi-Fi en plein paiement, sans pouvoir
+// finir (vidéo du 07/12/2026). Rejetées en tête de voie : la requête HTTP par
+// son contenu (generate_204 / gen_204, sondes Google ET constructeurs), la
+// sonde HTTPS par son SNI — pas par adresse : les IP Google sont partagées
+// avec fonts.gstatic.com & co du walled-garden. Après le vrai login (ticket),
+// la voie est fermée, les sondes passent et la fenêtre se ferme normalement.
+export const ANDROID_PROBE_TLS_HOSTS = [
+  "www.google.com",
   "connectivitycheck.gstatic.com",
   "connectivitycheck.android.com",
+  "clients3.google.com",
 ];
+const ANDROID_PROBE_HTTP_CONTENT = "_204 HTTP/";
+
+/** Règles (clé, valeur) qui font échouer les sondes Android dans la voie. */
+function androidProbeRejects(): [string, string][][] {
+  const reset: [string, string][] = [["action", "reject"], ["reject-with", "tcp-reset"]];
+  return [
+    [["protocol", "tcp"], ["dst-port", "80"], ["content", ANDROID_PROBE_HTTP_CONTENT], ...reset],
+    ...ANDROID_PROBE_TLS_HOSTS.map((h): [string, string][] => [["protocol", "tcp"], ["dst-port", "443"], ["tls-host", h], ...reset]),
+  ];
+}
 
 const FORWARD_TO = "1.1.1.1";
 
@@ -86,6 +109,11 @@ export function paymentLaneScriptLines(appAddresses: string[], walledGardenList:
     `/ip firewall filter add chain=forward src-address-list="${PAYMENT_LANE_LIST}" action=reject reject-with=icmp-network-unreachable comment="${C}" place-before=([find chain=forward dynamic=no]->0)`,
     `/ip firewall filter add chain=forward src-address-list="${PAYMENT_LANE_LIST}" dst-address-list="${PAYMENT_LANE_OK_LIST}" action=accept comment="${C}" place-before=([find chain=forward dynamic=no]->0)`,
     `/ip firewall filter add chain=forward src-address-list="${PAYMENT_LANE_LIST}" dst-address-list="${walledGardenList}" action=accept comment="${C}" place-before=([find chain=forward dynamic=no]->0)`,
+    // Ajoutées en dernier → tout en tête : avant les accept (voir plus haut).
+    ...androidProbeRejects().map(
+      (rule) =>
+        `/ip firewall filter add chain=forward src-address-list="${PAYMENT_LANE_LIST}" ${rule.map(([k, v]) => `${k}="${v}"`).join(" ")} comment="${C}" place-before=([find chain=forward dynamic=no]->0)`,
+    ),
   ];
 }
 
@@ -185,13 +213,15 @@ export async function ensurePaymentLane(
   }
 
   // Pare-feu : chaque règle est posée AVANT la première règle forward
-  // statique du moment ; en ajoutant reject puis les accept, on obtient
-  // [accept walled-garden, accept sondes, reject, …règles existantes].
+  // statique du moment ; en ajoutant reject, les accept puis les rejets de
+  // sondes Android, on obtient [rejets sondes Android, accept walled-garden,
+  // accept sondes iOS, reject, …règles existantes].
   await removeByComment(client, "/ip/firewall/filter", timeoutMs);
   const rules: string[][] = [
     ["=action=reject", "=reject-with=icmp-network-unreachable"],
     [`=dst-address-list=${PAYMENT_LANE_OK_LIST}`, "=action=accept"],
     [`=dst-address-list=${walledGardenList}`, "=action=accept"],
+    ...androidProbeRejects().map((rule) => rule.map(([k, v]) => `=${k}=${v}`)),
   ];
   for (const rule of rules) {
     // « ?dynamic=false » ne matche rien par l'API : filtre côté serveur.
