@@ -20,7 +20,7 @@
 
 import { useEffect, useState } from "react";
 import type { PortalTheme } from "@/lib/portal/theme";
-import { isCaptiveBrowser, waveQrHref } from "@/lib/portal/browser-href";
+import { isCaptiveBrowser, waveIntentHref, waveQrHref } from "@/lib/portal/browser-href";
 import styles from "../PortalExperience.module.css";
 
 type Method = { id: string; label: string; logo: string };
@@ -92,6 +92,7 @@ export default function PayMethods({
   slug,
   orderId,
   theme,
+  phone = "",
   operatorsV4 = false,
   djamo = false,
   card = true,
@@ -99,6 +100,8 @@ export default function PayMethods({
   slug: string;
   orderId: string;
   theme: PortalTheme;
+  /** Numéro du client (SMS à soi-même du lien de paiement, fenêtre Wi-Fi Android). */
+  phone?: string;
   /** Orange/MTN/Moov se préparent AU TAP (GeniusPay v4 ou SasPay) : préparer
    * d'avance initierait un vrai paiement (push) pour des opérateurs non choisis. */
   operatorsV4?: boolean;
@@ -113,6 +116,14 @@ export default function PayMethods({
   const [pageUrl, setPageUrl] = useState("");
   const [copied, setCopied] = useState(false);
   const [captive, setCaptive] = useState(false);
+  // Fenêtre Wi-Fi ANDROID : elle ne lance JAMAIS d'app. Tout lien non-http
+  // (wave://, intent://…) y affiche « Le réseau… nécessite l'ouverture d'une
+  // autre application » et « Continuer quand même dans le navigateur » rouvre
+  // le PORTAIL dans le navigateur PAR DÉFAUT — VidMate, Phoenix… sur bien des
+  // Tecno/Infinix (vidéo du 07/12/2026). On guide donc vers Chrome nous-mêmes,
+  // ou vers le lien reçu par SMS (lien d'app vérifié : Wave s'ouvre direct).
+  const [androidCaptive, setAndroidCaptive] = useState(false);
+  const [handoff, setHandoff] = useState<{ method: string; label: string; link: string; checkoutUrl: string; orderId: string } | null>(null);
 
   // Wave préparé d'avance (fenêtre captive) : la tuile devient un VRAI lien
   // qr.pay.wave.com — voir /api/portal/[slug]/wave-prepare.
@@ -147,6 +158,7 @@ export default function PayMethods({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPageUrl(url);
     setCaptive(inCaptive);
+    setAndroidCaptive(inCaptive && /Android/i.test(ua));
     if (!inCaptive) return;
     // Retour du rechargement ci-dessous : paiement Wave déjà préparé et voie
     // ouverte — la tuile est un lien tout de suite, sans nouvelle préparation.
@@ -290,7 +302,9 @@ export default function PayMethods({
       const r = await fetch(`/api/portal/${encodeURIComponent(slug)}/wave-prepare`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId, method, theme, captive: false }),
+        // android : Orange reste chez SasPay (code #144*82# composé via tel:,
+        // seul moyen sans app depuis la fenêtre Wi-Fi Android).
+        body: JSON.stringify({ orderId, method, theme, captive: false, android: androidCaptive }),
       });
       const d = (await r.json()) as { orderId?: string; checkoutUrl?: string | null; action?: V4Action | null };
       if (r.ok && d.orderId && (d.checkoutUrl || d.action)) {
@@ -364,7 +378,7 @@ export default function PayMethods({
         ? await fetch(`/api/portal/${encodeURIComponent(slug)}/pay`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ orderId: panel.orderId, method: panel.method, theme, otp, captive: false }),
+            body: JSON.stringify({ orderId: panel.orderId, method: panel.method, theme, otp, captive: false, android: androidCaptive }),
           })
         : await fetch(`/api/portal/${encodeURIComponent(slug)}/pay-otp`, {
             method: "POST",
@@ -496,7 +510,9 @@ export default function PayMethods({
   // (ligne Wave = lien qr.pay.wave.com) part vers Chrome puis l'app Wave ;
   // un changement de <select> suivi d'une navigation reste dans la fenêtre.
   const chosen = METHODS.find((m) => m.id === busy) ?? (waveLaunched ? METHODS[0] : null);
-  const triggerLabel = waveLaunched
+  const triggerLabel = handoff
+    ? `${handoff.label} — voir ci-dessous`
+    : waveLaunched
     ? "Wave ouvert…"
     : chosen
       ? `${chosen.label} — ouverture…`
@@ -651,7 +667,19 @@ export default function PayMethods({
               // puis qr.pay.wave.com ouvre l'app Wave.
               return (
                 <li key={m.id} role="option" aria-selected={false}>
-                  <a href={waveLink} className={styles.selectOption} onClick={() => { onWaveLinkTap(); setMenuOpen(false); }}>
+                  <a
+                    href={androidCaptive ? (waveIntentHref(wavePrep!.checkoutUrl) ?? waveLink) : waveLink}
+                    className={styles.selectOption}
+                    onClick={() => {
+                      onWaveLinkTap();
+                      setMenuOpen(false);
+                      // Android : l'intent ouvre l'app Wave de force ; si la
+                      // fenêtre Wi-Fi la refuse, le guide reste au retour.
+                      if (androidCaptive && wavePrep) {
+                        setHandoff({ method: "wave", label: "Wave", link: waveLink, checkoutUrl: wavePrep.checkoutUrl, orderId: wavePrep.orderId });
+                      }
+                    }}
+                  >
                     {optionContent(m, m.label, true)}
                   </a>
                 </li>
@@ -696,7 +724,13 @@ export default function PayMethods({
                     <a
                       href={link}
                       className={styles.selectOption}
-                      onClick={() => { setOpLaunched({ orderId: op.orderId, checkoutUrl: link }); setMenuOpen(false); }}
+                      onClick={() => {
+                        setOpLaunched({ orderId: op.orderId, checkoutUrl: link });
+                        setMenuOpen(false);
+                        if (androidCaptive && /^https:/i.test(link)) {
+                          setHandoff({ method: m.id, label: m.label, link, checkoutUrl: link, orderId: op.orderId });
+                        }
+                      }}
                     >
                       {optionContent(m, op.action?.kind === "app" ? `Ouvrir l’app ${m.label}` : m.label, false)}
                     </a>
@@ -754,6 +788,42 @@ export default function PayMethods({
             );
           })}
         </ul>
+      ) : null}
+
+      {handoff ? (
+        // Fenêtre Wi-Fi Android : aucune app ne s'y ouvre (code AOSP). Deux
+        // sorties : « Continuer dans le navigateur » (→ /portal/resume, qui
+        // relance l'app), ou le lien envoyé par SMS à soi-même — touché dans
+        // Messages, Android l'ouvre dans l'app (liens d'app vérifiés), quel
+        // que soit le navigateur par défaut (VidMate, Phoenix…).
+        <div className={styles.notice} role="status" style={{ marginTop: 12 }}>
+          <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>
+            Android interdit à la fenêtre Wi-Fi d’ouvrir l’app <b>{handoff.label}</b>. Sur le message
+            d’Android, touchez <b>« Continuer dans le navigateur »</b> : {handoff.label} s’ouvre ensuite.
+          </p>
+          <a
+            className={styles.primaryButton}
+            href={handoff.method === "wave" ? waveIntentHref(handoff.checkoutUrl) ?? handoff.link : handoff.link}
+            style={{ display: "block", textAlign: "center", marginBottom: 10 }}
+          >
+            Ouvrir {handoff.label}
+          </a>
+          {phone ? (
+            <>
+              <a
+                className={styles.secondaryButton}
+                href={`sms:+${phone.replace(/\D/g, "")}?body=${encodeURIComponent(handoff.link)}`}
+                style={{ display: "block", textAlign: "center" }}
+              >
+                Ça ne marche pas ? M’envoyer le lien par SMS
+              </a>
+              <p className={styles.muted} style={{ margin: "8px 0 0", fontSize: ".8rem", lineHeight: 1.5 }}>
+                Envoyez le SMS à votre numéro puis touchez le lien : l’app <b>{handoff.label}</b> s’ouvre
+                directement. Votre <b>code Wi-Fi</b> s’affiche ici après le paiement.
+              </p>
+            </>
+          ) : null}
+        </div>
       ) : null}
 
       {busy && !waveLaunched ? (

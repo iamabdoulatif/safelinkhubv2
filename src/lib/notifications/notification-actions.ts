@@ -7,8 +7,7 @@ import { getDb } from "@/lib/db";
 import { organizations } from "@/lib/db/schema";
 import { requireCapability } from "@/lib/auth/session";
 import { sendOrgSms } from "@/lib/sms/send";
-import { sendWhatsappCloud } from "./whatsapp-broadcast";
-import { getNotificationPrefs, isWhatsappAlertsAvailable } from "./notification-delivery";
+import { getNotificationPrefs, isWhatsappAlertsAvailable, sendWhatsappAlert } from "./notification-delivery";
 import { parseNotificationForm } from "./notification-prefs";
 
 const PAGE = "/admin/settings/notifications";
@@ -38,7 +37,7 @@ export async function sendTestAlert(): Promise<void> {
   const sms = await sendOrgSms({ orgId: session!.orgId, to: phone!, content: text }).catch(() => ({ ok: false, error: "envoi impossible" }));
   const parts = [sms.ok ? "SMS envoyé" : `SMS non envoyé (${sms.error ?? "erreur"})`];
   if (isWhatsappAlertsAvailable()) {
-    const wa = await sendWhatsappCloud(phone!, text);
+    const wa = await sendWhatsappAlert(phone!, text);
     parts.push(wa.ok ? "WhatsApp envoyé" : `WhatsApp non envoyé (${wa.error ?? "erreur"})`);
   }
   back({ test: parts.join(" · ") });

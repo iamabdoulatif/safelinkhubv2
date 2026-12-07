@@ -34,5 +34,5 @@ export default function PayGate({
   if (!collected) {
     return <CustomerForm slug={slug} orderId={orderId} phone={phone} onDone={() => setCollected(true)} />;
   }
-  return <PayMethods slug={slug} orderId={orderId} theme={theme} operatorsV4={operatorsV4} djamo={djamo} card={card} />;
+  return <PayMethods slug={slug} orderId={orderId} theme={theme} phone={phone} operatorsV4={operatorsV4} djamo={djamo} card={card} />;
 }

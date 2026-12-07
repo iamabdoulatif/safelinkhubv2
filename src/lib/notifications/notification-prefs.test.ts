@@ -29,3 +29,11 @@ test("SMS coché sans numéro valide → refusé", () => {
   assert.ok(parseNotificationForm(fd).error);
   assert.equal(normalizeAlertPhone("00225 0700000000"), "2250700000000");
 });
+
+test("toWhatsappAlertParam : sans préfixe, sur une ligne, borné", async () => {
+  const { toWhatsappAlertParam } = await import("./notification-prefs");
+  assert.equal(toWhatsappAlertParam("SafeLinkHub : R1 est hors ligne."), "R1 est hors ligne.");
+  assert.equal(toWhatsappAlertParam("SafeLinkHub — Retrait versé."), "Retrait versé.");
+  assert.equal(toWhatsappAlertParam("a\n\tb      c"), "a b c");
+  assert.equal(toWhatsappAlertParam("x".repeat(2000)).length, 900);
+});

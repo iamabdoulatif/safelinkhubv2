@@ -37,3 +37,15 @@ export function waveQrHref(checkoutUrl: string): string | null {
     return null;
   }
 }
+
+/** Lien Android qui FORCE l'app Wave (package explicite) sur le checkout
+ * qr.pay.wave.com, repli Play Store/page Wave si l'app manque. Ouvre l'app
+ * depuis Chrome et depuis la fenêtre Wi-Fi quand Android l'affiche dans un
+ * onglet Chrome ; la fenêtre Wi-Fi « WebView » refuse toute app (Android).
+ * null si ce n'est pas un checkout Wave. */
+export function waveIntentHref(checkoutUrl: string): string | null {
+  const qr = waveQrHref(checkoutUrl);
+  if (!qr) return null;
+  const u = new URL(qr);
+  return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.wave.personal;S.browser_fallback_url=${encodeURIComponent(qr)};end`;
+}

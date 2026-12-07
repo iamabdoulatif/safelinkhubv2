@@ -7,7 +7,7 @@ import { getDb } from "@/lib/db";
 import { organizations } from "@/lib/db/schema";
 import { sendOrgSms } from "@/lib/sms/send";
 import { sendWhatsappCloud } from "./whatsapp-broadcast";
-import { normalizeNotificationPrefs, type AlertKey, type NotificationPrefs } from "./notification-prefs";
+import { normalizeNotificationPrefs, toWhatsappAlertParam, type AlertKey, type NotificationPrefs } from "./notification-prefs";
 
 export async function getNotificationPrefs(orgId: string): Promise<NotificationPrefs> {
   try {
@@ -27,9 +27,18 @@ export async function wantsAlertEmail(orgId: string, alert: AlertKey): Promise<b
   return (await getNotificationPrefs(orgId)).alerts[alert].email;
 }
 
-/** WhatsApp n'est proposé que si l'API WhatsApp Cloud de la plateforme est configurée. */
+/**
+ * WhatsApp n'est proposé que si l'API WhatsApp Cloud de la plateforme est
+ * configurée ET qu'un modèle d'alerte approuvé par Meta est déclaré : hors de
+ * la fenêtre de 24 h (le client ne nous a pas écrit), Meta refuse le texte libre.
+ */
 export function isWhatsappAlertsAvailable(): boolean {
-  return Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_ID);
+  return Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_ID && process.env.WHATSAPP_ALERT_TEMPLATE);
+}
+
+/** Alerte WhatsApp via le modèle WHATSAPP_ALERT_TEMPLATE (corps « … {{1}} … »). */
+export function sendWhatsappAlert(phone: string, text: string) {
+  return sendWhatsappCloud(phone, toWhatsappAlertParam(text), { template: process.env.WHATSAPP_ALERT_TEMPLATE });
 }
 
 /** Envoie le texte court de l'alerte par SMS (passerelle de l'org) et/ou WhatsApp, selon les préférences. */
@@ -41,7 +50,7 @@ export async function sendAlertExtras(orgId: string, alert: AlertKey, text: stri
     const phone = prefs.phone;
     await Promise.all([
       want.sms ? sendOrgSms({ orgId, to: phone, content: text }).catch(() => null) : null,
-      want.whatsapp && isWhatsappAlertsAvailable() ? sendWhatsappCloud(phone, text).catch(() => null) : null,
+      want.whatsapp && isWhatsappAlertsAvailable() ? sendWhatsappAlert(phone, text).catch(() => null) : null,
     ]);
   } catch {
     // best-effort
