@@ -49,11 +49,11 @@ test("vue par moyen : ce que voit le client selon la zone", () => {
   assert.deepEqual(portalRoute("saspay", "wave", both, true), { via: "saspay", experience: "app" });
   assert.deepEqual(portalRoute("saspay", "orange_money", both, true), { via: "genius_pay", experience: "app" });
   assert.deepEqual(portalRoute("saspay", "orange_money", set("saspay"), false), { via: "saspay", experience: "code" });
-  assert.deepEqual(portalRoute("saspay", "mtn_money", both, true), { via: "genius_pay", experience: "web" });
+  assert.deepEqual(portalRoute("saspay", "mtn_money", both, true), { via: "genius_pay", experience: "push" });
   assert.deepEqual(portalRoute("saspay", "mtn_money", set("saspay"), true), { via: "saspay", experience: "push" });
   assert.deepEqual(portalRoute("saspay", "card", both, true), { via: "genius_pay", experience: "card" });
   assert.deepEqual(portalRoute("saspay", "card", set("saspay"), false), { via: "saspay", experience: "none" });
-  assert.deepEqual(portalRoute("genius_pay", "mtn_money", both, true), { via: "genius_pay", experience: "web" });
+  assert.deepEqual(portalRoute("genius_pay", "mtn_money", both, true), { via: "genius_pay", experience: "push" });
   assert.deepEqual(portalRoute("genius_pay", "djamo", set("genius_pay"), false), { via: "genius_pay", experience: "none" });
   assert.deepEqual(portalRoute(null, "wave", set(), false), { via: null, experience: "none" });
 });

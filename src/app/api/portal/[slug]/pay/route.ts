@@ -17,6 +17,7 @@ import { preselectPaiementPro } from "@/lib/payment-gateways/paiementpro";
 import { availablePortalGateways, operatorGoesToGenius, resolvePortalGateway } from "@/lib/portal/router-gateway";
 import {
   V4_PORTAL_METHODS,
+  V4_PORTAL_PROVIDER,
   getOrgGeniusV4Key,
   getOrgSalesToPayout,
   initiateV4Payment,
@@ -128,7 +129,10 @@ export async function POST(
   // ou code #144*82# pour Orange — infaisable depuis la fenêtre Wi-Fi iPhone).
   // En zone SasPay, ces opérateurs passent donc par Genius Pay s'il est actif
   // (lien vers l'app de l'opérateur) ; SasPay garde Wave.
-  const operatorViaGenius = operatorGoesToGenius(gateway, methodRaw, await availablePortalGateways(org.id), body.android === true);
+  // viaSaspay : repli après un refus Genius Pay ; otp : code Orange renvoyé à SasPay.
+  const viaSaspay = body.viaSaspay === true || String(body.otp ?? "").trim() !== "";
+  const operatorViaGenius =
+    !viaSaspay && operatorGoesToGenius(gateway, methodRaw, await availablePortalGateways(org.id), body.android === true);
   const saspayCreds =
     gateway === "saspay" && !operatorViaGenius ? await getOrgSaspayCreds(org.id) : null;
   if (saspayCreds) {
@@ -262,17 +266,9 @@ export async function POST(
       metadata: { orderId: order.id, slug, kind: "portal" },
       ...((await getOrgSalesToPayout(org.id)) ? { purpose: "payout" as const } : {}),
     };
-    // MTN : PawaPay FORCÉ. Le choix auto de GeniusPay (Paystack) renvoie une page
-    // web qui échoue (MOSQUEE-ADJA, 08/12/2026) ; PawaPay envoie la demande de
-    // code PIN au téléphone → le portail ouvre l'app MoMo. Refusé → choix auto.
-    let v4 = await initiateV4Payment(
-      v4Key,
-      methodRaw === "mtn_money" ? { ...v4Input, provider: "pawapay" } : v4Input,
-    );
-    if (!v4.ok && methodRaw === "mtn_money") {
-      console.error(JSON.stringify({ level: "warn", msg: "portal v4 pawapay refused, auto provider", orderId: order.id, error: v4.error }));
-      v4 = await initiateV4Payment(v4Key, v4Input);
-    }
+    // Prestataire forcé par opérateur (V4_PORTAL_PROVIDER) : jamais Paystack.
+    const provider = V4_PORTAL_PROVIDER[methodRaw];
+    const v4 = await initiateV4Payment(v4Key, provider ? { ...v4Input, provider } : v4Input);
     if (v4.ok) {
       const [updated] = await db
         .update(portalOrders)
@@ -306,6 +302,18 @@ export async function POST(
       .update(portalOrders)
       .set({ status: "pending", claimedAt: null })
       .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")));
+    // Zone « Auto » (SasPay + Genius Pay) : Genius Pay refuse → SasPay (push sur
+    // le téléphone, le portail ouvre l'app) plutôt que le checkout v1/Paystack.
+    if (gateway === "saspay" && !viaSaspay && saspayNetwork(methodRaw)) {
+      return POST(
+        new Request(request.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...body, viaSaspay: true }),
+        }),
+        { params: Promise.resolve({ slug }) },
+      );
+    }
   }
 
   const creds = await getOrgGeniusCreds(org.id);
@@ -380,7 +388,9 @@ export async function POST(
   // Passerelle forcée refusée → repli sur le checkout HÉBERGÉ GeniusPay (le
   // client y choisit son opérateur). Wave reste en direct : son repli hébergé
   // part sur Paystack, cassé.
-  if (!payment.ok && paymentMethod && paymentMethod !== "wave") {
+  // MTN exclu : le checkout hébergé l'envoie chez Paystack (« unable to process
+  // transaction ») — jamais de Paystack au portail captif.
+  if (!payment.ok && paymentMethod && paymentMethod !== "wave" && methodRaw !== "mtn_money") {
     console.error(
       JSON.stringify({
         level: "warn",

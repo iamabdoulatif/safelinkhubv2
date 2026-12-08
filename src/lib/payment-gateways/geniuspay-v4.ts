@@ -27,6 +27,19 @@ const BASE_URL = "https://api.geniuspay.ci/v2";
 // vérifié par une charge test de 200 F le 06/12/2026.
 export const V4_PORTAL_METHODS = new Set(["orange_money", "mtn_money", "moov_money", "djamo"]);
 
+/** Prestataire FORCÉ par opérateur au portail captif : JAMAIS Paystack (choix
+ *  auto de GeniusPay pour MTN → « unable to process transaction », 08/12/2026).
+ *  PawaPay (MTN) et PAL (Moov) envoient la demande au téléphone → le portail
+ *  ouvre l'app ; Orange Money Direct = page Orange (code #144*82#). */
+export const V4_PORTAL_PROVIDER: Record<string, string> = {
+  mtn_money: "pawapay",
+  moov_money: "pal",
+  orange_money: "orange_money",
+};
+
+/** Prestataires qui poussent la demande sur le téléphone (exigent le numéro). */
+const PUSH_PROVIDERS = new Set(["pawapay", "pal"]);
+
 /** Clé v4 (Bearer) de l'org si GeniusPay est activé et la clé renseignée, sinon null. */
 export async function getOrgGeniusV4Key(orgId: string): Promise<string | null> {
   const [row] = await getDb()
@@ -147,9 +160,9 @@ export function parseV4Initiate(json: Record<string, unknown>): V4Initiated | nu
   let action: V4NextAction;
   if (d.otp_required === true || status === "awaiting_otp") {
     action = { kind: "otp", instructions: str(d.otp_instructions) ?? DEFAULT_OTP_INSTRUCTIONS };
-  } else if (str(d.provider) === "pawapay") {
-    // PawaPay : la demande de code PIN part DIRECTEMENT au téléphone ; sa page
-    // d'attente ne sert à rien — le portail affiche la consigne et ouvre l'app.
+  } else if (PUSH_PROVIDERS.has(str(d.provider) ?? "")) {
+    // PawaPay / PAL : la demande de code PIN part DIRECTEMENT au téléphone ; leur
+    // page d'attente reste en repli — le portail affiche la consigne et ouvre l'app.
     action = { kind: "push" };
   } else if (deepLink) {
     action = { kind: "app", url: deepLink };
