@@ -92,8 +92,16 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
   {
     group: "Djamo",
     description:
-      "Paiement Djamo via GeniusPay : lien universel p.djamo.com qui ouvre l'app Djamo (iPhone et Android).",
-    hosts: ["djamo.com", "*.djamo.com"],
+      "Paiement Djamo via GeniusPay : lien universel p.djamo.com qui ouvre l'app Djamo (iPhone et Android). L'API de l'app vit sur *.djamo.io (apiv2-/authv2-/atlas-production-civ, relevés au DNS de MOSQUEE-ADJA le 08/12/2026) — sans elle, l'app ouverte depuis le portail affiche une erreur. Serveurs NOMMÉS en plus des jokers : ouverts par adresse dès l'installation.",
+    hosts: [
+      "djamo.com",
+      "*.djamo.com",
+      "djamo.io",
+      "apiv2-production-civ.djamo.io",
+      "authv2-production-civ.djamo.io",
+      "atlas-production-civ.djamo.io",
+      "*.djamo.io",
+    ],
   },
   {
     group: "Wave",

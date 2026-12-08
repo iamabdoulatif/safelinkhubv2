@@ -7,6 +7,14 @@ test("app MoMo : son API *.momo.africa est autorisée avant connexion (sinon « 
   assert.ok(wildcardDomains().includes("momo.africa"));
 });
 
+test("app Djamo : son API *.djamo.io est autorisée avant connexion (sinon erreur à l'ouverture)", () => {
+  assert.ok(wildcardDomains().includes("djamo.io"));
+  const hosts = walledGardenHosts("safelinkhub.io");
+  for (const h of ["apiv2-production-civ.djamo.io", "authv2-production-civ.djamo.io", "atlas-production-civ.djamo.io"]) {
+    assert.ok(hosts.includes(h), h);
+  }
+});
+
 test("app Moov Money : ses serveurs *.greenpayci.com sont autorisés avant connexion", () => {
   assert.ok(PAYMENT_WALLED_GARDEN_HOSTS.includes("*.greenpayci.com"));
   assert.ok(wildcardDomains().includes("greenpayci.com"));
