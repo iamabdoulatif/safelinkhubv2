@@ -35,7 +35,14 @@ type V4Action =
   // resubmit : SasPay Orange — le code se transmet en RAPPELANT /pay (la
   // charge n'existe pas encore), pas via /pay-otp. dial : code USSD à composer.
   | { kind: "otp"; instructions: string; dial?: string; resubmit?: boolean }
-  | { kind: "push" };
+  // url : page de l'agrégateur (PawaPay, PAL…) gardée en repli.
+  | { kind: "push"; url?: string };
+
+/** Push + page de l'agrégateur en repli (fallbackUrl de /pay). */
+function withFallback(action: V4Action | null | undefined, fallbackUrl: string | null | undefined): V4Action | null {
+  if (action?.kind === "push" && fallbackUrl && /^https:\/\//i.test(fallbackUrl)) return { kind: "push", url: fallbackUrl };
+  return action ?? null;
+}
 
 type OpPrep = { orderId: string; checkoutUrl: string | null; action: V4Action | null };
 
@@ -390,6 +397,7 @@ export default function PayMethods({
       const d = (await r.json()) as {
         orderId?: string;
         checkoutUrl?: string | null;
+        fallbackUrl?: string | null;
         action?: V4Action | null;
         error?: string;
         phoneMismatch?: boolean;
@@ -400,7 +408,7 @@ export default function PayMethods({
         return;
       }
       if (r.ok && d.orderId && (d.checkoutUrl || d.action)) {
-        const prep: OpPrep = { orderId: d.orderId, checkoutUrl: d.checkoutUrl ?? null, action: d.action ?? null };
+        const prep: OpPrep = { orderId: d.orderId, checkoutUrl: d.checkoutUrl ?? null, action: withFallback(d.action, d.fallbackUrl) };
         setOpPreps((prev) => ({ ...prev, [method]: prep }));
         // OTP / push : rien à toucher — la consigne s'affiche tout de suite.
         if (!prep.checkoutUrl && prep.action && !opts.auto) {
@@ -523,6 +531,7 @@ export default function PayMethods({
         error: "Le service de paiement ne répond pas. Réessayez dans un instant.",
       }))) as {
         checkoutUrl?: string | null;
+        fallbackUrl?: string | null;
         action?: V4Action | null;
         error?: string;
         lane?: boolean;
@@ -543,7 +552,7 @@ export default function PayMethods({
       if (!data.checkoutUrl && data.action) {
         if (win && !win.closed) win.close();
         setBusy(null);
-        setPanel({ orderId, method, action: data.action });
+        setPanel({ orderId, method, action: withFallback(data.action, data.fallbackUrl) ?? data.action });
         return;
       }
       if (!data.checkoutUrl) throw new Error("Paiement impossible. Réessayez.");
@@ -909,6 +918,12 @@ export default function PayMethods({
                     ) : null}
                     <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
                       Rien ne s’affiche ? Vérifiez que le numéro est bien celui de votre compte {label}.
+                      {panel.action.kind === "push" && panel.action.url ? (
+                        <>
+                          {" "}
+                          <a href={panel.action.url}>Ouvrir la page de paiement</a>
+                        </>
+                      ) : null}
                       {app ? (
                         <>
                           {" "}

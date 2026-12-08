@@ -53,10 +53,14 @@ test("sans app : code USSD mis en avant, repli #sans-app", async () => {
 // 08/12/2026 : MTN via GeniusPay partait sur une page Paystack qui échoue →
 // PawaPay forcé (demande au téléphone, app MoMo ouverte) ; Orange sur Android
 // (Chrome) : panneau guidé #144*82# / app Orange avant la page Orange.
-test("MTN : PawaPay forcé, choix auto en repli", async () => {
+test("Auto : prestataire forcé sans Paystack, repli SasPay, pas de checkout hébergé pour MTN", async () => {
   const route = await read("src/app/api/portal/[slug]/pay/route.ts");
-  assert.match(route, /methodRaw === "mtn_money" \? \{ \.\.\.v4Input, provider: "pawapay" \} : v4Input/);
-  assert.match(route, /v4 = await initiateV4Payment\(v4Key, v4Input\);/);
+  assert.match(route, /const provider = V4_PORTAL_PROVIDER\[methodRaw\];/);
+  assert.match(route, /if \(gateway === "saspay" && !viaSaspay && saspayNetwork\(methodRaw\)\)/);
+  assert.match(route, /body: JSON\.stringify\(\{ \.\.\.body, viaSaspay: true \}\)/);
+  assert.match(route, /paymentMethod !== "wave" && methodRaw !== "mtn_money"/);
+  const src = await read("src/app/portal/pay/PayMethods.tsx");
+  assert.match(src, /Ouvrir la page de paiement/);
 });
 
 test("Orange Android (Chrome) : composer #144*82#, ouvrir l'app Orange, puis payer", async () => {
