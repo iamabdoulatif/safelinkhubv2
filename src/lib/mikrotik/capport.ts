@@ -24,6 +24,35 @@ export function capportHub(tunnelIp: string | null | undefined): string | null {
 export type CapportNetwork = { id: string; address: string; dhcpOption: string };
 export type CapportTagged = { path: string; id: string };
 
+/**
+ * Adresse que les téléphones joignent (DNS de l'API). Le hub, sauf s'il tombe
+ * DANS un réseau du hotspot (MAMBA-WIFI : 10.0.0.0/8 contient 10.66.0.1) : les
+ * clients le croiraient sur le lien local et l'appelleraient par ARP, sans
+ * passer par le routeur. On annonce alors une adresse hors réseau, que le
+ * routeur redirige vers le hub.
+ */
+export const CAPPORT_FRONT_FALLBACK = "172.31.255.253";
+
+function ipToInt(ip: string): number | null {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip.trim());
+  return m ? m.slice(1, 5).reduce((acc, o) => (acc << 8) | Number(o), 0) >>> 0 : null;
+}
+
+/** `ip` est-elle dans `cidr` (ex. 10.66.0.1 dans 10.0.0.0/8) ? */
+export function cidrContains(cidr: string, ip: string): boolean {
+  const [net, b] = cidr.split("/");
+  const bits = Number(b);
+  const n = ipToInt(net ?? "");
+  const x = ipToInt(ip);
+  if (n === null || x === null || !Number.isInteger(bits) || bits < 0 || bits > 32) return false;
+  const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
+  return ((n & mask) >>> 0) === ((x & mask) >>> 0);
+}
+
+export function capportFront(hub: string, networks: { address: string }[]): string {
+  return networks.some((n) => cidrContains(n.address, hub)) ? CAPPORT_FRONT_FALLBACK : hub;
+}
+
 export type CapportState = {
   hub: string;
   /** Option DHCP 114 déjà déclarée (son .id), sinon null. */
@@ -39,7 +68,7 @@ export type CapportStep = { label: string; words: string[] };
 const optionsOf = (n: CapportNetwork) =>
   n.dhcpOption.split(",").map((o) => o.trim()).filter(Boolean);
 
-/** Actif = option posée sur tous les réseaux du hotspot + les 6 entrées en place. */
+/** Actif = option posée sur tous les réseaux du hotspot + les entrées en place (6 pour le pilote, 7 depuis). */
 export function capportActive(s: CapportState): boolean {
   return (
     Boolean(s.optionId) &&
@@ -60,6 +89,7 @@ const removeTagged = (s: CapportState): CapportStep[] =>
 export function buildCapportEnablePlan(s: CapportState): CapportStep[] {
   const c = `=comment=${CAPPORT_COMMENT}`;
   const hub = s.hub;
+  const front = capportFront(hub, s.networks);
   const steps: CapportStep[] = removeTagged(s);
   if (!s.optionId) {
     steps.push({
@@ -79,13 +109,13 @@ export function buildCapportEnablePlan(s: CapportState): CapportStep[] {
     label,
     words: [
       "/ip/firewall/nat/add", "=chain=dstnat", "=action=dst-nat", `=to-addresses=${hub}`, `=to-ports=${port}`,
-      "=protocol=tcp", `=dst-address=${hub}`, "=dst-port=443", ...extra, c,
+      "=protocol=tcp", `=dst-address=${front}`, "=dst-port=443", ...extra, c,
     ],
   });
   steps.push(
     {
-      label: `DNS ${CAPPORT_HOST} → ${hub}`,
-      words: ["/ip/dns/static/add", `=name=${CAPPORT_HOST}`, "=type=A", `=address=${hub}`, "=ttl=1m", c],
+      label: `DNS ${CAPPORT_HOST} → ${front}`,
+      words: ["/ip/dns/static/add", `=name=${CAPPORT_HOST}`, "=type=A", `=address=${front}`, "=ttl=1m", c],
     },
     nat(18445, ["=src-address-list=slh-paiement"], "Voie de paiement → 18445"),
     nat(18443, ["=hotspot=!auth"], "Client non connecté → 18443"),
@@ -97,8 +127,15 @@ export function buildCapportEnablePlan(s: CapportState): CapportStep[] {
         `=dst-address=${hub}`, "=dst-port=18443-18445", c,
       ],
     },
+    // Deux exceptions : avant NAT (front:443), sinon un hotspot en login HTTPS
+    // redirige le 443 du non-connecté vers sa propre page (HSPT-KANI) ; après
+    // NAT (hub:18443) pour le filtre du hotspot.
     {
-      label: "Walled-garden : API joignable avant connexion",
+      label: "Walled-garden : API joignable avant connexion (443)",
+      words: ["/ip/hotspot/walled-garden/ip/add", `=dst-address=${front}`, "=protocol=tcp", "=dst-port=443", "=action=accept", c],
+    },
+    {
+      label: "Walled-garden : API joignable avant connexion (18443)",
       words: ["/ip/hotspot/walled-garden/ip/add", `=dst-address=${hub}`, "=protocol=tcp", "=dst-port=18443", "=action=accept", c],
     },
   );
