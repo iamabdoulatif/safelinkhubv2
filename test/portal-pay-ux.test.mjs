@@ -33,7 +33,9 @@ test("échec SasPay : motif de l'opérateur affiché, pas « échoué ou annulé
 // le bouton « Ouvrir MoMo app » est le bouton principal (vrai tap).
 test("push : bouton principal pour ouvrir l'app de l'opérateur", async () => {
   const src = await read("src/app/portal/pay/PayMethods.tsx");
-  assert.match(src, /className=\{styles\.primaryButton\}\s*href=\{appLaunchHref\(app, noAppUrl\(\)\)\}/);
+  assert.match(src, /className=\{appFirst \? styles\.primaryButton : styles\.secondaryButton\}\s*href=\{appLaunchHref\(app, noAppUrl\(\)\)\}/);
+  // Le bouton ne disparaît jamais : « app absente » ne change que l'ordre.
+  assert.match(src, /const canOpenApp = Boolean\(app\) && android && !androidCaptive;/);
   assert.match(src, />\s*Ouvrir \{app\.app\}\s*</);
 });
 

@@ -80,9 +80,12 @@ function isIosDevice(): boolean {
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 }
 
-/** Repli de l'intent d'app : même page (pas de rechargement), ancre #sans-app. */
-function noAppUrl(): string {
-  return `${window.location.href.split("#")[0]}#sans-app`;
+/** Repli de l'intent d'app : même page (pas de rechargement), ancre #sans-app.
+ *  `auto` : ouverture SANS tap. Chrome la bloque quand la passerelle a tardé
+ *  (> ~5 s sans geste) et suit alors le repli — ce n'est PAS « app absente » :
+ *  ancre neutre, sinon le bouton « Ouvrir l'app » disparaissait (08/12/2026). */
+function noAppUrl(auto = false): string {
+  return `${window.location.href.split("#")[0]}#${auto ? "ouvrir-app" : "sans-app"}`;
 }
 
 /** Sous-titre de chaque moyen : ce qui va se passer au tap. */
@@ -268,7 +271,7 @@ export default function PayMethods({
     const app = OPERATOR_APPS[panel.method];
     if (!app || !android || androidCaptive || pushAppLaunched.current === panel.orderId) return;
     pushAppLaunched.current = panel.orderId;
-    window.location.href = appLaunchHref(app, noAppUrl());
+    window.location.href = appLaunchHref(app, noAppUrl(true));
   }, [panel, android, androidCaptive]);
   useEffect(() => {
     const onHash = () => { if (window.location.hash === "#sans-app") setNoApp(true); };
@@ -801,7 +804,10 @@ export default function PayMethods({
                 const label = METHODS.find((x) => x.id === panel.method)?.label ?? "";
                 const app = OPERATOR_APPS[panel.method];
                 // L'app ne s'ouvre que dans Chrome Android (pas la fenêtre Wi-Fi).
-                const canOpenApp = Boolean(app) && android && !androidCaptive && !noApp;
+                // Le bouton reste TOUJOURS là : « app absente » (#sans-app) ne fait
+                // que passer le code USSD en principal.
+                const canOpenApp = Boolean(app) && android && !androidCaptive;
+                const appFirst = canOpenApp && !noApp;
                 return (
                   <>
                     {/* Peu de mots, des pictos : clients souvent peu lettrés. */}
@@ -814,7 +820,7 @@ export default function PayMethods({
                       // Vrai tap : l'ouverture auto est bloquée par Chrome quand la
                       // passerelle tarde (> ~5 s). App absente → repli #sans-app.
                       <a
-                        className={styles.primaryButton}
+                        className={appFirst ? styles.primaryButton : styles.secondaryButton}
                         href={appLaunchHref(app, noAppUrl())}
                         style={{ display: "block", textAlign: "center", marginBottom: 8 }}
                       >
@@ -843,7 +849,7 @@ export default function PayMethods({
                       ) : (
                         <>
                           <a
-                            className={canOpenApp ? styles.secondaryButton : styles.primaryButton}
+                            className={appFirst ? styles.secondaryButton : styles.primaryButton}
                             href={ussdHref(app.ussd)}
                             style={{ display: "block", textAlign: "center", marginBottom: 6 }}
                           >
