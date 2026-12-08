@@ -61,9 +61,12 @@ export function appLaunchHref(app: OperatorApp, fallbackUrl?: string): string {
 // com.orange.ci.orangeetmoi (Max it CI, iOS) sur « */mpayment/abstract/* » ;
 // assetlinks.json → com.orange.myorange.oci (Max it CI, Android). Touchée, la
 // page ouvre Max it SUR le paiement ; sans l'app, la page web Orange.
+// Djamo (lien GeniusPay p.djamo.com/payment-link) : AASA → 8WKF8J5LV3.com.djamo.app
+// sur « /* », assetlinks → com.djamo.app (relevé le 08/12/2026).
 // MTN : aucun lien iOS (AASA de mtnmymomo.onelink.me vide, OneLink → App Store).
 const APP_PAY_PAGES: Record<string, RegExp> = {
   orange_money: /^https:\/\/mpayment\.orange-money\.com\/[^/?#]+\/mpayment\/abstract\//i,
+  djamo: /^https:\/\/p\.djamo\.com\//i,
 };
 
 export function isAppPayPage(method: string, url: string): boolean {

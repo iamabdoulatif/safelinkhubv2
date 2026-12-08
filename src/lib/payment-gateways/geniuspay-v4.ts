@@ -27,14 +27,18 @@ const BASE_URL = "https://api.geniuspay.ci/v2";
 // vérifié par une charge test de 200 F le 06/12/2026.
 export const V4_PORTAL_METHODS = new Set(["orange_money", "mtn_money", "moov_money", "djamo"]);
 
-/** Prestataire FORCÉ par opérateur au portail captif : JAMAIS Paystack (choix
- *  auto de GeniusPay pour MTN → « unable to process transaction », 08/12/2026).
- *  PawaPay (MTN) et PAL (Moov) envoient la demande au téléphone → le portail
- *  ouvre l'app ; Orange Money Direct = page Orange (code #144*82#). */
-export const V4_PORTAL_PROVIDER: Record<string, string> = {
-  mtn_money: "pawapay",
-  moov_money: "pal",
-  orange_money: "orange_money",
+/** Prestataires FORCÉS par opérateur au portail captif, essayés DANS L'ORDRE :
+ *  le suivant prend le relais si le précédent refuse (bascule automatique),
+ *  puis SasPay (route /pay). JAMAIS Paystack (choix auto de GeniusPay pour MTN
+ *  → « unable to process transaction », 08/12/2026). PawaPay / PAL envoient la
+ *  demande au téléphone → le portail ouvre l'app ; PaiementPro = sa page ;
+ *  Orange Money Direct = page mpayment (lien d'app Max it).
+ *  Relevé le 08/12/2026 (10 h) : PawaPay répond 403 REJECTED à TOUT (MTN,
+ *  Orange, numéros tests), PAL 400 — à faire activer chez GeniusPay. */
+export const V4_PORTAL_PROVIDERS: Record<string, string[]> = {
+  mtn_money: ["pawapay", "pal", "paiementpro"],
+  moov_money: ["pal", "paiementpro"],
+  orange_money: ["orange_money"],
 };
 
 /** Prestataires qui poussent la demande sur le téléphone (exigent le numéro). */

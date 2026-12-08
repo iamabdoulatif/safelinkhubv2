@@ -14,7 +14,7 @@ test("paiement : préparation au chargement, sans push ni panneau non demandés"
   assert.match(src, /Préparation des paiements…/);
   const page = await read("src/app/portal/pay/page.tsx");
   // v4 : Orange seulement (page Max it) — jamais MTN/Moov (push d'avance).
-  assert.match(page, /const prefetch = hasV4\s*\? \["orange_money"\]\s*:/);
+  assert.match(page, /const prefetch = hasV4\s*\? \["orange_money", "djamo"\]\s*:/);
 });
 
 // Échec : le motif de l'opérateur remonte jusqu'au client.
@@ -56,9 +56,9 @@ test("sans app : code USSD mis en avant, repli #sans-app", async () => {
 // (Chrome) : panneau guidé #144*82# / app Orange avant la page Orange.
 test("Auto : prestataire forcé sans Paystack, repli SasPay, pas de checkout hébergé pour MTN", async () => {
   const route = await read("src/app/api/portal/[slug]/pay/route.ts");
-  assert.match(route, /const provider = V4_PORTAL_PROVIDER\[methodRaw\];/);
-  assert.match(route, /if \(gateway === "saspay" && !viaSaspay && saspayNetwork\(methodRaw\)\)/);
-  assert.match(route, /body: JSON\.stringify\(\{ \.\.\.body, viaSaspay: true \}\)/);
+  assert.match(route, /for \(const provider of providers\) \{/);
+  assert.match(route, /if \(!viaSaspay && !viaGenius && saspayNetwork\(methodRaw\) && available\.has\("saspay"\)\) \{\s*return retry\(\{ viaSaspay: true \}\);/);
+  assert.match(route, /body: JSON\.stringify\(\{ \.\.\.body, \.\.\.extra \}\)/);
   assert.match(route, /paymentMethod !== "wave" && methodRaw !== "mtn_money"/);
   const src = await read("src/app/portal/pay/PayMethods.tsx");
   assert.match(src, /Ouvrir la page de paiement/);
@@ -100,5 +100,25 @@ test("pas de saisie du numéro ; tuile Orange = lien d'app Max it direct", async
   const route = await read("src/app/api/portal/[slug]/pay/route.ts");
   assert.doesNotMatch(route, /phoneMismatch/);
   const page = await read("src/app/portal/pay/page.tsx");
-  assert.match(page, /const prefetch = hasV4\s*\? \["orange_money"\]/);
+  assert.match(page, /const prefetch = hasV4\s*\? \["orange_money", "djamo"\]/);
+});
+
+// 08/12/2026 (10 h) : bascule automatique entre agrégateurs (prestataires
+// Genius Pay dans l'ordre, puis SasPay ; Wave SasPay → Genius Pay) et Djamo
+// ouvert SUR le paiement en un tap, comme Max it.
+test("bascule automatique d'agrégateur ; Djamo = lien d'app en un tap", async () => {
+  const route = await read("src/app/api/portal/[slug]/pay/route.ts");
+  // SasPay refuse → Genius Pay (une seule bascule par sens).
+  assert.match(route, /if \(!viaSaspay && available\.has\("genius_pay"\)\) \{[\s\S]{0,240}return retry\(\{ viaGenius: true \}\);/);
+  assert.match(route, /viaGenius \|\| \(!viaSaspay && operatorGoesToGenius\(/);
+  assert.match(route, /\(gateway === "saspay" \|\| viaSaspay\) && !operatorViaGenius/);
+  // Genius Pay v1 refuse (ex. Wave) → SasPay aussi.
+  assert.equal(route.match(/return retry\(\{ viaSaspay: true \}\);/g)?.length, 2);
+  // Djamo sans numéro : préparé au chargement sans rien notifier.
+  assert.match(route, /phone: methodRaw === "djamo" \? "" : order\.phone/);
+  const src = await read("src/app/portal/pay/PayMethods.tsx");
+  // Tuile : paquet forcé sur Chrome Android, repli page web ; iPhone : lien universel.
+  assert.match(src, /href=\{android && !androidCaptive && app && isAppPayPage\(m\.id, link\) \? appPayHref\(app, link, link\) : link\}/);
+  // Préparé après le tap : ouverture auto (Chrome Android).
+  assert.match(src, /window\.location\.href = appPayHref\(app, prep\.checkoutUrl, prep\.checkoutUrl\);/);
 });
