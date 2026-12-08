@@ -348,7 +348,7 @@ export const adminEn: AdminDictionary = {
       commission: (amount) => `(${amount} in commissions)`,
       voucher: "Voucher",
       phone: "Phone",
-      reference: "GeniusPay ref.",
+      reference: "Gateway · ref.",
       package: "Plan",
       price: "Price",
       status: "Status",

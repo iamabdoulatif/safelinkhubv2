@@ -1,5 +1,5 @@
 // Source unique des « ventes » de l'admin : seules les commandes du PORTAIL
-// CAPTIF réellement encaissées par l'agrégateur de paiement (GeniusPay).
+// CAPTIF réellement encaissées par une passerelle (Genius Pay, SasPay…).
 //
 // Les tickets créés en lot, importés depuis un MikroTik, vendus par un agent
 // ou générés en roaming ne passent par aucune passerelle : les compter comme
@@ -12,6 +12,24 @@ import { and, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { packages, portalOrders, routers, vouchers } from "@/lib/db/schema";
 
+/** Nom lisible de la passerelle d'une commande (`provider` vide = GeniusPay, l'historique). */
+export function gatewayLabel(provider: string | null | undefined): string {
+  switch (provider) {
+    case "saspay":
+      return "SasPay";
+    case "cinetpay":
+      return "CinetPay";
+    case "geniuspay_v4":
+    case "genius_pay":
+    case null:
+    case undefined:
+    case "":
+      return "Genius Pay";
+    default:
+      return provider;
+  }
+}
+
 export const PAID_ORDER_STATUSES = ["paid", "fulfilling", "fulfilled"] as const;
 
 export type PaidSale = {
@@ -20,8 +38,10 @@ export type PaidSale = {
   username: string;
   /** Numéro du client (acheteur du portail captif) — seule info client connue. */
   phone: string;
-  /** Référence GeniusPay de la transaction (récapitulatif partenaire), ou null. */
+  /** Référence de la transaction chez la passerelle, ou null. */
   paymentReference: string | null;
+  /** Passerelle qui a encaissé (« SasPay », « Genius Pay »…). */
+  gateway: string;
   packageName: string;
   priceCents: number;
   commissionCents: number;
@@ -54,6 +74,7 @@ export async function getPaidSales(
       id: portalOrders.id,
       phone: portalOrders.phone,
       paymentReference: portalOrders.paymentReference,
+      provider: portalOrders.provider,
       profileName: portalOrders.profileName,
       status: portalOrders.status,
       createdAt: portalOrders.createdAt,
@@ -84,6 +105,7 @@ export async function getPaidSales(
     username: r.username ?? r.phone,
     phone: r.phone,
     paymentReference: r.paymentReference ?? null,
+    gateway: gatewayLabel(r.provider),
     packageName: r.packageName ?? r.profileName ?? "Forfait",
     priceCents: r.orderPriceCents ?? r.packagePriceCents ?? 0,
     commissionCents: r.commissionCents ?? 0,

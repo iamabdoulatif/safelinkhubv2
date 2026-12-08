@@ -67,6 +67,7 @@ export function salesCsv(
     username: string;
     phone: string;
     paymentReference: string | null;
+    gateway?: string;
     routerName: string | null;
     packageName: string;
     priceCents: number;
@@ -78,12 +79,13 @@ export function salesCsv(
     return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [
-    ["Date", "Référence GeniusPay", "Ticket", "Téléphone", "Zone", "Forfait", "Montant XOF", "Commission XOF"].join(";"),
+    ["Date", "Passerelle", "Référence", "Ticket", "Téléphone", "Zone", "Forfait", "Montant XOF", "Commission XOF"].join(";"),
   ];
   for (const s of sales) {
     lines.push(
       [
         s.createdAt.toISOString(),
+        s.gateway ?? "",
         s.paymentReference ?? "",
         s.username,
         s.phone,
