@@ -30,9 +30,9 @@ test("échec SasPay : motif de l'opérateur affiché, pas « échoué ou annulé
 });
 
 // MTN/Moov : l'ouverture auto est bloquée par Chrome si la passerelle tarde →
-// le bouton « Ouvrir … pour valider » est le bouton principal (vrai tap).
+// le bouton « Ouvrir MoMo app » est le bouton principal (vrai tap).
 test("push : bouton principal pour ouvrir l'app de l'opérateur", async () => {
   const src = await read("src/app/portal/pay/PayMethods.tsx");
   assert.match(src, /className=\{styles\.primaryButton\}\s*href=\{appLaunchHref\(app\)\}/);
-  assert.match(src, /Ouvrir \{app\.app\} pour valider/);
+  assert.match(src, />\s*Ouvrir \{app\.app\}\s*</);
 });
