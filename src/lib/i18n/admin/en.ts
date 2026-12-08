@@ -341,7 +341,7 @@ export const adminEn: AdminDictionary = {
   finance: {
     sales: {
       title: "Sales",
-      description: "Revenue actually collected by the GeniusPay gateway through the captive portal.",
+      description: "Revenue actually collected through the captive portal, all gateways (SasPay, Genius Pay…).",
       totalRevenue: "Total revenue",
       todayRevenue: "Revenue today",
       salesCommission: "Sales / commissions",
@@ -371,6 +371,9 @@ export const adminEn: AdminDictionary = {
       pageInfo: (a: number, b: number, total: number) => `${a}–${b} of ${total}`,
       previous: "Previous",
       next: "Next",
+      buyers: "Customers who paid",
+      buyersHint: (paid, attempted) => `${paid} of ${attempted} (all gateways)`,
+      allGateways: "All",
     },
     transactions: {
       title: "Transactions",

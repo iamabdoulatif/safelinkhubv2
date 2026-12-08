@@ -8,7 +8,7 @@
 // `paid` → paiement confirmé (webhook ou poll GeniusPay) ; `fulfilling` et
 // `fulfilled` → suite du même paiement (création du user hotspot). `pending`,
 // `payment_initiating` et `failed` = aucun encaissement.
-import { and, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { packages, portalCustomers, portalOrders, routers, vouchers } from "@/lib/db/schema";
 
@@ -132,4 +132,30 @@ export async function getPaidSales(
     routerId: r.routerId ?? null,
     routerName: r.routerName ?? null,
   }));
+}
+
+/** Clé d'URL d'une passerelle (« Genius Pay » → « genius-pay »), pour le filtre ?gw=. */
+export function gatewaySlug(label: string): string {
+  return label.toLowerCase().replace(/\s+/g, "-");
+}
+
+/**
+ * Taux de clients qui ont payé : numéros DISTINCTS ayant payé / ayant ouvert
+ * une commande. Par numéro et non par commande : le portail crée une copie de
+ * commande par moyen préparé d'avance (Wave, Orange…), qui gonflerait le
+ * dénominateur sans qu'aucun client de plus n'ait essayé.
+ */
+export async function getBuyerConversion(
+  orgId: string,
+  range: { from: Date; to: Date },
+): Promise<{ attempted: number; paid: number }> {
+  const db = getDb();
+  const [row] = await db
+    .select({
+      attempted: sql<number>`count(distinct ${portalOrders.phone})`,
+      paid: sql<number>`count(distinct ${portalOrders.phone}) filter (where ${inArray(portalOrders.status, [...PAID_ORDER_STATUSES])})`,
+    })
+    .from(portalOrders)
+    .where(and(eq(portalOrders.orgId, orgId), gte(portalOrders.createdAt, range.from), lte(portalOrders.createdAt, range.to)));
+  return { attempted: Number(row?.attempted ?? 0), paid: Number(row?.paid ?? 0) };
 }

@@ -8,6 +8,13 @@ import type { AdminDictionary } from "@/lib/i18n/admin";
 
 export const SALES_PAGE_SIZE = 50;
 
+/** Pastille de passerelle : une couleur par passerelle, repérable d'un coup d'œil. */
+function gatewayPill(label: string): string {
+  if (label === "SasPay") return "border-line bg-ok-soft text-ok";
+  if (label === "Genius Pay") return "border-line bg-info-soft text-info";
+  return "border-line bg-clay/60 text-ink";
+}
+
 /**
  * Rendu de la page Ventes, sans base ni session (page.tsx cherche les données)
  * — ce qui permet de la vérifier visuellement hors connexion.
@@ -21,6 +28,9 @@ export default function SalesView({
   picker,
   page,
   csvHref,
+  gateways = [],
+  gateway = null,
+  conversion = { attempted: 0, paid: 0 },
 }: {
   t: AdminDictionary["finance"]["sales"];
   locale: string;
@@ -30,6 +40,12 @@ export default function SalesView({
   picker: { from: string; to: string; activePreset: string | null };
   page: number;
   csvHref: string;
+  /** Passerelles présentes sur la période (filtre « caisse »). */
+  gateways?: { label: string; slug: string; count: number }[];
+  /** Passerelle filtrée (?gw=), ou null = toutes. */
+  gateway?: string | null;
+  /** Numéros distincts ayant payé / ayant ouvert une commande. */
+  conversion?: { attempted: number; paid: number };
 }) {
   const money = (n: number) => `${n.toLocaleString(locale)} XOF`;
   const dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
@@ -38,7 +54,9 @@ export default function SalesView({
   const current = Math.min(Math.max(1, page), pages);
   const slice = sales.slice((current - 1) * SALES_PAGE_SIZE, current * SALES_PAGE_SIZE);
   const peak = Math.max(1, ...summary.daily.map((d) => d.revenueCents));
-  const pageHref = (p: number) => `?from=${picker.from}&to=${picker.to}${p > 1 ? `&page=${p}` : ""}`;
+  const gwParam = (g: string | null) => (g ? `&gw=${g}` : "");
+  const pageHref = (p: number) => `?from=${picker.from}&to=${picker.to}${gwParam(gateway)}${p > 1 ? `&page=${p}` : ""}`;
+  const buyersPct = conversion.attempted ? Math.round((conversion.paid / conversion.attempted) * 100) : null;
 
   return (
     <div className="animate-fade-in-up space-y-5">
@@ -75,15 +93,36 @@ export default function SalesView({
             [t.net, money(summary.netCents)],
             [t.count, summary.count.toLocaleString(locale)],
             [t.average, money(summary.averageCents)],
-            [t.todayRevenue, money(summary.todayCents)],
+            [t.buyers, buyersPct === null ? "—" : `${buyersPct} %`, t.buyersHint(conversion.paid, conversion.attempted)],
           ] as const
-        ).map(([label, value]) => (
+        ).map(([label, value, hint]) => (
           <div key={label} className="bg-paper p-5">
             <p className="text-xs text-ink-soft">{label}</p>
             <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">{value}</p>
+            {hint ? <p className="mt-0.5 text-[11px] text-ink-soft">{hint}</p> : null}
           </div>
         ))}
       </section>
+
+      {/* Caisse : filtre par passerelle, la page entière suit. */}
+      {gateways.length > 1 || gateway ? (
+        <nav aria-label="Passerelle" className="flex flex-wrap gap-2">
+          {[{ label: t.allGateways, slug: null as string | null, count: gateways.reduce((n, g) => n + g.count, 0) }, ...gateways].map((g) => {
+            const on = gateway === g.slug;
+            return (
+              <Link
+                key={g.slug ?? "all"}
+                href={`?from=${picker.from}&to=${picker.to}${gwParam(g.slug)}`}
+                scroll={false}
+                aria-current={on ? "page" : undefined}
+                className={`rounded-full border px-3 py-1 text-sm ${on ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink hover:bg-clay/60"}`}
+              >
+                {g.label} <span className="tabular-nums opacity-70">{g.count}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      ) : null}
 
       {summary.count === 0 ? (
         <div className="rounded-2xl border border-dashed border-line px-6 py-14 text-center">
@@ -92,6 +131,100 @@ export default function SalesView({
         </div>
       ) : (
         <>
+          <section className="overflow-hidden rounded-2xl border border-line bg-paper">
+            {/* Cartes sous md : six colonnes dans 375 px séparaient le ticket de son montant. */}
+            <ul role="list" className="divide-y divide-line-soft md:hidden">
+              {slice.map((s) => (
+                <li key={`m-${s.id}`} className="p-4">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate font-mono text-sm font-semibold text-ink">{s.username}</span>
+                    <span className="shrink-0 font-semibold tabular-nums text-ink">{money(s.priceCents)}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-ink-soft">
+                    {s.packageName}
+                    {s.routerName ? ` · ${s.routerName}` : ""} · {dateFmt.format(s.createdAt)}
+                  </p>
+                  {(s.customerName || s.customerEmail) && (
+                    <p className="mt-0.5 truncate text-xs font-medium text-ink">
+                      {s.customerName}
+                      {s.customerName && s.customerEmail ? " · " : ""}
+                      {s.customerEmail}
+                    </p>
+                  )}
+                  <p className="mt-0.5 text-xs text-ink-soft">
+                    {s.phone} · <span className="font-semibold text-ink">{s.gateway}</span>
+                    {s.paymentReference ? <span className="font-mono"> {s.paymentReference}</span> : null}
+                  </p>
+                </li>
+              ))}
+            </ul>
+
+            <table className="hidden w-full text-left text-sm md:table">
+              <thead className="border-b border-line bg-clay/40 text-xs text-ink-soft">
+                <tr>
+                  <th className="px-5 py-2.5 font-medium">{t.date}</th>
+                  <th className="px-5 py-2.5 font-medium">{t.voucher}</th>
+                  <th className="px-5 py-2.5 font-medium">{t.client}</th>
+                  <th className="px-5 py-2.5 font-medium">{t.phone}</th>
+                  <th className="px-5 py-2.5 font-medium">{t.reference}</th>
+                  <th className="px-5 py-2.5 font-medium">{t.zone}</th>
+                  <th className="px-5 py-2.5 font-medium">{t.package}</th>
+                  <th className="px-5 py-2.5 text-right font-medium">{t.price}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line-soft">
+                {slice.map((s) => (
+                  <tr key={s.id} className="hover:bg-clay/40">
+                    <td className="whitespace-nowrap px-5 py-2 text-ink-soft">{dateFmt.format(s.createdAt)}</td>
+                    <td className="px-5 py-2 font-mono text-[13px] font-semibold text-ink">{s.username}</td>
+                    <td className="px-5 py-2 text-ink-soft">
+                      {s.customerName || s.customerEmail ? (
+                        <>
+                          {s.customerName && <span className="text-ink">{s.customerName}</span>}
+                          {s.customerEmail && (
+                            <span className="block text-[12px] text-ink-soft">{s.customerEmail}</span>
+                          )}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-2 text-ink-soft">{s.phone}</td>
+                    <td className="px-5 py-2 text-ink-soft">
+                      <span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-semibold ${gatewayPill(s.gateway)}`}>
+                        {s.gateway}
+                      </span>
+                      <span className="mt-1 block font-mono text-[12px]">{s.paymentReference ?? "—"}</span>
+                    </td>
+                    <td className="px-5 py-2 text-ink-soft">{s.routerName ?? "—"}</td>
+                    <td className="px-5 py-2 text-ink-soft">{s.packageName}</td>
+                    <td className="whitespace-nowrap px-5 py-2 text-right font-medium tabular-nums text-ink">{money(s.priceCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-xs text-ink-soft">
+              <span className="tabular-nums">
+                {t.pageInfo((current - 1) * SALES_PAGE_SIZE + 1, (current - 1) * SALES_PAGE_SIZE + slice.length, sales.length)}
+              </span>
+              {pages > 1 && (
+                <nav aria-label="Pagination" className="flex items-center gap-1.5">
+                  {current > 1 ? (
+                    <Link href={pageHref(current - 1)} scroll={false} className="btn btn-sm btn-outline inline-flex items-center gap-1">
+                      <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" /> {t.previous}
+                    </Link>
+                  ) : null}
+                  <span className="px-1 tabular-nums">{current} / {pages}</span>
+                  {current < pages ? (
+                    <Link href={pageHref(current + 1)} scroll={false} className="btn btn-sm btn-outline inline-flex items-center gap-1">
+                      {t.next} <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+                    </Link>
+                  ) : null}
+                </nav>
+              )}
+            </div>
+          </section>
           {/* Revenu par jour : barres simples, le montant au survol et en
               lecture d'écran — l'œil voit les pics, le chiffre reste exact. */}
           <section className="rounded-2xl border border-line bg-paper p-5 sm:p-6">
@@ -148,100 +281,6 @@ export default function SalesView({
             ))}
           </div>
 
-          <section className="overflow-hidden rounded-2xl border border-line bg-paper">
-            {/* Cartes sous md : six colonnes dans 375 px séparaient le ticket de son montant. */}
-            <ul role="list" className="divide-y divide-line-soft md:hidden">
-              {slice.map((s) => (
-                <li key={`m-${s.id}`} className="p-4">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate font-mono text-sm font-semibold text-ink">{s.username}</span>
-                    <span className="shrink-0 font-semibold tabular-nums text-ink">{money(s.priceCents)}</span>
-                  </div>
-                  <p className="mt-1 text-xs text-ink-soft">
-                    {s.packageName}
-                    {s.routerName ? ` · ${s.routerName}` : ""} · {dateFmt.format(s.createdAt)}
-                  </p>
-                  {(s.customerName || s.customerEmail) && (
-                    <p className="mt-0.5 truncate text-xs font-medium text-ink">
-                      {s.customerName}
-                      {s.customerName && s.customerEmail ? " · " : ""}
-                      {s.customerEmail}
-                    </p>
-                  )}
-                  <p className="mt-0.5 text-xs text-ink-soft">
-                    {s.phone} · <span className="font-semibold text-ink">{s.gateway}</span>
-                    {s.paymentReference ? <span className="font-mono"> {s.paymentReference}</span> : null}
-                  </p>
-                </li>
-              ))}
-            </ul>
-
-            <table className="hidden w-full text-left text-sm md:table">
-              <thead className="border-b border-line bg-clay/40 text-xs text-ink-soft">
-                <tr>
-                  <th className="px-5 py-2.5 font-medium">{t.date}</th>
-                  <th className="px-5 py-2.5 font-medium">{t.voucher}</th>
-                  <th className="px-5 py-2.5 font-medium">{t.client}</th>
-                  <th className="px-5 py-2.5 font-medium">{t.phone}</th>
-                  <th className="px-5 py-2.5 font-medium">{t.reference}</th>
-                  <th className="px-5 py-2.5 font-medium">{t.zone}</th>
-                  <th className="px-5 py-2.5 font-medium">{t.package}</th>
-                  <th className="px-5 py-2.5 text-right font-medium">{t.price}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line-soft">
-                {slice.map((s) => (
-                  <tr key={s.id} className="hover:bg-clay/40">
-                    <td className="whitespace-nowrap px-5 py-3 text-ink-soft">{dateFmt.format(s.createdAt)}</td>
-                    <td className="px-5 py-3 font-mono text-[13px] font-semibold text-ink">{s.username}</td>
-                    <td className="px-5 py-3 text-ink-soft">
-                      {s.customerName || s.customerEmail ? (
-                        <>
-                          {s.customerName && <span className="text-ink">{s.customerName}</span>}
-                          {s.customerEmail && (
-                            <span className="block text-[12px] text-ink-soft">{s.customerEmail}</span>
-                          )}
-                        </>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3 text-ink-soft">{s.phone}</td>
-                    <td className="px-5 py-3 text-ink-soft">
-                      <span className="inline-block rounded-full border border-line bg-clay/60 px-2 py-0.5 text-xs font-semibold text-ink">
-                        {s.gateway}
-                      </span>
-                      <span className="mt-1 block font-mono text-[12px]">{s.paymentReference ?? "—"}</span>
-                    </td>
-                    <td className="px-5 py-3 text-ink-soft">{s.routerName ?? "—"}</td>
-                    <td className="px-5 py-3 text-ink-soft">{s.packageName}</td>
-                    <td className="whitespace-nowrap px-5 py-3 text-right font-medium tabular-nums text-ink">{money(s.priceCents)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-xs text-ink-soft">
-              <span className="tabular-nums">
-                {t.pageInfo((current - 1) * SALES_PAGE_SIZE + 1, (current - 1) * SALES_PAGE_SIZE + slice.length, sales.length)}
-              </span>
-              {pages > 1 && (
-                <nav aria-label="Pagination" className="flex items-center gap-1.5">
-                  {current > 1 ? (
-                    <Link href={pageHref(current - 1)} scroll={false} className="btn btn-sm btn-outline inline-flex items-center gap-1">
-                      <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" /> {t.previous}
-                    </Link>
-                  ) : null}
-                  <span className="px-1 tabular-nums">{current} / {pages}</span>
-                  {current < pages ? (
-                    <Link href={pageHref(current + 1)} scroll={false} className="btn btn-sm btn-outline inline-flex items-center gap-1">
-                      {t.next} <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
-                    </Link>
-                  ) : null}
-                </nav>
-              )}
-            </div>
-          </section>
         </>
       )}
     </div>
