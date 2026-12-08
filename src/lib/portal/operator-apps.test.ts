@@ -23,3 +23,8 @@ test("USSD : # encodé", () => {
   assert.equal(ussdHref("#144#"), "tel:%23144%23");
   assert.equal(ussdHref("*133#"), "tel:*133%23");
 });
+
+test("appLaunchHref : repli personnalisé (app absente → notre page #sans-app)", () => {
+  const href = appLaunchHref(OPERATOR_APPS.mtn_money, "https://x.test/portal/pay?o=1#sans-app");
+  assert.ok(href.includes(`S.browser_fallback_url=${encodeURIComponent("https://x.test/portal/pay?o=1#sans-app")}`));
+});

@@ -841,3 +841,24 @@ a.ctaButton {
   .selectOptionWait::after { animation: none; }
   .selectChevron { transition: none; }
 }
+
+/* Étapes du paiement en pictos : peu de mots, gros repères (clients peu lettrés). */
+.paySteps {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.paySteps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.paySteps li > span:first-child {
+  flex: none;
+  font-size: 26px;
+  line-height: 1;
+}
