@@ -147,6 +147,10 @@ export function parseV4Initiate(json: Record<string, unknown>): V4Initiated | nu
   let action: V4NextAction;
   if (d.otp_required === true || status === "awaiting_otp") {
     action = { kind: "otp", instructions: str(d.otp_instructions) ?? DEFAULT_OTP_INSTRUCTIONS };
+  } else if (str(d.provider) === "pawapay") {
+    // PawaPay : la demande de code PIN part DIRECTEMENT au téléphone ; sa page
+    // d'attente ne sert à rien — le portail affiche la consigne et ouvre l'app.
+    action = { kind: "push" };
   } else if (deepLink) {
     action = { kind: "app", url: deepLink };
   } else if (checkoutUrl) {
@@ -223,6 +227,8 @@ export async function initiateV4Payment(
     metadata?: Record<string, string>;
     /** "payout" : les fonds alimentent le wallet payout au lieu du solde. */
     purpose?: "payout";
+    /** Force le prestataire (ex. "pawapay") au lieu du choix auto de GeniusPay. */
+    provider?: string;
   },
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true; payment: V4Initiated } | { ok: false; error: string }> {
@@ -245,6 +251,7 @@ export async function initiateV4Payment(
         ...(input.cancelUrl ? { cancel_url: input.cancelUrl } : {}),
         ...(input.metadata ? { metadata: input.metadata } : {}),
         ...(input.purpose ? { purpose: input.purpose } : {}),
+        ...(input.provider ? { provider: input.provider } : {}),
       },
     },
     fetchImpl,

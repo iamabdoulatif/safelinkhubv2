@@ -49,3 +49,20 @@ test("sans app : code USSD mis en avant, repli #sans-app", async () => {
   const apps = await read("src/lib/portal/operator-apps.ts");
   assert.match(apps, /fallbackUrl \?\? storeHref\(app, false\)/);
 });
+
+// 08/12/2026 : MTN via GeniusPay partait sur une page Paystack qui échoue →
+// PawaPay forcé (demande au téléphone, app MoMo ouverte) ; Orange sur Android
+// (Chrome) : panneau guidé #144*82# / app Orange avant la page Orange.
+test("MTN : PawaPay forcé, choix auto en repli", async () => {
+  const route = await read("src/app/api/portal/[slug]/pay/route.ts");
+  assert.match(route, /methodRaw === "mtn_money" \? \{ \.\.\.v4Input, provider: "pawapay" \} : v4Input/);
+  assert.match(route, /v4 = await initiateV4Payment\(v4Key, v4Input\);/);
+});
+
+test("Orange Android (Chrome) : composer #144*82#, ouvrir l'app Orange, puis payer", async () => {
+  const src = await read("src/app/portal/pay/PayMethods.tsx");
+  assert.match(src, /const orangeGuided = \(method: string\) => method === "orange_money" && android && !androidCaptive;/);
+  assert.match(src, /href=\{ussdHref\("#144\*82#"\)\}/);
+  assert.match(src, /href=\{appLaunchHref\(OPERATOR_APPS\.orange_money, noAppUrl\(\)\)\}/);
+  assert.match(src, />\s*Payer avec Orange Money\s*</);
+});

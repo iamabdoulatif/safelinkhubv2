@@ -137,3 +137,9 @@ test("solde v4 : mode live seul, wallet payout repéré par son type", async () 
   assert.deepEqual(parseV4Balance(json), { available: 1000, pending: 300, reserved: 200, total: 1500, payoutWallet: 250, collectedWallet: 1200, availableWallet: null, currency: "XOF" });
   assert.equal(parseV4Balance({ totals: [{ mode: "sandbox", balance: 1 }] }), null, "jamais de chiffres sandbox affichés comme réels");
 });
+
+test("PawaPay (MTN) → push même avec une page d'attente : le portail ouvre l'app MoMo", () => {
+  const p = parseV4Initiate({ transaction_id: "tx-6", provider: "pawapay", checkout_url: "https://paywith.pawapay.io/x" });
+  assert.deepEqual(p?.action, { kind: "push" });
+  assert.equal(p?.checkoutUrl, "https://paywith.pawapay.io/x");
+});

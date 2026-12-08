@@ -266,6 +266,10 @@ export default function PayMethods({
   // l'opérateur dans la foulée (Android hors fenêtre Wi-Fi : Chrome / onglet
   // capport). Une fois par commande.
   const pushAppLaunched = useRef<string | null>(null);
+  // Orange via GeniusPay = page web Orange (numéro + code de paiement #144*82#).
+  // Android dans Chrome : panneau guidé (code USSD / app Orange) AVANT la page,
+  // au lieu d'un lien nu vers une page que le client ne sait pas remplir.
+  const orangeGuided = (method: string) => method === "orange_money" && android && !androidCaptive;
   useEffect(() => {
     if (!panel || panel.action.kind !== "push") return;
     const app = OPERATOR_APPS[panel.method];
@@ -401,6 +405,9 @@ export default function PayMethods({
         // OTP / push : rien à toucher — la consigne s'affiche tout de suite.
         if (!prep.checkoutUrl && prep.action && !opts.auto) {
           setPanel({ orderId: prep.orderId, method, action: prep.action });
+          setMenuOpen(false);
+        } else if (orangeGuided(method) && prep.checkoutUrl && !opts.auto) {
+          setPanel({ orderId: prep.orderId, method, action: { kind: "redirect", url: prep.checkoutUrl } });
           setMenuOpen(false);
         }
       }
@@ -725,7 +732,46 @@ export default function PayMethods({
 
       {panel ? (
         <div className={styles.notice} role="status" style={{ marginTop: 12 }}>
-          {panel.action.kind === "otp" ? (
+          {panel.action.kind === "redirect" && panel.method === "orange_money" ? (
+            <>
+              {/* Peu de mots, des pictos : clients souvent peu lettrés. */}
+              <ol className={styles.paySteps}>
+                <li><span aria-hidden="true">📞</span> Composez <b>#144*82#</b>, choisissez <b>2</b> : un code arrive par SMS</li>
+                <li><span aria-hidden="true">👉</span> Touchez <b>« Payer avec Orange Money »</b></li>
+                <li><span aria-hidden="true">🔢</span> Tapez votre <b>numéro</b> et le <b>code</b>, puis Confirmer</li>
+              </ol>
+              <a
+                className={styles.primaryButton}
+                href={ussdHref("#144*82#")}
+                style={{ display: "block", textAlign: "center", marginBottom: 8 }}
+              >
+                📞 Composer #144*82#
+              </a>
+              <a
+                className={styles.secondaryButton}
+                href={appLaunchHref(OPERATOR_APPS.orange_money, noAppUrl())}
+                style={{ display: "block", textAlign: "center", marginBottom: 8 }}
+              >
+                Ouvrir {OPERATOR_APPS.orange_money.app}
+              </a>
+              <a
+                className={styles.primaryButton}
+                href={panel.action.url}
+                onClick={() => setOpLaunched({ orderId: panel.orderId, checkoutUrl: (panel.action as { url: string }).url })}
+                style={{ display: "block", textAlign: "center", marginBottom: 8 }}
+              >
+                Payer avec Orange Money
+              </a>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                style={{ width: "100%" }}
+                onClick={() => window.location.assign(paidUrlFor(panel.orderId))}
+              >
+                J’ai validé — afficher mon code Wi-Fi
+              </button>
+            </>
+          ) : panel.action.kind === "otp" ? (
             <>
               {panel.method === "orange_money" ? (
                 <ol className={styles.paySteps}>
@@ -963,6 +1009,20 @@ export default function PayMethods({
             // « préparation… / réessayer ».
             if (CAPTIVE_OPERATORS.includes(m.id) && linkMode) {
               const op = opPreps[m.id];
+              if (op?.checkoutUrl && orangeGuided(m.id)) {
+                const url = op.checkoutUrl;
+                return (
+                  <li key={m.id} role="option" aria-selected={false}>
+                    <button
+                      type="button"
+                      className={styles.selectOption}
+                      onClick={() => { setPanel({ orderId: op.orderId, method: m.id, action: { kind: "redirect", url } }); setMenuOpen(false); }}
+                    >
+                      {optionContent(m, m.label)}
+                    </button>
+                  </li>
+                );
+              }
               if (op?.checkoutUrl) {
                 const link = op.checkoutUrl;
                 // v4 deep_link : 2e tap = vrai geste (comme le lien Wave) → l'app

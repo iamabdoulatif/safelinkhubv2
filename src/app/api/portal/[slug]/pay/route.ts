@@ -250,7 +250,7 @@ export async function POST(
     const v4Country =
       countryForIntlPhone(order.phone.replace(/[^0-9]/g, ""))?.iso2 ?? (await getOrgDial(org.id)).iso2;
     const paid = `${appUrl()}/portal/paid?orderId=${order.id}&slug=${encodeURIComponent(slug)}`;
-    const v4 = await initiateV4Payment(v4Key, {
+    const v4Input = {
       reference: order.id,
       amountFcfa: order.priceCents ?? 0,
       countryCode: v4Country && v4Country !== "XX" ? v4Country : "CI",
@@ -261,7 +261,18 @@ export async function POST(
       cancelUrl: appendPortalTheme(`${paid}&status=error`, theme),
       metadata: { orderId: order.id, slug, kind: "portal" },
       ...((await getOrgSalesToPayout(org.id)) ? { purpose: "payout" as const } : {}),
-    });
+    };
+    // MTN : PawaPay FORCÉ. Le choix auto de GeniusPay (Paystack) renvoie une page
+    // web qui échoue (MOSQUEE-ADJA, 08/12/2026) ; PawaPay envoie la demande de
+    // code PIN au téléphone → le portail ouvre l'app MoMo. Refusé → choix auto.
+    let v4 = await initiateV4Payment(
+      v4Key,
+      methodRaw === "mtn_money" ? { ...v4Input, provider: "pawapay" } : v4Input,
+    );
+    if (!v4.ok && methodRaw === "mtn_money") {
+      console.error(JSON.stringify({ level: "warn", msg: "portal v4 pawapay refused, auto provider", orderId: order.id, error: v4.error }));
+      v4 = await initiateV4Payment(v4Key, v4Input);
+    }
     if (v4.ok) {
       const [updated] = await db
         .update(portalOrders)
