@@ -63,10 +63,27 @@ test("Auto : prestataire forcé sans Paystack, repli SasPay, pas de checkout hé
   assert.match(src, /Ouvrir la page de paiement/);
 });
 
-test("Orange Android (Chrome) : composer #144*82#, ouvrir l'app Orange, puis payer", async () => {
+// 08/12/2026 (matin) : Max it s'ouvre SUR le paiement (lien d'app Orange
+// mpayment…/mpayment/abstract/*, iOS + Android) ; #144*82# seulement sans l'app.
+test("Orange (Chrome Android, iPhone) : Max it d'abord, code #144*82# sans l'app", async () => {
   const src = await read("src/app/portal/pay/PayMethods.tsx");
-  assert.match(src, /const orangeGuided = \(method: string\) => method === "orange_money" && android && !androidCaptive;/);
+  assert.match(src, /const orangeGuided = \(method: string\) => method === "orange_money" && !androidCaptive && \(android \|\| ios\);/);
+  // Android : intent sur la page de paiement (repli #sans-app) ; iPhone : lien universel.
+  assert.match(src, /payPage \? appPayHref\(orange, url, noAppUrl\(\)\) : appLaunchHref\(orange, noAppUrl\(\)\)/);
+  assert.match(src, /: payPage \? url : null;/);
+  assert.match(src, /const appFirst = Boolean\(appHref\) && !noApp;/);
+  // Ouverture auto de Max it sur la page de paiement (Chrome Android).
+  assert.match(src, /a\.kind === "redirect" && isAppPayPage\(panel\.method, a\.url\)\s*\? appPayHref\(app, a\.url, autoFallback\(\)\)/);
+  // Sans l'app : code #144*82# puis page Orange.
   assert.match(src, /href=\{ussdHref\("#144\*82#"\)\}/);
-  assert.match(src, /href=\{appLaunchHref\(OPERATOR_APPS\.orange_money, noAppUrl\(\)\)\}/);
   assert.match(src, />\s*Payer avec Orange Money\s*</);
+  assert.match(src, /Pas d’application \? Payer avec le code #144\*82#/);
+});
+
+// iPhone : MoMo/Moov n'ont aucun lien d'app iOS. Code USSD : fermer la fenêtre
+// par ✓ garde le Wi-Fi (voie de paiement), la connexion se fait seule (MAC).
+test("iPhone : code USSD avec ✓ d'abord quand la voie est ouverte", async () => {
+  const src = await read("src/app/portal/pay/PayMethods.tsx");
+  assert.match(src, /\{captive && wavePrep\?\.lane \? \(/);
+  assert.match(src, /Touchez d’abord <b>✓<\/b> en haut à droite : le Wi-Fi reste connecté/);
 });
