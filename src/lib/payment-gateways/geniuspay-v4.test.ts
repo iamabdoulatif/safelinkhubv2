@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
-import { V4_PORTAL_PROVIDER, initiateV4Payment, mapV4Status, parseV4Initiate, verifyV4WebhookSignature } from "./geniuspay-v4";
+import { V4_PORTAL_PROVIDERS, initiateV4Payment, mapV4Status, parseV4Initiate, verifyV4WebhookSignature } from "./geniuspay-v4";
 
 // Webhook v4 : en-tête « t=<ts>,v1=<hex> », HMAC-SHA256(secret, `${t}.` + corps brut).
 const SECRET = "whsec_test_secret";
@@ -146,6 +146,10 @@ test("PawaPay (MTN) → push même avec une page d'attente : le portail ouvre l'
 
 test("PAL (Moov) → push aussi ; jamais Paystack dans les prestataires forcés", () => {
   assert.deepEqual(parseV4Initiate({ transaction_id: "tx-7", provider: "pal", checkout_url: "https://pal.example/x" })?.action, { kind: "push" });
-  assert.deepEqual(V4_PORTAL_PROVIDER, { mtn_money: "pawapay", moov_money: "pal", orange_money: "orange_money" });
-  assert.ok(!Object.values(V4_PORTAL_PROVIDER).includes("paystack"));
+  assert.deepEqual(V4_PORTAL_PROVIDERS, {
+    mtn_money: ["pawapay", "pal", "paiementpro"],
+    moov_money: ["pal", "paiementpro"],
+    orange_money: ["orange_money"],
+  });
+  assert.ok(!Object.values(V4_PORTAL_PROVIDERS).flat().includes("paystack"));
 });

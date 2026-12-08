@@ -408,6 +408,16 @@ export default function PayMethods({
       if (r.ok && d.orderId && (d.checkoutUrl || d.action)) {
         const prep: OpPrep = { orderId: d.orderId, checkoutUrl: d.checkoutUrl ?? null, action: withFallback(d.action, d.fallbackUrl) };
         setOpPreps((prev) => ({ ...prev, [method]: prep }));
+        // Lien d'app (Djamo) prêt après le tap : Chrome Android ouvre l'app SUR
+        // le paiement tout de suite (paquet forcé), sans 2e tap. App absente :
+        // sa page web. Orange a son panneau guidé (effet ci-dessus).
+        const app = OPERATOR_APPS[method];
+        if (!opts.auto && android && !androidCaptive && app && prep.checkoutUrl && isAppPayPage(method, prep.checkoutUrl) && !orangeGuided(method)) {
+          setOpLaunched({ orderId: prep.orderId, checkoutUrl: prep.checkoutUrl });
+          setMenuOpen(false);
+          window.location.href = appPayHref(app, prep.checkoutUrl, prep.checkoutUrl);
+          return;
+        }
         // OTP / push : rien à toucher — la consigne s'affiche tout de suite.
         if (!prep.checkoutUrl && prep.action && !opts.auto) {
           setPanel({ orderId: prep.orderId, method, action: prep.action });
@@ -1071,12 +1081,15 @@ export default function PayMethods({
               }
               if (op?.checkoutUrl) {
                 const link = op.checkoutUrl;
+                const app = OPERATOR_APPS[m.id];
                 // v4 deep_link : 2e tap = vrai geste (comme le lien Wave) → l'app
                 // de l'opérateur s'ouvre ; la page de suivi prend le relais au retour.
+                // Lien d'app vérifié (Djamo) : Chrome Android FORCE l'app (paquet),
+                // app absente → sa page web ; iPhone : lien universel tel quel.
                 return (
                   <li key={m.id} role="option" aria-selected={false}>
                     <a
-                      href={link}
+                      href={android && !androidCaptive && app && isAppPayPage(m.id, link) ? appPayHref(app, link, link) : link}
                       className={styles.selectOption}
                       onClick={() => {
                         setOpLaunched({ orderId: op.orderId, checkoutUrl: link });

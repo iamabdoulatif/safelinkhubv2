@@ -17,7 +17,7 @@ import { preselectPaiementPro } from "@/lib/payment-gateways/paiementpro";
 import { availablePortalGateways, operatorGoesToGenius, resolvePortalGateway } from "@/lib/portal/router-gateway";
 import {
   V4_PORTAL_METHODS,
-  V4_PORTAL_PROVIDER,
+  V4_PORTAL_PROVIDERS,
   getOrgGeniusV4Key,
   getOrgSalesToPayout,
   initiateV4Payment,
@@ -61,6 +61,17 @@ export async function POST(
   } catch {
     return corsJson({ error: "Corps JSON invalide." }, { status: 400 });
   }
+
+  // Bascule automatique vers l'autre agrégateur : même commande, même corps.
+  const retry = (extra: Record<string, unknown>): Promise<Response> =>
+    POST(
+      new Request(request.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, ...extra }),
+      }),
+      { params: Promise.resolve({ slug }) },
+    );
 
   const orderId = String(body.orderId ?? "").trim();
   const methodRaw = String(body.method ?? "").trim();
@@ -126,11 +137,14 @@ export async function POST(
   // En zone SasPay, ces opérateurs passent donc par Genius Pay s'il est actif
   // (lien vers l'app de l'opérateur) ; SasPay garde Wave.
   // viaSaspay : repli après un refus Genius Pay ; otp : code Orange renvoyé à SasPay.
+  // viaGenius : repli après un refus SasPay. Chacun ne bascule qu'une fois.
   const viaSaspay = body.viaSaspay === true || String(body.otp ?? "").trim() !== "";
+  const viaGenius = body.viaGenius === true;
+  const available = await availablePortalGateways(org.id);
   const operatorViaGenius =
-    !viaSaspay && operatorGoesToGenius(gateway, methodRaw, await availablePortalGateways(org.id), body.android === true);
+    viaGenius || (!viaSaspay && operatorGoesToGenius(gateway, methodRaw, available, body.android === true));
   const saspayCreds =
-    gateway === "saspay" && !operatorViaGenius ? await getOrgSaspayCreds(org.id) : null;
+    (gateway === "saspay" || viaSaspay) && !operatorViaGenius ? await getOrgSaspayCreds(org.id) : null;
   if (saspayCreds) {
     if (!saspayNetwork(methodRaw)) {
       return corsJson({ error: "Opérateur non pris en charge." }, { status: 400 });
@@ -184,6 +198,11 @@ export async function POST(
         .update(portalOrders)
         .set({ status: "pending", claimedAt: null, failureReason: charge.error })
         .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")));
+      // SasPay refuse (ex. Wave) → Genius Pay, s'il est actif.
+      if (!viaSaspay && available.has("genius_pay")) {
+        console.error(JSON.stringify({ level: "warn", msg: "portal saspay refused, switching to genius", orderId: order.id, method: methodRaw, error: charge.error }));
+        return retry({ viaGenius: true });
+      }
       return corsJson({ error: charge.error }, { status: 422 });
     }
     const [updated] = await db
@@ -253,16 +272,24 @@ export async function POST(
       amountFcfa: order.priceCents ?? 0,
       countryCode: v4Country && v4Country !== "XX" ? v4Country : "CI",
       method: methodRaw,
-      phone: order.phone,
+      // Djamo : lien d'app valable pour tout compte Djamo, sans numéro. Préparé
+      // au chargement : rien n'est notifié à qui ne l'a pas choisi.
+      phone: methodRaw === "djamo" ? "" : order.phone,
       description: `Forfait ${order.packageName ?? "WiFi"} — WiFi`,
       successUrl: appendPortalTheme(paid, theme),
       cancelUrl: appendPortalTheme(`${paid}&status=error`, theme),
       metadata: { orderId: order.id, slug, kind: "portal" },
       ...((await getOrgSalesToPayout(org.id)) ? { purpose: "payout" as const } : {}),
     };
-    // Prestataire forcé par opérateur (V4_PORTAL_PROVIDER) : jamais Paystack.
-    const provider = V4_PORTAL_PROVIDER[methodRaw];
-    const v4 = await initiateV4Payment(v4Key, provider ? { ...v4Input, provider } : v4Input);
+    // Prestataires forcés par opérateur (V4_PORTAL_PROVIDERS), essayés dans
+    // l'ordre jusqu'au premier qui accepte : jamais Paystack.
+    const providers: (string | undefined)[] = V4_PORTAL_PROVIDERS[methodRaw] ?? [undefined];
+    let v4: Awaited<ReturnType<typeof initiateV4Payment>> = { ok: false, error: "Aucun prestataire." };
+    for (const provider of providers) {
+      v4 = await initiateV4Payment(v4Key, provider ? { ...v4Input, provider } : v4Input);
+      if (v4.ok) break;
+      console.error(JSON.stringify({ level: "warn", msg: "portal v4 provider refused", orderId: order.id, method: methodRaw, provider, error: v4.error }));
+    }
     if (v4.ok) {
       const [updated] = await db
         .update(portalOrders)
@@ -296,17 +323,10 @@ export async function POST(
       .update(portalOrders)
       .set({ status: "pending", claimedAt: null })
       .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")));
-    // Zone « Auto » (SasPay + Genius Pay) : Genius Pay refuse → SasPay (push sur
-    // le téléphone, le portail ouvre l'app) plutôt que le checkout v1/Paystack.
-    if (gateway === "saspay" && !viaSaspay && saspayNetwork(methodRaw)) {
-      return POST(
-        new Request(request.url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...body, viaSaspay: true }),
-        }),
-        { params: Promise.resolve({ slug }) },
-      );
+    // Genius Pay refuse → SasPay s'il est actif (push sur le téléphone, le
+    // portail ouvre l'app) plutôt que le checkout v1/Paystack.
+    if (!viaSaspay && !viaGenius && saspayNetwork(methodRaw) && available.has("saspay")) {
+      return retry({ viaSaspay: true });
     }
   }
 
@@ -401,6 +421,10 @@ export async function POST(
       .update(portalOrders)
       .set({ status: "pending", claimedAt: null, failureReason: payment.error })
       .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")));
+    // Genius Pay refuse (ex. Wave en zone Genius Pay) → SasPay, s'il est actif.
+    if (!viaSaspay && !viaGenius && saspayNetwork(methodRaw) && available.has("saspay")) {
+      return retry({ viaSaspay: true });
+    }
     // 422, PAS 502 : Cloudflare remplace toute réponse 502 de l'origine par
     // sa page « error code: 502 » (texte brut) — le portail ne pouvait plus
     // lire le message et Safari affichait « The string did not match the
