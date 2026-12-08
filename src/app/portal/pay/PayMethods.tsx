@@ -267,6 +267,9 @@ export default function PayMethods({
   // l'opérateur dans la foulée (Android hors fenêtre Wi-Fi : Chrome / onglet
   // capport). Une fois par commande.
   const pushAppLaunched = useRef<string | null>(null);
+  // App déjà ouverte AU TAP (MoMo) : ne pas la relancer quand la demande arrive
+  // (le client y valide peut-être déjà).
+  const appOpenedAtTap = useRef<string | null>(null);
   // Orange via GeniusPay = page mpayment.orange-money.com, lien d'app de Max it
   // (iOS + Android) : Max it s'ouvre SUR le paiement. Panneau guidé (Chrome
   // Android, iPhone) : l'app d'abord, le code #144*82# seulement sans l'app.
@@ -283,6 +286,7 @@ export default function PayMethods({
     const app = OPERATOR_APPS[panel.method];
     if (!app || !android || androidCaptive || pushAppLaunched.current === panel.orderId) return;
     const a = panel.action;
+    if (a.kind === "push" && appOpenedAtTap.current === panel.method) return;
     const href =
       a.kind === "push"
         ? appLaunchHref(app, autoFallback())
@@ -388,7 +392,18 @@ export default function PayMethods({
   // opérateur préparé (expire en 3 h si non payée).
   async function prepareOperator(method: string, opts: { auto?: boolean } = {}) {
     if (!linkMode || opPreps[method] || opPreparing === method) return;
-    if (!opts.auto) tapped();
+    if (!opts.auto) {
+      tapped();
+      setError("");
+    }
+    // MoMo : l'app s'ouvre DÈS le tap (Chrome Android), sans attendre la demande
+    // de paiement — même si l'agrégateur (SasPay, Genius Pay…) la refuse
+    // ensuite. Acceptée, la demande arrive dans l'app ouverte. App absente :
+    // repli #sans-app (code *133# en principal).
+    if (!opts.auto && method === "mtn_money" && android && !androidCaptive) {
+      appOpenedAtTap.current = method;
+      window.location.href = appLaunchHref(OPERATOR_APPS.mtn_money, noAppUrl());
+    }
     setOpPreparing(method);
     try {
       const r = await fetch(`/api/portal/${encodeURIComponent(slug)}/wave-prepare`, {
@@ -426,9 +441,12 @@ export default function PayMethods({
           setPanel({ orderId: prep.orderId, method, action: { kind: "redirect", url: prep.checkoutUrl } });
           setMenuOpen(false);
         }
+      } else if (!opts.auto) {
+        // Refus (ex. SasPay) : le motif s'affiche ; la tuile propose « réessayer ».
+        setError(d.error || "Paiement impossible. Réessayez.");
       }
     } catch {
-      /* échec : la tuile proposera « réessayer » */
+      if (!opts.auto) setError("Erreur réseau. Réessayez.");
     } finally {
       setOpPreparing((cur) => (cur === method ? null : cur));
     }
