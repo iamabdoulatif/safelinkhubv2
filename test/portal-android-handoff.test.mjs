@@ -10,7 +10,8 @@ test("fenêtre Wi-Fi Android : app Wave forcée, SMS à soi-même en repli", asy
   const src = await readFile(new URL("../src/app/portal/pay/PayMethods.tsx", import.meta.url), "utf8");
   assert.match(src, /setAndroidCaptive\(inCaptive && isAndroid\)/);
   // L'app Wave est FORCÉE (intent:// package com.wave.personal) ; le guide reste en repli.
-  assert.match(src, /android \? \(waveIntentHref\(/);
+  // Dans la fenêtre Wi-Fi WebView : wave://capture (le bouton de Wave, qui y ouvre l'app).
+  assert.match(src, /android \? \(\(androidCaptive \? waveAppHref\(wavePrep!\.checkoutUrl\) : waveIntentHref\(/);
   // Chrome Android aussi : vrais liens (plus d'about:blank → « Finaliser le paiement »).
   assert.match(src, /const linkMode = captive \|\| android;/);
   assert.match(src, /CAPTIVE_OPERATORS\.includes\(m\.id\) && linkMode/);

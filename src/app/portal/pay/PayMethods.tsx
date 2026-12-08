@@ -20,7 +20,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PortalTheme } from "@/lib/portal/theme";
-import { isCaptiveBrowser, waveIntentHref, waveQrHref } from "@/lib/portal/browser-href";
+import { isCaptiveBrowser, waveAppHref, waveIntentHref, waveQrHref } from "@/lib/portal/browser-href";
 import { OPERATOR_APPS, appLaunchHref, appPayHref, isAppPayPage, storeHref, ussdHref } from "@/lib/portal/operator-apps";
 import styles from "../PortalExperience.module.css";
 
@@ -1018,7 +1018,10 @@ export default function PayMethods({
               return (
                 <li key={m.id} role="option" aria-selected={false}>
                   <a
-                    href={android ? (waveIntentHref(wavePrep!.checkoutUrl) ?? waveLink) : waveLink}
+                    // Fenêtre Wi-Fi Android : intent:// y échoue et finit sur la
+                    // page « Finaliser le paiement » de Wave ; son lien wave://
+                    // ouvre l'app directement (Redmi Android 15, 08/12/2026).
+                    href={android ? ((androidCaptive ? waveAppHref(wavePrep!.checkoutUrl) : waveIntentHref(wavePrep!.checkoutUrl)) ?? waveLink) : waveLink}
                     className={styles.selectOption}
                     onClick={() => {
                       onWaveLinkTap();
