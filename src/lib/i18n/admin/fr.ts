@@ -357,7 +357,7 @@ export const adminFr = {
       commission: (amount: string) => `(${amount} en commissions)`,
       voucher: "Voucher",
       phone: "Téléphone",
-      reference: "Réf. GeniusPay",
+      reference: "Passerelle · réf.",
       package: "Forfait",
       price: "Prix",
       status: "Statut",
