@@ -7,6 +7,7 @@ import ServicesWizard from "./ServicesWizard";
 import AuditPanel from "./AuditPanel";
 import ContentFilterPanel from "./ContentFilterPanel";
 import CaptivePortalPanel from "./CaptivePortalPanel";
+import CapportPanel from "./CapportPanel";
 import UsagePanel from "./UsagePanel";
 import DualWanPanel from "./DualWanPanel";
 import WanStealthPanel from "./WanStealthPanel";
@@ -127,6 +128,7 @@ export default function RouterDetailTabs({
             ) : (
               <>
                 <CaptivePortalPanel routerId={routerId} />
+                <CapportPanel routerId={routerId} />
                 <ServicesWizard routerId={routerId} />
                 <DualWanPanel routerId={routerId} />
                 <WanStealthPanel routerId={routerId} />
