@@ -358,7 +358,7 @@ export const adminFr = {
       voucher: "Voucher",
       client: "Client",
       phone: "Téléphone",
-      reference: "Réf. GeniusPay",
+      reference: "Passerelle · réf.",
       package: "Forfait",
       price: "Prix",
       status: "Statut",

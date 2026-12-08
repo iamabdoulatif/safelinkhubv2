@@ -36,6 +36,12 @@ test("le CSV échappe les séparateurs", () => {
   assert.match(csv.split("\n")[1], /;GP123;"a;b";Jean Kouassi;jean@ex\.com;\+2250102;;"x""y";200;0$/);
 });
 
+test("le CSV dit quelle passerelle a encaissé (pas que GeniusPay)", () => {
+  const csv = salesCsv([{ createdAt: at(3), username: "t1", phone: "2250505", customerName: null, customerEmail: null, paymentReference: "9afd", gateway: "SasPay", routerName: "MAMBA", packageName: "05-JOURS", priceCents: 500, commissionCents: 0 }]);
+  assert.match(csv.split("\n")[0], /^Date;Passerelle;Référence;Ticket/);
+  assert.match(csv.split("\n")[1], /;SasPay;9afd;t1;/);
+});
+
 test("la période par défaut va du 1er du mois à aujourd'hui", () => {
   const r = resolveRange({}, at(24, 15));
   assert.equal(r.fromParam, "2026-09-01");

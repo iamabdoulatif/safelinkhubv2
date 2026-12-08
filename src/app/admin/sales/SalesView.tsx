@@ -169,9 +169,8 @@ export default function SalesView({
                     </p>
                   )}
                   <p className="mt-0.5 text-xs text-ink-soft">
-                    {s.phone}
-                    {s.paymentReference ? ` · ${t.reference} ` : ""}
-                    {s.paymentReference ? <span className="font-mono">{s.paymentReference}</span> : null}
+                    {s.phone} · <span className="font-semibold text-ink">{s.gateway}</span>
+                    {s.paymentReference ? <span className="font-mono"> {s.paymentReference}</span> : null}
                   </p>
                 </li>
               ))}
@@ -208,7 +207,12 @@ export default function SalesView({
                       )}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3 text-ink-soft">{s.phone}</td>
-                    <td className="px-5 py-3 font-mono text-[13px] text-ink-soft">{s.paymentReference ?? "—"}</td>
+                    <td className="px-5 py-3 text-ink-soft">
+                      <span className="inline-block rounded-full border border-line bg-clay/60 px-2 py-0.5 text-xs font-semibold text-ink">
+                        {s.gateway}
+                      </span>
+                      <span className="mt-1 block font-mono text-[12px]">{s.paymentReference ?? "—"}</span>
+                    </td>
                     <td className="px-5 py-3 text-ink-soft">{s.routerName ?? "—"}</td>
                     <td className="px-5 py-3 text-ink-soft">{s.packageName}</td>
                     <td className="whitespace-nowrap px-5 py-3 text-right font-medium tabular-nums text-ink">{money(s.priceCents)}</td>

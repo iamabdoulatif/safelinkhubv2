@@ -80,6 +80,11 @@ function isIosDevice(): boolean {
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 }
 
+/** Repli de l'intent d'app : même page (pas de rechargement), ancre #sans-app. */
+function noAppUrl(): string {
+  return `${window.location.href.split("#")[0]}#sans-app`;
+}
+
 /** Sous-titre de chaque moyen : ce qui va se passer au tap. */
 const METHOD_HINTS: Record<string, string> = {
   wave: "Ouvre l’app Wave",
@@ -181,6 +186,9 @@ export default function PayMethods({
   const [panel, setPanel] = useState<{ orderId: string; method: string; action: V4Action } | null>(null);
   const [otp, setOtp] = useState("");
   const [dialCopied, setDialCopied] = useState(false);
+  // App de l'opérateur absente (Chrome a suivi le repli #sans-app de l'intent) :
+  // on met le code USSD en avant.
+  const [noApp, setNoApp] = useState(false);
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpError, setOtpError] = useState("");
 
@@ -260,8 +268,14 @@ export default function PayMethods({
     const app = OPERATOR_APPS[panel.method];
     if (!app || !android || androidCaptive || pushAppLaunched.current === panel.orderId) return;
     pushAppLaunched.current = panel.orderId;
-    window.location.href = appLaunchHref(app);
+    window.location.href = appLaunchHref(app, noAppUrl());
   }, [panel, android, androidCaptive]);
+  useEffect(() => {
+    const onHash = () => { if (window.location.hash === "#sans-app") setNoApp(true); };
+    onHash();
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   function paidUrlFor(id: string): URL {
     const u = new URL("/portal/paid", window.location.origin);
@@ -710,7 +724,15 @@ export default function PayMethods({
         <div className={styles.notice} role="status" style={{ marginTop: 12 }}>
           {panel.action.kind === "otp" ? (
             <>
-              <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>{panel.action.instructions}</p>
+              {panel.method === "orange_money" ? (
+                <ol className={styles.paySteps}>
+                  <li><span aria-hidden="true">📞</span> Composez <b>{panel.action.dial ?? "#144*82#"}</b> et appelez</li>
+                  <li><span aria-hidden="true">2️⃣</span> Choisissez <b>2</b></li>
+                  <li><span aria-hidden="true">💬</span> Tapez ici le <b>code reçu par SMS</b></li>
+                </ol>
+              ) : (
+                <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>{panel.action.instructions}</p>
+              )}
               {panel.method === "orange_money" ? (
                 isIosDevice() ? (
                   // iOS IGNORE tout lien tel: contenant * ou # (règle Apple anti
@@ -732,18 +754,17 @@ export default function PayMethods({
                       {dialCopied ? "Copié ✓" : `Copier ${panel.action.dial ?? "#144*82#"}`}
                     </button>
                     <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
-                      Ouvrez l’app <b>Téléphone</b>, composez (ou collez) <b>{panel.action.dial ?? "#144*82#"}</b>,
-                      appelez, choisissez <b>2</b>, puis revenez saisir le code reçu.
+                      Ouvrez l’app <b>Téléphone</b> 📞, collez le code et appelez.
                     </p>
                   </>
                 ) : (
                   // Android : tel: ouvre le composeur avec le code USSD (# encodé en %23).
                   <a
-                    className={styles.secondaryButton}
+                    className={styles.primaryButton}
                     href={`tel:${(panel.action.dial ?? "#144*82#").replace(/#/g, "%23")}`}
                     style={{ display: "block", textAlign: "center", marginBottom: 10 }}
                   >
-                    Composer {panel.action.dial ?? "#144*82#"}
+                    📞 Composer {panel.action.dial ?? "#144*82#"}
                   </a>
                 )
               ) : null}
@@ -776,45 +797,81 @@ export default function PayMethods({
             </>
           ) : (
             <>
-              <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>
-                Une demande de paiement a été envoyée sur votre téléphone. Saisissez votre{" "}
-                <b>code secret {METHODS.find((x) => x.id === panel.method)?.label ?? ""}</b> pour la valider.
-                Rien ne s’affiche ? Vérifiez que le numéro saisi est bien celui de ce compte.
-              </p>
               {(() => {
+                const label = METHODS.find((x) => x.id === panel.method)?.label ?? "";
                 const app = OPERATOR_APPS[panel.method];
-                if (!app) return null;
+                // L'app ne s'ouvre que dans Chrome Android (pas la fenêtre Wi-Fi).
+                const canOpenApp = Boolean(app) && android && !androidCaptive && !noApp;
                 return (
                   <>
-                    {android && !androidCaptive ? (
+                    {/* Peu de mots, des pictos : clients souvent peu lettrés. */}
+                    <ol className={styles.paySteps}>
+                      <li><span aria-hidden="true">📲</span> Un message s’affiche sur votre téléphone</li>
+                      <li><span aria-hidden="true">🔢</span> Tapez votre <b>code secret {label}</b></li>
+                      <li><span aria-hidden="true">✅</span> Revenez ici : votre code Wi-Fi s’affiche</li>
+                    </ol>
+                    {canOpenApp && app ? (
+                      // Vrai tap : l'ouverture auto est bloquée par Chrome quand la
+                      // passerelle tarde (> ~5 s). App absente → repli #sans-app.
                       <a
-                        className={styles.secondaryButton}
-                        href={appLaunchHref(app)}
+                        className={styles.primaryButton}
+                        href={appLaunchHref(app, noAppUrl())}
                         style={{ display: "block", textAlign: "center", marginBottom: 8 }}
                       >
-                        Ouvrir l’app {app.app}
+                        Ouvrir {app.app}
                       </a>
                     ) : null}
-                    <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
-                      Pas d’app ?{" "}
-                      {app.ussd ? (
+                    {app?.ussd ? (
+                      // Sans app (ou sans internet) : le menu USSD de l'opérateur.
+                      ios ? (
+                        // iOS ignore les liens tel: avec * ou # : on copie le code.
                         <>
-                          Composez{" "}
-                          {android ? <a href={ussdHref(app.ussd)}><b>{app.ussd}</b></a> : <b>{app.ussd}</b>}{" "}
-                          (menu {METHODS.find((x) => x.id === panel.method)?.label ?? ""}) ou{" "}
+                          <button
+                            type="button"
+                            className={styles.secondaryButton}
+                            style={{ display: "block", width: "100%", textAlign: "center", marginBottom: 6 }}
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(app.ussd ?? "").then(() => setDialCopied(true)).catch(() => {});
+                            }}
+                          >
+                            {dialCopied ? "Copié ✓" : `📞 Pas d’application ? Copier ${app.ussd}`}
+                          </button>
+                          <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                            Ouvrez l’app <b>Téléphone</b> 📞, collez <b>{app.ussd}</b>, appelez et validez le paiement en attente.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <a
+                            className={canOpenApp ? styles.secondaryButton : styles.primaryButton}
+                            href={ussdHref(app.ussd)}
+                            style={{ display: "block", textAlign: "center", marginBottom: 6 }}
+                          >
+                            📞 {canOpenApp ? "Pas d’application ? " : ""}Composer {app.ussd}
+                          </a>
+                          <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                            Appelez, puis validez le paiement en attente avec votre code secret.
+                          </p>
+                        </>
+                      )
+                    ) : null}
+                    <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                      Rien ne s’affiche ? Vérifiez que le numéro est bien celui de votre compte {label}.
+                      {app ? (
+                        <>
+                          {" "}
+                          <a href={storeHref(app, ios)} target="_blank" rel="noopener noreferrer">
+                            Télécharger {app.app}
+                          </a>
                         </>
                       ) : null}
-                      <a href={storeHref(app, ios)} target="_blank" rel="noopener noreferrer">
-                        téléchargez {app.app}
-                      </a>
-                      .
                     </p>
                   </>
                 );
               })()}
               <button
                 type="button"
-                className={styles.primaryButton}
+                className={OPERATOR_APPS[panel.method] ? styles.secondaryButton : styles.primaryButton}
                 style={{ width: "100%" }}
                 onClick={() => window.location.assign(paidUrlFor(panel.orderId))}
               >

@@ -22,7 +22,7 @@ export const OPERATOR_APPS: Record<string, OperatorApp> = {
   // mtnmymomo.onelink.me : lien AppsFlyer de MTN, déclaré pour mtnft.momo.consumer
   // dans https://mtnmymomo.onelink.me/.well-known/assetlinks.json (07/12/2026).
   mtn_money: {
-    app: "MoMo App (MTN)",
+    app: "MoMo app",
     android: "mtnft.momo.consumer",
     ios: "6532622230",
     ussd: "*133#",
@@ -45,8 +45,10 @@ export function storeHref(app: OperatorApp, ios: boolean): string {
  *   BROWSABLE imposée) ; on passe par le Play Store (market://launch), qui sait
  *   lancer n'importe quel paquet installé.
  */
-export function appLaunchHref(app: OperatorApp): string {
-  const fallback = encodeURIComponent(storeHref(app, false));
+export function appLaunchHref(app: OperatorApp, fallbackUrl?: string): string {
+  // Repli (app absente, lien d'app seulement) : notre page + #sans-app → le
+  // portail bascule sur le code USSD au lieu d'envoyer au Play Store.
+  const fallback = encodeURIComponent(fallbackUrl ?? storeHref(app, false));
   if (app.appLink) {
     return `intent://${app.appLink}#Intent;scheme=https;package=${app.android};S.browser_fallback_url=${fallback};end`;
   }

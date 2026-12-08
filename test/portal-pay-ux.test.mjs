@@ -22,4 +22,28 @@ test("échec SasPay : motif de l'opérateur affiché, pas « échoué ou annulé
   assert.match(route, /const failureReason = chk\.failureReason \|\| "Paiement échoué ou annulé\."/);
   const saspay = await read("src/lib/payment-gateways/saspay.ts");
   assert.match(saspay, /failure_reason/);
+  // Le webhook et le cron écrivent EN PREMIER : ils doivent garder le motif.
+  const hook = await read("src/app/api/payments/saspay/webhook/route.ts");
+  assert.match(hook, /failureReason: st\.failureReason \|\| "Paiement échoué ou annulé\."/);
+  const rec = await read("src/lib/portal/reconcile.ts");
+  assert.match(rec, /failureReason: payment\.failureReason \|\| "Paiement échoué ou annulé\."/);
+});
+
+// MTN/Moov : l'ouverture auto est bloquée par Chrome si la passerelle tarde →
+// le bouton « Ouvrir MoMo app » est le bouton principal (vrai tap).
+test("push : bouton principal pour ouvrir l'app de l'opérateur", async () => {
+  const src = await read("src/app/portal/pay/PayMethods.tsx");
+  assert.match(src, /className=\{styles\.primaryButton\}\s*href=\{appLaunchHref\(app, noAppUrl\(\)\)\}/);
+  assert.match(src, />\s*Ouvrir \{app\.app\}\s*</);
+});
+
+// Sans app : le code USSD (tel:) en bouton principal, app absente détectée par
+// le repli #sans-app de l'intent ; étapes en pictos.
+test("sans app : code USSD mis en avant, repli #sans-app", async () => {
+  const src = await read("src/app/portal/pay/PayMethods.tsx");
+  assert.match(src, /#sans-app/);
+  assert.match(src, /href=\{ussdHref\(app\.ussd\)\}/);
+  assert.match(src, /className=\{styles\.paySteps\}/);
+  const apps = await read("src/lib/portal/operator-apps.ts");
+  assert.match(apps, /fallbackUrl \?\? storeHref\(app, false\)/);
 });

@@ -66,7 +66,8 @@ export async function POST(request: Request) {
   if (st.status === "failed") {
     await db
       .update(portalOrders)
-      .set({ status: "failed", failureReason: "Paiement échoué ou annulé." })
+      // Motif de l'opérateur (« Refusé par l'opérateur. ») plutôt qu'un échec muet.
+      .set({ status: "failed", failureReason: st.failureReason || "Paiement échoué ou annulé." })
       .where(and(eq(portalOrders.id, orderId), eq(portalOrders.status, "pending")));
     // Ferme la voie de paiement si elle avait été ouverte (Wave/Orange redirection).
     after(() => closePaymentLaneForOrder(orderId));

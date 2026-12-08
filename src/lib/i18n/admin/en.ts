@@ -349,7 +349,7 @@ export const adminEn: AdminDictionary = {
       voucher: "Voucher",
       client: "Customer",
       phone: "Phone",
-      reference: "GeniusPay ref.",
+      reference: "Gateway · ref.",
       package: "Plan",
       price: "Price",
       status: "Status",

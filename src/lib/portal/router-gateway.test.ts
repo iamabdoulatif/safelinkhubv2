@@ -29,7 +29,14 @@ test("zone SasPay : Orange chez Genius Pay (app), MTN/Moov/Wave restent chez Sas
   assert.equal(operatorGoesToGenius("saspay", "orange_money", both), true);
   assert.equal(operatorGoesToGenius("saspay", "djamo", both), true);
   assert.equal(operatorGoesToGenius("saspay", "card", both), true); // SasPay ne prend pas les cartes
-  for (const m of ["mtn_money", "moov_money", "wave"]) assert.equal(operatorGoesToGenius("saspay", m, both), false);
+  for (const m of ["wave"]) assert.equal(operatorGoesToGenius("saspay", m, both), false);
+  // Moov refusé par SasPay (07/12/2026) → Genius Pay, y compris en fenêtre Android.
+  assert.equal(operatorGoesToGenius("saspay", "moov_money", both), true);
+  assert.equal(operatorGoesToGenius("saspay", "moov_money", both, true), true);
+  assert.equal(operatorGoesToGenius("saspay", "moov_money", set("saspay")), false);
+  assert.equal(operatorGoesToGenius("saspay", "mtn_money", both), true);
+  assert.equal(operatorGoesToGenius("saspay", "mtn_money", both, true), true);
+  assert.equal(operatorGoesToGenius("saspay", "mtn_money", set("saspay")), false);
   assert.equal(operatorGoesToGenius("saspay", "orange_money", set("saspay")), false);
   assert.equal(operatorGoesToGenius("genius_pay", "orange_money", both), false);
   // Fenêtre Wi-Fi Android : Orange reste chez SasPay (code #144*82# via tel:).
@@ -42,7 +49,8 @@ test("vue par moyen : ce que voit le client selon la zone", () => {
   assert.deepEqual(portalRoute("saspay", "wave", both, true), { via: "saspay", experience: "app" });
   assert.deepEqual(portalRoute("saspay", "orange_money", both, true), { via: "genius_pay", experience: "app" });
   assert.deepEqual(portalRoute("saspay", "orange_money", set("saspay"), false), { via: "saspay", experience: "code" });
-  assert.deepEqual(portalRoute("saspay", "mtn_money", both, true), { via: "saspay", experience: "push" });
+  assert.deepEqual(portalRoute("saspay", "mtn_money", both, true), { via: "genius_pay", experience: "web" });
+  assert.deepEqual(portalRoute("saspay", "mtn_money", set("saspay"), true), { via: "saspay", experience: "push" });
   assert.deepEqual(portalRoute("saspay", "card", both, true), { via: "genius_pay", experience: "card" });
   assert.deepEqual(portalRoute("saspay", "card", set("saspay"), false), { via: "saspay", experience: "none" });
   assert.deepEqual(portalRoute("genius_pay", "mtn_money", both, true), { via: "genius_pay", experience: "web" });
