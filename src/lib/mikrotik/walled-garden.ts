@@ -108,14 +108,36 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
   {
     group: "Moov Money (Moov Africa)",
     description:
-      "Page de validation web Moov Africa (.ci / .com selon le pays) + serveurs de l'app Moov Money CI (*.greenpayci.com : crm., routinecommercial.) — sans eux l'app ouverte depuis le portail n'a pas de réseau.",
-    hosts: ["moov-africa.ci", "*.moov-africa.ci", "*.moov-africa.com", "greenpayci.com", "*.greenpayci.com"],
+      "Page de validation web Moov Africa (.ci / .com selon le pays) + serveurs de l'app Moov Money / Flooz CI (*.greenpayci.com : crm., routinecommercial.) — sans eux l'app ouverte depuis le portail n'a pas de réseau. Serveurs NOMMÉS en plus des jokers : ouverts par adresse dès l'installation, même si le téléphone a l'adresse en cache (crm./routinecommercial. = 51.75.95.225, jamais vue au DNS de MOSQUEE-ADJA le 08/12/2026).",
+    hosts: [
+      "moov-africa.ci",
+      "www.moov-africa.ci",
+      "*.moov-africa.ci",
+      "*.moov-africa.com",
+      "greenpayci.com",
+      "www.greenpayci.com",
+      "crm.greenpayci.com",
+      "routinecommercial.greenpayci.com",
+      "*.greenpayci.com",
+    ],
   },
   {
     group: "MTN MoMo",
     description:
-      "App MoMo (MTN) : son API vit sur *.momo.africa (mobile.momo.africa, appbiz.momo.africa) — sans elle, l'app ouverte depuis le portail affiche « Erreur réseau » et la demande de paiement ne peut pas être validée (MOSQUEE-ADJA, 07/12/2026). *.mtn.com / *.mtn.ci : pages web MoMoPay.",
-    hosts: ["momo.mtn.com", "*.mtn.com", "*.mtn.ci", "momo.africa", "*.momo.africa"],
+      "App MoMo (MTN) : son API vit sur *.momo.africa (mobile.momo.africa, appbiz.momo.africa) — sans elle, l'app ouverte depuis le portail affiche « Erreur réseau » et la demande de paiement ne peut pas être validée (MOSQUEE-ADJA, 07/12/2026). Serveurs NOMMÉS en plus des jokers : ouverts par adresse dès l'installation (mobile./www. derrière Azure Front Door). mtnmymomo.onelink.me : lien qui ouvre l'app depuis le portail. *.mtn.com / *.mtn.ci : pages web MoMoPay.",
+    hosts: [
+      "momo.mtn.com",
+      "momo.mtn.ci",
+      "*.mtn.com",
+      "*.mtn.ci",
+      "momo.africa",
+      "appbiz.momo.africa",
+      "mobile.momo.africa",
+      "app.momo.africa",
+      "www.momo.africa",
+      "*.momo.africa",
+      "mtnmymomo.onelink.me",
+    ],
   },
   // NB : PAS de Wassoya ici. Wassoya est la passerelle SMS appelée CÔTÉ SERVEUR
   // (safelinkhub.io → api.wassoya.com) pour envoyer les codes ; le navigateur du
