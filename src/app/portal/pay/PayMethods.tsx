@@ -795,7 +795,7 @@ export default function PayMethods({
                         href={appLaunchHref(app)}
                         style={{ display: "block", textAlign: "center", marginBottom: 8 }}
                       >
-                        Ouvrir {app.app} pour valider
+                        Ouvrir {app.app}
                       </a>
                     ) : null}
                     <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>

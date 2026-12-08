@@ -22,7 +22,7 @@ export const OPERATOR_APPS: Record<string, OperatorApp> = {
   // mtnmymomo.onelink.me : lien AppsFlyer de MTN, déclaré pour mtnft.momo.consumer
   // dans https://mtnmymomo.onelink.me/.well-known/assetlinks.json (07/12/2026).
   mtn_money: {
-    app: "MoMo App (MTN)",
+    app: "MoMo app",
     android: "mtnft.momo.consumer",
     ios: "6532622230",
     ussd: "*133#",
