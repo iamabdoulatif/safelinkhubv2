@@ -11,7 +11,6 @@ import { organizations } from "@/lib/db/schema";
 import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { getPortalPlansForRouter } from "@/lib/portal/plans";
 import { portalPlanObjects } from "@/lib/captive-templates/package-files";
-import { isOrgSmsEnabled } from "@/lib/sms/send";
 
 export function OPTIONS() {
   return corsPreflight();
@@ -33,11 +32,11 @@ export async function GET(
   if (!org) return corsJson({ plans: [] }, { status: 404 });
 
   const plans = await getPortalPlansForRouter(org.id, routerId);
-  /* `smsEnabled` voyage avec les forfaits parce que le portail appelle DÉJÀ cet
-     endpoint au chargement : une info de plus, zéro requête de plus. Sans elle,
-     la page promet un SMS avant de savoir s'il partira, et doit interroger le
-     serveur au moment du clic — précisément l'appel qui échoue quand le
-     walled-garden vacille. */
-  const smsEnabled = await isOrgSmsEnabled(org.id).catch(() => true);
-  return corsJson({ plans: portalPlanObjects(plans), smsEnabled });
+  /* Vérification du numéro par code SMS DÉSACTIVÉE sur tout le SaaS : le portail
+     (y compris ceux déjà installés sur le parc, qui lisent ce champ en direct)
+     affiche « Payer » et lance le paiement dès le numéro saisi, sans aller-retour
+     de code. On force donc `smsEnabled:false` ici, indépendamment de la passerelle
+     SMS de l'org — laquelle reste active pour l'ENVOI DU TICKET après paiement
+     (voir fulfill.ts / payment-lane-open.ts, inchangés). */
+  return corsJson({ plans: portalPlanObjects(plans), smsEnabled: false });
 }

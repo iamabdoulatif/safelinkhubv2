@@ -34,6 +34,7 @@ export const adminFr = {
       float: "Solde flottant",
       expenses: "Dépenses",
       users: "Utilisateurs",
+      sites: "Sites & agences",
       members: "Membres",
       transfers: "Transferts de routeur",
       verification: "Vérification",
@@ -41,6 +42,7 @@ export const adminFr = {
       billing: "Facturation",
       support: "Support",
       kyc: "Vérifications KYC",
+      payouts: "Retraits",
       authorizations: "Autorisations",
       vpnAccess: "Accès VPN clients",
       analytics: "Analyse commerciale",
@@ -68,7 +70,7 @@ export const adminFr = {
     reseller: {
       pendingTitle: "Votre compte revendeur attend son paiement",
       pendingText: (pack: string, quota: number, fee: string) =>
-        `Tant que le pack de ${pack} FCFA n'est pas réglé, vos installations restent au tarif public. Une fois payé : ${quota} poses à ${fee} FCFA, et le montant revient en crédit sur votre portefeuille.`,
+        `Tant que le pack de ${pack} XOF n'est pas réglé, vos installations restent au tarif public. Une fois payé : ${quota} poses à ${fee} XOF, et le montant revient en crédit sur votre portefeuille.`,
       pendingCta: "Régler le pack",
       active: (left: number, total: number) =>
         `Compte revendeur actif — ${left} installation${left > 1 ? "s" : ""} remisée${left > 1 ? "s" : ""} sur ${total}`,
@@ -174,7 +176,7 @@ export const adminFr = {
     },
     safecoin: {
       title: "Safecoin",
-      rate: (rate: string) => `1 SC = ${rate} FCFA`,
+      rate: (rate: string) => `1 SC = ${rate} XOF`,
       issued: "Émis",
       spent: "Consommés",
       circulating: "En circulation",
@@ -348,7 +350,7 @@ export const adminFr = {
   finance: {
     sales: {
       title: "Ventes",
-      description: "Revenu réellement encaissé par la passerelle GeniusPay au portail captif.",
+      description: "Revenu réellement encaissé au portail captif, toutes passerelles (SasPay, Genius Pay…).",
       totalRevenue: "Revenu total",
       todayRevenue: "Revenu aujourd’hui",
       salesCommission: "Ventes / Commissions",
@@ -356,7 +358,7 @@ export const adminFr = {
       voucher: "Voucher",
       ticketPending: "En attente",
       phone: "Téléphone",
-      reference: "Réf. GeniusPay",
+      reference: "Passerelle · réf.",
       package: "Forfait",
       price: "Prix",
       status: "Statut",
@@ -378,6 +380,9 @@ export const adminFr = {
       pageInfo: (a: number, b: number, total: number) => `${a}–${b} sur ${total}`,
       previous: "Précédentes",
       next: "Suivantes",
+      buyers: "Clients qui ont payé",
+      buyersHint: (paid: number, attempted: number) => `${paid} sur ${attempted} (toutes passerelles)`,
+      allGateways: "Toutes",
     },
     transactions: {
       title: "Transactions",
@@ -431,7 +436,7 @@ export const adminFr = {
         open: "+ Ajouter une dépense",
         title: "Ajouter une dépense",
         category: "Catégorie",
-        amount: "Montant (FCFA)",
+        amount: "Montant (XOF)",
         date: "Date",
         note: "Note (optionnel)",
         notePlaceholder: "Ex : facture fournisseur",

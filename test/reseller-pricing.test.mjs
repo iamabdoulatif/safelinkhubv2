@@ -20,7 +20,7 @@ const paid = (over = {}) => ({
 });
 
 test("l'arithmétique du pack tombe juste", () => {
-  // 40 000 FCFA reversés en crédit = 400 SC ; 50 installations à 8 SC = 400 SC.
+  // 40 000 XOF reversés en crédit = 400 SC ; 50 installations à 8 SC = 400 SC.
   // Si l'une des trois constantes bouge sans les autres, le revendeur paie un
   // pack qui ne couvre plus son quota — ou l'inverse.
   assert.equal(RESELLER_QUOTA * RESELLER_SETUP_FEE_CENTS, RESELLER_PACK_FCFA);
@@ -35,7 +35,7 @@ test("aucune remise sans paiement encaissé", () => {
   assert.equal(setupFeeCentsFor(demande, true, autoSetupFeeCentsFor), AUTO_SETUP_FEE_CENTS.containerCapable);
 });
 
-test("un revendeur payé paie 800 FCFA, quel que soit le matériel", () => {
+test("un revendeur payé paie 800 XOF, quel que soit le matériel", () => {
   // Le tarif public distingue conteneur (15 000) et hotspot seul (10 000) ;
   // le tarif revendeur est FORFAITAIRE.
   const s = resellerState(paid(), NOW);
@@ -141,7 +141,7 @@ test("le statut revendeur s'ouvre au SEUL endroit où un paiement est constaté"
 });
 
 test("le pack se reconnaît à une colonne, jamais à son montant", async () => {
-  // Un client qui recharge 40 000 FCFA par hasard ne doit pas devenir
+  // Un client qui recharge 40 000 XOF par hasard ne doit pas devenir
   // revendeur ; et la note est réécrite par la confirmation, donc inutilisable.
   const schema = await read("src/lib/db/schema.ts");
   assert.match(schema, /purpose: text\("purpose"\)\.notNull\(\)\.default\("topup"\)/);

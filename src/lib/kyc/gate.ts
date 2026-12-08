@@ -4,16 +4,16 @@
 // LE DÉCLENCHEUR VISÉ est l'encaissement du gain par l'opérateur — cette
 // fonction n'existe pas encore dans le produit. En attendant, la porte se
 // pose là où l'argent transite RÉELLEMENT aujourd'hui : les rechargements du
-// portefeuille. Quand le retrait des gains existera, il appellera
-// `decideKycGate` avec le cumul retiré ; la règle n'aura pas à être réécrite.
+// portefeuille, et le retrait des gains (payout-actions.ts) appelle
+// `decideKycGate` avec le cumul retiré.
 
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { kycVerifications, walletTransactions } from "@/lib/db/schema";
 
 /** Seuil au-delà duquel la vérification d'identité devient obligatoire.
- *  Exprimé en FCFA entiers — la colonne `amount_cents` du portefeuille porte
- *  un nom hérité mais stocke bien des FCFA (voir `amountFcfa: amountCents`
+ *  Exprimé en XOF entiers — la colonne `amount_cents` du portefeuille porte
+ *  un nom hérité mais stocke bien des XOF (voir `amountFcfa: amountCents`
  *  dans wallet/actions.ts). */
 export const KYC_THRESHOLD_FCFA = 100_000;
 
@@ -56,12 +56,12 @@ export function decideKycGate({
     cumulFcfa,
     message:
       kycStatus === "under_review" || kycStatus === "documents_sent"
-        ? `Votre vérification d'identité est en cours d'examen. Au-delà de ${seuil} FCFA cumulés, elle doit être validée avant tout nouveau rechargement.`
-        : `Au-delà de ${seuil} FCFA cumulés, la vérification d'identité est obligatoire. Ouvrez « Vérification » dans votre espace pour la lancer.`,
+        ? `Votre vérification d'identité est en cours d'examen. Au-delà de ${seuil} XOF cumulés, elle doit être validée avant tout nouveau rechargement.`
+        : `Au-delà de ${seuil} XOF cumulés, la vérification d'identité est obligatoire. Ouvrez « Vérification » dans votre espace pour la lancer.`,
   };
 }
 
-/** Somme des rechargements CONFIRMÉS de l'organisation, en FCFA. */
+/** Somme des rechargements CONFIRMÉS de l'organisation, en XOF. */
 export async function getLifetimeTopupFcfa(orgId: string): Promise<number> {
   const [row] = await getDb()
     .select({ total: sql<number>`coalesce(sum(${walletTransactions.amountCents}), 0)`.mapWith(Number) })
@@ -137,8 +137,8 @@ export function kycThresholdNotice({
       ton: "blocage",
       titre: "Rechargements suspendus",
       message: enExamen
-        ? `Vous avez rechargé ${cumul} FCFA, au-delà du seuil de ${seuil} FCFA. Votre vérification d'identité est en cours d'examen : les rechargements reprendront dès qu'elle sera validée.`
-        : `Vous avez rechargé ${cumul} FCFA, au-delà du seuil de ${seuil} FCFA. Validez votre identité pour pouvoir recharger à nouveau.`,
+        ? `Vous avez rechargé ${cumul} XOF, au-delà du seuil de ${seuil} XOF. Votre vérification d'identité est en cours d'examen : les rechargements reprendront dès qu'elle sera validée.`
+        : `Vous avez rechargé ${cumul} XOF, au-delà du seuil de ${seuil} XOF. Validez votre identité pour pouvoir recharger à nouveau.`,
     };
   }
 
@@ -147,8 +147,8 @@ export function kycThresholdNotice({
     ton: "avertissement",
     titre: "Vérification d'identité bientôt requise",
     message: enExamen
-      ? `Vous avez rechargé ${cumul} FCFA. Au-delà de ${seuil} FCFA, la vérification doit être validée — la vôtre est en cours d'examen.`
-      : `Vous avez rechargé ${cumul} FCFA. Il vous reste ${restant} FCFA avant que la vérification d'identité ne devienne obligatoire. Lancez-la dès maintenant pour ne pas être interrompu.`,
+      ? `Vous avez rechargé ${cumul} XOF. Au-delà de ${seuil} XOF, la vérification doit être validée — la vôtre est en cours d'examen.`
+      : `Vous avez rechargé ${cumul} XOF. Il vous reste ${restant} XOF avant que la vérification d'identité ne devienne obligatoire. Lancez-la dès maintenant pour ne pas être interrompu.`,
   };
 }
 

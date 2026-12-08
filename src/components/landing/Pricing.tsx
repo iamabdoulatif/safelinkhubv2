@@ -32,7 +32,7 @@ export default function Pricing({ dict, locale }: { dict: Dictionary; locale: Lo
   // Le groupement des milliers suit la langue : « 4 000 » en français,
   // « 4,000 » en anglais.
   const fcfa = new Intl.NumberFormat(HTML_LANG[locale]);
-  const price = (n: number) => `${fcfa.format(n)} FCFA`;
+  const price = (n: number) => `${fcfa.format(n)} XOF`;
 
   return (
     <section

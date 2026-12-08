@@ -3,13 +3,13 @@
 import { and, asc, desc, eq, gte, isNull, lte, or } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import {
-  routerRegulation,
   routers,
   routerTrafficIncidents,
   routerTrafficSamples,
   routerTrafficState,
 } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession } from "@/lib/auth/session";
+import { getRouterForOrg } from "@/lib/org/member-sites";
 import { can } from "@/lib/auth/roles";
 import { connectToRouter } from "./router-sync";
 import { enableTrafficGraphing } from "./traffic-reader";
@@ -32,32 +32,20 @@ async function authorize(routerId: string, write = false) {
     !/^[\da-f-]{36}$/i.test(routerId)
   )
     return null;
-  const [router] = await getDb()
-    .select()
-    .from(routers)
-    .where(eq(routers.id, routerId))
-    .limit(1);
-  if (
-    !router ||
-    (!isSuperAdmin(session.role) && router.orgId !== session.orgId)
-  )
-    return null;
+  // Point de passage : org + périmètre de sites (RBAC) + bypass superadmin.
+  const router = await getRouterForOrg(routerId, session);
+  if (!router) return null;
   return { router, session };
 }
 async function historyLinks(router: typeof routers.$inferSelect) {
   const db = getDb();
-  const [regulation] = await db
-    .select({ links: routerRegulation.fupLinks })
-    .from(routerRegulation)
-    .where(eq(routerRegulation.routerId, router.id))
-    .limit(1);
   const [latest] = await db
     .select({ payload: routerTrafficSamples.payload })
     .from(routerTrafficSamples)
     .where(eq(routerTrafficSamples.routerId, router.id))
     .orderBy(desc(routerTrafficSamples.measuredAt))
     .limit(1);
-  const links = configuredTrafficLinks(router, regulation?.links ?? null);
+  const links = configuredTrafficLinks(router, null);
   return links.length
     ? links
     : (latest?.payload.links.map(({ id, name, interface: iface }) => ({
@@ -301,7 +289,7 @@ export async function activateRouterTrafficGraphing(
   if (!links.length)
     return {
       error:
-        "Configurez les interfaces Starlink dans Régulation ou attendez leur premier relevé.",
+        "Configurez une interface WAN Starlink ou attendez leur premier relevé.",
     };
   let client;
   try {

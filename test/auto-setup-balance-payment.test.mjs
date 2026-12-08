@@ -34,7 +34,7 @@ test("l'auto-setup se paie depuis le solde, comme l'accès distant", async () =>
   assert.match(source, /autoSetupPriceFcfa\(config, supportsContainers, dualWan\)/);
   assert.match(source, /const dualWan = String\(formData\.get\("dualWan"\) \?\? ""\) === "1"/);
   // L'option se paie au même moment que l'installation, en Safecoins comme en
-  // FCFA : sinon elle serait offerte à qui paie avec son solde Safecoin.
+  // XOF : sinon elle serait offerte à qui paie avec son solde Safecoin.
   assert.match(source, /optionFcfa/);
 });
 
@@ -58,7 +58,7 @@ test("une seule règle décide de la source du débit, partagée par les trois c
     read(CONTAINER_SETUP),
   ]);
 
-  // Portefeuille FCFA d'abord (pas de frais de service), Safecoins en repli.
+  // Portefeuille XOF d'abord (pas de frais de service), Safecoins en repli.
   assert.match(rule, /if \(walletFcfa >= amountFcfa\) return "wallet"/);
   assert.match(rule, /if \(safecoinAvailable && safecoinScCents >= requiredScCents\) return "safecoin"/);
 
@@ -80,7 +80,7 @@ test("le prélèvement d'exécution ne rend plus le portefeuille inaccessible", 
 
   // RÉGRESSION : la simple EXISTENCE d'un compte Safecoin faisait renvoyer un
   // paywall « Solde Safecoin insuffisant » sans jamais regarder le portefeuille
-  // — une org avec de quoi payer en FCFA et 0 SC était bloquée.
+  // — une org avec de quoi payer en XOF et 0 SC était bloquée.
   assert.doesNotMatch(source, /if \(!safecoinAccount && walletBalanceCents < billableCents\)/);
   assert.doesNotMatch(
     source,

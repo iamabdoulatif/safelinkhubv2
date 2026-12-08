@@ -6,14 +6,12 @@ import { getDb } from "@/lib/db";
 import { ensureDefaultPortals } from "./default-portals";
 import { bridges, captiveTemplates, routers, organizations } from "@/lib/db/schema";
 import { portailAReposer } from "./portail-a-reposer";
+import { installTemplateForOrg } from "./install-on-router";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
+import { denyRouterForSession } from "@/lib/org/member-sites";
 import { getAppUrl } from "@/lib/net/app-url";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import { getRouterPrimarySsid, uploadCaptiveTemplatePackage } from "@/lib/mikrotik/captive-template-upload";
-import {
-  importRouterHotspotPlans,
-  type ImportedHotspotPlan,
-} from "@/lib/mikrotik/hotspot-profile-import";
 import { ensureWalledGarden } from "@/lib/mikrotik/walled-garden";
 import { getOrgWalledGardenDisabledHosts } from "@/lib/mikrotik/walled-garden-config";
 import { HOTSPOT_BRIDGE_NAME } from "@/lib/mikrotik/constants";
@@ -61,7 +59,7 @@ export async function listCaptiveTemplates() {
   const session = await getSession();
   if (!session) return [];
 
-  // Les deux portails livrés d'office sont semés ici, au point de passage
+  // Les trois portails livrés d'office sont semés ici, au point de passage
   // unique : cette liste alimente à la fois la page des modèles et l'assistant
   // d'auto-setup. Idempotent, et sans migration pour les comptes existants.
   await ensureDefaultPortals(session.orgId).catch(() => {});
@@ -267,6 +265,14 @@ export async function importYahyaWifiPackage() {
   return importBundledPackage("hotspot-sfh2", loadYahyaWifiPackage());
 }
 
+export async function importSafelinkBarakaPackage() {
+  // Third bundled portal choice (SafeLink Baraka — déjà le portail par défaut
+  // de l'auto-setup), nommé "hotspot-sfh3" pour l'aligner sur sfh1/sfh2 dans
+  // la liste des modèles.
+  const { loadSafelinkBarakaPackage } = await import("./package-files");
+  return importBundledPackage("hotspot-sfh3", loadSafelinkBarakaPackage());
+}
+
 export async function updateCaptiveTemplate(
   templateId: string,
   _prevState: unknown,
@@ -310,9 +316,22 @@ export async function updateCaptiveTemplate(
  * {{VENDORS_HTML}} placeholders at fetch time (see package-files.ts),
  * rather than being hardcoded in the bundled portal files.
  */
+// Plafond du bandeau stocké (data: URL). ~500k caractères ≈ 375 Ko d'image : le
+// portail est servi HORS LIGNE depuis le routeur et cette chaîne est injectée
+// dans login.html à chaque chargement — on garde l'image légère. L'éditeur
+// redimensionne côté client, ce plafond n'est qu'un garde-fou.
+const PORTAL_BANNER_MAX_CHARS = 500_000;
+
 export async function updatePackageTemplateBranding(
   templateId: string,
-  branding: { supportWhatsapp: string; supportPhone: string; vendors: PackageVendor[] },
+  branding: {
+    supportWhatsapp: string;
+    supportPhone: string;
+    vendors: PackageVendor[];
+    backgroundImage?: string | null;
+    accountLogin?: boolean;
+    accountLoginTitle?: string | null;
+  },
 ) {
   const session = await getSession();
   if (!session) return { error: "Not authenticated." };
@@ -332,12 +351,28 @@ export async function updatePackageTemplateBranding(
 
   const vendors = branding.vendors.filter((v) => v.name.trim() && v.phone.trim());
 
+  // Bandeau perso : data: URL d'image uniquement (ou vide pour retirer), bornée.
+  let backgroundImage: string | null = null;
+  if (branding.backgroundImage) {
+    const img = branding.backgroundImage.trim();
+    if (!/^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i.test(img)) {
+      return { error: "Image de fond invalide (formats image uniquement)." };
+    }
+    if (img.length > PORTAL_BANNER_MAX_CHARS) {
+      return { error: "Image de fond trop lourde — choisissez une image plus légère." };
+    }
+    backgroundImage = img;
+  }
+
   await db
     .update(captiveTemplates)
     .set({
       packageSupportWhatsapp: branding.supportWhatsapp.trim() || null,
       packageSupportPhone: branding.supportPhone.trim() || null,
       packageVendors: vendors,
+      packageBackgroundImage: backgroundImage,
+      packageAccountLogin: Boolean(branding.accountLogin),
+      packageAccountLoginTitle: branding.accountLoginTitle?.trim() || null,
       updatedAt: new Date(),
     })
     .where(eq(captiveTemplates.id, templateId));
@@ -472,6 +507,8 @@ export async function duplicateCaptiveTemplate(templateId: string) {
     packageSupportWhatsapp: existing.packageSupportWhatsapp,
     packageSupportPhone: existing.packageSupportPhone,
     packageVendors: existing.packageVendors,
+    packageAccountLogin: existing.packageAccountLogin,
+    packageAccountLoginTitle: existing.packageAccountLoginTitle,
   });
 
   revalidatePath("/admin/settings/captive-templates");
@@ -551,234 +588,19 @@ export async function deleteCaptiveTemplate(templateId: string) {
   return { success: true };
 }
 
-/** Fichiers courants d'un portail fourni par SafeLinkHub, null sinon. */
-async function currentBundledFiles(name: string): Promise<PackageFile[] | null> {
-  const bundles = await import("./package-files");
-  if (name === "hotspot-sfh1") return bundles.loadSafelinkhubDefaultPackage();
-  if (name === "hotspot-sfh2") return bundles.loadYahyaWifiPackage();
-  if (name === "SafeLink Baraka" || name.startsWith("SafeLink Baraka — ")) return bundles.loadSafelinkBarakaPackage();
-  return null;
-}
 
 /**
- * Installe un modèle « package » sur N'IMPORTE QUEL routeur de l'org,
- * indépendamment de l'auto-setup et SANS facturation : contrairement à
- * l'assignation par bridge (qui présume le bridge géré SAFELINKHUB-BRIDGE),
- * on détecte ici le serveur hotspot réellement actif sur le routeur — qu'il
- * vienne de l'auto-setup ou d'un `/ip hotspot setup` fait à la main — et on
- * pointe son profil vers les fichiers téléversés. Seul prérequis
- * incompressible : un hotspot RouterOS existant (c'est LUI qui sert la page
- * de login ; sans hotspot, il n'y a rien à habiller) + le routeur joignable
- * (direct ou tunnel).
+ * Action exposée (bouton « Installer sur un routeur ») : l'org est TOUJOURS
+ * celle de la session. Jamais d'orgId venu de l'appelant — une server action
+ * est appelable par n'importe qui avec des arguments arbitraires ; c'était
+ * le cas avant (opts.orgId), ce qui permettait d'installer un portail sur le
+ * routeur d'une autre org, sans même être connecté. Les chemins serveur
+ * (restauration, self-heal, superadmin) appellent installTemplateForOrg.
  */
-export async function installTemplateOnRouter(
-  routerId: string,
-  templateId: string,
-  // Quand l'appel vient d'un job de fond (restauration asynchrone), la requête
-  // et son cookie de session n'existent plus : l'org est alors passée
-  // explicitement, capturée à l'enrôlement du job. En usage UI normal, on la lit
-  // de la session comme avant.
-  opts: { orgId?: string } = {},
-) {
-  let orgId = opts.orgId;
-  if (!orgId) {
-    const session = await getSession();
-    if (!session) return { error: "Not authenticated." };
-    orgId = session.orgId;
-  }
-
-  const db = getDb();
-  const [template] = await db
-    .select()
-    .from(captiveTemplates)
-    .where(eq(captiveTemplates.id, templateId))
-    .limit(1);
-  if (!template || template.orgId !== orgId) return { error: "Modèle introuvable." };
-  if (template.templateType !== "package") {
-    return { error: "Ce modèle n'est pas un portail multi-fichiers (package)." };
-  }
-  // Portails fournis par SafeLinkHub : leurs fichiers sont COPIÉS en base à la
-  // création, donc figés. On repart de la version courante à chaque
-  // installation — sans quoi un correctif (numéros en dur, bloc contacts)
-  // n'atteindrait jamais les routeurs déjà équipés. Le branding vit dans des
-  // colonnes, pas dans ces fichiers : rien de propre au client n'est perdu.
-  let files = (template.packageFiles as PackageFile[] | null) ?? [];
-  const bundled = await currentBundledFiles(template.name);
-  if (bundled) {
-    files = bundled;
-    await db
-      .update(captiveTemplates)
-      .set({ packageFiles: bundled, updatedAt: new Date() })
-      .where(eq(captiveTemplates.id, template.id))
-      .catch(() => {
-        /* l'installation se fait quand même avec les fichiers à jour */
-      });
-  }
-  if (files.length === 0) return { error: "Ce modèle ne contient aucun fichier." };
-
-  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || router.orgId !== orgId) return { error: "Routeur introuvable." };
-
-  const [org] = await db
-    .select({ slug: organizations.slug })
-    .from(organizations)
-    .where(eq(organizations.id, router.orgId))
-    .limit(1);
-  if (!org) return { error: "Organisation introuvable." };
-
-  const appUrl = getAppUrl();
-  const fileBaseUrl = `${appUrl}/api/router/v1/${org.slug}/captive-template/${template.id}`;
-
-  let client;
-  try {
-    client = await connectToRouter(router);
-  } catch (err) {
-    return {
-      error:
-        err instanceof Error
-          ? `Connexion au routeur impossible : ${err.message}`
-          : "Connexion au routeur impossible.",
-    };
-  }
-
-  try {
-    // Serveur hotspot réellement actif — AUCUNE hypothèse sur le nom du
-    // bridge/serveur (routeur configuré à la main inclus). On préfère un
-    // serveur non désactivé ; à défaut le premier trouvé.
-    // Timeout explicite partout sur ce chemin : le défaut de talk() (8s) est
-    // trop court pour un MikroTik chargé (hotspot en heure de pointe), et un
-    // dépassement laisse la connexion désynchronisée — les réponses en retard
-    // seraient lues comme celles de la commande suivante, donc de l'upload.
-    const ROUTER_CMD_TIMEOUT_MS = 30000;
-    const servers = await client
-      .talk(["/ip/hotspot/print"], ROUTER_CMD_TIMEOUT_MS)
-      .catch(() => [] as Record<string, string>[]);
-    const server = servers.find((s) => s.disabled !== "true") ?? servers[0];
-    if (!server?.profile) {
-      return {
-        error:
-          "Aucun serveur hotspot trouvé sur ce routeur. Le portail captif est la page de connexion du hotspot RouterOS : créez d'abord un hotspot (auto-setup, ou « /ip hotspot setup » à la main), puis réinstallez le portail.",
-      };
-    }
-
-    const htmlDirectory = `${String(server.name ?? "hotspot").replace(/[^a-zA-Z0-9_-]/g, "-")}-portal`;
-    // html-directory ET html-directory-override : l'override PRIME quand il a
-    // été posé (c'est le cas après un auto-setup) — ne régler que
-    // html-directory laisserait le hotspot servir l'ancien dossier.
-    // Pointer le profil vers un dossier AVANT de savoir si on saura le remplir :
-    // un échec d'upload laisse alors le hotspot servir un dossier vide, donc un
-    // portail cassé pour les clients qui payaient jusque-là (constaté en prod).
-    // On garde l'ordre (RouterOS crée les dossiers à la volée) mais l'échec
-    // n'est plus avalé : sans le dire, l'install repartait sur une connexion
-    // désynchronisée et TOUS les fichiers échouaient sans raison affichée.
-    await client.talk(
-      [
-        "/ip/hotspot/profile/set",
-        `=numbers=${server.profile}`,
-        `=html-directory=${htmlDirectory}`,
-        `=html-directory-override=${htmlDirectory}`,
-      ],
-      ROUTER_CMD_TIMEOUT_MS,
-    );
-
-    const ssid = (await getRouterPrimarySsid(client, ROUTER_CMD_TIMEOUT_MS)) || router.name;
-
-    // AVANT l'upload : les tarifs sont figés dans les fichiers au moment où le
-    // routeur les télécharge (l'API rend {{PLANS_HTML}} à la volée). Rattacher
-    // les forfaits après coup afficherait encore les anciens prix jusqu'à la
-    // prochaine réinstallation.
-    let importedPlans: ImportedHotspotPlan[] = [];
-    try {
-      const imported = await importRouterHotspotPlans(
-        client,
-        router.id,
-        router.orgId,
-        ROUTER_CMD_TIMEOUT_MS,
-      );
-      importedPlans = imported.imported;
-    } catch {
-      // Non bloquant : le portail s'installe quand même, il affichera les
-      // forfaits legacy de l'org comme avant.
-    }
-
-    const result = await uploadCaptiveTemplatePackage(client, {
-      files,
-      htmlDirectory,
-      fileBaseUrl,
-      ssid,
-      routerId: router.id,
-    });
-
-    // Walled-garden de paiement (app + rails, HTTP + HTTPS) : le checkout doit
-    // être joignable depuis le portail. Best-effort, ne bloque pas l'install.
-    try {
-      await ensureWalledGarden(
-        client,
-        new URL(appUrl).host,
-        await getOrgWalledGardenDisabledHosts(router.orgId),
-      );
-    } catch {
-      // ignoré : réconcilié de toute façon au prochain health-check.
-    }
-
-    // Mémorise le portail installé SUR LE ROUTEUR. Indispensable, pas cosmétique :
-    // les fichiers du portail vivent sur la flash et ne sont donc pas dans les
-    // sauvegardes — cette colonne est le seul moyen de savoir quoi reposer sur un
-    // rechange (voir router-backup.ts). L'écrire uniquement sur les bridges ne
-    // suffisait pas : la plupart des routeurs n'ont aucun bridge suivi, si bien
-    // que le portail installé n'était mémorisé nulle part.
-    try {
-      await db
-        .update(routers)
-        .set({ captiveTemplateId: template.id })
-        .where(eq(routers.id, router.id));
-    } catch {
-      // L'installation sur le routeur a déjà réussi ; une sauvegarde ultérieure
-      // signalera simplement le portail comme inconnu.
-    }
-
-    // Cohérence UI : si ce routeur a des bridges hotspot suivis, mémorise aussi
-    // le modèle pour que « Assignation par bridge » reflète la réalité.
-    try {
-      await db
-        .update(bridges)
-        .set({ captiveTemplateId: template.id })
-        .where(and(eq(bridges.routerId, router.id), eq(bridges.hotspotEnabled, true)));
-    } catch {
-      // purement cosmétique — l'installation sur le routeur a déjà réussi.
-    }
-
-    revalidatePath("/admin/settings/captive-templates");
-
-    const plansAdopted = importedPlans.length;
-    if (result.failed.length > 0) {
-      return {
-        success: true,
-        partial: true,
-        ssid,
-        server: String(server.name ?? ""),
-        uploaded: result.uploaded.length,
-        failed: result.failed,
-        plansAdopted,
-      };
-    }
-    return {
-      success: true,
-      ssid,
-      server: String(server.name ?? ""),
-      uploaded: result.uploaded.length,
-      plansAdopted,
-    };
-  } catch (err) {
-    return {
-      error:
-        err instanceof Error
-          ? `Échec de l'installation du portail : ${err.message}`
-          : "Échec de l'installation du portail.",
-    };
-  } finally {
-    client.close();
-  }
+export async function installTemplateOnRouter(routerId: string, templateId: string) {
+  const session = await getSession();
+  if (!session) return { error: "Not authenticated." };
+  return installTemplateForOrg(routerId, templateId, session.orgId);
 }
 
 
@@ -802,11 +624,11 @@ export async function reposerPortailRouteur(routerId: string) {
 
   const db = getDb();
   const [router] = await db
-    .select({ id: routers.id, orgId: routers.orgId, captiveTemplateId: routers.captiveTemplateId })
+    .select({ id: routers.id, orgId: routers.orgId, siteId: routers.siteId, captiveTemplateId: routers.captiveTemplateId })
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -826,7 +648,7 @@ export async function reposerPortailRouteur(routerId: string) {
   /* On réutilise l'installation existante plutôt que d'en écrire une seconde :
      c'est elle qui régénère les prix depuis la table packages. Deux chemins
      d'écriture donneraient deux portails subtilement différents. */
-  const res = await installTemplateOnRouter(routerId, verdict.templateId, { orgId: router.orgId });
+  const res = await installTemplateForOrg(routerId, verdict.templateId, router.orgId);
   if ("error" in res && res.error) return res;
   return { ...res, portail: verdict.nom, origine: verdict.origine };
 }
@@ -993,7 +815,7 @@ async function routerPourPortail(
   const session = await getSession();
   if (!session) return { error: "Non authentifié." };
   const [router] = await getDb().select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
   return { router };
@@ -1028,7 +850,7 @@ export async function installRouterPortal(routerId: string, templateId: string) 
   // L'installateur est appelé avec l'org DU ROUTEUR, jamais celle de la
   // session : c'est ce qui permet au superadmin d'agir, et ce qui garantit
   // que le modèle et les forfaits importés sont ceux du client.
-  const res = await installTemplateOnRouter(routerId, templateId, { orgId: acces.router.orgId });
+  const res = await installTemplateForOrg(routerId, templateId, acces.router.orgId);
   revalidatePath(`/admin/router/${routerId}`);
   return res;
 }

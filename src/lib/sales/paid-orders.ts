@@ -1,5 +1,5 @@
 // Source unique des « ventes » de l'admin : seules les commandes du PORTAIL
-// CAPTIF réellement encaissées par l'agrégateur de paiement (GeniusPay).
+// CAPTIF réellement encaissées par une passerelle (Genius Pay, SasPay…).
 //
 // Les tickets créés en lot, importés depuis un MikroTik, vendus par un agent
 // ou générés en roaming ne passent par aucune passerelle : les compter comme
@@ -8,9 +8,27 @@
 // `paid` → paiement confirmé (webhook ou poll GeniusPay) ; `fulfilling` et
 // `fulfilled` → suite du même paiement (création du user hotspot). `pending`,
 // `payment_initiating` et `failed` = aucun encaissement.
-import { and, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { packages, portalOrders, routers, vouchers } from "@/lib/db/schema";
+
+/** Nom lisible de la passerelle d'une commande (`provider` vide = GeniusPay, l'historique). */
+export function gatewayLabel(provider: string | null | undefined): string {
+  switch (provider) {
+    case "saspay":
+      return "SasPay";
+    case "cinetpay":
+      return "CinetPay";
+    case "geniuspay_v4":
+    case "genius_pay":
+    case null:
+    case undefined:
+    case "":
+      return "Genius Pay";
+    default:
+      return provider;
+  }
+}
 
 export const PAID_ORDER_STATUSES = ["paid", "fulfilling", "fulfilled"] as const;
 
@@ -22,8 +40,10 @@ export type PaidSale = {
   username: string;
   /** Numéro du client (acheteur du portail captif) — seule info client connue. */
   phone: string;
-  /** Référence GeniusPay de la transaction (récapitulatif partenaire), ou null. */
+  /** Référence de la transaction chez la passerelle, ou null. */
   paymentReference: string | null;
+  /** Passerelle qui a encaissé (« SasPay », « Genius Pay »…). */
+  gateway: string;
   packageName: string;
   priceCents: number;
   commissionCents: number;
@@ -56,6 +76,7 @@ export async function getPaidSales(
       id: portalOrders.id,
       phone: portalOrders.phone,
       paymentReference: portalOrders.paymentReference,
+      provider: portalOrders.provider,
       profileName: portalOrders.profileName,
       status: portalOrders.status,
       createdAt: portalOrders.createdAt,
@@ -86,6 +107,7 @@ export async function getPaidSales(
     username: r.username ?? "",
     phone: r.phone,
     paymentReference: r.paymentReference ?? null,
+    gateway: gatewayLabel(r.provider),
     packageName: r.packageName ?? r.profileName ?? "Forfait",
     priceCents: r.orderPriceCents ?? r.packagePriceCents ?? 0,
     commissionCents: r.commissionCents ?? 0,
@@ -94,4 +116,30 @@ export async function getPaidSales(
     routerId: r.routerId ?? null,
     routerName: r.routerName ?? null,
   }));
+}
+
+/** Clé d'URL d'une passerelle (« Genius Pay » → « genius-pay »), pour le filtre ?gw=. */
+export function gatewaySlug(label: string): string {
+  return label.toLowerCase().replace(/\s+/g, "-");
+}
+
+/**
+ * Taux de clients qui ont payé : numéros DISTINCTS ayant payé / ayant ouvert
+ * une commande. Par numéro et non par commande : le portail crée une copie de
+ * commande par moyen préparé d'avance (Wave, Orange…), qui gonflerait le
+ * dénominateur sans qu'aucun client de plus n'ait essayé.
+ */
+export async function getBuyerConversion(
+  orgId: string,
+  range: { from: Date; to: Date },
+): Promise<{ attempted: number; paid: number }> {
+  const db = getDb();
+  const [row] = await db
+    .select({
+      attempted: sql<number>`count(distinct ${portalOrders.phone})`,
+      paid: sql<number>`count(distinct ${portalOrders.phone}) filter (where ${inArray(portalOrders.status, [...PAID_ORDER_STATUSES])})`,
+    })
+    .from(portalOrders)
+    .where(and(eq(portalOrders.orgId, orgId), gte(portalOrders.createdAt, range.from), lte(portalOrders.createdAt, range.to)));
+  return { attempted: Number(row?.attempted ?? 0), paid: Number(row?.paid ?? 0) };
 }

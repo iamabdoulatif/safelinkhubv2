@@ -38,5 +38,5 @@ test("le reste du contrat du portail ne bouge pas", () => {
     "priceLabel",
   ]);
   assert.equal(dto.label, "01 Jour");
-  assert.equal(dto.priceLabel, "200 FCFA");
+  assert.equal(dto.priceLabel, "200 XOF");
 });

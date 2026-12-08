@@ -66,6 +66,18 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
     hosts: ["pawapay.io", "*.pawapay.io"],
   },
   {
+    group: "SasPay (agrégateur)",
+    description:
+      "Agrégateur CI (MTN push USSD, Moov, Orange, Wave). Init sur api.saspay.me (côté serveur) ; pages SasPay (saspay.me, checkout.saspay.me) joignables avant connexion, adresses épinglées. Wave/Orange redirigent ensuite vers leurs propres domaines (groupes Wave / Orange Money).",
+    hosts: ["saspay.me", "*.saspay.me"],
+  },
+  {
+    group: "PayDunya (via SasPay)",
+    description:
+      "SasPay encaisse Wave via PayDunya : après le paiement, le client passe par payment.paydunya.com (page de statut) avant de revenir au code. Derrière Cloudflare : autorisé par nom, jamais par adresse épinglée.",
+    hosts: ["paydunya.com", "payment.paydunya.com", "*.paydunya.com"],
+  },
+  {
     group: "PaiementPro",
     description:
       "Passerelle GeniusPay pour Orange, MTN et Moov (Côte d'Ivoire) : page sur www.paiementpro.net. Son formulaire MTN/Moov tourne en jQuery chargé depuis ajax.googleapis.com, cdnjs et code.jquery.com — sans eux il ne réagit pas (MTN bloqué, 13/10/2026).",
@@ -76,6 +88,12 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
       "cdnjs.cloudflare.com",
       "code.jquery.com",
     ],
+  },
+  {
+    group: "Djamo",
+    description:
+      "Paiement Djamo via GeniusPay : lien universel p.djamo.com qui ouvre l'app Djamo (iPhone et Android).",
+    hosts: ["djamo.com", "*.djamo.com"],
   },
   {
     group: "Wave",
@@ -89,14 +107,15 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
   },
   {
     group: "Moov Money (Moov Africa)",
-    description: "Page de validation web Moov Africa (.ci / .com selon le pays).",
-    hosts: ["moov-africa.ci", "*.moov-africa.ci", "*.moov-africa.com"],
+    description:
+      "Page de validation web Moov Africa (.ci / .com selon le pays) + serveurs de l'app Moov Money CI (*.greenpayci.com : crm., routinecommercial.) — sans eux l'app ouverte depuis le portail n'a pas de réseau.",
+    hosts: ["moov-africa.ci", "*.moov-africa.ci", "*.moov-africa.com", "greenpayci.com", "*.greenpayci.com"],
   },
   {
     group: "MTN MoMo",
     description:
-      "MoMo se valide surtout par USSD (approbation sur le téléphone, sans redirection navigateur) — souvent déjà couvert par un agrégateur ci-dessus. Ces hôtes ne sont utiles que si une page web MoMoPay est présentée au client.",
-    hosts: ["momo.mtn.com", "*.mtn.com", "*.mtn.ci"],
+      "App MoMo (MTN) : son API vit sur *.momo.africa (mobile.momo.africa, appbiz.momo.africa) — sans elle, l'app ouverte depuis le portail affiche « Erreur réseau » et la demande de paiement ne peut pas être validée (MOSQUEE-ADJA, 07/12/2026). *.mtn.com / *.mtn.ci : pages web MoMoPay.",
+    hosts: ["momo.mtn.com", "*.mtn.com", "*.mtn.ci", "momo.africa", "*.momo.africa"],
   },
   // NB : PAS de Wassoya ici. Wassoya est la passerelle SMS appelée CÔTÉ SERVEUR
   // (safelinkhub.io → api.wassoya.com) pour envoyer les codes ; le navigateur du
@@ -230,6 +249,11 @@ export const WALLED_GARDEN_ADDRESS_LIST = "safelinkhub-walled-garden";
 const PINNED_PAYMENT_HOSTS: Record<string, string[]> = {
   "*.wave.com": ["pay.wave.com", "qr.pay.wave.com", "api.wave.com"],
   "wave.com": ["wave.com"],
+  // SasPay : serveurs dédiés (169.58.74.205 site/app/checkout, 141.95.162.168
+  // API OVH), pas un CDN partagé → épinglage sans ouvrir d'autres sites.
+  // (pay.saspay.me n'existe pas en DNS au 06/12/2026.)
+  "*.saspay.me": ["app.saspay.me", "checkout.saspay.me", "api.saspay.me"],
+  "saspay.me": ["saspay.me"],
 };
 
 /** Adresses IPv4 des hôtes épinglés non décochés (échecs de résolution ignorés). */

@@ -1,0 +1,35 @@
+# Traefik (fournisseur fichier) → /docker/traefik/dynamic/maintenance-fallback.yml
+#
+# Filet PERMANENT : même hôte que slh-app, priorité 1 (la plus basse). Tant que
+# slh-app est routable, son routeur gagne. Quand il ne l'est plus — arrêté
+# pendant la bascule, ou en démarrage (HEALTHCHECK pas encore « healthy »,
+# Traefik l'écarte) — ce routeur prend le relais et sert la page de
+# maintenance au lieu d'un 404/502 brut.
+#
+# Le middleware couvre l'autre trou : pendant `docker stop` (jusqu'à 10 s),
+# l'ancien conteneur est encore routé mais n'écoute plus → 502. Posé sur le
+# routeur de slh-app par /root/deploy-slh-ghcr.sh (label
+# traefik.http.routers.safelinkhub.middlewares=slh-maintenance-errors@file),
+# il remplace ces 502-504 par la page, en 503.
+http:
+  routers:
+    safelinkhub-maintenance:
+      rule: Host(`safelinkhub.io`) || Host(`www.safelinkhub.io`)
+      entryPoints: [websecure]
+      priority: 1
+      service: slh-maintenance
+      tls:
+        certResolver: letsencrypt
+  middlewares:
+    slh-maintenance-errors:
+      errors:
+        status: ["502-504"]
+        statusRewrites:
+          "502-504": 503
+        service: slh-maintenance
+        query: /
+  services:
+    slh-maintenance:
+      loadBalancer:
+        servers:
+          - url: http://127.0.0.1:8099

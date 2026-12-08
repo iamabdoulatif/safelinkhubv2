@@ -64,7 +64,7 @@ export default function FloatTransactionModal({
             <div className="mt-5 space-y-4">
               <div>
                 <label className="mb-1 block text-sm font-medium text-ink">
-                  Montant (FCFA)
+                  Montant (XOF)
                 </label>
                 <input
                   name="amount"

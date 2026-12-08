@@ -3,13 +3,13 @@ import { describe, it } from "node:test";
 import { buildAssistantSystemPrompt } from "./assistant-prompt";
 import { SITE_PHONE_DISPLAY } from "@/lib/site/contact";
 
-const faqs = [{ q: "Qu'est-ce que le Safecoin ?", a: "1 SC vaut 100 FCFA." }];
+const faqs = [{ q: "Qu'est-ce que le Safecoin ?", a: "1 SC vaut 100 XOF." }];
 
 describe("cadrage de l'assistant", () => {
   it("verse la FAQ publiée dans ce que le modèle sait", () => {
     const prompt = buildAssistantSystemPrompt({ locale: "fr", faqs });
     assert.match(prompt, /Qu'est-ce que le Safecoin \?/);
-    assert.match(prompt, /1 SC vaut 100 FCFA\./);
+    assert.match(prompt, /1 SC vaut 100 XOF\./);
   });
 
   it("interdit d'inventer et donne la sortie de secours", () => {

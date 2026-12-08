@@ -109,7 +109,7 @@ function DailySalesChart({ report }: { report: PlatformAnalyticsReport }) {
 /**
  * Évolution vs période précédente.
  *
- * Un montant seul ne se lit pas : 240 000 FCFA sur un mois, est-ce bien ?
+ * Un montant seul ne se lit pas : 240 000 XOF sur un mois, est-ce bien ?
  * La réponse tient dans la comparaison avec le mois d'avant. La flèche ET le
  * texte portent l'information — jamais la seule couleur.
  */

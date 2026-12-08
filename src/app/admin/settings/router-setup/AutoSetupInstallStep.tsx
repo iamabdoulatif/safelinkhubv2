@@ -627,7 +627,7 @@ export default function AutoSetupInstallStep({
                               >
                                 <span className="font-semibold text-ink">{p.name}</span>
                                 <span className="tabular-nums text-ink">
-                                  {p.price > 0 ? `${p.price.toLocaleString("fr-FR")} FCFA` : "Gratuit"}
+                                  {p.price > 0 ? `${p.price.toLocaleString("fr-FR")} XOF` : "Gratuit"}
                                 </span>
                                 {p.speed && <span className="text-xs text-ink-soft">{p.speed}</span>}
                               </li>

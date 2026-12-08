@@ -29,6 +29,7 @@ export const adminEn: AdminDictionary = {
       float: "Float balance",
       expenses: "Expenses",
       users: "Users",
+      sites: "Sites & branches",
       members: "Members",
       transfers: "Router transfers",
       verification: "Verification",
@@ -36,6 +37,7 @@ export const adminEn: AdminDictionary = {
       billing: "Billing",
       support: "Support",
       kyc: "KYC verifications",
+      payouts: "Payouts",
       authorizations: "Authorisations",
       vpnAccess: "Customer VPN access",
       analytics: "Business analytics",
@@ -62,7 +64,7 @@ export const adminEn: AdminDictionary = {
     reseller: {
       pendingTitle: "Your reseller account is awaiting payment",
       pendingText: (pack, quota, fee) =>
-        `Until the ${pack} FCFA pack is paid, your installations stay at the public rate. Once paid: ${quota} installs at ${fee} FCFA, and the amount comes back as credit in your wallet.`,
+        `Until the ${pack} XOF pack is paid, your installations stay at the public rate. Once paid: ${quota} installs at ${fee} XOF, and the amount comes back as credit in your wallet.`,
       pendingCta: "Pay for the pack",
       active: (left, total) =>
         `Reseller account active — ${left} discounted install${left > 1 ? "s" : ""} of ${total}`,
@@ -165,7 +167,7 @@ export const adminEn: AdminDictionary = {
     },
     safecoin: {
       title: "Safecoin",
-      rate: (rate) => `1 SC = ${rate} FCFA`,
+      rate: (rate) => `1 SC = ${rate} XOF`,
       issued: "Issued",
       spent: "Spent",
       circulating: "In circulation",
@@ -339,7 +341,7 @@ export const adminEn: AdminDictionary = {
   finance: {
     sales: {
       title: "Sales",
-      description: "Revenue actually collected by the GeniusPay gateway through the captive portal.",
+      description: "Revenue actually collected through the captive portal, all gateways (SasPay, Genius Pay…).",
       totalRevenue: "Total revenue",
       todayRevenue: "Revenue today",
       salesCommission: "Sales / commissions",
@@ -347,7 +349,7 @@ export const adminEn: AdminDictionary = {
       voucher: "Voucher",
       ticketPending: "Pending",
       phone: "Phone",
-      reference: "GeniusPay ref.",
+      reference: "Gateway · ref.",
       package: "Plan",
       price: "Price",
       status: "Status",
@@ -369,6 +371,9 @@ export const adminEn: AdminDictionary = {
       pageInfo: (a: number, b: number, total: number) => `${a}–${b} of ${total}`,
       previous: "Previous",
       next: "Next",
+      buyers: "Customers who paid",
+      buyersHint: (paid, attempted) => `${paid} of ${attempted} (all gateways)`,
+      allGateways: "All",
     },
     transactions: {
       title: "Transactions",
@@ -422,7 +427,7 @@ export const adminEn: AdminDictionary = {
         open: "+ Add expense",
         title: "Add expense",
         category: "Category",
-        amount: "Amount (FCFA)",
+        amount: "Amount (XOF)",
         date: "Date",
         note: "Note (optional)",
         notePlaceholder: "For example: supplier invoice",

@@ -12,10 +12,21 @@ import { getDb } from "@/lib/db";
 import { organizations, packages, portalOrders } from "@/lib/db/schema";
 import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { getOrgGeniusCreds, createOrgPayment } from "@/lib/payment-gateways/geniuspay-org";
+import { getOrgSaspayCreds, createSaspayCharge, saspayNetwork, saspayOtpRequirement } from "@/lib/payment-gateways/saspay";
 import { preselectPaiementPro } from "@/lib/payment-gateways/paiementpro";
+import { availablePortalGateways, operatorGoesToGenius, resolvePortalGateway } from "@/lib/portal/router-gateway";
+import {
+  V4_PORTAL_METHODS,
+  getOrgGeniusV4Key,
+  getOrgSalesToPayout,
+  initiateV4Payment,
+} from "@/lib/payment-gateways/geniuspay-v4";
 import { getOrgDial } from "@/lib/portal/org-dial";
+import { toInternational } from "@/lib/portal/otp";
+import { phoneOperatorMismatch } from "@/lib/portal/phone-operator";
 import { countryForIntlPhone } from "@/lib/intl/countries";
 import { prewarmPortalVoucherProfile } from "@/lib/portal/fulfill";
+import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { appendPortalTheme, portalThemeFromUnknown } from "@/lib/portal/theme";
 import { openPaymentLaneForOrder } from "@/lib/portal/payment-lane-open";
 
@@ -56,6 +67,9 @@ export async function POST(
   const theme = portalThemeFromUnknown(body.theme);
   if (!orderId) return corsJson({ error: "Commande manquante." }, { status: 400 });
 
+  const limit = await enforcePublicSubmissionRateLimit("portal_payment");
+  if (!limit.allowed) return corsJson({ error: limit.error }, { status: 429 });
+
   const db = getDb();
   const [org] = await db
     .select({ id: organizations.id })
@@ -87,6 +101,200 @@ export async function POST(
   if (order.status !== "pending" || order.paymentReference) {
     // Déjà en paiement / honorée : rien à recréer (évite les doublons de charge).
     return corsJson({ error: "Cette commande n'est plus payable." }, { status: 409 });
+  }
+
+  // Autre numéro pour CE paiement (le numéro de la commande n'est pas celui de
+  // l'opérateur choisi) : il remplace celui de la commande, code SMS compris.
+  const payPhoneRaw = String(body.payPhone ?? "").trim();
+  if (payPhoneRaw) {
+    const payPhone = toInternational(payPhoneRaw, (await getOrgDial(org.id)).dialCode);
+    if (payPhone.length < 8) return corsJson({ error: "Numéro invalide." }, { status: 400 });
+    await db.update(portalOrders).set({ phone: payPhone }).where(eq(portalOrders.id, order.id));
+    order.phone = payPhone;
+  }
+  // Orange/MTN/Moov débitent CE numéro : un numéro d'un autre opérateur est
+  // refusé par l'opérateur. Contrôlé là où le numéro est débité (SasPay, v4).
+  const phoneMismatch = phoneOperatorMismatch(methodRaw, order.phone);
+
+  // ── Chemin SasPay ──────────────────────────────────────────────────────────
+  // Passerelle choisie pour la ZONE de la commande (router-gateway.ts) ;
+  // automatique = SasPay s'il est activé, sinon GeniusPay.
+  // MTN/Moov = push (le client valide sur son téléphone, action "push") ;
+  // Orange = code pré-paiement #144*82# EXIGÉ à la création (action "otp" :
+  // la page demande le code puis rappelle /pay avec `otp`) ;
+  // Wave = redirection (checkout_url) → voie de paiement + redirection.
+  const gateway = await resolvePortalGateway(org.id, order.routerId);
+  // SasPay n'ouvre AUCUNE app pour Orange/MTN/Moov (pas de deep link : push,
+  // ou code #144*82# pour Orange — infaisable depuis la fenêtre Wi-Fi iPhone).
+  // En zone SasPay, ces opérateurs passent donc par Genius Pay s'il est actif
+  // (lien vers l'app de l'opérateur) ; SasPay garde Wave.
+  const operatorViaGenius = operatorGoesToGenius(gateway, methodRaw, await availablePortalGateways(org.id), body.android === true);
+  const saspayCreds =
+    gateway === "saspay" && !operatorViaGenius ? await getOrgSaspayCreds(org.id) : null;
+  if (saspayCreds) {
+    if (!saspayNetwork(methodRaw)) {
+      return corsJson({ error: "Opérateur non pris en charge." }, { status: 400 });
+    }
+    if (phoneMismatch) return corsJson({ error: phoneMismatch, phoneMismatch: true }, { status: 422 });
+    const otpReq = saspayOtpRequirement(methodRaw);
+    const otp = String(body.otp ?? "").replace(/[^0-9]/g, "");
+    if (otpReq && !otp) {
+      // Rien n'est créé : on demande d'abord le code au client.
+      return corsJson({
+        checkoutUrl: null,
+        action: { kind: "otp", instructions: otpReq.instructions, dial: otpReq.dial, resubmit: true },
+        lane: false,
+        smsSent: false,
+      });
+    }
+    if (otpReq && !/^[0-9]{4,8}$/.test(otp)) {
+      return corsJson({ error: "Code de paiement invalide." }, { status: 400 });
+    }
+    const [claim] = await db
+      .update(portalOrders)
+      .set({ status: "payment_initiating", claimedAt: new Date(), failureReason: null })
+      .where(
+        and(
+          eq(portalOrders.id, order.id),
+          eq(portalOrders.orgId, org.id),
+          eq(portalOrders.status, "pending"),
+          isNull(portalOrders.paymentReference),
+        ),
+      )
+      .returning({ id: portalOrders.id });
+    if (!claim) {
+      return corsJson({ error: "Cette commande est déjà en cours de paiement." }, { status: 409 });
+    }
+
+    void prewarmPortalVoucherProfile(order.id);
+
+    const charge = await createSaspayCharge(saspayCreds, {
+      reference: order.id,
+      amountFcfa: order.priceCents ?? 0,
+      method: methodRaw,
+      phone: order.phone,
+      description: `Forfait ${order.packageName ?? "WiFi"} — WiFi`,
+      ...(otpReq ? { otp } : {}),
+      returnUrl: appendPortalTheme(
+        `${appUrl()}/portal/paid?orderId=${order.id}&slug=${encodeURIComponent(slug)}`,
+        theme,
+      ),
+    });
+    if (!charge.ok) {
+      await db
+        .update(portalOrders)
+        .set({ status: "pending", claimedAt: null, failureReason: charge.error })
+        .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")));
+      return corsJson({ error: charge.error }, { status: 422 });
+    }
+    const [updated] = await db
+      .update(portalOrders)
+      .set({
+        provider: "saspay",
+        paymentReference: charge.id,
+        status: "pending",
+        claimedAt: null,
+        failureReason: null,
+      })
+      .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")))
+      .returning({ id: portalOrders.id });
+    if (!updated) {
+      return corsJson({ error: "Paiement créé mais commande non mise à jour." }, { status: 500 });
+    }
+    if (charge.checkoutUrl) {
+      // Hôte du checkout Wave SasPay non documenté : tracé pour le diagnostic.
+      let host = "";
+      try { host = new URL(charge.checkoutUrl).hostname; } catch { /* non-URL */ }
+      console.log(JSON.stringify({ level: "info", msg: "saspay checkout", method: methodRaw, host }));
+    }
+    // checkout_url non-vide (Wave/Orange) → le client doit être redirigé : on
+    // ouvre la voie de paiement sur le captif. Vide (MTN/Moov push) → la page
+    // /portal/pay sonde /status, aucune voie nécessaire.
+    const { lane, smsSent } =
+      charge.checkoutUrl && body.captive === true
+        ? await openPaymentLaneForOrder({ ...order, orgId: org.id, checkoutUrl: charge.checkoutUrl })
+        : { lane: false, smsSent: false };
+    return corsJson({
+      checkoutUrl: charge.checkoutUrl,
+      // Sans lien (push MTN/Moov, Orange après code) : la page affiche la
+      // consigne « validez sur votre téléphone » au lieu d'une erreur.
+      action: charge.checkoutUrl ? null : { kind: "push" },
+      lane,
+      smsSent,
+    });
+  }
+
+  // ── Chemin GeniusPay v4 (Orange / MTN / Moov) ──────────────────────────────
+  // Avec la clé v4 de l'org, la v4 renvoie l'action client : deep_link (ouvre
+  // l'app de l'opérateur, comme Wave), OTP (Orange *144*82#) ou push (code PIN
+  // sur le téléphone). Échec → repli sur le parcours v1 (PaiementPro) plus bas.
+  const v4Key = V4_PORTAL_METHODS.has(methodRaw) ? await getOrgGeniusV4Key(org.id) : null;
+  if (v4Key) {
+    if (phoneMismatch) return corsJson({ error: phoneMismatch, phoneMismatch: true }, { status: 422 });
+    const [claim] = await db
+      .update(portalOrders)
+      .set({ status: "payment_initiating", claimedAt: new Date(), failureReason: null })
+      .where(
+        and(
+          eq(portalOrders.id, order.id),
+          eq(portalOrders.orgId, org.id),
+          eq(portalOrders.status, "pending"),
+          isNull(portalOrders.paymentReference),
+        ),
+      )
+      .returning({ id: portalOrders.id });
+    if (!claim) {
+      return corsJson({ error: "Cette commande est déjà en cours de paiement." }, { status: 409 });
+    }
+    void prewarmPortalVoucherProfile(order.id);
+    const v4Country =
+      countryForIntlPhone(order.phone.replace(/[^0-9]/g, ""))?.iso2 ?? (await getOrgDial(org.id)).iso2;
+    const paid = `${appUrl()}/portal/paid?orderId=${order.id}&slug=${encodeURIComponent(slug)}`;
+    const v4 = await initiateV4Payment(v4Key, {
+      reference: order.id,
+      amountFcfa: order.priceCents ?? 0,
+      countryCode: v4Country && v4Country !== "XX" ? v4Country : "CI",
+      method: methodRaw,
+      phone: order.phone,
+      description: `Forfait ${order.packageName ?? "WiFi"} — WiFi`,
+      successUrl: appendPortalTheme(paid, theme),
+      cancelUrl: appendPortalTheme(`${paid}&status=error`, theme),
+      metadata: { orderId: order.id, slug, kind: "portal" },
+      ...((await getOrgSalesToPayout(org.id)) ? { purpose: "payout" as const } : {}),
+    });
+    if (v4.ok) {
+      const [updated] = await db
+        .update(portalOrders)
+        .set({
+          provider: "geniuspay_v4",
+          paymentReference: v4.payment.transactionId,
+          status: "pending",
+          claimedAt: null,
+          failureReason: null,
+        })
+        .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")))
+        .returning({ id: portalOrders.id });
+      if (!updated) {
+        return corsJson({ error: "Paiement créé mais commande non mise à jour." }, { status: 500 });
+      }
+      const { action } = v4.payment;
+      return corsJson({
+        // Lien à toucher : l'app de l'opérateur, sinon sa page web. Vide pour
+        // OTP / push (rien à ouvrir : la page affiche la consigne).
+        checkoutUrl: action.kind === "app" || action.kind === "redirect" ? action.url : null,
+        fallbackUrl: v4.payment.checkoutUrl,
+        action,
+        lane: false,
+        smsSent: false,
+      });
+    }
+    console.error(
+      JSON.stringify({ level: "warn", msg: "portal v4 initiate failed, falling back to v1", orderId: order.id, method: methodRaw, error: v4.error }),
+    );
+    await db
+      .update(portalOrders)
+      .set({ status: "pending", claimedAt: null })
+      .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")));
   }
 
   const creds = await getOrgGeniusCreds(org.id);

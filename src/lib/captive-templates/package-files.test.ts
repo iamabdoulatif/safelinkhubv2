@@ -13,7 +13,7 @@ const GOLD_LIKE_LOGIN: PackageFile = {
   <div class="brand-title">$(hostname)</div>
   <div class="promo-banner">
     <span class="promo-banner-label">Forfait dès</span>
-    <span class="promo-banner-price">100 FCFA</span>
+    <span class="promo-banner-price">100 XOF</span>
   </div>
   <div class="plans-grid">
     <div class="plan-card"><div class="plan-name">05 Heures</div><div class="plan-price"><span class="currency">F</span>100</div></div>
@@ -73,10 +73,35 @@ describe("renderPackageFile", () => {
     assert.ok(body.includes("03 Jours"));
     assert.ok(body.includes("01 Semaine"));
     assert.ok(body.includes('data-price-cents="500"'));
-    assert.ok(body.includes('data-price="500 FCFA"'));
-    assert.ok(body.includes("500 FCFA"), "min plan price rendered");
+    assert.ok(body.includes('data-price="500 XOF"'));
+    assert.ok(body.includes("500 XOF"), "min plan price rendered");
     assert.ok(body.includes('href="tel:+22507080910111"') || body.includes('href="tel:+2250708091011"'));
     assert.ok(!body.includes("{{"), "no unreplaced placeholder left");
+  });
+
+  it("n'injecte le bandeau que pour une vraie data: URL d'image", () => {
+    const file: PackageFile = {
+      path: "login.html",
+      encoding: "utf8",
+      content: "<body>{{PORTAL_BANNER_HTML}}</body>",
+    };
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
+
+    const withImg = renderPackageFile(file, { ssid: "X", backgroundImage: png }).toString("utf8");
+    assert.ok(withImg.includes(`<img class="portal-banner-img" src="${png}"`), "bandeau rendu");
+
+    // Valeur hostile (pas une data: URL d'image) → aucun markup injecté.
+    const hostile = renderPackageFile(file, {
+      ssid: "X",
+      backgroundImage: 'x"><script>alert(1)</script>',
+    }).toString("utf8");
+    assert.ok(!hostile.includes("<img"), "pas d'img pour une valeur non-image");
+    assert.ok(!hostile.includes("<script>alert"), "aucune injection de markup");
+
+    // Absent → placeholder remplacé par du vide (aucun {{ résiduel).
+    const none = renderPackageFile(file, { ssid: "X" }).toString("utf8");
+    assert.ok(!none.includes("{{"), "placeholder remplacé");
+    assert.ok(!none.includes("<img"), "aucun bandeau sans image");
   });
 
   it("renders the Yahya price-card family into {{PRICE_CARDS_HTML}} with a safe onclick arg", () => {
@@ -200,9 +225,9 @@ describe("renderPackageFile", () => {
     const scripts = [...body.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     const flow = scripts.find((s) => s.includes("SMS_ON")) ?? "";
     assert.ok(flow.length > 0, "drapeau SMS injecté");
-    // Vrai par défaut : sans réponse du serveur, on garde le parcours avec code.
-    assert.ok(flow.includes("var SMS_ON = true;"), "prudent tant qu'on ne sait pas");
-    assert.ok(flow.includes("d.smsEnabled === false"), "mis à jour par /plans");
+    // Faux par défaut : vérification SMS désactivée sur tout le SaaS → la page
+    // affiche « Payer » et paie direct, sans flash « Recevoir le code ».
+    assert.ok(flow.includes("var SMS_ON = false;"), "pas de code par défaut");
     assert.ok(flow.includes("if(!SMS_ON){"), "l'étape du code est sautée");
     assert.doesNotThrow(() => new Function(flow), "script toujours syntaxiquement valide");
   });
@@ -238,7 +263,7 @@ describe("renderPackageFile", () => {
       path: "login.html",
       encoding: "utf8",
       content:
-        '<html><body><div id="forfaits" class="forfaits"></div><script>var PORTAL_CONFIG={forfaits:[{label:"01-JOUR",price:"200 Fcfa"}]};</script></body></html>',
+        '<html><body><div id="forfaits" class="forfaits"></div><script>var PORTAL_CONFIG={forfaits:[{label:"01-JOUR",price:"200 XOF"}]};</script></body></html>',
     };
     const body = renderPackageFile(login, {
       ssid: "ABDOULATIF-WIFI",
@@ -253,7 +278,7 @@ describe("renderPackageFile", () => {
 
     // Les vrais forfaits du SaaS sont injectés (SLH_PLANS) avec leurs prix.
     assert.ok(body.includes('window.SLH_PLANS='), "SLH_PLANS injected");
-    assert.ok(body.includes('"priceLabel":"200 FCFA"'), "live price in SLH_PLANS");
+    assert.ok(body.includes('"priceLabel":"200 XOF"'), "live price in SLH_PLANS");
     // Le script sait cibler le conteneur du portail et poser des cartes achetables.
     assert.ok(body.includes("renderInlinePlans"), "inline-plan renderer injected");
     assert.ok(body.includes('getElementById("forfaits")'), "targets #forfaits container");
@@ -287,7 +312,7 @@ describe("renderPackageFile", () => {
     assert.ok(body.includes('data-package-id="pkg-300"'), "payable plan is buyable");
     assert.ok(!body.includes('data-package-id="pkg-100"'), "disabled plan has no purchase hook");
     // Mais il reste AFFICHÉ avec son prix.
-    assert.ok(body.includes("100 FCFA"), "disabled plan still shown");
+    assert.ok(body.includes("100 XOF"), "disabled plan still shown");
     assert.ok(body.includes("Auprès d'un vendeur") || body.includes("Aupr&#233;s"), "disabled plan labelled");
   });
 
@@ -311,6 +336,34 @@ describe("renderPackageFile", () => {
       slug: "demo-org",
     }).toString("utf8");
     assert.ok(!statusBody.includes("SLH_PORTAL"), "only login.html gets the flow");
+  });
+});
+
+describe("renderPackageFile — espace compte ({{ACCOUNT_LOGIN_HTML}})", () => {
+  const withPlaceholder: PackageFile = {
+    path: "login.html",
+    encoding: "utf8",
+    content: "<html><body><form name=\"login\"></form>{{ACCOUNT_LOGIN_HTML}}</body></html>",
+  };
+
+  it("n'émet rien quand l'espace compte est désactivé", () => {
+    const off = renderPackageFile(withPlaceholder, { ssid: "X", accountLogin: false }).toString("utf8");
+    assert.ok(!off.includes("{{ACCOUNT_LOGIN_HTML}}"), "placeholder toujours substitué");
+    assert.ok(!off.includes("account-login-form"), "aucun formulaire compte quand désactivé");
+  });
+
+  it("émet le formulaire compte (identifiant + mot de passe) quand activé", () => {
+    const on = renderPackageFile(withPlaceholder, {
+      ssid: "X",
+      accountLogin: true,
+      accountLoginTitle: "Abonnés",
+    }).toString("utf8");
+    assert.ok(on.includes('id="account-login-form"'), "formulaire compte présent");
+    assert.ok(on.includes('name="username"') && on.includes('type="password"'), "champs identifiant + mot de passe");
+    assert.ok(on.includes("Abonnés"), "titre personnalisé injecté");
+    // Le hachage CHAP ne doit partir que si une fonction md5 est présente, et
+    // sans recopier l'identifiant dans le mot de passe (sémantique compte).
+    assert.ok(on.includes("$(if chap-id)") && on.includes("doAccountLogin"), "logique CHAP préservée");
   });
 });
 

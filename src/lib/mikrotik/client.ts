@@ -231,6 +231,11 @@ class RosConnection {
 
   close() {
     if (this.connected) this.socket.end();
+    // destroy, pas seulement end : sur un canal SSH du relais, end() n'envoie
+    // qu'un EOF — le canal (et son fd côté sshd) reste ouvert tant que le
+    // routeur ne ferme pas. Routeur muet = canal orphelin ; à 1024 le sshd
+    // relais refuse TOUT (« Channel open failure », 04/12/2026).
+    this.socket.destroy();
   }
 }
 
@@ -278,22 +283,26 @@ export class RouterOSClient {
     timeoutMs: number,
   ) {
     this.conn = conn;
+    // Toute sortie en erreur referme la connexion — y compris le TIMEOUT de
+    // readSentence (routeur muet), qui la laissait ouverte : l'appelant n'a
+    // pas encore de client à fermer, le flux du tunnel fuyait.
+    try {
+      conn.write(["/login", `=name=${username}`, `=password=${password}`]);
+      const reply = await conn.readSentence(timeoutMs);
 
-    conn.write(["/login", `=name=${username}`, `=password=${password}`]);
-    const reply = await conn.readSentence(timeoutMs);
-
-    if (reply[0] === "!trap") {
+      if (reply[0] === "!trap") {
+        const message = reply.find((w) => w.startsWith("=message="));
+        throw new Error(
+          message ? message.replace("=message=", "") : "RouterOS login failed",
+        );
+      }
+      if (reply[0] !== "!done") {
+        throw new Error("Unexpected RouterOS login response");
+      }
+    } catch (e) {
       conn.close();
       this.conn = null;
-      const message = reply.find((w) => w.startsWith("=message="));
-      throw new Error(
-        message ? message.replace("=message=", "") : "RouterOS login failed",
-      );
-    }
-    if (reply[0] !== "!done") {
-      conn.close();
-      this.conn = null;
-      throw new Error("Unexpected RouterOS login response");
+      throw e;
     }
   }
 
@@ -338,6 +347,29 @@ export class RouterOSClient {
         continue;
       }
       if (type === "!re") results.push(parseReply(reply));
+    }
+    // RouterOS 7.19.x rejette `=numbers=` sur les commandes /container/
+    // (start/stop/set/remove) — « unknown parameter numbers » — et veut le
+    // sélecteur SINGULIER `=number=`. Mais les firmwares ≤7.18 (le gros du
+    // parc) n'acceptent QUE `=numbers=` : on garde donc `=numbers=` en premier
+    // essai (comportement inchangé pour eux) et on ne bascule qu'ICI, quand le
+    // paramètre lui-même est refusé. Le trap a déjà consommé son !done
+    // terminal au-dessus, donc la connexion est saine pour ce ré-essai unique ;
+    // `=number=` ne re-matche pas, pas de boucle. Confirmé sur Chateau Pro ax,
+    // RouterOS 7.19.1 (install MikHmon GASSAMA_HPT).
+    if (
+      trapMessage !== null &&
+      /^\/container\//.test(words[0] ?? "") &&
+      /unknown parameter/i.test(trapMessage) &&
+      words.some((w) => w.startsWith("=numbers="))
+    ) {
+      return this.talk(
+        words.map((w) =>
+          w.startsWith("=numbers=") ? `=number=${w.slice("=numbers=".length)}` : w,
+        ),
+        timeoutMs,
+        includeDoneAttributes,
+      );
     }
     if (trapMessage !== null) throw new Error(trapMessage);
     return results;

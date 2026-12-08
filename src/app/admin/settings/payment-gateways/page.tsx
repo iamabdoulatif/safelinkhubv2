@@ -1,15 +1,52 @@
-import { Suspense } from "react";
+import Link from "next/link";
 import { CreditCard } from "lucide-react";
 import { listPaymentGateways } from "@/lib/payment-gateways/actions";
-import { PROVIDERS } from "@/lib/payment-gateways/providers";
+import { getSession } from "@/lib/auth/session";
+import type { Provider } from "@/lib/payment-gateways/providers";
+import { asc, eq } from "drizzle-orm";
+import { getDb } from "@/lib/db";
+import { routers } from "@/lib/db/schema";
+import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
+import {
+  availablePortalGateways,
+  pickPortalGateway,
+  type PortalGateway,
+} from "@/lib/portal/router-gateway";
 import GatewayCard from "./GatewayCard";
-import ChannelPicker from "./ChannelPicker";
-import GeniusBalanceCard from "./GeniusBalanceCard";
+import PaymentRoutes from "./PaymentRoutes";
+import ZoneGateways from "./ZoneGateways";
+
+/** Celles du portail d'abord, les retraits seulement ensuite. */
+const MERCHANT_ORDER: Provider[] = ["genius_pay", "saspay", "paystack", "pawapay"];
 
 export default async function PaymentGatewaysPage() {
   const gateways = await listPaymentGateways();
+  const session = await getSession();
+  const appBase = (process.env.NEXT_PUBLIC_APP_URL || "https://safelinkhub.io").replace(/\/+$/, "");
+  // URL à coller dans dash.geniuspay.ci → application → Intégration → Webhooks.
+  const webhookV4Url = session
+    ? `${appBase}/api/payments/geniuspay/v4/webhook?org=${session.orgId}`
+    : undefined;
   const byProvider = new Map(gateways.map((g) => [g.provider, g]));
-  const enabledProviders = PROVIDERS.filter((p) => byProvider.get(p)?.enabled);
+
+  const [zoneRows, available, hasGeniusV4] = session
+    ? await Promise.all([
+        getDb()
+          .select({ id: routers.id, name: routers.name, chosen: routers.portalGateway })
+          .from(routers)
+          .where(eq(routers.orgId, session.orgId))
+          .orderBy(asc(routers.name)),
+        availablePortalGateways(session.orgId),
+        getOrgGeniusV4Key(session.orgId).then(Boolean),
+      ])
+    : [[], new Set<PortalGateway>(), false];
+  const zones = zoneRows.map((z) => ({ ...z, effective: pickPortalGateway(z.chosen, available) }));
+
+  // Une colonne par passerelle effectivement utilisée (sans zone : l'automatique).
+  const groupCount = new Map<PortalGateway | null, number>();
+  for (const z of zones) groupCount.set(z.effective, (groupCount.get(z.effective) ?? 0) + 1);
+  if (groupCount.size === 0) groupCount.set(pickPortalGateway(null, available), 0);
+  const groups = [...groupCount].map(([gateway, count]) => ({ gateway, count }));
 
   return (
     <div className="mx-auto max-w-4xl animate-fade-in-up">
@@ -28,21 +65,23 @@ export default async function PaymentGatewaysPage() {
             Canaux de collecte et comptes marchands de votre organisation.
           </p>
         </div>
+        <Link href="/admin/float#retrait" className="btn btn-sm btn-secondary ml-auto">Retrait des gains</Link>
       </div>
 
       <div className="mt-6">
-        <ChannelPicker enabledProviders={enabledProviders} />
+        <PaymentRoutes groups={groups} available={available} hasGeniusV4={hasGeniusV4} />
       </div>
+
+      <ZoneGateways zones={zones} available={[...available]} auto={pickPortalGateway(null, available)} />
 
       <h2 className="mt-8 font-display text-lg font-bold text-ink">Passerelles marchandes</h2>
       <p className="mt-1 text-sm text-ink-soft">
-        Paystack, Genius Pay et PawaPay sont des agrégateurs : chacun couvre déjà
-        Wave, Orange Money, Moov Money, MTN MoMo et carte bancaire en interne —
-        inutile de configurer ces canaux séparément.
+        Genius Pay et SasPay encaissent au portail ; Paystack et PawaPay servent
+        aux retraits seulement. Touchez une passerelle pour saisir ses clés.
       </p>
 
-      <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {PROVIDERS.map((provider) => {
+      <div className="mt-4 divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper">
+        {MERCHANT_ORDER.map((provider) => {
           const g = byProvider.get(provider);
           return (
             <GatewayCard
@@ -51,25 +90,28 @@ export default async function PaymentGatewaysPage() {
               merchantId={g?.merchantId ?? null}
               enabled={g?.enabled ?? false}
               hasApiKey={g?.hasApiKey ?? false}
+              hasApiKeyV4={g?.hasApiKeyV4 ?? false}
+              hasWebhookSecretV4={g?.hasWebhookSecretV4 ?? false}
+              hasPayoutKey={g?.hasPayoutKey ?? false}
+              salesToPayoutWallet={g?.salesToPayoutWallet ?? false}
+              webhookV4Url={webhookV4Url}
             />
           );
         })}
       </div>
 
-      <Suspense
-        fallback={
-          <p className="mt-8 text-sm text-ink-soft">Lecture du solde GeniusPay…</p>
-        }
-      >
-        <GeniusBalanceCard />
-      </Suspense>
+      <p className="mt-8 text-sm text-ink-soft">
+        Soldes GeniusPay et retraits des gains :{" "}
+        <Link href="/admin/float#retrait" className="underline">Finances → Solde flottant</Link>.
+      </p>
 
       <p className="mt-6 border border-line bg-clay px-4 py-3 text-xs leading-5 text-ink rounded-xl">
-        Les clés sont chiffrées au repos. <strong>Genius Pay</strong> est branché
-        au portail captif : une fois activé avec vos clés, l&apos;achat d&apos;un
-        forfait déclenche un vrai paiement, puis le code d&apos;accès est créé sur
-        le routeur et envoyé par SMS. Paystack et PawaPay restent des maquettes
-        d&apos;interface (aucun débit) tant que leurs API ne sont pas branchées.
+        Les clés sont chiffrées au repos. <strong>Genius Pay</strong> et{" "}
+        <strong>SasPay</strong> sont branchés au portail captif : une fois activés
+        avec vos clés, l&apos;achat d&apos;un forfait déclenche un vrai paiement,
+        puis le code d&apos;accès est créé sur le routeur et envoyé par SMS.
+        Paystack et PawaPay n&apos;encaissent pas au portail ; ils servent aux
+        retraits.
       </p>
     </div>
   );

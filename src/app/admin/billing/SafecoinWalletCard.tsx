@@ -126,7 +126,7 @@ export default function SafecoinWalletCard({
     if (!onlinePending && !manualPending) setOpen(false);
   };
   return (
-    /* Même carte que le portefeuille FCFA : solde, bouton, journal. Le bandeau
+    /* Même carte que le portefeuille XOF : solde, bouton, journal. Le bandeau
        noir d'avant faisait passer un second portefeuille pour un autre produit. */
     <section className="rounded-xl border border-line bg-paper p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -149,8 +149,8 @@ export default function SafecoinWalletCard({
       <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-ink-soft">
         <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0 text-ok" aria-hidden="true" />
         <span>
-          1 SC = {rateFcfaPerSc.toLocaleString("fr-FR")} FCFA — ce solde vaut ≈{" "}
-          {fcfaValue.toLocaleString("fr-FR")} FCFA. Crédit interne, non retirable et non
+          1 SC = {rateFcfaPerSc.toLocaleString("fr-FR")} XOF — ce solde vaut ≈{" "}
+          {fcfaValue.toLocaleString("fr-FR")} XOF. Crédit interne, non retirable et non
           transférable.
         </span>
       </p>
@@ -221,7 +221,7 @@ export default function SafecoinWalletCard({
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-deep">Safecoin · recharge</p>
                 <h3 className="mt-1 text-lg font-semibold text-ink">Ajouter des SC</h3>
-                <p className="mt-1 text-sm text-ink-soft">Le montant FCFA est converti au taux actif et confirmé par webhook.</p>
+                <p className="mt-1 text-sm text-ink-soft">Le montant XOF est converti au taux actif et confirmé par webhook.</p>
               </div>
               <button type="button" onClick={close} disabled={onlinePending || manualPending} aria-label="Fermer"><X className="h-5 w-5 text-ink-soft" /></button>
             </div>
@@ -236,7 +236,7 @@ export default function SafecoinWalletCard({
 
             {mode === "online" && geniusPayEnabled ? (
               <form action={onlineAction} className="mt-5 space-y-5">
-                <div><label className="mb-1 block text-sm font-medium text-ink">Montant à convertir (FCFA)</label><input name="amount" type="number" min={200} max={5000000} step={100} required placeholder="10000" className="field w-full" /><p className="mt-1 text-xs text-ink-soft">Minimum 200 FCFA · le crédit sera calculé au taux actif.</p></div>
+                <div><label className="mb-1 block text-sm font-medium text-ink">Montant à convertir (XOF)</label><input name="amount" type="number" min={200} max={5000000} step={100} required placeholder="10000" className="field w-full" /><p className="mt-1 text-xs text-ink-soft">Minimum 200 XOF · le crédit sera calculé au taux actif.</p></div>
                 <fieldset><legend className="text-sm font-medium text-ink">Moyen de paiement</legend><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{WALLET_PAYMENT_METHODS.map((method) => <label key={method.id} className="cursor-pointer"><input type="radio" name="paymentMethod" value={method.id} checked={selectedMethod === method.id} onChange={() => setSelectedMethod(method.id)} className="peer sr-only" /><span className="flex h-full flex-col border border-line-soft px-3 py-2.5 peer-checked:border-brand-deep peer-checked:bg-brand/20"><span className="text-sm font-semibold text-ink">{method.label}</span><span className="mt-0.5 text-xs text-ink-soft">{method.hint}</span></span></label>)}</div></fieldset>
                 <div><label className="mb-1 flex items-center gap-1.5 text-sm font-medium text-ink"><Globe2 className="h-4 w-4 text-ink-soft" aria-hidden="true" /> Pays de paiement</label><select name="countryIso2" value={countryIso2} onChange={(event) => setCountryIso2(event.target.value)} className="w-full border border-line-soft bg-paper px-3 py-2.5 text-sm rounded-lg">{countries.map((country) => <option key={country.iso2} value={country.iso2}>{countryFlag(country.iso2)} {country.name} ({country.dialCode})</option>)}</select></div>
                 <div><label className="mb-1 block text-sm font-medium text-ink" htmlFor="sc-phone">Numéro mobile money {needsPhone ? <span className="text-err">*</span> : <span className="text-ink-soft">(optionnel)</span>}</label><input id="sc-phone" name="phone" type="tel" inputMode="tel" required={needsPhone} placeholder="07 00 00 00 00" className="field w-full" /><p className="mt-1 text-xs text-ink-soft">Requis pour Orange Money et MTN MoMo. L’indicatif du pays est ajouté automatiquement.</p></div>
@@ -245,7 +245,7 @@ export default function SafecoinWalletCard({
             ) : (
               <form action={manualAction} className="mt-5 space-y-4">
                 <div className="flex gap-2 border border-line-soft bg-clay px-3 py-2.5 text-xs text-ink-soft rounded-xl"><Check className="h-4 w-4 shrink-0 text-ok" aria-hidden="true" /> Le dépôt manuel doit être confirmé par l&apos;équipe SafeLinkHub.</div>
-                <div><label className="mb-1 block text-sm font-medium text-ink">Montant confirmé (FCFA)</label><input name="amount" type="number" min={100} required placeholder="10000" className="field w-full" /></div>
+                <div><label className="mb-1 block text-sm font-medium text-ink">Montant confirmé (XOF)</label><input name="amount" type="number" min={100} required placeholder="10000" className="field w-full" /></div>
                 <div><label className="mb-1 block text-sm font-medium text-ink">Référence ou note</label><input name="note" placeholder="Ex : reçu Wave du 22/07" className="field w-full" /></div>
                 <button type="submit" disabled={manualPending} className="btn btn-md btn-secondary inline-flex w-full items-center justify-center gap-2">{manualPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{manualPending ? "Enregistrement…" : "Enregistrer le dépôt confirmé"}</button>
               </form>

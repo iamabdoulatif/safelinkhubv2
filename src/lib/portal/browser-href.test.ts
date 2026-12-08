@@ -28,3 +28,12 @@ test("waveQrHref : même checkout sur qr.pay.wave.com", () => {
   );
   assert.equal(waveQrHref("https://checkout.paystack.com/x"), null);
 });
+
+test("waveIntentHref : force l'app Wave (package), repli sur le lien qr", async () => {
+  const { waveIntentHref } = await import("./browser-href");
+  assert.equal(
+    waveIntentHref("https://pay.wave.com/c/cos-abc?a=1000&c=XOF"),
+    "intent://qr.pay.wave.com/c/cos-abc?a=1000&c=XOF#Intent;scheme=https;package=com.wave.personal;S.browser_fallback_url=https%3A%2F%2Fqr.pay.wave.com%2Fc%2Fcos-abc%3Fa%3D1000%26c%3DXOF;end",
+  );
+  assert.equal(waveIntentHref("https://checkout.paystack.com/x"), null);
+});

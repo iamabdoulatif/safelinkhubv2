@@ -2,6 +2,7 @@ import Link from "next/link";
 import { after } from "next/server";
 import { ArrowLeft } from "lucide-react";
 import { and, asc, eq } from "drizzle-orm";
+import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { MonitorSmartphone, Layers, Plus, Send } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { bridges, packages, routers } from "@/lib/db/schema";
@@ -11,6 +12,7 @@ import { listCaptiveTemplates } from "@/lib/captive-templates/actions";
 import {
   loadSafelinkhubDefaultPackage,
   loadYahyaWifiPackage,
+  loadSafelinkBarakaPackage,
   type PackageFile,
   type PackageVendor,
 } from "@/lib/captive-templates/package-files";
@@ -80,6 +82,13 @@ export default async function CaptiveTemplatesPage({
       previewFiles: cssOnly(loadYahyaWifiPackage()),
       alreadyAdded: templates.some((t) => t.name === "hotspot-sfh2"),
     },
+    {
+      key: "sfh3",
+      name: "Portail SafeLink Baraka",
+      description: "Le portail hotspot SafeLink Baraka (design moutarde, forfaits en direct).",
+      previewFiles: cssOnly(loadSafelinkBarakaPackage()),
+      alreadyAdded: templates.some((t) => t.name === "hotspot-sfh3"),
+    },
   ];
 
   const orgBridges = session
@@ -94,7 +103,7 @@ export default async function CaptiveTemplatesPage({
         })
         .from(bridges)
         .innerJoin(routers, eq(bridges.routerId, routers.id))
-        .where(eq(routers.orgId, session.orgId))
+        .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
     : [];
 
   // Tous les routeurs de l'org — cible de l'installation DIRECTE du portail
@@ -112,7 +121,7 @@ export default async function CaptiveTemplatesPage({
           vendors: routers.portalVendors,
         })
         .from(routers)
-        .where(eq(routers.orgId, session.orgId))
+        .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
         .orderBy(asc(routers.name))
     : [];
 
