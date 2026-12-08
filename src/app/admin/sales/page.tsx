@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth/session";
-import { getPaidSales } from "@/lib/sales/paid-orders";
+import { gatewaySlug, getBuyerConversion, getPaidSales } from "@/lib/sales/paid-orders";
 import { revenuParZone } from "@/lib/sales/par-zone";
 import { salesCsv, summarizeSales } from "@/lib/sales/summary";
 import { resolveRange } from "@/lib/dashboard/range";
@@ -14,7 +14,7 @@ import SalesView from "./SalesView";
 export default async function SalesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; page?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; page?: string; gw?: string }>;
 }) {
   const [session, locale, dict, params] = await Promise.all([
     getSession(),
@@ -24,7 +24,20 @@ export default async function SalesPage({
   ]);
   const now = new Date();
   const range = resolveRange(params, now);
-  const sales = session ? await getPaidSales(session.orgId, { from: range.from, to: range.to }) : [];
+  const [allSales, conversion] = session
+    ? await Promise.all([
+        getPaidSales(session.orgId, { from: range.from, to: range.to }),
+        getBuyerConversion(session.orgId, { from: range.from, to: range.to }),
+      ])
+    : [[], { attempted: 0, paid: 0 }];
+  // Filtre « caisse » par passerelle (?gw=saspay) : tout le reste de la page suit.
+  const gateways = [...new Set(allSales.map((s) => s.gateway))].map((label) => ({
+    label,
+    slug: gatewaySlug(label),
+    count: allSales.filter((s) => s.gateway === label).length,
+  }));
+  const gw = gateways.some((g) => g.slug === params.gw) ? params.gw! : null;
+  const sales = gw ? allSales.filter((s) => gatewaySlug(s.gateway) === gw) : allSales;
 
   // Export sans aller-retour serveur : un lien data: vers le CSV de la période.
   // BOM UTF-8 pour qu'Excel lise les accents.
@@ -39,6 +52,9 @@ export default async function SalesPage({
       zones={revenuParZone(sales)}
       picker={{ from: range.fromParam, to: range.toParam, activePreset: range.activePreset }}
       page={Number(params.page) || 1}
+      gateways={gateways}
+      gateway={gw}
+      conversion={conversion}
       csvHref={csvHref}
     />
   );

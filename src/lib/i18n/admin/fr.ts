@@ -350,7 +350,7 @@ export const adminFr = {
   finance: {
     sales: {
       title: "Ventes",
-      description: "Revenu réellement encaissé par la passerelle GeniusPay au portail captif.",
+      description: "Revenu réellement encaissé au portail captif, toutes passerelles (SasPay, Genius Pay…).",
       totalRevenue: "Revenu total",
       todayRevenue: "Revenu aujourd’hui",
       salesCommission: "Ventes / Commissions",
@@ -379,6 +379,9 @@ export const adminFr = {
       pageInfo: (a: number, b: number, total: number) => `${a}–${b} sur ${total}`,
       previous: "Précédentes",
       next: "Suivantes",
+      buyers: "Clients qui ont payé",
+      buyersHint: (paid: number, attempted: number) => `${paid} sur ${attempted} (toutes passerelles)`,
+      allGateways: "Toutes",
     },
     transactions: {
       title: "Transactions",
