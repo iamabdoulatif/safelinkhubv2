@@ -33,3 +33,12 @@ test("MTN / Moov : ouverture auto de l'app, hors fenêtre Wi-Fi Android", async 
   assert.match(src, /a\.kind === "push"\s*\? appLaunchHref\(app, autoFallback\(\)\)/);
   assert.match(src, /window\.location\.href = href;/);
 });
+
+// 08/12/2026 : MoMo s'ouvre dès le tap (Chrome Android), même si l'agrégateur
+// refuse ensuite la demande ; pas de 2e ouverture quand la demande arrive.
+test("MoMo ouvert au tap, même si SasPay refuse", async () => {
+  const src = await readFile(new URL("../src/app/portal/pay/PayMethods.tsx", import.meta.url), "utf8");
+  assert.match(src, /if \(!opts\.auto && method === "mtn_money" && android && !androidCaptive\) \{\s*appOpenedAtTap\.current = method;\s*window\.location\.href = appLaunchHref\(OPERATOR_APPS\.mtn_money, noAppUrl\(\)\);/);
+  assert.match(src, /if \(a\.kind === "push" && appOpenedAtTap\.current === panel\.method\) return;/);
+  assert.match(src, /setError\(d\.error \|\| "Paiement impossible\. Réessayez\."\);/);
+});
