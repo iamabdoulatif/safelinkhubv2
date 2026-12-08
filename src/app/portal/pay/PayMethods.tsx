@@ -22,7 +22,6 @@ import { useEffect, useRef, useState } from "react";
 import type { PortalTheme } from "@/lib/portal/theme";
 import { isCaptiveBrowser, waveIntentHref, waveQrHref } from "@/lib/portal/browser-href";
 import { OPERATOR_APPS, appLaunchHref, appPayHref, isAppPayPage, storeHref, ussdHref } from "@/lib/portal/operator-apps";
-import { phoneOperatorMismatch } from "@/lib/portal/phone-operator";
 import styles from "../PortalExperience.module.css";
 
 type Method = { id: string; label: string; logo: string };
@@ -162,11 +161,6 @@ export default function PayMethods({
   const [android, setAndroid] = useState(false);
   const linkMode = captive || android;
   const [ios, setIos] = useState(false);
-  // Numéro de la commande ≠ opérateur choisi (07 Orange pour Moov…) : on le dit
-  // AVANT d'envoyer la demande, et le client saisit le bon numéro.
-  const [phoneFix, setPhoneFix] = useState<{ method: string; error: string } | null>(null);
-  const [phoneDraft, setPhoneDraft] = useState("");
-  const [payPhone, setPayPhone] = useState("");
   const [handoff, setHandoff] = useState<{ method: string; label: string; link: string; checkoutUrl: string; orderId: string } | null>(null);
 
   // Wave préparé d'avance (fenêtre captive) : la tuile devient un VRAI lien
@@ -392,16 +386,9 @@ export default function PayMethods({
   // vrai lien touché. Pas de nouvelle voie (captive:false) : celle de Wave,
   // ouverte au chargement, couvre déjà la MAC. Une COPIE de commande par
   // opérateur préparé (expire en 3 h si non payée).
-  async function prepareOperator(method: string, opts: { auto?: boolean; payPhone?: string } = {}) {
+  async function prepareOperator(method: string, opts: { auto?: boolean } = {}) {
     if (!linkMode || opPreps[method] || opPreparing === method) return;
     if (!opts.auto) tapped();
-    const override = opts.payPhone ?? payPhone;
-    const mismatch = override ? null : phoneOperatorMismatch(method, phone);
-    if (mismatch) {
-      // Préparation automatique (menu ouvert) : on n'interrompt pas le client.
-      if (!opts.auto) { setPhoneFix({ method, error: mismatch }); setMenuOpen(false); }
-      return;
-    }
     setOpPreparing(method);
     try {
       const r = await fetch(`/api/portal/${encodeURIComponent(slug)}/wave-prepare`, {
@@ -409,7 +396,7 @@ export default function PayMethods({
         headers: { "Content-Type": "application/json" },
         // android : Orange reste chez SasPay (code #144*82# composé via tel:,
         // seul moyen sans app depuis la fenêtre Wi-Fi Android).
-        body: JSON.stringify({ orderId, method, theme, captive: false, android: androidCaptive, payPhone: override || undefined }),
+        body: JSON.stringify({ orderId, method, theme, captive: false, android: androidCaptive }),
       });
       const d = (await r.json()) as {
         orderId?: string;
@@ -417,13 +404,7 @@ export default function PayMethods({
         fallbackUrl?: string | null;
         action?: V4Action | null;
         error?: string;
-        phoneMismatch?: boolean;
       };
-      if (d.phoneMismatch && d.error) {
-        setPhoneFix({ method, error: d.error });
-        setMenuOpen(false);
-        return;
-      }
       if (r.ok && d.orderId && (d.checkoutUrl || d.action)) {
         const prep: OpPrep = { orderId: d.orderId, checkoutUrl: d.checkoutUrl ?? null, action: withFallback(d.action, d.fallbackUrl) };
         setOpPreps((prev) => ({ ...prev, [method]: prep }));
@@ -513,13 +494,8 @@ export default function PayMethods({
     }
   }
 
-  async function pay(method: string, override = payPhone) {
+  async function pay(method: string) {
     if (busy) return;
-    const mismatch = override ? null : phoneOperatorMismatch(method, phone);
-    if (mismatch) {
-      setPhoneFix({ method, error: mismatch });
-      return;
-    }
     setBusy(method);
     setError("");
     tapped();
@@ -541,7 +517,7 @@ export default function PayMethods({
         // Voie routeur seulement pour Wave : c'est la seule qui lance une app
         // ayant besoin du réseau. Orange/MTN/Moov valident par une demande
         // sur le téléphone (page web + notification), sans app.
-        body: JSON.stringify({ orderId, method, theme, captive: captive && method === "wave", payPhone: override || undefined }),
+        body: JSON.stringify({ orderId, method, theme, captive: captive && method === "wave" }),
       });
       // Réponse non-JSON (page d'erreur d'un proxy) : message lisible au lieu
       // de l'erreur brute de Safari « The string did not match… ».
@@ -554,14 +530,7 @@ export default function PayMethods({
         error?: string;
         lane?: boolean;
         smsSent?: boolean;
-        phoneMismatch?: boolean;
       };
-      if (data.phoneMismatch && data.error) {
-        if (win && !win.closed) win.close();
-        setBusy(null);
-        setPhoneFix({ method, error: data.error });
-        return;
-      }
       if (!res.ok || (!data.checkoutUrl && !data.action)) {
         throw new Error(data.error || "Paiement impossible. Réessayez.");
       }
@@ -718,50 +687,6 @@ export default function PayMethods({
           </span>
         )}
       </button>
-
-      {phoneFix && !panel ? (
-        <div className={styles.notice} role="alert" style={{ marginTop: 12 }}>
-          <p style={{ margin: "0 0 10px", lineHeight: 1.5 }}>{phoneFix.error}</p>
-          <label className={styles.fieldLabel} htmlFor="slh-pay-phone">
-            Numéro {METHODS.find((x) => x.id === phoneFix.method)?.label ?? ""}
-          </label>
-          <input
-            id="slh-pay-phone"
-            className={styles.input}
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel"
-            maxLength={14}
-            value={phoneDraft}
-            onChange={(e) => setPhoneDraft(e.target.value.replace(/[^0-9]/g, ""))}
-          />
-          <button
-            type="button"
-            className={styles.primaryButton}
-            style={{ marginTop: 10, width: "100%" }}
-            disabled={phoneDraft.length < 8 || Boolean(busy) || opPreparing === phoneFix.method}
-            onClick={() => {
-              const m = phoneFix.method;
-              const draft = phoneDraft;
-              // Même contrôle sur le numéro saisi (10 chiffres locaux, CI).
-              const again = phoneOperatorMismatch(m, phone.startsWith("225") && draft.length === 10 ? `225${draft}` : draft);
-              if (again) {
-                setPhoneFix({ method: m, error: again });
-                return;
-              }
-              setPayPhone(draft);
-              setPhoneFix(null);
-              if (linkMode) void prepareOperator(m, { payPhone: draft });
-              else void pay(m, draft);
-            }}
-          >
-            Payer avec ce numéro
-          </button>
-          <button type="button" className={styles.textLink} style={{ marginTop: 10 }} onClick={() => setPhoneFix(null)}>
-            Choisir un autre moyen
-          </button>
-        </div>
-      ) : null}
 
       {panel ? (
         <div className={styles.notice} role="status" style={{ marginTop: 12 }}>
@@ -1109,6 +1034,27 @@ export default function PayMethods({
             // « préparation… / réessayer ».
             if (CAPTIVE_OPERATORS.includes(m.id) && linkMode) {
               const op = opPreps[m.id];
+              if (op?.checkoutUrl && orangeGuided(m.id) && isAppPayPage(m.id, op.checkoutUrl)) {
+                const url = op.checkoutUrl;
+                // Lien d'app Max it touché : l'app s'ouvre SUR le paiement en un
+                // tap (Android : intent, repli #sans-app ; iPhone : lien
+                // universel). Le panneau prend le relais au retour (suivi).
+                return (
+                  <li key={m.id} role="option" aria-selected={false}>
+                    <a
+                      href={android ? appPayHref(OPERATOR_APPS.orange_money, url, noAppUrl()) : url}
+                      className={styles.selectOption}
+                      onClick={() => {
+                        pushAppLaunched.current = op.orderId;
+                        setPanel({ orderId: op.orderId, method: m.id, action: { kind: "redirect", url } });
+                        setMenuOpen(false);
+                      }}
+                    >
+                      {optionContent(m, m.label)}
+                    </a>
+                  </li>
+                );
+              }
               if (op?.checkoutUrl && orangeGuided(m.id)) {
                 const url = op.checkoutUrl;
                 return (

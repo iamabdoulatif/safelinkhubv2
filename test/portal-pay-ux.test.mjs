@@ -13,7 +13,8 @@ test("paiement : préparation au chargement, sans push ni panneau non demandés"
   assert.doesNotMatch(src, /if \(!menuOpen \|\| !captive \|\| operatorsV4\) return;/);
   assert.match(src, /Préparation des paiements…/);
   const page = await read("src/app/portal/pay/page.tsx");
-  assert.match(page, /const prefetch = hasV4\s*\? \[\]/);
+  // v4 : Orange seulement (page Max it) — jamais MTN/Moov (push d'avance).
+  assert.match(page, /const prefetch = hasV4\s*\? \["orange_money"\]\s*:/);
 });
 
 // Échec : le motif de l'opérateur remonte jusqu'au client.
@@ -86,4 +87,18 @@ test("iPhone : code USSD avec ✓ d'abord quand la voie est ouverte", async () =
   const src = await read("src/app/portal/pay/PayMethods.tsx");
   assert.match(src, /\{captive && wavePrep\?\.lane \? \(/);
   assert.match(src, /Touchez d’abord <b>✓<\/b> en haut à droite : le Wi-Fi reste connecté/);
+});
+
+// 08/12/2026 07:53 : plus de saisie du numéro avant l'ouverture de l'app (le
+// contrôle numéro ↔ opérateur de #227 bloquait Orange). La tuile Orange
+// (préparée dès le chargement en v4 : page Max it, rien envoyé au téléphone)
+// est un VRAI lien d'app : Max it s'ouvre en un tap.
+test("pas de saisie du numéro ; tuile Orange = lien d'app Max it direct", async () => {
+  const src = await read("src/app/portal/pay/PayMethods.tsx");
+  assert.doesNotMatch(src, /phoneOperatorMismatch|phoneFix|Payer avec ce numéro/);
+  assert.match(src, /href=\{android \? appPayHref\(OPERATOR_APPS\.orange_money, url, noAppUrl\(\)\) : url\}/);
+  const route = await read("src/app/api/portal/[slug]/pay/route.ts");
+  assert.doesNotMatch(route, /phoneMismatch/);
+  const page = await read("src/app/portal/pay/page.tsx");
+  assert.match(page, /const prefetch = hasV4\s*\? \["orange_money"\]/);
 });
