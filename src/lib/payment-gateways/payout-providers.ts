@@ -247,15 +247,26 @@ async function saspayRead(key: string, id: string, f: typeof fetch): Promise<Rea
 }
 
 async function saspayBalances(key: string, f: typeof fetch): Promise<BalancesResult> {
-  const r = await http(`${saspayBase(key)}/merchant-balances/`, { method: "GET", key }, f);
+  // Un portefeuille par pays (27 au 08/12/2026), paginés par 10 : la Côte
+  // d'Ivoire tombait hors de la 1re page. Tout en une page.
+  // ponytail: page_size=100, suivre `next` si SasPay dépasse 100 pays.
+  const r = await http(`${saspayBase(key)}/merchant-balances/?page_size=100`, { method: "GET", key }, f);
   if (!r.json || r.status >= 400) return { ok: false, error: apiMessage(r.json) ?? `SasPay (${r.status}).` };
-  // Forme non documentée : liste dans data/results, champ de solde variable.
+  // Forme relevée le 08/12/2026 : data.results[] { country, currency,
+  // available_amount: "500.00", pending_amount, … } ; anciens noms en repli.
   const list = (Array.isArray(r.json.data) ? r.json.data : obj(r.json.data).results ?? r.json.results ?? []) as unknown[];
-  for (const field of ["available_balance", "balance", "amount"]) {
+  for (const field of ["available_amount", "available_balance", "balance", "amount"]) {
     const b = sumBalances(list, field);
-    if (b.length) return { ok: true, balances: b };
+    // Devises vides masquées (27 portefeuilles à 0) ; tout à 0 → 0 XOF.
+    if (b.length) return { ok: true, balances: nonZeroBalances(b) };
   }
   return { ok: true, balances: [] };
+}
+
+/** Soldes non nuls ; s'ils sont tous nuls, le XOF (ou le 1er) à 0. Pure (testée). */
+export function nonZeroBalances(b: Balance[]): Balance[] {
+  const kept = b.filter((x) => x.amount !== 0);
+  return kept.length ? kept : [b.find((x) => x.currency === "XOF") ?? b[0]];
 }
 
 // ── Paystack (OpenAPI PaystackOSS : /transferrecipient puis /transfer) ───────
