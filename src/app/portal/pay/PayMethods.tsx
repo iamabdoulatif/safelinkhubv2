@@ -21,7 +21,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PortalTheme } from "@/lib/portal/theme";
 import { isCaptiveBrowser, waveIntentHref, waveQrHref } from "@/lib/portal/browser-href";
-import { OPERATOR_APPS, appLaunchHref, storeHref, ussdHref } from "@/lib/portal/operator-apps";
+import { OPERATOR_APPS, appLaunchHref, appPayHref, isAppPayPage, storeHref, ussdHref } from "@/lib/portal/operator-apps";
 import { phoneOperatorMismatch } from "@/lib/portal/phone-operator";
 import styles from "../PortalExperience.module.css";
 
@@ -273,16 +273,31 @@ export default function PayMethods({
   // l'opérateur dans la foulée (Android hors fenêtre Wi-Fi : Chrome / onglet
   // capport). Une fois par commande.
   const pushAppLaunched = useRef<string | null>(null);
-  // Orange via GeniusPay = page web Orange (numéro + code de paiement #144*82#).
-  // Android dans Chrome : panneau guidé (code USSD / app Orange) AVANT la page,
-  // au lieu d'un lien nu vers une page que le client ne sait pas remplir.
-  const orangeGuided = (method: string) => method === "orange_money" && android && !androidCaptive;
+  // Orange via GeniusPay = page mpayment.orange-money.com, lien d'app de Max it
+  // (iOS + Android) : Max it s'ouvre SUR le paiement. Panneau guidé (Chrome
+  // Android, iPhone) : l'app d'abord, le code #144*82# seulement sans l'app.
+  const orangeGuided = (method: string) => method === "orange_money" && !androidCaptive && (android || ios);
+  // Dernier tap du client. Chrome n'ouvre une app par script que dans les ~5 s
+  // qui suivent un tap : dans ce délai, un repli de l'intent veut dire « app
+  // absente » (#sans-app → code USSD) ; au-delà, Chrome a pu la bloquer
+  // (#ouvrir-app, neutre : le bouton « Ouvrir l'app » reste principal).
+  const tapAt = useRef(0);
+  const tapped = () => { tapAt.current = performance.now(); };
+  const autoFallback = () => noAppUrl(performance.now() - tapAt.current > 4000);
   useEffect(() => {
-    if (!panel || panel.action.kind !== "push") return;
+    if (!panel) return;
     const app = OPERATOR_APPS[panel.method];
     if (!app || !android || androidCaptive || pushAppLaunched.current === panel.orderId) return;
+    const a = panel.action;
+    const href =
+      a.kind === "push"
+        ? appLaunchHref(app, autoFallback())
+        : a.kind === "redirect" && isAppPayPage(panel.method, a.url)
+          ? appPayHref(app, a.url, autoFallback())
+          : null;
+    if (!href) return;
     pushAppLaunched.current = panel.orderId;
-    window.location.href = appLaunchHref(app, noAppUrl(true));
+    window.location.href = href;
   }, [panel, android, androidCaptive]);
   useEffect(() => {
     const onHash = () => { if (window.location.hash === "#sans-app") setNoApp(true); };
@@ -321,7 +336,8 @@ export default function PayMethods({
   // page sondait seulement au tap « J'ai validé ». On sonde le statut en
   // fond et on bascule SEULS vers la page du code (affichage + auto-connexion)
   // dès que le paiement est confirmé — ou refusé, pour montrer l'erreur.
-  const pushOrderId = panel?.action.kind === "push" ? panel.orderId : null;
+  // Orange (Max it ouvert sur le paiement) aussi : rien à saisir ici.
+  const pushOrderId = panel?.action.kind === "push" || panel?.action.kind === "redirect" ? panel.orderId : null;
   useEffect(() => {
     if (!pushOrderId) return;
     let alive = true;
@@ -378,6 +394,7 @@ export default function PayMethods({
   // opérateur préparé (expire en 3 h si non payée).
   async function prepareOperator(method: string, opts: { auto?: boolean; payPhone?: string } = {}) {
     if (!linkMode || opPreps[method] || opPreparing === method) return;
+    if (!opts.auto) tapped();
     const override = opts.payPhone ?? payPhone;
     const mismatch = override ? null : phoneOperatorMismatch(method, phone);
     if (mismatch) {
@@ -505,6 +522,7 @@ export default function PayMethods({
     }
     setBusy(method);
     setError("");
+    tapped();
     // Navigateur normal : on ouvre une fenêtre VIDE TOUT DE SUITE, dans le geste
     // du tap (sinon iOS la bloque), on la navigue vers le checkout une fois créé,
     // et l'onglet d'origine va sonder /portal/paid.
@@ -515,7 +533,7 @@ export default function PayMethods({
     // commandes restées `pending`). Même fenêtre → checkout ; le webhook
     // GeniusPay + le rattrapage serveur honorent la commande et le code part par
     // SMS, sans page de sondage.
-    const win = captive ? null : window.open("", "_blank");
+    const win = captive || orangeGuided(method) ? null : window.open("", "_blank");
     try {
       const res = await fetch(`/api/portal/${encodeURIComponent(slug)}/pay`, {
         method: "POST",
@@ -556,6 +574,12 @@ export default function PayMethods({
         return;
       }
       if (!data.checkoutUrl) throw new Error("Paiement impossible. Réessayez.");
+      // Orange (Safari iPhone) : panneau guidé, Max it s'ouvre au tap.
+      if (orangeGuided(method)) {
+        setBusy(null);
+        setPanel({ orderId, method, action: { kind: "redirect", url: data.checkoutUrl } });
+        return;
+      }
       const paidUrl = new URL("/portal/paid", window.location.origin);
       paidUrl.searchParams.set("orderId", orderId);
       paidUrl.searchParams.set("slug", slug);
@@ -741,46 +765,95 @@ export default function PayMethods({
 
       {panel ? (
         <div className={styles.notice} role="status" style={{ marginTop: 12 }}>
-          {panel.action.kind === "redirect" && panel.method === "orange_money" ? (
-            <>
-              {/* Peu de mots, des pictos : clients souvent peu lettrés. */}
-              <ol className={styles.paySteps}>
-                <li><span aria-hidden="true">📞</span> Composez <b>#144*82#</b>, choisissez <b>2</b> : un code arrive par SMS</li>
-                <li><span aria-hidden="true">👉</span> Touchez <b>« Payer avec Orange Money »</b></li>
-                <li><span aria-hidden="true">🔢</span> Tapez votre <b>numéro</b> et le <b>code</b>, puis Confirmer</li>
-              </ol>
-              <a
-                className={styles.primaryButton}
-                href={ussdHref("#144*82#")}
-                style={{ display: "block", textAlign: "center", marginBottom: 8 }}
-              >
-                📞 Composer #144*82#
-              </a>
-              <a
-                className={styles.secondaryButton}
-                href={appLaunchHref(OPERATOR_APPS.orange_money, noAppUrl())}
-                style={{ display: "block", textAlign: "center", marginBottom: 8 }}
-              >
-                Ouvrir {OPERATOR_APPS.orange_money.app}
-              </a>
-              <a
-                className={styles.primaryButton}
-                href={panel.action.url}
-                onClick={() => setOpLaunched({ orderId: panel.orderId, checkoutUrl: (panel.action as { url: string }).url })}
-                style={{ display: "block", textAlign: "center", marginBottom: 8 }}
-              >
-                Payer avec Orange Money
-              </a>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                style={{ width: "100%" }}
-                onClick={() => window.location.assign(paidUrlFor(panel.orderId))}
-              >
-                J’ai validé — afficher mon code Wi-Fi
-              </button>
-            </>
-          ) : panel.action.kind === "otp" ? (
+          {panel.action.kind === "redirect" && panel.method === "orange_money" ? (() => {
+            const url = panel.action.url;
+            const orange = OPERATOR_APPS.orange_money;
+            // Max it s'ouvre SUR le paiement : Android = intent (app absente →
+            // repli #sans-app), iPhone = lien universel (sans l'app : page Orange).
+            const payPage = isAppPayPage("orange_money", url);
+            const appHref = android
+              ? payPage ? appPayHref(orange, url, noAppUrl()) : appLaunchHref(orange, noAppUrl())
+              : payPage ? url : null;
+            const appFirst = Boolean(appHref) && !noApp;
+            return (
+              <>
+                {/* Peu de mots, des pictos : clients souvent peu lettrés. */}
+                {appFirst ? (
+                  <ol className={styles.paySteps}>
+                    <li><span aria-hidden="true">📲</span> <b>{orange.app}</b> s’ouvre sur le paiement</li>
+                    <li><span aria-hidden="true">🔢</span> Tapez votre <b>code secret Orange Money</b></li>
+                    <li><span aria-hidden="true">✅</span> Revenez ici : votre code Wi-Fi s’affiche</li>
+                  </ol>
+                ) : (
+                  <ol className={styles.paySteps}>
+                    <li><span aria-hidden="true">📞</span> Composez <b>#144*82#</b>, choisissez <b>2</b> : un code arrive par SMS</li>
+                    <li><span aria-hidden="true">👉</span> Touchez <b>« Payer avec Orange Money »</b></li>
+                    <li><span aria-hidden="true">🔢</span> Tapez votre <b>numéro</b> et le <b>code</b>, puis Confirmer</li>
+                  </ol>
+                )}
+                {appHref ? (
+                  <a
+                    className={appFirst ? styles.primaryButton : styles.secondaryButton}
+                    href={appHref}
+                    onClick={ios ? () => setOpLaunched({ orderId: panel.orderId, checkoutUrl: url }) : undefined}
+                    style={{ display: "block", textAlign: "center", marginBottom: 8 }}
+                  >
+                    Ouvrir {orange.app}
+                  </a>
+                ) : null}
+                {appFirst ? (
+                  <button type="button" className={styles.textLink} style={{ marginBottom: 10 }} onClick={() => setNoApp(true)}>
+                    Pas d’application ? Payer avec le code #144*82#
+                  </button>
+                ) : (
+                  <>
+                    {ios ? (
+                      // iOS ignore les liens tel: avec * ou # : on copie le code.
+                      <>
+                        <button
+                          type="button"
+                          className={styles.primaryButton}
+                          style={{ display: "block", width: "100%", textAlign: "center", marginBottom: 6 }}
+                          onClick={() => {
+                            void navigator.clipboard?.writeText("#144*82#").then(() => setDialCopied(true)).catch(() => {});
+                          }}
+                        >
+                          {dialCopied ? "Copié ✓" : "📞 Copier #144*82#"}
+                        </button>
+                        <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                          Ouvrez l’app <b>Téléphone</b> 📞, collez <b>#144*82#</b>, appelez et choisissez <b>2</b>.
+                        </p>
+                      </>
+                    ) : (
+                      <a
+                        className={styles.primaryButton}
+                        href={ussdHref("#144*82#")}
+                        style={{ display: "block", textAlign: "center", marginBottom: 8 }}
+                      >
+                        📞 Composer #144*82#
+                      </a>
+                    )}
+                    <a
+                      className={styles.primaryButton}
+                      href={url}
+                      onClick={() => setOpLaunched({ orderId: panel.orderId, checkoutUrl: url })}
+                      style={{ display: "block", textAlign: "center", marginBottom: 8 }}
+                    >
+                      Payer avec Orange Money
+                    </a>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  style={{ width: "100%" }}
+                  onClick={() => window.location.assign(paidUrlFor(panel.orderId))}
+                >
+                  J’ai validé — afficher mon code Wi-Fi
+                </button>
+              </>
+            );
+          })() : panel.action.kind === "otp" ? (
             <>
               {panel.method === "orange_money" ? (
                 <ol className={styles.paySteps}>
@@ -895,11 +968,23 @@ export default function PayMethods({
                               void navigator.clipboard?.writeText(app.ussd ?? "").then(() => setDialCopied(true)).catch(() => {});
                             }}
                           >
-                            {dialCopied ? "Copié ✓" : `📞 Pas d’application ? Copier ${app.ussd}`}
+                            {dialCopied ? "Copié ✓" : `📞 Pas de message ? Copier ${app.ussd}`}
                           </button>
-                          <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
-                            Ouvrez l’app <b>Téléphone</b> 📞, collez <b>{app.ussd}</b>, appelez et validez le paiement en attente.
-                          </p>
+                          {captive && wavePrep?.lane ? (
+                            // Fenêtre Wi-Fi iPhone avec ✓ (voie de paiement = en ligne) :
+                            // la fermer par ✓ GARDE le Wi-Fi ; quitter autrement le coupe.
+                            // Le serveur connecte ensuite l'appareil par sa MAC dès le
+                            // paiement confirmé (fulfill), sans revenir sur cette page.
+                            <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                              Touchez d’abord <b>✓</b> en haut à droite : le Wi-Fi reste connecté. Ouvrez
+                              l’app <b>Téléphone</b> 📞, collez <b>{app.ussd}</b>, appelez et validez le paiement
+                              en attente : vous êtes <b>connecté automatiquement</b>.
+                            </p>
+                          ) : (
+                            <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                              Ouvrez l’app <b>Téléphone</b> 📞, collez <b>{app.ussd}</b>, appelez et validez le paiement en attente.
+                            </p>
+                          )}
                         </>
                       ) : (
                         <>
@@ -1031,7 +1116,7 @@ export default function PayMethods({
                     <button
                       type="button"
                       className={styles.selectOption}
-                      onClick={() => { setPanel({ orderId: op.orderId, method: m.id, action: { kind: "redirect", url } }); setMenuOpen(false); }}
+                      onClick={() => { tapped(); setPanel({ orderId: op.orderId, method: m.id, action: { kind: "redirect", url } }); setMenuOpen(false); }}
                     >
                       {optionContent(m, m.label)}
                     </button>
@@ -1067,7 +1152,7 @@ export default function PayMethods({
                     <button
                       type="button"
                       className={styles.selectOption}
-                      onClick={() => { setPanel({ orderId: op.orderId, method: m.id, action }); setMenuOpen(false); }}
+                      onClick={() => { tapped(); setPanel({ orderId: op.orderId, method: m.id, action }); setMenuOpen(false); }}
                     >
                       {optionContent(m, m.label)}
                     </button>
