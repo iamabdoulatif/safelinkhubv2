@@ -447,7 +447,7 @@ export async function reconcileWalledGardenOnce(
      processus. */
   const adresses = await resolveAppAddresses(appHost).catch(() => [] as string[]);
   const pinnedPayment = await resolvePinnedPaymentAddresses(disabledHosts);
-  const key = `wg-v7|${walledGardenHosts(appHost, disabledHosts).join(",")}|${adresses.join(",")}|${pinnedPayment.join(",")}`;
+  const key = `wg-v8|${walledGardenHosts(appHost, disabledHosts).join(",")}|${adresses.join(",")}|${pinnedPayment.join(",")}`;
   if (reconciledRouters.get(routerId) === key) return;
   await ensureWalledGarden(client, appHost, disabledHosts);
   // Voie de paiement (session restreinte pour l'app Wave depuis la fenêtre

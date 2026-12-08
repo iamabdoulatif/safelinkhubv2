@@ -24,7 +24,6 @@ import {
 } from "@/lib/payment-gateways/geniuspay-v4";
 import { getOrgDial } from "@/lib/portal/org-dial";
 import { toInternational } from "@/lib/portal/otp";
-import { phoneOperatorMismatch } from "@/lib/portal/phone-operator";
 import { countryForIntlPhone } from "@/lib/intl/countries";
 import { prewarmPortalVoucherProfile } from "@/lib/portal/fulfill";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
@@ -113,9 +112,6 @@ export async function POST(
     await db.update(portalOrders).set({ phone: payPhone }).where(eq(portalOrders.id, order.id));
     order.phone = payPhone;
   }
-  // Orange/MTN/Moov débitent CE numéro : un numéro d'un autre opérateur est
-  // refusé par l'opérateur. Contrôlé là où le numéro est débité (SasPay, v4).
-  const phoneMismatch = phoneOperatorMismatch(methodRaw, order.phone);
 
   // ── Chemin SasPay ──────────────────────────────────────────────────────────
   // Passerelle choisie pour la ZONE de la commande (router-gateway.ts) ;
@@ -139,7 +135,6 @@ export async function POST(
     if (!saspayNetwork(methodRaw)) {
       return corsJson({ error: "Opérateur non pris en charge." }, { status: 400 });
     }
-    if (phoneMismatch) return corsJson({ error: phoneMismatch, phoneMismatch: true }, { status: 422 });
     const otpReq = saspayOtpRequirement(methodRaw);
     const otp = String(body.otp ?? "").replace(/[^0-9]/g, "");
     if (otpReq && !otp) {
@@ -234,7 +229,6 @@ export async function POST(
   // sur le téléphone). Échec → repli sur le parcours v1 (PaiementPro) plus bas.
   const v4Key = V4_PORTAL_METHODS.has(methodRaw) ? await getOrgGeniusV4Key(org.id) : null;
   if (v4Key) {
-    if (phoneMismatch) return corsJson({ error: phoneMismatch, phoneMismatch: true }, { status: 422 });
     const [claim] = await db
       .update(portalOrders)
       .set({ status: "payment_initiating", claimedAt: new Date(), failureReason: null })
