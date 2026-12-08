@@ -18,6 +18,7 @@ import { availablePortalGateways, operatorGoesToGenius, resolvePortalGateway } f
 import {
   V4_PORTAL_METHODS,
   V4_PORTAL_PROVIDERS,
+  V4_REFUSED_AUTO_PROVIDERS,
   getOrgGeniusV4Key,
   getOrgSalesToPayout,
   initiateV4Payment,
@@ -287,6 +288,9 @@ export async function POST(
     let v4: Awaited<ReturnType<typeof initiateV4Payment>> = { ok: false, error: "Aucun prestataire." };
     for (const provider of providers) {
       v4 = await initiateV4Payment(v4Key, provider ? { ...v4Input, provider } : v4Input);
+      if (v4.ok && !provider && V4_REFUSED_AUTO_PROVIDERS.has(v4.payment.provider ?? "")) {
+        v4 = { ok: false, error: `Prestataire ${v4.payment.provider} refusé au portail.` };
+      }
       if (v4.ok) break;
       console.error(JSON.stringify({ level: "warn", msg: "portal v4 provider refused", orderId: order.id, method: methodRaw, provider, error: v4.error }));
     }

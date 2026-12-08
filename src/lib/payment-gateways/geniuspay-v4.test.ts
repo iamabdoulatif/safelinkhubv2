@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
-import { V4_PORTAL_PROVIDERS, initiateV4Payment, mapV4Status, parseV4Initiate, verifyV4WebhookSignature } from "./geniuspay-v4";
+import { V4_PORTAL_PROVIDERS, V4_REFUSED_AUTO_PROVIDERS, initiateV4Payment, mapV4Status, parseV4Initiate, verifyV4WebhookSignature } from "./geniuspay-v4";
 
 // Webhook v4 : en-tête « t=<ts>,v1=<hex> », HMAC-SHA256(secret, `${t}.` + corps brut).
 const SECRET = "whsec_test_secret";
@@ -149,7 +149,12 @@ test("PAL (Moov) → push aussi ; jamais Paystack dans les prestataires forcés"
   assert.deepEqual(V4_PORTAL_PROVIDERS, {
     mtn_money: ["pawapay", "pal", "paiementpro"],
     moov_money: ["pal", "paiementpro"],
-    orange_money: ["orange_money"],
   });
   assert.ok(!Object.values(V4_PORTAL_PROVIDERS).flat().includes("paystack"));
+});
+
+test("Orange : jamais de prestataire forcé (rail vide → débité sans confirmation) ; Paystack auto refusé", () => {
+  assert.equal(V4_PORTAL_PROVIDERS.orange_money, undefined);
+  assert.ok(V4_REFUSED_AUTO_PROVIDERS.has("paystack"));
+  assert.equal(parseV4Initiate({ transaction_id: "tx-8", provider: "orange_money", checkout_url: "https://mpayment.orange-money.com/ci/mpayment/abstract/x" })?.provider, "orange_money");
 });

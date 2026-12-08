@@ -38,8 +38,15 @@ export const V4_PORTAL_METHODS = new Set(["orange_money", "mtn_money", "moov_mon
 export const V4_PORTAL_PROVIDERS: Record<string, string[]> = {
   mtn_money: ["pawapay", "pal", "paiementpro"],
   moov_money: ["pal", "paiementpro"],
-  orange_money: ["orange_money"],
+  // Orange : PAS de prestataire forcé. `provider: "orange_money"` laisse le
+  // rail VIDE côté GeniusPay → le client est débité mais la transaction reste
+  // « initiated » puis expire (« pool credit failed: rail … required »), relevé
+  // le 08/12/2026. Le choix auto donne le même Orange Money Direct (même page
+  // Max it) avec le rail rempli.
 };
+
+/** Choix auto de GeniusPay refusé au portail (route /pay → repli SasPay). */
+export const V4_REFUSED_AUTO_PROVIDERS = new Set(["paystack"]);
 
 /** Prestataires qui poussent la demande sur le téléphone (exigent le numéro). */
 const PUSH_PROVIDERS = new Set(["pawapay", "pal"]);
@@ -144,6 +151,8 @@ export type V4Initiated = {
   action: V4NextAction;
   /** Page web de repli (checkout_url), si fournie en plus du deep_link. */
   checkoutUrl: string | null;
+  /** Prestataire retenu par GeniusPay (ex. "orange_money", "paystack"). */
+  provider: string | null;
 };
 
 const DEFAULT_OTP_INSTRUCTIONS =
@@ -175,7 +184,7 @@ export function parseV4Initiate(json: Record<string, unknown>): V4Initiated | nu
   } else {
     action = { kind: "push" };
   }
-  return { transactionId, status, action, checkoutUrl };
+  return { transactionId, status, action, checkoutUrl, provider: str(d.provider) };
 }
 
 /** Statut v4 → vocabulaire du portail. Pure (testée). */
