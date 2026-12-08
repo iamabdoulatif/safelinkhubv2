@@ -14,9 +14,10 @@ test("isCaptiveBrowser : CNA iOS et WebView Android oui, Safari et desktop non",
   assert.equal(isCaptiveBrowser(DESKTOP), false);
 });
 
-test("waveAppHref : schéma wave://capture pour pay.wave.com seulement", () => {
-  const u = "https://pay.wave.com/c/cos-abc?a=1000&c=XOF";
+test("waveAppHref : schéma wave://capture vers pay.wave.com (comme le bouton de Wave)", () => {
+  const u = "https://pay.wave.com/c/cos-abc?a=1000&c=XOF&m=GENIUS%20GROUPS";
   assert.equal(waveAppHref(u), `wave://capture/${u}`);
+  assert.equal(waveAppHref("https://qr.pay.wave.com/c/cos-abc?a=1000&c=XOF"), "wave://capture/https://pay.wave.com/c/cos-abc?a=1000&c=XOF");
   assert.equal(waveAppHref("https://checkout.paystack.com/x"), null);
   assert.equal(waveAppHref("pas une url"), null);
 });
