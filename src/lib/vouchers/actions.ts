@@ -17,7 +17,7 @@ import {
 import { ensureVoucherProfileOnRouter } from "@/lib/mikrotik/voucher-profile-provision";
 import { dataCapWords } from "@/lib/mikrotik/voucher-data-cap";
 import { parseExpiryComment, wallToDate, wallKey, type Wall } from "./reconcile";
-import { batchComment, isBatchComment } from "./batch";
+import { batchComment, isBatchComment, ticketPrefix } from "./batch";
 import { durationFromProfileName, durationToMs } from "./expiry";
 import { matchPackageForProfile, parseMikhmonVoucherCsv } from "./csv-import";
 import { isImportedVoucherUseCase } from "./source";
@@ -55,7 +55,7 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
     .filter(Boolean);
   const quantity = Number(formData.get("quantity") ?? 0);
   const note = String(formData.get("note") ?? "").trim() || null;
-  const prefix = sanitizePrefix(String(formData.get("prefix") ?? "").trim());
+  const typedPrefix = sanitizePrefix(String(formData.get("prefix") ?? "").trim());
 
   if (!packageId) return { error: "Sélectionnez un forfait." };
   if (routerIds.length === 0) return { error: "Sélectionnez au moins un routeur." };
@@ -80,6 +80,8 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
 
   if (!pkg) return { error: "Forfait introuvable." };
   if (!pkg.active) return { error: "Ce forfait est désactivé." };
+  // Sans préfixe saisi : celui de la durée (1j, 3j, 1s…), comme au guichet.
+  const prefix = typedPrefix || ticketPrefix(pkg);
 
   const profileName = packageProfileName(pkg.durationValue, pkg.durationUnit);
   if (!profileName) {

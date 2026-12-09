@@ -359,6 +359,10 @@ export const routers = pgTable("routers", {
   wanQuotaAlertedAt: timestamp("wan_quota_alerted_at"),
   wanThrottledAt: timestamp("wan_throttled_at"),
   lastAutoSetupConfig: jsonb("last_auto_setup_config"),
+  // Nom du WiFi lu sur le routeur (configuration.ssid), imprimé sur les
+  // tickets. Séparé de lastAutoSetupConfig : celui-ci est REJOUÉ par
+  // « Continuer l'auto-setup », on n'y écrit pas une simple lecture.
+  wifiSsid: text("wifi_ssid"),
   // Quota VPN SCOPÉ AU ROUTEUR — surcharge celui de l'organisation. null = ce
   // routeur SUIT l'org (comportement historique). Une organisation peut avoir
   // plusieurs zones et n'en offrir qu'une : sans cette surcharge, offrir un

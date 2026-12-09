@@ -3,10 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { X, Loader2 } from "lucide-react";
 import QRCode from "qrcode";
+import TicketColorSelect from "./TicketColorSelect";
 import {
   DEFAULT_TICKET_COLOR,
   DENSE_PER_PAGE,
   TICKET_COLOR_KEY,
+  rememberWifi,
+  rememberedWifi,
   TICKET_TEMPLATES,
   type TicketBrand,
   type TicketFormat,
@@ -88,6 +91,7 @@ export default function DownloadVouchersModal({
   const [selectedId, setSelectedId] = useState(TICKET_TEMPLATES[0].id);
   const [busy, setBusy] = useState(false);
   const [wifi, setWifi] = useState("");
+  const [detectedWifi, setDetectedWifi] = useState("");
   const [color, setColor] = useState(DEFAULT_TICKET_COLOR);
   // Personnalisation appliquée à tous les modèles : nom du WiFi + couleur.
   const styled = useMemo(() => ({ ...brand, hotspotName: wifi.trim() || brand.hotspotName, primaryColor: color }), [brand, wifi, color]);
@@ -121,6 +125,7 @@ export default function DownloadVouchersModal({
       const rest = await withQr(selectedVouchers.slice(sample.length));
       try {
         localStorage.setItem(TICKET_COLOR_KEY, color);
+        if (detectedWifi) rememberWifi(detectedWifi, wifi.trim());
       } catch {
         /* navigation privée : la couleur ne sera pas retenue, sans conséquence */
       }
@@ -150,7 +155,9 @@ export default function DownloadVouchersModal({
     <>
       <button
         onClick={() => {
-          setWifi(mainWifi(selectedVouchers) ?? "");
+          const detected = mainWifi(selectedVouchers) ?? "";
+          setDetectedWifi(detected);
+          setWifi(detected ? rememberedWifi(detected) : "");
           let saved: string | null = null;
           try {
             saved = localStorage.getItem(TICKET_COLOR_KEY);
@@ -193,15 +200,12 @@ export default function DownloadVouchersModal({
                   className="field mt-1 w-64"
                 />
               </label>
-              <label className="block text-sm font-medium text-ink">
+              <div className="text-sm font-medium text-ink">
                 Couleur
-                <input
-                  type="color"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  className="mt-1 block h-9 w-14 cursor-pointer rounded-lg border border-line bg-paper p-1"
-                />
-              </label>
+                <div className="mt-1">
+                  <TicketColorSelect value={color} onChange={setColor} className="field w-60" />
+                </div>
+              </div>
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Format d'impression">
