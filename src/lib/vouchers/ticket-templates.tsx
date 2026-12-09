@@ -46,6 +46,24 @@ const DEFAULT_PRIMARY = "#B8860B"; // moutarde SafeLinkHub
 export const TICKET_COLOR_KEY = "slh-ticket-color";
 export const DEFAULT_TICKET_COLOR = DEFAULT_PRIMARY;
 
+/** Nom du WiFi corrigé à la main pour une zone (SSID inconnu en base → nom du
+ *  routeur proposé par défaut), mémorisé dans ce navigateur. */
+export function rememberedWifi(detected: string): string {
+  try {
+    return localStorage.getItem(`slh-wifi:${detected}`) || detected;
+  } catch {
+    return detected;
+  }
+}
+export function rememberWifi(detected: string, chosen: string): void {
+  try {
+    if (chosen && chosen !== detected) localStorage.setItem(`slh-wifi:${detected}`, chosen);
+    else localStorage.removeItem(`slh-wifi:${detected}`);
+  } catch {
+    /* navigation privée : rien de retenu */
+  }
+}
+
 function esc(s: string | null | undefined): string {
   return String(s ?? "")
     .replace(/&/g, "&amp;")
