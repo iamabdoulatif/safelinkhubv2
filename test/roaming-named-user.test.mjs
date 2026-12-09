@@ -455,3 +455,15 @@ test("la vue comptes conserve l édition, la révocation et la lecture du mot de
   assert.match(accounts, /action=\{editAction\}/);
   assert.match(accounts, /action=\{deleteAction\}/);
 });
+
+test("le guide du roaming vit dans l'application, à un clic de la console", async () => {
+  const [console_, guide] = await Promise.all([
+    read("src/app/admin/roaming/RoamingConsole.tsx"),
+    read("src/app/admin/roaming/guide/page.tsx"),
+  ]);
+  assert.match(console_, /href="\/admin\/roaming\/guide"/);
+  for (const tab of ["Offres", "Zones", "Comptes", "Carte"]) {
+    assert.match(guide, new RegExp(`<B>${tab}</B>`), `le guide doit décrire l'onglet ${tab}`);
+  }
+  assert.doesNotMatch(guide, /grisé|Continuer vers/, "le guide ne doit plus décrire l'ancienne navigation");
+});

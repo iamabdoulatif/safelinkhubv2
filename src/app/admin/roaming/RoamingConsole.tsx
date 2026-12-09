@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import Link from "next/link";
 import {
+  BookOpen,
   Eye,
   Pencil,
   Plus,
@@ -322,14 +324,23 @@ export default function RoamingConsole({
   useDismiss(Boolean(drawer), () => setDrawer(null));
   return (
     <div className="animate-fade-in-up pb-10">
-      <header className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">
-          Roaming
-        </h1>
-        <p className="mt-1 max-w-2xl text-sm text-ink-soft">
-          Un groupe rassemble les zones Wi-Fi qui acceptent les mêmes accès :
-          payé une fois, valable dans toutes les zones du groupe.
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">
+            Roaming
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm text-ink-soft">
+            Un groupe rassemble les zones Wi-Fi qui acceptent les mêmes accès :
+            payé une fois, valable dans toutes les zones du groupe.
+          </p>
+        </div>
+        <Link
+          href="/admin/roaming/guide"
+          className="btn btn-sm btn-outline inline-flex items-center gap-1.5"
+        >
+          <BookOpen aria-hidden="true" className="h-4 w-4" /> Guide
+          d’utilisation
+        </Link>
       </header>
 
       {groups.length === 0 ? (
