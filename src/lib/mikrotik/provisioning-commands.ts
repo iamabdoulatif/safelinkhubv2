@@ -34,3 +34,10 @@ export const WIFI_ENABLE_ANY_VERSION =
   ':do {:local c [:parse "/interface/wifi/set [find] disabled=no"]; $c} on-error={}; ' +
   ':do {:local c [:parse "/interface/wifiwave2/set [find] disabled=no"]; $c} on-error={}; ' +
   ':do {:local c [:parse "/interface/wireless/set [find] disabled=no"]; $c} on-error={}';
+
+/**
+ * Ouvre le device-mode d'un MikroTik neuf (sinon RouterOS refuse hotspot,
+ * fetch et conteneurs). À confirmer physiquement dans les 10 minutes.
+ */
+export const DEVICE_MODE_UNLOCK_COMMAND =
+  "/system/device-mode/update mode=advanced container=yes hotspot=yes scheduler=yes fetch=yes activation-timeout=10m";

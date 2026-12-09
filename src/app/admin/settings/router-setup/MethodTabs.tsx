@@ -6,6 +6,7 @@ import { Check, ChevronDown, Copy, Plug, ShieldCheck } from "lucide-react";
 import GenerateScriptForm from "./GenerateScriptForm";
 import ConnectRouterForm from "./ConnectRouterForm";
 import TargetProfileCard from "./TargetProfileCard";
+import { DEVICE_MODE_UNLOCK_COMMAND } from "@/lib/mikrotik/provisioning-commands";
 
 /**
  * Active l'API et la réserve au serveur SafeLinkHub, en une ligne.
@@ -20,7 +21,7 @@ export function enableApiScript(serverIp: string | null) {
   return `/ip service set api port=8728 address=${serverIp ?? "<ip-du-serveur-safelinkhub>"}/32 disabled=no`;
 }
 
-const DEVICE_MODE_UNLOCK_SCRIPT = `/system/device-mode/update mode=advanced container=yes hotspot=yes scheduler=yes fetch=yes activation-timeout=10m
+const DEVICE_MODE_UNLOCK_SCRIPT = `${DEVICE_MODE_UNLOCK_COMMAND}
 # Confirmez ensuite physiquement dans les 10 minutes : bouton reset/mode ou coupure d'alimentation froide.
 /system/device-mode/print`;
 
