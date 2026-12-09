@@ -30,6 +30,7 @@ import {
 } from "@/lib/roaming/actions";
 import { roamingIssuanceIsLive } from "@/lib/roaming/issuance-lifetime";
 import RoamingManageActions from "./RoamingManageActions";
+import RoamingMap, { type MapDevice } from "./RoamingMap";
 import { ROAMING_USERNAME_PATTERN } from "@/lib/roaming/forms";
 
 type Group = {
@@ -37,7 +38,7 @@ type Group = {
   name: string;
   code: string;
   active: boolean;
-  routers: { id: string; name: string; status: string }[];
+  routers: { id: string; name: string; status: string; lat: number | null; lng: number | null }[];
 };
 type NamedUser = {
   id: string;
@@ -57,6 +58,7 @@ type NamedUser = {
       status: "PENDING" | "SYNCED" | "ERROR";
       error: string | null;
     }[];
+    zones: MapDevice["zones"];
   } | null;
 };
 type Profile = {
@@ -384,6 +386,12 @@ export default function RoamingConsole({
               Nouveau groupe
             </button>
           </div>
+          <RoamingMap
+            groups={groups}
+            devices={namedUsers.flatMap((u) =>
+              u.device ? [{ id: u.id, username: u.username, groupId: u.groupId, macAddress: u.device.macAddress, zones: u.device.zones }] : [],
+            )}
+          />
           <div className="grid gap-4 xl:grid-cols-2">
             {groupsWithHealth.map((group) => (
               <article key={group.id} className={panelClass}>

@@ -34,6 +34,8 @@ export default async function RoamingPage() {
         routerId: routers.id,
         routerName: routers.name,
         routerStatus: routers.status,
+        routerLat: routers.latitude,
+        routerLng: routers.longitude,
       })
       .from(roamingGroups)
       .leftJoin(
@@ -130,6 +132,7 @@ export default async function RoamingPage() {
         routerId: roamingDeviceBindingRouters.routerId,
         status: roamingDeviceBindingRouters.status,
         lastError: roamingDeviceBindingRouters.lastError,
+        syncedAt: roamingDeviceBindingRouters.syncedAt,
         routerName: routers.name,
       })
       .from(roamingDeviceBindings)
@@ -148,7 +151,7 @@ export default async function RoamingPage() {
       name: string;
       code: string;
       active: boolean;
-      routers: { id: string; name: string; status: string }[];
+      routers: { id: string; name: string; status: string; lat: number | null; lng: number | null }[];
     }
   >();
   for (const row of groupRows) {
@@ -160,7 +163,14 @@ export default async function RoamingPage() {
       routers: [],
     };
     if (row.routerId && row.routerName) {
-      group.routers.push({ id: row.routerId, name: row.routerName, status: row.routerStatus ?? "offline" });
+      group.routers.push({
+        id: row.routerId,
+        name: row.routerName,
+        status: row.routerStatus ?? "offline",
+        // numeric → chaîne côté pg : convertie ici pour la carte.
+        lat: row.routerLat === null ? null : Number(row.routerLat),
+        lng: row.routerLng === null ? null : Number(row.routerLng),
+      });
     }
     groupById.set(row.id, group);
   }
@@ -172,6 +182,7 @@ export default async function RoamingPage() {
       syncedZones: number;
       totalZones: number;
       pendingZones: { name: string; status: "PENDING" | "SYNCED" | "ERROR"; error: string | null }[];
+      zones: { name: string; status: "PENDING" | "SYNCED" | "ERROR"; syncedAt: string | null; error: string | null }[];
     }
   >();
   for (const row of bindingRows) {
@@ -180,8 +191,15 @@ export default async function RoamingPage() {
       syncedZones: 0,
       totalZones: 0,
       pendingZones: [],
+      zones: [],
     };
     device.totalZones += 1;
+    device.zones.push({
+      name: row.routerName ?? "Zone supprimée",
+      status: row.status,
+      syncedAt: row.syncedAt?.toISOString() ?? null,
+      error: row.lastError,
+    });
     if (row.status === "SYNCED") device.syncedZones += 1;
     else {
       device.pendingZones.push({
