@@ -32,6 +32,7 @@ import { roamingIssuanceIsLive } from "@/lib/roaming/issuance-lifetime";
 import RoamingManageActions from "./RoamingManageActions";
 import RoamingMap, { type MapDevice } from "./RoamingMap";
 import { ROAMING_USERNAME_PATTERN } from "@/lib/roaming/forms";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 type Group = {
   id: string;
@@ -308,6 +309,7 @@ export default function RoamingConsole({
     { id: "accounts", label: "Gérer les comptes", count: namedUsers.length },
   ];
 
+  useDismiss(Boolean(drawer), () => setDrawer(null));
   return (
     <div className="animate-fade-in-up pb-10">
       <header className="flex flex-wrap items-start justify-between gap-4">

@@ -95,21 +95,15 @@ test("les deux dictionnaires décrivent les mêmes tuiles", async () => {
   );
 });
 
-test("l'accent des tuiles ne se montre qu'au survol", async () => {
-  /* Huit filets colorés en permanence faisaient une rangée d'arcs-en-ciel là
-     où la charte ne pose la couleur que sur ce qu'on désigne. */
+test("les tuiles se lisent comme un relevé, sans décor", async () => {
+  /* Huit pastilles d'icônes et huit filets de 4 px répétaient le libellé sans
+     rien apprendre : le décor typique d'un tableau de bord générique. L'état
+     du parc reste lisible sur sa barre segmentée et le bandeau d'alerte. */
   const src = await vue();
-  const bloc = src.slice(src.indexOf("const accents = {"), src.indexOf("} as const;", src.indexOf("const accents = {")));
-  for (const teinte of ["brand", "ok", "err", "ink"]) {
-    assert.match(bloc, new RegExp(`hover:border-t-${teinte}`), `${teinte} doit apparaître au survol`);
-    assert.match(bloc, new RegExp(`focus-visible:border-t-${teinte}`), `${teinte} doit suivre le clavier`);
-  }
-  // Aucun accent inconditionnel : c'était l'état d'avant.
-  assert.doesNotMatch(bloc, /(?<!(hover|focus-visible):)border-t-(brand|ok|err)\b/);
-
-  // Le trait garde ses 4 px au repos, en couleur de bordure : rien ne bouge
-  // au survol, seule la teinte change.
-  assert.match(src, /border-t-4 border-t-line/);
+  const tuile = src.slice(src.indexOf("function StatTile("), src.indexOf("export default function DashboardView"));
+  assert.doesNotMatch(tuile, /tile-hover-icon|<Icon\b/, "pas d'icône décorative");
+  assert.doesNotMatch(tuile, /border-t-4/, "pas de filet d'accent");
+  assert.doesNotMatch(grille(src), /icon=\{/, "les appels ne passent plus d'icône");
 });
 
 test("les histogrammes portent UNE seule couleur, celle de la marque", async () => {

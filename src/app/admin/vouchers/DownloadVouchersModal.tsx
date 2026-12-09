@@ -16,6 +16,7 @@ import {
   type TicketTemplate,
   type TicketVoucher,
 } from "@/lib/vouchers/ticket-templates";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 export type SelectedVoucher = {
   code: string;
@@ -151,6 +152,7 @@ export default function DownloadVouchersModal({
     }
   }
 
+  useDismiss(open, () => setOpen(false));
   return (
     <>
       <button
@@ -175,7 +177,7 @@ export default function DownloadVouchersModal({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="max-h-[92dvh] w-full max-w-5xl overflow-y-auto rounded-xl bg-paper p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -203,7 +205,7 @@ export default function DownloadVouchersModal({
               <div className="text-sm font-medium text-ink">
                 Couleur
                 <div className="mt-1">
-                  <TicketColorSelect value={color} onChange={setColor} className="field w-60" />
+                  <TicketColorSelect value={color} onChange={setColor} className="field w-full sm:w-60" />
                 </div>
               </div>
             </div>

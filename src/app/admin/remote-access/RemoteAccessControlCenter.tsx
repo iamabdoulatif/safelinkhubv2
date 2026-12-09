@@ -11,7 +11,6 @@ import {
   Search,
   ShieldCheck,
   Stethoscope,
-  Wifi,
   Wrench,
 } from "lucide-react";
 import {
@@ -300,9 +299,6 @@ export default function RemoteAccessControlCenter({
     <div className="animate-fade-in-up">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-deep">
-            <Wifi className="h-4 w-4" aria-hidden="true" /> Centre de contrôle
-          </div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Accès distant</h1>
           <p className="mt-1 text-sm text-ink-soft">
             <span className="font-semibold text-ink tabular-nums">{metrics.onlineCount} / {metrics.routerCount}</span> routeurs en ligne
@@ -325,22 +321,20 @@ export default function RemoteAccessControlCenter({
 
       <section className="mt-6" aria-label="Vos routeurs">
         <div className="flex flex-col gap-2 md:flex-row md:items-center">
-          <div role="group" aria-label="Filtrer par état" className="flex shrink-0 overflow-x-auto rounded-xl border border-line bg-paper p-1">
+          <div role="group" aria-label="Filtrer par état" className="seg shrink-0 self-start">
             {segments.map((segment) => (
               <button
                 key={segment.value}
                 type="button"
                 aria-pressed={status === segment.value}
                 onClick={() => setStatus(segment.value)}
-                className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${
-                  status === segment.value ? "bg-ink text-paper" : "text-ink hover:bg-clay"
-                }`}
+                className="seg-item"
               >
                 {segment.value === "attention" && segment.count > 0 && (
                   <span aria-hidden="true" className="h-2 w-2 rounded-full bg-warn" />
                 )}
                 {segment.label}
-                <span className="tabular-nums opacity-70">{segment.count}</span>
+                <span className="seg-count">{segment.count}</span>
               </button>
             ))}
           </div>

@@ -10,6 +10,7 @@ import {
 } from "@/lib/wallet/payment-options";
 import { countryFlag } from "@/lib/intl/countries";
 import { RESELLER_PACK_FCFA, RESELLER_QUOTA, RESELLER_SETUP_FEE_CENTS } from "@/lib/billing/reseller";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n)} XOF`;
 
@@ -58,6 +59,7 @@ export default function WalletTopupModal({
     if (!onlinePending && !manualPending) setOpen(false);
   }
 
+  useDismiss(open, close);
   return (
     <>
       <button onClick={() => setOpen(true)} className="contents">
@@ -69,7 +71,7 @@ export default function WalletTopupModal({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-xl bg-paper p-5 shadow-modal sm:p-6">
             <div className="flex items-start justify-between gap-4">
               <div>

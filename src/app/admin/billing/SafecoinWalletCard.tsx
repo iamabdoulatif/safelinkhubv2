@@ -26,6 +26,7 @@ import { formatSc, scCentsToFcfa } from "@/lib/safecoin/pricing";
 import { getWalletEligibleCountries, WALLET_PAYMENT_METHODS } from "@/lib/wallet/payment-options";
 import { countryFlag } from "@/lib/intl/countries";
 import { BOUTON_SOLDE } from "./ui";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 type Entry = {
   id: string;
@@ -125,6 +126,7 @@ export default function SafecoinWalletCard({
   const close = () => {
     if (!onlinePending && !manualPending) setOpen(false);
   };
+  useDismiss(open, close);
   return (
     /* Même carte que le portefeuille XOF : solde, bouton, journal. Le bandeau
        noir d'avant faisait passer un second portefeuille pour un autre produit. */
@@ -215,7 +217,7 @@ export default function SafecoinWalletCard({
       {editing && <SafecoinEditModal entry={editing} onClose={() => setEditing(null)} />}
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto border border-line bg-paper p-5 shadow-modal sm:p-6 rounded-lg">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -267,8 +269,9 @@ function SafecoinEditModal({ entry, onClose }: { entry: Entry; onClose: () => vo
 
   const error = state && "error" in state ? state.error : undefined;
 
+  useDismiss(true, onClose);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div className="w-full max-w-md border border-line bg-paper p-5 shadow-modal sm:p-6 rounded-lg">
         <div className="flex items-start justify-between gap-4">
           <div>

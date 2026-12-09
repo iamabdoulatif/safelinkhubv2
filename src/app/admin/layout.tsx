@@ -63,7 +63,7 @@ export default async function AdminLayout({
     /* `lang` sur le sous-arbre : le layout racine est au-dessus des routes et
        code lang="fr" en dur. Sans cela, un lecteur d'écran lirait le tableau
        de bord anglais avec la prononciation française. */
-    <div lang={locale} className="theme-slate flex min-h-screen flex-1 overflow-x-hidden bg-clay">
+    <div lang={locale} className="theme-slate console flex min-h-dvh flex-1 overflow-x-clip bg-clay">
       <AdminSidebar
         orgName={org?.name ?? "Organisation"}
         userName={session.name}
