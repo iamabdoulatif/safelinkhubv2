@@ -247,7 +247,7 @@ export default function QuickGenerateBar({
         </label>
         <span className="inline-flex items-center gap-2">
           Couleur
-          <TicketColorSelect value={color} onChange={setColor} className={`${control} max-w-[13rem]`} />
+          <TicketColorSelect value={color} onChange={setColor} className={`${control} w-60`} />
         </span>
         <div className="ml-auto flex items-center gap-2">
           <button type="submit" disabled={pending} className="btn btn-md btn-ghost">
