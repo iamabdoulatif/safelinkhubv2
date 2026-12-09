@@ -386,12 +386,15 @@ export default function RoamingConsole({
               Nouveau groupe
             </button>
           </div>
-          <RoamingMap
-            groups={groups}
-            devices={namedUsers.flatMap((u) =>
-              u.device ? [{ id: u.id, username: u.username, groupId: u.groupId, macAddress: u.device.macAddress, zones: u.device.zones }] : [],
-            )}
-          />
+          {/* Sans groupe, l'état vide plus bas suffit : pas de carte vide en double. */}
+          {groups.length > 0 && (
+            <RoamingMap
+              groups={groups}
+              devices={namedUsers.flatMap((u) =>
+                u.device ? [{ id: u.id, username: u.username, groupId: u.groupId, macAddress: u.device.macAddress, zones: u.device.zones }] : [],
+              )}
+            />
+          )}
           <div className="grid gap-4 xl:grid-cols-2">
             {groupsWithHealth.map((group) => (
               <article key={group.id} className={panelClass}>
