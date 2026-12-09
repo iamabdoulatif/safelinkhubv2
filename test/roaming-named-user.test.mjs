@@ -399,15 +399,21 @@ test("supprimer un groupe est refusé tant qu'un compte y vit encore", async () 
   }
 });
 
-test("la station roaming expose les trois étapes du parcours guidé", async () => {
+test("la console roaming se lit par groupe : liste à gauche, onglets à droite", async () => {
+  // Les trois « étapes » en onglets cachaient les offres d'un groupe pendant
+  // qu'on regardait ses zones, et « Créer des accès » restait grisé sans dire
+  // pourquoi. Tout ce qui concerne un groupe se lit désormais au même endroit.
   const console_ = await read("src/app/admin/roaming/RoamingConsole.tsx");
 
-  for (const label of ["Organiser les zones", "Définir les forfaits", "Gérer les comptes"]) {
-    // Les libellés vivent dans le tableau navItems (label: "…") depuis la refonte
-    // de l'en-tête ; on vérifie leur présence là plutôt que dans une KPI band.
-    assert.match(console_, new RegExp(`label: "${label}"`), `la navigation doit exposer « ${label} »`);
+  assert.match(console_, /aria-label="Groupes roaming"/);
+  assert.match(console_, /const \[tab, setTab\] = useState<Tab>\("offers"\)/);
+  for (const label of ["Offres", "Zones", "Comptes", "Carte"]) {
+    assert.match(console_, new RegExp(`\\[\\"\\w+\\", "${label}"`), `onglet « ${label} » attendu`);
   }
-  assert.match(console_, /const \[activeView, setActiveView\]/);
+  assert.doesNotMatch(console_, /activeView/, "plus de parcours en trois vues");
+  // L'émission part du groupe affiché, et n'est jamais un bouton grisé muet.
+  assert.match(console_, /openDrawer\("tickets", selectedGroup\.id\)/);
+  assert.match(console_, /Ce groupe ne vend aucune offre pour l’instant/);
 });
 
 test("l émission est ouverte depuis un tiroir guidé", async () => {
@@ -432,7 +438,8 @@ test("la vue catalogue conserve les profils et offres administrables", async () 
   const console_ = await read("src/app/admin/roaming/RoamingConsole.tsx");
 
   assert.match(console_, /Profils communs/);
-  assert.match(console_, /Offres du groupe/);
+  assert.match(console_, /tab === "offers"/);
+  assert.match(console_, /Vendre ici/, "un profil se met en vente depuis le groupe affiché");
   assert.match(console_, /action=\{profileAction\}/);
   assert.match(console_, /action=\{offerAction\}/);
   assert.match(console_, /action=\{offerToggleAction\}/);
