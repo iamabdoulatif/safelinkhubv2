@@ -21,6 +21,7 @@ import {
 } from "@/lib/vouchers/expiry";
 import type { TicketBrand } from "@/lib/vouchers/ticket-templates";
 import GenerateVouchersModal from "./GenerateVouchersModal";
+import QuickGenerateBar from "./QuickGenerateBar";
 import ImportTicketsModal from "./ImportTicketsModal";
 import ArchiveImportedButton from "./ArchiveImportedButton";
 import VoucherTable, { type VoucherRow } from "./VoucherTable";
@@ -263,6 +264,7 @@ export default async function VouchersPage() {
       trashedVouchers={trashRows}
       stats={stats}
       brand={brand}
+      toolbar={<QuickGenerateBar packages={orgPackages} routers={orgRouters} brand={brand} />}
       headerExtra={
         <div className="flex flex-wrap items-center gap-2">
           <ImportTicketsModal routers={orgRouters} packages={orgPackages} />

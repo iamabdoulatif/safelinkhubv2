@@ -12,7 +12,6 @@ import {
   Search,
   Trash2,
   Ticket,
-  X,
 } from "lucide-react";
 import DownloadVouchersModal, {
   type SelectedVoucher,
@@ -71,12 +70,15 @@ export default function VoucherTable({
   stats,
   brand,
   headerExtra,
+  toolbar,
 }: {
   activeVouchers: VoucherRow[];
   trashedVouchers: VoucherRow[];
   stats: { active: number; imported: number; trashed: number };
   brand: TicketBrand;
   headerExtra?: ReactNode;
+  /** Barre de génération express, entre l'en-tête et la liste. */
+  toolbar?: ReactNode;
 }) {
   const router = useRouter();
   const [view, setView] = useState<View>("active");
@@ -98,11 +100,12 @@ export default function VoucherTable({
     () => vouchers.map((v) => ({ ...v, state: ticketState(v, now) })),
     [vouchers, now],
   );
-  const counts = useMemo(() => {
+  // Compteurs des filtres : toujours ceux des tickets ACTIFS, même depuis la corbeille.
+  const activeCounts = useMemo(() => {
     const c: Record<TicketState, number> = { unused: 0, running: 0, expired: 0, suspended: 0 };
-    for (const v of withState) c[v.state] += 1;
+    for (const v of activeVouchers) c[ticketState(v, now)] += 1;
     return c;
-  }, [withState]);
+  }, [activeVouchers, now]);
   const visible = withState.filter(
     (v) =>
       (stateFilter === "all" || v.state === stateFilter) &&
@@ -123,7 +126,6 @@ export default function VoucherTable({
     setSelected(new Set());
     setActionMessage(null);
     setQuery("");
-    setStateFilter("all");
     setShown(PAGE_SIZE);
   }
 
@@ -253,68 +255,47 @@ export default function VoucherTable({
         <div className="flex flex-wrap items-center gap-2">{headerExtra}</div>
       </header>
 
-      {/* Les quatre états qui comptent au guichet — cliquables : ils filtrent. */}
-      {view === "active" && (
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line-soft sm:grid-cols-4">
-          {TICKET_STATES.map((st) => {
-            const on = stateFilter === st.id;
-            return (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => {
-                  setStateFilter(on ? "all" : st.id);
-                  setShown(PAGE_SIZE);
-                }}
-                aria-pressed={on}
-                className={`px-4 py-3 text-left transition-colors ${on ? "bg-clay" : "bg-paper hover:bg-clay/50"}`}
-              >
-                <span className="text-xs text-ink-soft">{st.label}</span>
-                <span className="mt-0.5 block text-2xl font-semibold tabular-nums text-ink">
-                  {counts[st.id].toLocaleString("fr-FR")}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {toolbar}
 
       <section className="overflow-hidden rounded-2xl border border-line bg-paper">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 md:px-5">
-          <div className="inline-flex gap-1 rounded-xl border border-line bg-clay/60 p-1" role="tablist" aria-label="Vue des tickets">
+          {/* Un seul rang de filtres : états au guichet + corbeille (plus d'onglets à part). */}
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrer les tickets">
             {(
               [
-                ["active", "Actifs", stats.active],
+                ["all", "Tous", stats.active],
+                ...TICKET_STATES.map((st) => [st.id, st.label, activeCounts[st.id]] as const),
                 ["trash", "Corbeille", stats.trashed],
               ] as const
-            ).map(([id, label, count]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={view === id}
-                onClick={() => setView(id)}
-                className={`inline-flex h-8 items-center gap-2 rounded-lg px-3 text-sm ${
-                  view === id ? "bg-paper font-semibold text-ink shadow-menu" : "text-ink-soft hover:text-ink"
-                }`}
-              >
-                {label}
-                <span className="rounded-full bg-clay px-1.5 text-xs tabular-nums text-ink-soft">{count}</span>
-              </button>
-            ))}
+            ).map(([id, label, count]) => {
+              const on = id === "trash" ? view === "trash" : view === "active" && stateFilter === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    if (id === "trash") {
+                      setView("trash");
+                      setStateFilter("all");
+                    } else {
+                      setView("active");
+                      setStateFilter(id);
+                    }
+                    setShown(PAGE_SIZE);
+                  }}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors ${
+                    on ? "border-transparent bg-ink text-paper" : "border-line text-ink-soft hover:text-ink"
+                  }`}
+                >
+                  {label}
+                  {count !== null && <span className="tabular-nums opacity-80">{count.toLocaleString("fr-FR")}</span>}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {stateFilter !== "all" && (
-              <button
-                type="button"
-                onClick={() => setStateFilter("all")}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-clay px-3 text-xs font-medium text-ink"
-              >
-                {TICKET_STATES.find((st) => st.id === stateFilter)?.label}
-                <X aria-label="Retirer le filtre" className="h-3.5 w-3.5" />
-              </button>
-            )}
             <div className="relative">
               <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
               <input
