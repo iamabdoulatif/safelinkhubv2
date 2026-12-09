@@ -174,12 +174,16 @@ export default function LandingNav({
             </>
           )}
           {/* Des LIENS : la bascule marche sans JavaScript et renvoie
-              l'ÉQUIVALENT de la page courante (/contact → /en/contact). */}
+              l'ÉQUIVALENT de la page courante (/contact → /en/contact).
+              `max-sm:hidden` et non `hidden sm:inline-flex` : le `inline-flex`
+              de la pastille l'emportait sur `hidden`, et ses 122 px
+              poussaient le bouton menu hors de l'écran sous 640 px. Le menu
+              mobile reprend la bascule. */}
           <LangPillLinks
             locale={locale}
             label={nav.switchLabel}
             hrefFor={(to) => switchLocalePath(pathname, to)}
-            className="hidden sm:inline-flex"
+            className="max-sm:hidden"
           />
 
           <button
