@@ -41,11 +41,12 @@ function formatDate(date: Date | null) {
 
 /* « 1 000 XOF », pas « XOF 1,000 » : l'interface est française, le prix se
  * lit montant d'abord, groupement à la française (espace fine insécable). */
-/** Nom du WiFi d'une zone pour les tickets : SSID posé par l'auto-setup,
- *  sinon nom du hotspot, sinon nom du routeur — jamais celui de l'organisation. */
-function wifiName(name: string, cfg: unknown): string {
+/** Nom du WiFi d'une zone pour les tickets : SSID relevé sur le routeur, sinon
+ *  celui posé par l'auto-setup, sinon nom du hotspot, sinon nom du routeur —
+ *  jamais celui de l'organisation. */
+function wifiName(name: string, cfg: unknown, wifiSsid: string | null): string {
   const c = (cfg ?? {}) as { ssid?: unknown; hotspotName?: unknown };
-  const ssid = typeof c.ssid === "string" ? c.ssid.trim() : "";
+  const ssid = wifiSsid?.trim() || (typeof c.ssid === "string" ? c.ssid.trim() : "");
   const hotspot = typeof c.hotspotName === "string" ? c.hotspotName.trim().replace(/-/g, " ") : "";
   return ssid || hotspot || name;
 }
@@ -81,13 +82,13 @@ export default async function VouchersPage() {
   // sur un MikroTik précis). L'ordre met les routeurs en ligne en premier.
   const routerRows = session
     ? await db
-        .select({ id: routers.id, name: routers.name, status: routers.status, cfg: routers.lastAutoSetupConfig })
+        .select({ id: routers.id, name: routers.name, status: routers.status, cfg: routers.lastAutoSetupConfig, wifiSsid: routers.wifiSsid })
         .from(routers)
         // Périmètre par site : on ne génère des tickets que pour ses agences.
         .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
         .orderBy(desc(routers.status))
     : [];
-  const orgRouters = routerRows.map((r) => ({ id: r.id, name: r.name, status: r.status, wifiName: wifiName(r.name, r.cfg) }));
+  const orgRouters = routerRows.map((r) => ({ id: r.id, name: r.name, status: r.status, wifiName: wifiName(r.name, r.cfg, r.wifiSsid) }));
   const wifiByRouter = new Map(orgRouters.map((r) => [r.id, r.wifiName]));
 
   const [orgVouchers, trashedVouchers, orgRoamingProfiles, orgRoamingGroups] = session

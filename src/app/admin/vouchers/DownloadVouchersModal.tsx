@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { X, Loader2 } from "lucide-react";
 import QRCode from "qrcode";
+import TicketColorSelect from "./TicketColorSelect";
 import {
   DEFAULT_TICKET_COLOR,
   DENSE_PER_PAGE,
@@ -199,15 +200,12 @@ export default function DownloadVouchersModal({
                   className="field mt-1 w-64"
                 />
               </label>
-              <label className="block text-sm font-medium text-ink">
+              <div className="text-sm font-medium text-ink">
                 Couleur
-                <input
-                  type="color"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  className="mt-1 block h-9 w-14 cursor-pointer rounded-lg border border-line bg-paper p-1"
-                />
-              </label>
+                <div className="mt-1">
+                  <TicketColorSelect value={color} onChange={setColor} className="field w-60" />
+                </div>
+              </div>
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Format d'impression">

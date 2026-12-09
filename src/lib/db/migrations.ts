@@ -519,4 +519,8 @@ alter table organizations add column if not exists notification_prefs jsonb;
 alter table vouchers add column if not exists batch_code text;
 create index if not exists vouchers_org_batch_idx on vouchers (org_id, batch_code);
 `.trim() },
+  // SSID réel par routeur, pour les tickets. Miroir : scripts/add-router-wifi-ssid.sql.
+  { id: "0044_router_wifi_ssid", sql: `
+alter table routers add column if not exists wifi_ssid text;
+`.trim() },
 ];
