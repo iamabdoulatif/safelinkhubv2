@@ -105,8 +105,9 @@ export function portalRoute(
   const exp: Record<string, PortalExperience> = {
     wave: "app",
     orange_money: hasGeniusV4 ? "app" : "web",
-    mtn_money: "web",
-    moov_money: "web",
+    // v4 : PawaPay (MTN) / PAL (Moov) poussent la demande, le portail ouvre l'app.
+    mtn_money: hasGeniusV4 ? "push" : "web",
+    moov_money: hasGeniusV4 ? "push" : "web",
     djamo: hasGeniusV4 ? "app" : "none",
     card: "card",
   };

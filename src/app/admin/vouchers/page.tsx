@@ -21,6 +21,7 @@ import {
 } from "@/lib/vouchers/expiry";
 import type { TicketBrand } from "@/lib/vouchers/ticket-templates";
 import GenerateVouchersModal from "./GenerateVouchersModal";
+import QuickGenerateBar from "./QuickGenerateBar";
 import ImportTicketsModal from "./ImportTicketsModal";
 import ArchiveImportedButton from "./ArchiveImportedButton";
 import VoucherTable, { type VoucherRow } from "./VoucherTable";
@@ -40,6 +41,15 @@ function formatDate(date: Date | null) {
 
 /* « 1 000 XOF », pas « XOF 1,000 » : l'interface est française, le prix se
  * lit montant d'abord, groupement à la française (espace fine insécable). */
+/** Nom du WiFi d'une zone pour les tickets : SSID posé par l'auto-setup,
+ *  sinon nom du hotspot, sinon nom du routeur — jamais celui de l'organisation. */
+function wifiName(name: string, cfg: unknown): string {
+  const c = (cfg ?? {}) as { ssid?: unknown; hotspotName?: unknown };
+  const ssid = typeof c.ssid === "string" ? c.ssid.trim() : "";
+  const hotspot = typeof c.hotspotName === "string" ? c.hotspotName.trim().replace(/-/g, " ") : "";
+  return ssid || hotspot || name;
+}
+
 function formatPrice(cents: number | null | undefined) {
   if (cents == null) return null;
   return `${cents.toLocaleString("fr-FR")} XOF`;
@@ -69,14 +79,16 @@ export default async function VouchersPage() {
 
   // Routeurs de l'org sur lesquels provisionner les vouchers (le hotspot vit
   // sur un MikroTik précis). L'ordre met les routeurs en ligne en premier.
-  const orgRouters = session
+  const routerRows = session
     ? await db
-        .select({ id: routers.id, name: routers.name, status: routers.status })
+        .select({ id: routers.id, name: routers.name, status: routers.status, cfg: routers.lastAutoSetupConfig })
         .from(routers)
         // Périmètre par site : on ne génère des tickets que pour ses agences.
         .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
         .orderBy(desc(routers.status))
     : [];
+  const orgRouters = routerRows.map((r) => ({ id: r.id, name: r.name, status: r.status, wifiName: wifiName(r.name, r.cfg) }));
+  const wifiByRouter = new Map(orgRouters.map((r) => [r.id, r.wifiName]));
 
   const [orgVouchers, trashedVouchers, orgRoamingProfiles, orgRoamingGroups] = session
     ? await Promise.all([
@@ -244,6 +256,8 @@ export default async function VouchersPage() {
       expiresAtMs: expiry.kind === "date" ? expiry.date.getTime() : null,
       useCase: v.useCase,
       note: v.note ?? "—",
+      batchCode: v.batchCode,
+      wifiName: v.routerId ? (wifiByRouter.get(v.routerId) ?? null) : null,
       deletedOn: formatDate(v.deletedAt),
       createdOn: formatDate(v.createdAt),
     };
@@ -263,6 +277,7 @@ export default async function VouchersPage() {
       trashedVouchers={trashRows}
       stats={stats}
       brand={brand}
+      toolbar={<QuickGenerateBar packages={orgPackages} routers={orgRouters} brand={brand} />}
       headerExtra={
         <div className="flex flex-wrap items-center gap-2">
           <ImportTicketsModal routers={orgRouters} packages={orgPackages} />

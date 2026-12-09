@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OPERATOR_APPS, appLaunchHref, storeHref, ussdHref } from "./operator-apps";
+import { OPERATOR_APPS, appLaunchHref, appPayHref, isAppPayPage, storeHref, ussdHref } from "./operator-apps";
 
 test("boutiques : Play Store par paquet, App Store CI par id", () => {
   const momo = OPERATOR_APPS.mtn_money;
@@ -27,4 +27,26 @@ test("USSD : # encodé", () => {
 test("appLaunchHref : repli personnalisé (app absente → notre page #sans-app)", () => {
   const href = appLaunchHref(OPERATOR_APPS.mtn_money, "https://x.test/portal/pay?o=1#sans-app");
   assert.ok(href.includes(`S.browser_fallback_url=${encodeURIComponent("https://x.test/portal/pay?o=1#sans-app")}`));
+});
+
+test("Djamo : le lien p.djamo.com ouvre l'app Djamo sur le paiement", () => {
+  const url = "https://p.djamo.com/payment-link/?type=payment_confirmation&chargeId=c1";
+  assert.equal(isAppPayPage("djamo", url), true);
+  assert.equal(isAppPayPage("djamo", "https://djamo.com.evil.test/x"), false);
+  assert.equal(
+    appPayHref(OPERATOR_APPS.djamo, url, url),
+    `intent://p.djamo.com/payment-link/?type=payment_confirmation&chargeId=c1#Intent;scheme=https;package=com.djamo.app;S.browser_fallback_url=${encodeURIComponent(url)};end`,
+  );
+});
+
+test("Orange : la page mpayment…/mpayment/abstract/ ouvre Max it sur le paiement", () => {
+  const url = "https://mpayment.orange-money.com/ci/mpayment/abstract/AbC123";
+  assert.equal(isAppPayPage("orange_money", url), true);
+  assert.equal(isAppPayPage("orange_money", "https://checkout.paystack.com/x"), false);
+  assert.equal(isAppPayPage("mtn_money", url), false);
+  const href = appPayHref(OPERATOR_APPS.orange_money, url, "https://x.test/portal/pay#sans-app");
+  assert.equal(
+    href,
+    `intent://mpayment.orange-money.com/ci/mpayment/abstract/AbC123#Intent;scheme=https;package=com.orange.myorange.oci;S.browser_fallback_url=${encodeURIComponent("https://x.test/portal/pay#sans-app")};end`,
+  );
 });

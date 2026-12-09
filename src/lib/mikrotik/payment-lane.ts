@@ -51,6 +51,15 @@ export const CONNECTIVITY_PROBE_HOSTS = [
   "www.thinkdifferent.us",
 ];
 
+// Réseau d'Apple (17.0.0.0/8, tout à Apple ; captive.apple.com →
+// captive.g.aaplimg.com = 17.253.x). Les sondes ci-dessus ne s'ouvrent que si
+// l'iPhone les résout par le DNS du routeur ; avec l'adresse en CACHE (Wi-Fi
+// rejoint, données mobiles avant…), la sonde était rejetée → fenêtre en ✕,
+// iOS « hors ligne », aucune app ne s'ouvrait (MOSQUEE-ADJA 08/12/2026 07:52 :
+// adresses de la sonde ajoutées à 07:56, après l'essai). Posé en dur : ✓
+// garanti dans la voie (et l'App Store joignable pour installer l'app).
+export const APPLE_NETWORKS = ["17.0.0.0/8"];
+
 // Sondes ANDROID : c'est l'inverse, elles doivent ÉCHOUER dans la voie. La
 // fenêtre « Se connecter à <Wi-Fi> » d'Android re-sonde après chaque page
 // chargée (http://…/generate_204) et SE FERME dès qu'elle reçoit 204 : le
@@ -116,7 +125,7 @@ export function paymentLaneScriptLines(appAddresses: string[], walledGardenList:
         `/ip dns static add name="${h}" type=FWD forward-to=${FORWARD_TO} address-list="${PAYMENT_LANE_OK_LIST}" comment="${C}"`,
     ),
     `/ip firewall address-list remove [find comment="${C}"]`,
-    ...appAddresses.map(
+    ...[...appAddresses, ...APPLE_NETWORKS].map(
       (a) => `/ip firewall address-list add list="${PAYMENT_LANE_OK_LIST}" address=${a} comment="${C}"`,
     ),
     `/ip firewall filter remove [find comment="${C}"]`,
@@ -217,7 +226,7 @@ export async function ensurePaymentLane(
   }
 
   await removeByComment(client, "/ip/firewall/address-list", timeoutMs);
-  for (const address of appAddresses) {
+  for (const address of [...appAddresses, ...APPLE_NETWORKS]) {
     await client.talk(
       [
         "/ip/firewall/address-list/add",

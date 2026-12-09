@@ -942,12 +942,18 @@ export const vouchers = pgTable(
     expiresAt: timestamp("expires_at"),
     useCase: text("use_case").notNull().default("Batch Create"),
     note: text("note"),
+    // Code de lot MikHmon (vc-482-12.09.26-note) posé en commentaire sur le
+    // routeur à la génération ; sert à retrouver un lot pour l'archiver.
+    batchCode: text("batch_code"),
     // Corbeille restaurable : les liens de routeur et l'utilisateur hotspot
     // restent intacts tant que le ticket est archivé.
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
-  (t) => [index("vouchers_org_deleted_created_idx").on(t.orgId, t.deletedAt, t.createdAt)],
+  (t) => [
+    index("vouchers_org_deleted_created_idx").on(t.orgId, t.deletedAt, t.createdAt),
+    index("vouchers_org_batch_idx").on(t.orgId, t.batchCode),
+  ],
 );
 
 // Un voucher peut vivre sur PLUSIEURS MikroTik (zones WiFi) à la fois : le

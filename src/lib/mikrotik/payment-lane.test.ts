@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ANDROID_PROBE_TLS_HOSTS, paymentLaneScriptLines, paymentLaneUser } from "./payment-lane";
+import { ANDROID_PROBE_TLS_HOSTS, APPLE_NETWORKS, paymentLaneScriptLines, paymentLaneUser } from "./payment-lane";
 
 test("paymentLaneUser : dérivé du MAC, sans séparateurs", () => {
   assert.equal(paymentLaneUser("5A:AC:A9:24:BF:63"), "pay-5aaca924bf63");
@@ -38,4 +38,10 @@ test("tunnelHub : hub VPS déduit de l'adresse tunnel du routeur", async () => {
   assert.equal(tunnelHub(["192.168.88.1/24", "10.66.0.37/24"]), "10.66.0.1");
   assert.equal(tunnelHub(["10.67.0.4/24"]), "10.67.0.1");
   assert.equal(tunnelHub(["10.0.2.1/24"]), null);
+});
+
+test("voie : réseau Apple autorisé en dur (✓ iOS même avec la sonde en cache)", () => {
+  assert.deepEqual(APPLE_NETWORKS, ["17.0.0.0/8"]);
+  const lines = paymentLaneScriptLines(["188.114.96.2"], "safelinkhub-walled-garden");
+  assert.ok(lines.some((l) => l.includes('list="slh-paiement-ok" address=17.0.0.0/8')));
 });

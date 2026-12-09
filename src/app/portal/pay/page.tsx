@@ -126,11 +126,14 @@ export default async function PortalPayPage({
   const operatorsV4 = Boolean(order.orgId && (hasV4 || gateway === "saspay"));
   const card = gateway !== "saspay" || available.has("genius_pay");
   // Préparés dès le chargement : seulement les moyens qui donnent un LIEN, sans
-  // demande envoyée au téléphone. v4 : préparer = vrai paiement → rien. SasPay :
-  // seuls ceux routés vers Genius Pay (lien, sans push). Sinon
-  // (GeniusPay v1) : les trois opérateurs donnent une page de paiement.
+  // demande envoyée au téléphone. v4 : MTN/Moov = push → jamais d'avance ;
+  // Orange = page mpayment (lien d'app Max it, rien envoyé au téléphone) et
+  // Djamo = lien p.djamo.com (sans numéro) → préparés : la tuile ouvre l'app
+  // SUR le paiement en UN tap. SasPay : seuls ceux routés vers
+  // Genius Pay (lien, sans push). Sinon (GeniusPay v1) : les trois opérateurs
+  // donnent une page de paiement.
   const prefetch = hasV4
-    ? []
+    ? ["orange_money", "djamo"]
     : gateway === "saspay"
       ? ["orange_money", "mtn_money", "moov_money"].filter((m) => operatorGoesToGenius(gateway, m, available))
       : ["orange_money", "mtn_money", "moov_money"];

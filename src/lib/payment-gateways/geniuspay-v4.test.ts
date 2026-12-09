@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
-import { initiateV4Payment, mapV4Status, parseV4Initiate, verifyV4WebhookSignature } from "./geniuspay-v4";
+import { V4_PORTAL_PROVIDERS, V4_REFUSED_AUTO_PROVIDERS, initiateV4Payment, mapV4Status, parseV4Initiate, verifyV4WebhookSignature } from "./geniuspay-v4";
 
 // Webhook v4 : en-tête « t=<ts>,v1=<hex> », HMAC-SHA256(secret, `${t}.` + corps brut).
 const SECRET = "whsec_test_secret";
@@ -136,4 +136,25 @@ test("solde v4 : mode live seul, wallet payout repéré par son type", async () 
   };
   assert.deepEqual(parseV4Balance(json), { available: 1000, pending: 300, reserved: 200, total: 1500, payoutWallet: 250, collectedWallet: 1200, availableWallet: null, currency: "XOF" });
   assert.equal(parseV4Balance({ totals: [{ mode: "sandbox", balance: 1 }] }), null, "jamais de chiffres sandbox affichés comme réels");
+});
+
+test("PawaPay (MTN) → push même avec une page d'attente : le portail ouvre l'app MoMo", () => {
+  const p = parseV4Initiate({ transaction_id: "tx-6", provider: "pawapay", checkout_url: "https://paywith.pawapay.io/x" });
+  assert.deepEqual(p?.action, { kind: "push" });
+  assert.equal(p?.checkoutUrl, "https://paywith.pawapay.io/x");
+});
+
+test("PAL (Moov) → push aussi ; jamais Paystack dans les prestataires forcés", () => {
+  assert.deepEqual(parseV4Initiate({ transaction_id: "tx-7", provider: "pal", checkout_url: "https://pal.example/x" })?.action, { kind: "push" });
+  assert.deepEqual(V4_PORTAL_PROVIDERS, {
+    mtn_money: ["pawapay", "pal", "paiementpro"],
+    moov_money: ["pal", "paiementpro"],
+  });
+  assert.ok(!Object.values(V4_PORTAL_PROVIDERS).flat().includes("paystack"));
+});
+
+test("Orange : jamais de prestataire forcé (rail vide → débité sans confirmation) ; Paystack auto refusé", () => {
+  assert.equal(V4_PORTAL_PROVIDERS.orange_money, undefined);
+  assert.ok(V4_REFUSED_AUTO_PROVIDERS.has("paystack"));
+  assert.equal(parseV4Initiate({ transaction_id: "tx-8", provider: "orange_money", checkout_url: "https://mpayment.orange-money.com/ci/mpayment/abstract/x" })?.provider, "orange_money");
 });

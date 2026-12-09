@@ -26,11 +26,15 @@ export type TicketVoucher = {
   qr: string;
 };
 
+/** Support d'impression : sert aux filtres de la galerie et à l'échelle de l'aperçu. */
+export type TicketFormat = "a4" | "thermal" | "labels";
+
 export type TicketTemplate = {
   id: string;
   name: string;
   description: string;
   tags: string[];
+  format: TicketFormat;
   /** Vignette d'aperçu affichée dans la modale. */
   Thumbnail: () => ReactNode;
   /** Construit le document HTML complet à imprimer. */
@@ -38,6 +42,9 @@ export type TicketTemplate = {
 };
 
 const DEFAULT_PRIMARY = "#B8860B"; // moutarde SafeLinkHub
+/** Couleur des tickets choisie à l'impression, mémorisée dans ce navigateur. */
+export const TICKET_COLOR_KEY = "slh-ticket-color";
+export const DEFAULT_TICKET_COLOR = DEFAULT_PRIMARY;
 
 function esc(s: string | null | undefined): string {
   return String(s ?? "")
@@ -459,6 +466,47 @@ function buildLabels(vouchers: TicketVoucher[], brand: TicketBrand): string {
   return htmlDoc(`Étiquettes — ${brand.hotspotName}`, css, cards);
 }
 
+// ── Planche économique A4 : 65 tickets par feuille (5 × 13) ──────────────
+// Grille FIXE en mm, une feuille par bloc de 65 avec saut de page : le compte
+// par page ne dépend ni du navigateur ni de la longueur des noms.
+export const DENSE_COLS = 5;
+export const DENSE_ROWS = 13;
+export const DENSE_PER_PAGE = DENSE_COLS * DENSE_ROWS;
+
+function buildDense(vouchers: TicketVoucher[], brand: TicketBrand): string {
+  const primary = brand.primaryColor || DEFAULT_PRIMARY;
+  const cell = (v: TicketVoucher) => `
+      <div class="d-cell">
+        <img src="${esc(v.qr)}" alt="" />
+        <div class="d-txt">
+          <span class="d-brand">${esc(brand.hotspotName)}</span>
+          <span class="d-code mono">${esc(v.code)}</span>
+          <span class="d-meta">${esc([v.validity || v.packageName, v.price].filter(Boolean).join(" · "))}</span>
+        </div>
+      </div>`;
+  const sheets: string[] = [];
+  for (let i = 0; i < vouchers.length; i += DENSE_PER_PAGE) {
+    sheets.push(`<section class="sheet">${vouchers.slice(i, i + DENSE_PER_PAGE).map(cell).join("")}</section>`);
+  }
+  const css = `
+    .page { width: 210mm; padding: 0; }
+    .grid { display: block; }
+    .sheet { width: 210mm; height: 297mm; padding: 8.5mm 5mm; display: grid;
+      grid-template-columns: repeat(${DENSE_COLS}, 40mm); grid-template-rows: repeat(${DENSE_ROWS}, 21.5mm);
+      break-after: page; page-break-after: always; overflow: hidden; }
+    .sheet:last-child { break-after: auto; page-break-after: auto; }
+    .d-cell { display: flex; align-items: center; gap: 1.5mm; padding: 1.5mm 2mm; border: 0.3px dashed #bbb;
+      margin: -0.15px; overflow: hidden; }
+    .d-cell img { width: 13mm; height: 13mm; flex: none; display: block; }
+    .d-txt { min-width: 0; display: flex; flex-direction: column; gap: 0.6mm; }
+    .d-brand { font-size: 7px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; color: ${primary};
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .d-code { font-size: 12px; font-weight: 800; letter-spacing: 1px; color: #000; word-break: break-all; line-height: 1.1; }
+    .d-meta { font-size: 7px; color: #444; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @media print { .page { padding: 0; width: 210mm; } @page { size: A4; margin: 0; } }`;
+  return htmlDoc(`Planche — ${brand.hotspotName}`, css, sheets.join(""));
+}
+
 // ── Vignettes d'aperçu (mini-maquettes fidèles au rendu) ──────────────────
 const M = DEFAULT_PRIMARY;
 
@@ -626,12 +674,34 @@ function ThumbLabels() {
   );
 }
 
+function ThumbDense() {
+  return (
+    <div className="grid h-full w-full grid-cols-5 gap-px bg-neutral-300 p-px">
+      {Array.from({ length: 15 }).map((_, k) => (
+        <div key={k} className="flex items-center justify-center bg-white">
+          <span className="font-mono text-[4px] font-bold">x{k}9k</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export const TICKET_TEMPLATES: TicketTemplate[] = [
+  {
+    id: "dense",
+    name: "Planche économique A4",
+    description: "65 tickets par feuille (5 × 13), QR et code, pointillés pour découper",
+    tags: ["65 par page", "QR Code", "Économique"],
+    format: "a4",
+    Thumbnail: ThumbDense,
+    buildDocument: buildDense,
+  },
   {
     id: "stub",
     name: "Ticket à souche",
     description: "Bords perforés, QR à scanner, forfait et code en couleur, numéro de ticket",
     tags: ["QR Code", "Perforé", "Usage unique"],
+    format: "a4",
     Thumbnail: ThumbStub,
     buildDocument: buildStub,
   },
@@ -640,6 +710,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Carte d'embarquement",
     description: "Forfait, durée et prix en champs, souche détachable avec le QR",
     tags: ["Souche", "QR Code", "Lisible"],
+    format: "a4",
     Thumbnail: ThumbBoarding,
     buildDocument: buildBoarding,
   },
@@ -648,6 +719,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Reçu thermique 58 mm",
     description: "Pour imprimante de caisse : un ticket par bande, QR et mode d'emploi",
     tags: ["Imprimante 58 mm", "Guichet", "N&B"],
+    format: "thermal",
     Thumbnail: ThumbThermal,
     buildDocument: buildThermal,
   },
@@ -656,6 +728,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Planche d'étiquettes",
     description: "Autocollants A4 de 3 × 8 (70 × 37 mm), QR et code, à coller sur des cartes",
     tags: ["Autocollant", "24 par page", "QR Code"],
+    format: "labels",
     Thumbnail: ThumbLabels,
     buildDocument: buildLabels,
   },
@@ -664,6 +737,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Voucher Business Personnalisé",
     description: "Style professionnel avec image de marque du hotspot et coordonnées",
     tags: ["Nom du Hotspot", "Contacts Support", "Professionnel"],
+    format: "a4",
     Thumbnail: ThumbBusiness,
     buildDocument: buildBusiness,
   },
@@ -672,6 +746,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Modèle Classique",
     description: "Design en grille propre et professionnel, dense et économique",
     tags: ["Liste de codes", "Noir & Blanc", "Économique"],
+    format: "a4",
     Thumbnail: ThumbClassic,
     buildDocument: buildClassic,
   },
@@ -680,6 +755,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Modèle QR Moderne",
     description: "Design contemporain avec couleurs vives et QR code",
     tags: ["QR Code", "Couleur", "Design Moderne"],
+    format: "a4",
     Thumbnail: ThumbQrModern,
     buildDocument: buildQrModern,
   },
@@ -688,6 +764,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Carte Business Premium",
     description: "Design premium plus grand avec image de marque mise en avant",
     tags: ["Grand format", "QR Code", "Premium"],
+    format: "a4",
     Thumbnail: ThumbPremium,
     buildDocument: buildPremium,
   },
@@ -696,6 +773,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "QR + Image de marque",
     description: "Vouchers QR code avec nom du hotspot et coordonnées",
     tags: ["QR Code", "Support", "Compact"],
+    format: "a4",
     Thumbnail: ThumbQrBrand,
     buildDocument: buildQrBrand,
   },
