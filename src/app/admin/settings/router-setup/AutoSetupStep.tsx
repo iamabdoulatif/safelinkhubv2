@@ -55,9 +55,7 @@ import { detectRouterModel, type DetectedRouter } from "@/lib/mikrotik/device-de
 import DetectedModelBadge from "./DetectedModelBadge";
 import TrialBadge from "@/components/billing/TrialBadge";
 import PaywallCard from "@/components/billing/PaywallCard";
-
-const UNLOCK_COMMAND =
-  "/system/device-mode/update mode=advanced container=yes hotspot=yes scheduler=yes fetch=yes activation-timeout=10m";
+import { DEVICE_MODE_UNLOCK_COMMAND } from "@/lib/mikrotik/provisioning-commands";
 
 const DURATION_UNIT_OPTIONS: { value: DurationUnit; label: string }[] = [
   { value: "m", label: "Minutes" },
@@ -94,12 +92,12 @@ function UnlockCommandBlock() {
         débranchant/rebranchant l&apos;appareil) dans les 10 minutes :
       </p>
       <div className="relative mt-1.5">
-        <pre className="code-block px-3 py-2 pr-10">{UNLOCK_COMMAND}</pre>
+        <pre className="code-block px-3 py-2 pr-10">{DEVICE_MODE_UNLOCK_COMMAND}</pre>
         <button
           type="button"
           onClick={() => {
             try {
-              navigator.clipboard?.writeText(UNLOCK_COMMAND);
+              navigator.clipboard?.writeText(DEVICE_MODE_UNLOCK_COMMAND);
             } catch {
               // non-fatal — la commande reste visible pour copie manuelle.
             }

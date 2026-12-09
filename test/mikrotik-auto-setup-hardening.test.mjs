@@ -117,7 +117,16 @@ test("device-mode unlock instructions request all required flags in one confirma
     "utf8",
   );
 
-  for (const source of [autoSetup, detectedBadge, deviceDetect]) {
+  const shared = await readFile(
+    new URL("../src/lib/mikrotik/provisioning-commands.ts", import.meta.url),
+    "utf8",
+  );
+
+  // Les deux écrans affichent la commande partagée ; device-detect l'exécute.
+  for (const source of [autoSetup, detectedBadge]) {
+    assert.match(source, /\{DEVICE_MODE_UNLOCK_COMMAND\}/);
+  }
+  for (const source of [shared, deviceDetect]) {
     assert.match(source, /mode=advanced/);
     assert.match(source, /container=yes/);
     assert.match(source, /hotspot=yes/);
