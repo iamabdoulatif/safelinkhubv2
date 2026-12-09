@@ -289,6 +289,11 @@ export default function RoamingConsole({
     setSelectedGroupId(groupId);
     setConfirmingZoneId(null);
     setDrawer(null);
+    // Sous lg, le détail est SOUS la liste : on l'amène à l'écran.
+    if (window.matchMedia("(max-width: 1023px)").matches)
+      requestAnimationFrame(() =>
+        document.getElementById("roaming-group-detail")?.scrollIntoView(),
+      );
   }
 
   function openDrawer(nextDrawer: Exclude<Drawer, null>, groupId?: string) {
@@ -399,8 +404,9 @@ export default function RoamingConsole({
 
           {selectedGroup && (
             <section
+              id="roaming-group-detail"
               aria-label={`Groupe ${selectedGroup.name}`}
-              className="min-w-0 rounded-xl border border-line bg-paper"
+              className="min-w-0 scroll-mt-20 rounded-xl border border-line bg-paper"
             >
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
                 <div className="min-w-0">
@@ -420,7 +426,7 @@ export default function RoamingConsole({
                     {!selectedGroup.active && " · en pause"}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
                   <form action={groupToggleAction}>
                     <input type="hidden" name="groupId" value={selectedGroup.id} />
                     <input
@@ -442,7 +448,7 @@ export default function RoamingConsole({
                     <button
                       type="button"
                       onClick={() => openDrawer("tickets", selectedGroup.id)}
-                      className="btn btn-sm btn-primary inline-flex items-center gap-1.5"
+                      className="btn btn-sm btn-primary inline-flex items-center justify-center gap-1.5 max-sm:order-first max-sm:w-full"
                     >
                       <Ticket aria-hidden="true" className="h-4 w-4" /> Créer
                       des accès
@@ -457,7 +463,7 @@ export default function RoamingConsole({
               )}
 
               <div className="px-4 pt-4 sm:px-5">
-                <div role="tablist" aria-label="Sections du groupe" className="seg">
+                <div role="tablist" aria-label="Sections du groupe" className="seg max-sm:flex max-sm:w-full">
                   {tabs.map(([id, label, count]) => (
                     <button
                       key={id}
@@ -465,10 +471,14 @@ export default function RoamingConsole({
                       role="tab"
                       aria-selected={tab === id}
                       onClick={() => setTab(id)}
-                      className="seg-item"
+                      className="seg-item max-sm:flex-1 max-sm:justify-center max-sm:px-2"
                     >
                       {label}
-                      {count !== null && <span className="seg-count">{count}</span>}
+                      {/* Sur téléphone, les quatre onglets tiennent sans défiler ; les
+                          comptes restent lisibles dans la liste des groupes. */}
+                      {count !== null && (
+                        <span className="seg-count max-sm:hidden">{count}</span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -601,7 +611,7 @@ export default function RoamingConsole({
                               <button
                                 type="button"
                                 onClick={() => openOfferDrawer(profile.id)}
-                                className="btn btn-sm btn-secondary"
+                                className="btn btn-sm btn-outline"
                               >
                                 Vendre ici
                               </button>
