@@ -18,7 +18,7 @@ export default function TicketColorSelect({
     <span className="inline-flex items-center gap-2">
       <span aria-hidden="true" className="h-6 w-6 shrink-0 rounded-md border border-line" style={{ background: hex }} />
       <select value={hex} onChange={(e) => onChange(e.target.value)} aria-label="Couleur des tickets" className={className}>
-        {!known && <option value={hex}>Couleur du portail — {hex}</option>}
+        {!known && <option value={hex}>Couleur personnalisée — {hex}</option>}
         {TICKET_COLORS.map((c) => (
           <option key={c.hex} value={c.hex}>
             {c.name} — {c.hex}
