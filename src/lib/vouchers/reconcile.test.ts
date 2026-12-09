@@ -90,3 +90,10 @@ describe("dateToWall / wallToDate", () => {
     assert.equal(formatExpiryComment(dateToWall(start)), "jul/17/2026 14:00:28");
   });
 });
+
+it("un code de lot vc-… d'avant connexion est remplacé, pas gardé en note", () => {
+  assert.equal(
+    buildUserComment(EXPIRY, null, "vc-482-12.09.26-lot marché samedi soir"),
+    "jul/18/2026 14:00:28",
+  );
+});

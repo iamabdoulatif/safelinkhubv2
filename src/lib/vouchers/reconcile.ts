@@ -90,7 +90,10 @@ export function commentBody(comment: string): string {
  */
 export function buildUserComment(expiry: Wall, start: Wall | null, current: string): string {
   const head = formatExpiryComment(expiry);
-  const body = commentBody(current);
+  // Commentaire d'AVANT connexion (code de lot vc-…) : ce n'est pas une
+  // échéance, ses caractères 21+ ne sont pas une note → on le remplace,
+  // comme le fait le on-login du routeur où le code a servi.
+  const body = parseExpiryComment(current) ? commentBody(current) : "";
   if (start && (body === "" || body.startsWith(START_MARKER))) {
     return `${head} ${START_MARKER}${formatExpiryComment(start)}`;
   }

@@ -5,7 +5,12 @@ import { AlertCircle, CheckCircle2, ChevronDown, Loader2, Printer } from "lucide
 import QRCode from "qrcode";
 import { generateVouchers } from "@/lib/vouchers/actions";
 import { formatDurationHuman } from "@/lib/vouchers/expiry";
-import { TICKET_TEMPLATES, type TicketBrand } from "@/lib/vouchers/ticket-templates";
+import {
+  DEFAULT_TICKET_COLOR,
+  TICKET_COLOR_KEY,
+  TICKET_TEMPLATES,
+  type TicketBrand,
+} from "@/lib/vouchers/ticket-templates";
 
 type PackageOption = {
   id: string;
@@ -17,8 +22,9 @@ type PackageOption = {
   routerId: string | null;
   active: boolean;
 };
-type RouterOption = { id: string; name: string; status: string };
-type PrintJob = { win: Window; pkg: PackageOption; templateId: string };
+/** wifiName : SSID de la zone (auto-setup), sinon nom hotspot, sinon nom du routeur. */
+type RouterOption = { id: string; name: string; status: string; wifiName?: string };
+type PrintJob = { win: Window; pkg: PackageOption; templateId: string; brand: TicketBrand };
 
 // Dernier réglage mémorisé sur ce navigateur : le gérant regénère souvent le même lot.
 const STORAGE_KEY = "slh-quick-generate";
@@ -43,6 +49,9 @@ export default function QuickGenerateBar({
   const [zones, setZones] = useState<string[]>(firstOnline ? [firstOnline] : []);
   const [packageId, setPackageId] = useState("");
   const [templateId, setTemplateId] = useState(TICKET_TEMPLATES[0].id);
+  const [prefix, setPrefix] = useState("");
+  const [note, setNote] = useState("");
+  const [color, setColor] = useState(brand.primaryColor || DEFAULT_TICKET_COLOR);
   const [state, action, pending] = useActionState(generateVouchers, undefined);
   const job = useRef<PrintJob | null>(null);
 
@@ -53,15 +62,18 @@ export default function QuickGenerateBar({
         zones?: string[];
         packageId?: string;
         templateId?: string;
+        prefix?: string;
       } | null;
+      const savedColor = localStorage.getItem(TICKET_COLOR_KEY);
+      /* eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage n'existe qu'après le montage */
+      if (savedColor && /^#[0-9a-f]{6}$/i.test(savedColor)) setColor(savedColor);
       if (!saved) return;
       const known = (saved.zones ?? []).filter((id) => routers.some((r) => r.id === id));
-      /* eslint-disable react-hooks/set-state-in-effect -- localStorage n'existe qu'après le montage */
       if (known.length) setZones(known);
       if (saved.quantity && saved.quantity >= 1 && saved.quantity <= 200) setQuantity(saved.quantity);
       if (saved.packageId) setPackageId(saved.packageId);
       if (saved.templateId && TICKET_TEMPLATES.some((t) => t.id === saved.templateId)) setTemplateId(saved.templateId);
-      /* eslint-enable react-hooks/set-state-in-effect */
+      if (saved.prefix) setPrefix(saved.prefix);
     } catch {
       /* réglage illisible : on garde les valeurs par défaut */
     }
@@ -93,14 +105,15 @@ export default function QuickGenerateBar({
       })),
     ).then((tickets) => {
       current.win.document.open();
-      current.win.document.write(template.buildDocument(tickets, brand));
+      current.win.document.write(template.buildDocument(tickets, current.brand));
       current.win.document.close();
     });
-  }, [state, brand]);
+  }, [state]);
 
   function remember() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ quantity, zones, packageId, templateId }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ quantity, zones, packageId, templateId, prefix }));
+      localStorage.setItem(TICKET_COLOR_KEY, color);
     } catch {
       /* stockage indisponible (navigation privée) : sans conséquence */
     }
@@ -111,11 +124,14 @@ export default function QuickGenerateBar({
     const win = window.open("", "_blank");
     if (!win) return; // fenêtres bloquées : les tickets restent dans la liste, à imprimer ensuite
     win.document.write("<p style='font-family:sans-serif;padding:2rem'>Création des tickets sur le routeur…</p>");
-    job.current = { win, pkg: chosen, templateId };
+    // Nom du WiFi de la 1ʳᵉ zone sur les tickets, pas le nom de l'organisation.
+    const wifiName = routers.find((r) => r.id === zones[0])?.wifiName;
+    job.current = { win, pkg: chosen, templateId, brand: { ...brand, hotspotName: wifiName || brand.hotspotName, primaryColor: color } };
   }
 
   const error = state && "error" in state ? state.error : null;
   const done = state && "success" in state && state.success ? state.created : 0;
+  const lot = state && "batchCode" in state ? state.batchCode : null;
   const zoneLabel =
     zones.length === 0
       ? "aucune zone"
@@ -198,6 +214,40 @@ export default function QuickGenerateBar({
             </option>
           ))}
         </select>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm text-ink">
+        <label className="inline-flex items-center gap-2">
+          Préfixe
+          <input
+            name="prefix"
+            value={prefix}
+            onChange={(e) => setPrefix(e.target.value)}
+            maxLength={10}
+            placeholder="ex : adja"
+            className={`${control} w-24`}
+          />
+        </label>
+        <label className="inline-flex items-center gap-2">
+          Commentaire du lot
+          <input
+            name="note"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={40}
+            placeholder="ex : marché samedi"
+            className={`${control} w-48`}
+          />
+        </label>
+        <label className="inline-flex items-center gap-2">
+          Couleur
+          <input
+            type="color"
+            value={color}
+            onChange={(e) => setColor(e.target.value)}
+            aria-label="Couleur des tickets"
+            className="h-9 w-11 cursor-pointer rounded-lg border border-line bg-paper p-1"
+          />
+        </label>
         <div className="ml-auto flex items-center gap-2">
           <button type="submit" disabled={pending} className="btn btn-md btn-ghost">
             Générer
@@ -220,7 +270,13 @@ export default function QuickGenerateBar({
       )}
       {!error && done > 0 && (
         <p role="status" className="mt-2 flex items-center gap-2 text-sm text-ok">
-          <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" /> {done} ticket{done > 1 ? "s" : ""} généré{done > 1 ? "s" : ""}.
+          <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" /> {done} ticket{done > 1 ? "s" : ""} généré{done > 1 ? "s" : ""}
+          {lot && (
+            <>
+              {" "}· lot <span className="font-mono">{lot}</span>
+            </>
+          )}
+          .
         </p>
       )}
     </form>

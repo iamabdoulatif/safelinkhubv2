@@ -42,6 +42,9 @@ export type TicketTemplate = {
 };
 
 const DEFAULT_PRIMARY = "#B8860B"; // moutarde SafeLinkHub
+/** Couleur des tickets choisie à l'impression, mémorisée dans ce navigateur. */
+export const TICKET_COLOR_KEY = "slh-ticket-color";
+export const DEFAULT_TICKET_COLOR = DEFAULT_PRIMARY;
 
 function esc(s: string | null | undefined): string {
   return String(s ?? "")
