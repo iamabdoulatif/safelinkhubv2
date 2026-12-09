@@ -207,10 +207,12 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
     return created.length > 0
       ? {
           error: `Créés : ${created.length}/${quantity} sur ${orgRouters.length} routeur(s).${detail ? " Incidents : " + detail : ""}`,
+          codes: created,
         }
       : { error: `Aucun voucher créé. ${detail || "Routeur(s) injoignable(s)."}` };
   }
-  return { success: true, created: created.length };
+  // Les codes servent à « Générer et imprimer » (barre express de la page Tickets).
+  return { success: true, created: created.length, codes: created };
 }
 
 /**

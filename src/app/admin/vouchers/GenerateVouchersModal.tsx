@@ -172,8 +172,8 @@ export default function GenerateVouchersModal({
 
   return (
     <>
-      <button onClick={() => setOpen(true)} type="button" className="btn btn-md btn-primary">
-        Générer des tickets
+      <button onClick={() => setOpen(true)} type="button" className="btn btn-md btn-outline">
+        Plus d&apos;options
       </button>
 
       {open && (
