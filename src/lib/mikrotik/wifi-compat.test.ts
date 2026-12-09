@@ -74,6 +74,16 @@ describe("wifi-compat — détection de l'API", () => {
     assert.equal(primarySsid(state), "YAHYA WIFI");
   });
 
+  it("SSID porté par un profil de configuration (configuration=open-config)", async () => {
+    const state = await readWifiState(
+      fakeClient({
+        "/interface/wifi/print": [{ name: "wifi1", configuration: "open-config" }],
+        "/interface/wifi/configuration/print": [{ name: "open-config", ssid: "ADAMA BAMBA" }],
+      }),
+    );
+    assert.equal(primarySsid(state), "ADAMA BAMBA");
+  });
+
   it("board sans radio (RB4011iGS+, CCR) : api=none, sans erreur", async () => {
     const state = await readWifiState(
       fakeClient({ "/interface/wifi/print": [], "/interface/wireless/print": "ERR" }),

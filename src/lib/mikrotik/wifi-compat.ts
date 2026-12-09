@@ -98,6 +98,14 @@ export async function readWifiState(client: RouterOSClient, timeoutMs = 20000): 
     const radios = await client
       .talk(["/interface/wifi/radio/print"], timeoutMs)
       .catch(() => [] as Record<string, string>[]);
+    // Interface liée à un profil (`configuration=open-config`, relevé sur
+    // BROUNON et PBT) : le SSID vit dans le profil, la ligne de l'interface ne
+    // le porte pas, même en `detail`.
+    const profiles = wifiRows.some((r) => !r["configuration.ssid"] && r.configuration)
+      ? await client
+          .talk(["/interface/wifi/configuration/print"], timeoutMs)
+          .catch(() => [] as Record<string, string>[])
+      : [];
     return {
       api: "wifi",
       radios: wifiRows
@@ -109,7 +117,10 @@ export async function readWifiState(client: RouterOSClient, timeoutMs = 20000): 
           const country = (r["configuration.country"] ?? "").trim();
           return {
             name: r.name,
-            ssid: r["configuration.ssid"] ?? null,
+            ssid:
+              r["configuration.ssid"] ??
+              profiles.find((p) => p.name === r.configuration)?.ssid ??
+              null,
             band5ghz: radio ? (radio.bands ?? "").includes("5ghz") : null,
             disabled: r.disabled === "true",
             country: country || null,

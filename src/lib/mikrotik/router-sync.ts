@@ -27,8 +27,17 @@ import { ensureSshTunnelAccess } from "./ssh-tunnel-access";
 import { isWebAccessService } from "./remote-access-host";
 import { shouldRepairRouterMikhmon } from "./mikhmon-online-access";
 import { isTunnelMethod } from "./tunnel-methods";
+import { primarySsid, readWifiState } from "./wifi-compat";
 
 type RouterRow = typeof routers.$inferSelect;
+
+// Nom du WiFi diffusé (routers.wifi_ssid, imprimé sur les tickets) : relu au
+// plus une fois par heure, et à chaque retour en ligne, pour suivre un
+// renommage sans alourdir le cron de santé (budget serré).
+// ponytail: horloge en mémoire, remise à zéro au redéploiement (une relecture
+// de plus) ; colonne horodatée si l'app tourne un jour sur plusieurs instances.
+const SSID_READ_EVERY_MS = 60 * 60 * 1000;
+const ssidReadAt = new Map<string, number>();
 
 /**
  * A RouterOS API refresh includes several stats calls and may fail while the
@@ -208,6 +217,19 @@ export async function syncRouterStats(
         offlineAlertedAt: null,
       })
       .where(eq(routers.id, routerId));
+
+    if (wasOffline || Date.now() - (ssidReadAt.get(routerId) ?? 0) > SSID_READ_EVERY_MS) {
+      ssidReadAt.set(routerId, Date.now());
+      try {
+        // Écrit seulement s'il change ; sans radio, la valeur connue reste.
+        const ssid = primarySsid(await readWifiState(client, timeoutMs));
+        if (ssid && ssid !== router.wifiSsid) {
+          await db.update(routers).set({ wifiSsid: ssid }).where(eq(routers.id, routerId));
+        }
+      } catch {
+        // Non-fatal : relu au prochain créneau.
+      }
+    }
 
     // Retour en ligne : les comptes roaming qui avaient mémorisé un appareil
     // pendant cette indisponibilité sont posés maintenant, sur la connexion API
