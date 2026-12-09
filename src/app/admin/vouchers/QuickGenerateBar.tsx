@@ -5,6 +5,8 @@ import { AlertCircle, CheckCircle2, ChevronDown, Loader2, Printer } from "lucide
 import QRCode from "qrcode";
 import { generateVouchers } from "@/lib/vouchers/actions";
 import { formatDurationHuman } from "@/lib/vouchers/expiry";
+import { ticketPrefix } from "@/lib/vouchers/batch";
+import TicketColorSelect from "./TicketColorSelect";
 import {
   DEFAULT_TICKET_COLOR,
   TICKET_COLOR_KEY,
@@ -50,7 +52,8 @@ export default function QuickGenerateBar({
   const [zones, setZones] = useState<string[]>(firstOnline ? [firstOnline] : []);
   const [packageId, setPackageId] = useState("");
   const [templateId, setTemplateId] = useState(TICKET_TEMPLATES[0].id);
-  const [prefix, setPrefix] = useState("");
+  // null = préfixe automatique du forfait (1j, 3j, 1s…) ; sinon saisi à la main.
+  const [prefixEdit, setPrefixEdit] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [color, setColor] = useState(brand.primaryColor || DEFAULT_TICKET_COLOR);
   const [state, action, pending] = useActionState(generateVouchers, undefined);
@@ -63,7 +66,6 @@ export default function QuickGenerateBar({
         zones?: string[];
         packageId?: string;
         templateId?: string;
-        prefix?: string;
       } | null;
       const savedColor = localStorage.getItem(TICKET_COLOR_KEY);
       /* eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage n'existe qu'après le montage */
@@ -74,7 +76,6 @@ export default function QuickGenerateBar({
       if (saved.quantity && saved.quantity >= 1 && saved.quantity <= 200) setQuantity(saved.quantity);
       if (saved.packageId) setPackageId(saved.packageId);
       if (saved.templateId && TICKET_TEMPLATES.some((t) => t.id === saved.templateId)) setTemplateId(saved.templateId);
-      if (saved.prefix) setPrefix(saved.prefix);
     } catch {
       /* réglage illisible : on garde les valeurs par défaut */
     }
@@ -83,6 +84,7 @@ export default function QuickGenerateBar({
   // Forfaits proposés : ceux des zones cochées, puis les forfaits communs.
   const offered = packages.filter((p) => p.active && (p.routerId === null || zones.includes(p.routerId)));
   const chosen = offered.find((p) => p.id === packageId) ?? null;
+  const prefix = prefixEdit ?? (chosen ? ticketPrefix(chosen) : "");
 
   useEffect(() => {
     const current = job.current;
@@ -113,7 +115,7 @@ export default function QuickGenerateBar({
 
   function remember() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ quantity, zones, packageId, templateId, prefix }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ quantity, zones, packageId, templateId }));
       localStorage.setItem(TICKET_COLOR_KEY, color);
     } catch {
       /* stockage indisponible (navigation privée) : sans conséquence */
@@ -167,7 +169,10 @@ export default function QuickGenerateBar({
           name="packageId"
           required
           value={chosen ? chosen.id : ""}
-          onChange={(e) => setPackageId(e.target.value)}
+          onChange={(e) => {
+            setPackageId(e.target.value);
+            setPrefixEdit(null);
+          }}
           aria-label="Forfait"
           className={`${control} max-w-[14rem]`}
         >
@@ -223,9 +228,9 @@ export default function QuickGenerateBar({
           <input
             name="prefix"
             value={prefix}
-            onChange={(e) => setPrefix(e.target.value)}
+            onChange={(e) => setPrefixEdit(e.target.value)}
             maxLength={10}
-            placeholder="ex : adja"
+            placeholder="ex : 1j"
             className={`${control} w-24`}
           />
         </label>
@@ -240,16 +245,10 @@ export default function QuickGenerateBar({
             className={`${control} w-48`}
           />
         </label>
-        <label className="inline-flex items-center gap-2">
+        <span className="inline-flex items-center gap-2">
           Couleur
-          <input
-            type="color"
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
-            aria-label="Couleur des tickets"
-            className="h-9 w-11 cursor-pointer rounded-lg border border-line bg-paper p-1"
-          />
-        </label>
+          <TicketColorSelect value={color} onChange={setColor} className={`${control} max-w-[13rem]`} />
+        </span>
         <div className="ml-auto flex items-center gap-2">
           <button type="submit" disabled={pending} className="btn btn-md btn-ghost">
             Générer

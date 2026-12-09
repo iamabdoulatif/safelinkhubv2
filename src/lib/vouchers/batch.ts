@@ -23,6 +23,15 @@ export function batchComment(note: string | null, now = new Date()): string {
   return `vc-${rand}-${day}${tail ? `-${tail}` : ""}`;
 }
 
+const UNIT_LETTER: Record<string, string> = { Minutes: "mn", Hours: "h", Days: "j", Weeks: "s", Months: "m" };
+
+/** Préfixe des codes selon la durée du forfait : 01-JOUR → 1j, 03-JOURS → 3j,
+ *  01-SEMAINE → 1s, 01-MOIS → 1m, 12-HEURES → 12h, 05-MINS → 5mn. */
+export function ticketPrefix(pkg: { durationValue: number; durationUnit: string }): string {
+  const letter = UNIT_LETTER[pkg.durationUnit];
+  return letter && pkg.durationValue > 0 ? `${pkg.durationValue}${letter}` : "";
+}
+
 /** Commentaire RouterOS qui est un code de lot MikHmon (et pas une échéance). */
 export function isBatchComment(comment: string | null | undefined): comment is string {
   return !!comment && /^(vc|up)-\d+-\d\d\.\d\d\.\d\d/.test(comment);
