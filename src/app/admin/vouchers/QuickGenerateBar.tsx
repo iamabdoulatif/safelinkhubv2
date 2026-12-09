@@ -9,6 +9,7 @@ import {
   DEFAULT_TICKET_COLOR,
   TICKET_COLOR_KEY,
   TICKET_TEMPLATES,
+  rememberedWifi,
   type TicketBrand,
 } from "@/lib/vouchers/ticket-templates";
 
@@ -126,7 +127,8 @@ export default function QuickGenerateBar({
     win.document.write("<p style='font-family:sans-serif;padding:2rem'>Création des tickets sur le routeur…</p>");
     // Nom du WiFi de la 1ʳᵉ zone sur les tickets, pas le nom de l'organisation.
     const wifiName = routers.find((r) => r.id === zones[0])?.wifiName;
-    job.current = { win, pkg: chosen, templateId, brand: { ...brand, hotspotName: wifiName || brand.hotspotName, primaryColor: color } };
+    const hotspotName = wifiName ? rememberedWifi(wifiName) : brand.hotspotName;
+    job.current = { win, pkg: chosen, templateId, brand: { ...brand, hotspotName, primaryColor: color } };
   }
 
   const error = state && "error" in state ? state.error : null;

@@ -7,6 +7,8 @@ import {
   DEFAULT_TICKET_COLOR,
   DENSE_PER_PAGE,
   TICKET_COLOR_KEY,
+  rememberWifi,
+  rememberedWifi,
   TICKET_TEMPLATES,
   type TicketBrand,
   type TicketFormat,
@@ -88,6 +90,7 @@ export default function DownloadVouchersModal({
   const [selectedId, setSelectedId] = useState(TICKET_TEMPLATES[0].id);
   const [busy, setBusy] = useState(false);
   const [wifi, setWifi] = useState("");
+  const [detectedWifi, setDetectedWifi] = useState("");
   const [color, setColor] = useState(DEFAULT_TICKET_COLOR);
   // Personnalisation appliquée à tous les modèles : nom du WiFi + couleur.
   const styled = useMemo(() => ({ ...brand, hotspotName: wifi.trim() || brand.hotspotName, primaryColor: color }), [brand, wifi, color]);
@@ -121,6 +124,7 @@ export default function DownloadVouchersModal({
       const rest = await withQr(selectedVouchers.slice(sample.length));
       try {
         localStorage.setItem(TICKET_COLOR_KEY, color);
+        if (detectedWifi) rememberWifi(detectedWifi, wifi.trim());
       } catch {
         /* navigation privée : la couleur ne sera pas retenue, sans conséquence */
       }
@@ -150,7 +154,9 @@ export default function DownloadVouchersModal({
     <>
       <button
         onClick={() => {
-          setWifi(mainWifi(selectedVouchers) ?? "");
+          const detected = mainWifi(selectedVouchers) ?? "";
+          setDetectedWifi(detected);
+          setWifi(detected ? rememberedWifi(detected) : "");
           let saved: string | null = null;
           try {
             saved = localStorage.getItem(TICKET_COLOR_KEY);
