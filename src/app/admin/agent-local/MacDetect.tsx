@@ -73,7 +73,7 @@ export default function MacDetect() {
           </a>
           <a
             href={`${DL}/${arm ? "macos-arm64.pkg" : "macos-x64.pkg"}`}
-            className="text-center text-xs text-white/70 underline"
+            className="py-2 text-center text-xs text-white/70 underline"
           >
             ou l&apos;installeur .pkg
           </a>
