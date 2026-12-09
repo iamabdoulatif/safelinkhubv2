@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { X, Loader2 } from "lucide-react";
 import QRCode from "qrcode";
 import {
+  DEFAULT_TICKET_COLOR,
   DENSE_PER_PAGE,
+  TICKET_COLOR_KEY,
   TICKET_TEMPLATES,
   type TicketBrand,
   type TicketFormat,
@@ -17,7 +19,15 @@ export type SelectedVoucher = {
   packageName: string;
   price?: string | null;
   validity?: string | null;
+  wifiName?: string | null;
 };
+
+/** Nom du WiFi le plus fréquent de la sélection (une impression = en général une zone). */
+function mainWifi(list: SelectedVoucher[]): string | null {
+  const n = new Map<string, number>();
+  for (const v of list) if (v.wifiName) n.set(v.wifiName, (n.get(v.wifiName) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
 
 const FILTERS: { id: "all" | TicketFormat; label: string }[] = [
   { id: "all", label: "Tous" },
@@ -77,6 +87,10 @@ export default function DownloadVouchersModal({
   const [filter, setFilter] = useState<"all" | TicketFormat>("all");
   const [selectedId, setSelectedId] = useState(TICKET_TEMPLATES[0].id);
   const [busy, setBusy] = useState(false);
+  const [wifi, setWifi] = useState("");
+  const [color, setColor] = useState(DEFAULT_TICKET_COLOR);
+  // Personnalisation appliquée à tous les modèles : nom du WiFi + couleur.
+  const styled = useMemo(() => ({ ...brand, hotspotName: wifi.trim() || brand.hotspotName, primaryColor: color }), [brand, wifi, color]);
   // Tickets de la sélection avec leur QR, pour les aperçus (une feuille au plus).
   const [sample, setSample] = useState<TicketVoucher[]>([]);
   const count = selectedVouchers.length;
@@ -96,16 +110,21 @@ export default function DownloadVouchersModal({
 
   const thumbDocs = useMemo(() => {
     const few = sample.slice(0, 6);
-    return Object.fromEntries(TICKET_TEMPLATES.map((t) => [t.id, few.length ? t.buildDocument(few, brand) : ""]));
-  }, [sample, brand]);
-  const bigDoc = useMemo(() => (sample.length ? template.buildDocument(sample, brand) : ""), [sample, template, brand]);
+    return Object.fromEntries(TICKET_TEMPLATES.map((t) => [t.id, few.length ? t.buildDocument(few, styled) : ""]));
+  }, [sample, styled]);
+  const bigDoc = useMemo(() => (sample.length ? template.buildDocument(sample, styled) : ""), [sample, template, styled]);
 
   async function handleDownload() {
     if (busy || count === 0) return;
     setBusy(true);
     try {
       const rest = await withQr(selectedVouchers.slice(sample.length));
-      const doc = template.buildDocument([...sample, ...rest], brand);
+      try {
+        localStorage.setItem(TICKET_COLOR_KEY, color);
+      } catch {
+        /* navigation privée : la couleur ne sera pas retenue, sans conséquence */
+      }
+      const doc = template.buildDocument([...sample, ...rest], styled);
       const win = window.open("", "_blank");
       if (win) {
         win.document.open();
@@ -130,7 +149,17 @@ export default function DownloadVouchersModal({
   return (
     <>
       <button
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setWifi(mainWifi(selectedVouchers) ?? "");
+          let saved: string | null = null;
+          try {
+            saved = localStorage.getItem(TICKET_COLOR_KEY);
+          } catch {
+            /* stockage indisponible */
+          }
+          setColor(saved && /^#[0-9a-f]{6}$/i.test(saved) ? saved : brand.primaryColor || DEFAULT_TICKET_COLOR);
+          setOpen(true);
+        }}
         disabled={count === 0}
         type="button"
         className="btn btn-md btn-outline"
@@ -151,6 +180,28 @@ export default function DownloadVouchersModal({
               <button onClick={() => setOpen(false)} aria-label="Fermer">
                 <X className="h-5 w-5 text-ink-soft" />
               </button>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-end gap-4 rounded-lg border border-line-soft p-3">
+              <label className="block text-sm font-medium text-ink">
+                Nom du WiFi sur les tickets
+                <input
+                  value={wifi}
+                  onChange={(e) => setWifi(e.target.value)}
+                  maxLength={40}
+                  placeholder={brand.hotspotName}
+                  className="field mt-1 w-64"
+                />
+              </label>
+              <label className="block text-sm font-medium text-ink">
+                Couleur
+                <input
+                  type="color"
+                  value={color}
+                  onChange={(e) => setColor(e.target.value)}
+                  className="mt-1 block h-9 w-14 cursor-pointer rounded-lg border border-line bg-paper p-1"
+                />
+              </label>
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Format d'impression">

@@ -514,4 +514,9 @@ alter table routers add column if not exists portal_gateway text;
   { id: "0042_notification_prefs", sql: `
 alter table organizations add column if not exists notification_prefs jsonb;
 `.trim() },
+  // Lots de tickets façon MikHmon. Miroir : scripts/add-voucher-batch-code.sql.
+  { id: "0043_voucher_batch_code", sql: `
+alter table vouchers add column if not exists batch_code text;
+create index if not exists vouchers_org_batch_idx on vouchers (org_id, batch_code);
+`.trim() },
 ];

@@ -17,6 +17,7 @@ import {
 import { ensureVoucherProfileOnRouter } from "@/lib/mikrotik/voucher-profile-provision";
 import { dataCapWords } from "@/lib/mikrotik/voucher-data-cap";
 import { parseExpiryComment, wallToDate, wallKey, type Wall } from "./reconcile";
+import { batchComment, isBatchComment } from "./batch";
 import { durationFromProfileName, durationToMs } from "./expiry";
 import { matchPackageForProfile, parseMikhmonVoucherCsv } from "./csv-import";
 import { isImportedVoucherUseCase } from "./source";
@@ -116,6 +117,7 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
     pkg.durationUnit,
     pkg.priceCents,
   );
+  const batchCode = batchComment(note);
 
   // Pour chaque code, l'ensemble des routeurs où il a été RÉELLEMENT créé.
   const createdOn = new Map<string, string[]>();
@@ -144,6 +146,8 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
               `=name=${code}`,
               `=password=${code}`,
               `=profile=${profileName}`,
+              // Lot visible dans MikHmon ; préfixe « vc » requis par le on-login (batch.ts).
+              `=comment=${batchCode}`,
               // Plafond de volume du forfait, s'il en a un (rien émis sinon).
               ...dataCapWords(pkg.dataCapMb),
             ]);
@@ -179,6 +183,7 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
       status: "PROVISIONED" as const,
       useCase: "Batch Create",
       note,
+      batchCode,
     }));
 
     const links = voucherRows.flatMap((v) =>
@@ -208,11 +213,12 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
       ? {
           error: `Créés : ${created.length}/${quantity} sur ${orgRouters.length} routeur(s).${detail ? " Incidents : " + detail : ""}`,
           codes: created,
+          batchCode,
         }
       : { error: `Aucun voucher créé. ${detail || "Routeur(s) injoignable(s)."}` };
   }
   // Les codes servent à « Générer et imprimer » (barre express de la page Tickets).
-  return { success: true, created: created.length, codes: created };
+  return { success: true, created: created.length, codes: created, batchCode };
 }
 
 /**
@@ -603,6 +609,8 @@ export async function importCsvTickets(_prevState: unknown, formData: FormData) 
       status: "PROVISIONED" as const,
       useCase: "Imported CSV",
       note: row.comment,
+      // Ticket MikHmon pas encore utilisé : son commentaire est son lot.
+      batchCode: isBatchComment(row.comment) ? row.comment : null,
     }));
     const links = voucherRows.map((voucher) => ({
       orgId: session.orgId,

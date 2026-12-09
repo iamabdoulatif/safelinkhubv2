@@ -41,6 +41,10 @@ export type VoucherRow = {
   expiresAtMs: number | null;
   useCase: string;
   note: string;
+  /** Code de lot MikHmon (vc-482-12.09.26-note), null pour les tickets d'avant. */
+  batchCode: string | null;
+  /** Nom du WiFi de la zone du ticket, imprimé à la place du nom de l'organisation. */
+  wifiName: string | null;
   deletedOn: string;
   createdOn: string;
 };
@@ -93,6 +97,8 @@ export default function VoucherTable({
   // Recherche client sur code, note et nom de forfait (insensible à la casse).
   const normalizedQuery = query.trim().toLowerCase();
   const [stateFilter, setStateFilter] = useState<TicketState | "all">("all");
+  // Gardé en passant à la corbeille : on archive un lot puis on le supprime.
+  const [batchFilter, setBatchFilter] = useState("");
   const [shown, setShown] = useState(PAGE_SIZE);
   // Date de référence figée au rendu : les états ne changent pas sous les doigts.
   const [now] = useState(() => Date.now());
@@ -106,10 +112,18 @@ export default function VoucherTable({
     for (const v of activeVouchers) c[ticketState(v, now)] += 1;
     return c;
   }, [activeVouchers, now]);
+  // Lots de la vue courante, du plus récent au plus ancien (liste triée par date).
+  const batches = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const v of vouchers) if (v.batchCode) m.set(v.batchCode, (m.get(v.batchCode) ?? 0) + 1);
+    return [...m];
+  }, [vouchers]);
   const visible = withState.filter(
     (v) =>
       (stateFilter === "all" || v.state === stateFilter) &&
-      (!normalizedQuery || `${v.username} ${v.note} ${v.packageName}`.toLowerCase().includes(normalizedQuery)),
+      (!batchFilter || v.batchCode === batchFilter) &&
+      (!normalizedQuery ||
+        `${v.username} ${v.note} ${v.packageName} ${v.batchCode ?? ""}`.toLowerCase().includes(normalizedQuery)),
   );
   const rendered = visible.slice(0, shown);
   // « Tout sélectionner » porte sur ce qui est VISIBLE (résultats du filtre).
@@ -238,6 +252,7 @@ export default function VoucherTable({
           packageName: voucher.packageName,
           price: voucher.price,
           validity: voucher.validity,
+          wifiName: voucher.wifiName,
         })),
     [activeVouchers, selected],
   );
@@ -296,6 +311,27 @@ export default function VoucherTable({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {(batches.length > 0 || batchFilter) && (
+              <select
+                value={batchFilter}
+                onChange={(e) => {
+                  setBatchFilter(e.target.value);
+                  setShown(PAGE_SIZE);
+                }}
+                aria-label="Filtrer par lot"
+                className="field w-60 max-w-[60vw]"
+              >
+                <option value="">Tous les lots</option>
+                {batchFilter && !batches.some(([b]) => b === batchFilter) && (
+                  <option value={batchFilter}>{batchFilter} (0)</option>
+                )}
+                {batches.map(([b, n]) => (
+                  <option key={b} value={b}>
+                    {b} ({n})
+                  </option>
+                ))}
+              </select>
+            )}
             <div className="relative">
               <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
               <input
@@ -490,6 +526,16 @@ export default function VoucherTable({
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-ink-soft" title={voucher.useCase}>
                       {originLabel(voucher.useCase)}
+                      {voucher.batchCode && (
+                        <button
+                          type="button"
+                          onClick={() => setBatchFilter(voucher.batchCode!)}
+                          title="Afficher tout ce lot"
+                          className="block max-w-48 truncate font-mono text-xs text-ink-soft hover:text-ink hover:underline"
+                        >
+                          {voucher.batchCode}
+                        </button>
+                      )}
                     </td>
                     <td className="max-w-52 truncate px-4 py-3 text-ink-soft" title={voucher.note}>{voucher.note}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-ink-soft">
