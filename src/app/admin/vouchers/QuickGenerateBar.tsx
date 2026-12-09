@@ -142,7 +142,7 @@ export default function QuickGenerateBar({
       : zones.length === 1
         ? (routers.find((r) => r.id === zones[0])?.name ?? "1 zone")
         : `${zones.length} zones`;
-  const control = "h-9 rounded-lg border border-line bg-paper px-2.5 text-sm text-ink";
+  const control = "h-10 rounded-lg border border-line bg-paper px-2.5 text-sm text-ink sm:h-9";
 
   return (
     <form
@@ -191,7 +191,7 @@ export default function QuickGenerateBar({
             {zoneLabel}
             <ChevronDown aria-hidden="true" className="h-4 w-4 text-ink-soft" />
           </summary>
-          <div className="absolute left-0 z-20 mt-1 max-h-72 w-64 overflow-y-auto rounded-xl border border-line bg-paper p-2 shadow-menu">
+          <div className="absolute left-0 z-20 mt-1 max-h-72 w-64 max-w-[calc(100vw-3rem)] overflow-y-auto rounded-xl border border-line bg-paper p-2 shadow-menu">
             {routers.map((r) => (
               <label key={r.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-clay/50">
                 <input
@@ -234,30 +234,30 @@ export default function QuickGenerateBar({
             className={`${control} w-24`}
           />
         </label>
-        <label className="inline-flex items-center gap-2">
-          Commentaire du lot
+        <label className="flex w-full items-center gap-2 sm:inline-flex sm:w-auto">
+          <span className="shrink-0">Commentaire du lot</span>
           <input
             name="note"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={40}
             placeholder="ex : marché samedi"
-            className={`${control} w-48`}
+            className={`${control} min-w-0 flex-1 sm:w-48 sm:flex-none`}
           />
         </label>
-        <span className="inline-flex items-center gap-2">
+        <span className="flex w-full items-center gap-2 sm:inline-flex sm:w-auto">
           Couleur
-          <TicketColorSelect value={color} onChange={setColor} className={`${control} w-60`} />
+          <TicketColorSelect value={color} onChange={setColor} className={`${control} w-full min-w-0 sm:w-60`} />
         </span>
-        <div className="ml-auto flex items-center gap-2">
-          <button type="submit" disabled={pending} className="btn btn-md btn-ghost">
+        <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+          <button type="submit" disabled={pending} className="btn btn-md btn-outline flex-1 sm:flex-none">
             Générer
           </button>
           <button
             type="submit"
             disabled={pending}
             onClick={openPrintWindow}
-            className="btn btn-md btn-primary inline-flex items-center gap-2"
+            className="btn btn-md btn-primary flex-[2] sm:flex-none"
           >
             {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Printer aria-hidden="true" className="h-4 w-4" />}
             Générer et imprimer

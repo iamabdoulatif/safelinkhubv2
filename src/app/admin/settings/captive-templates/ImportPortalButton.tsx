@@ -6,6 +6,7 @@ import { FolderUp, X } from "lucide-react";
 import { importCustomPackageTemplate } from "@/lib/captive-templates/actions";
 import type { PackageFile } from "@/lib/captive-templates/package-files";
 import { ButtonLoader } from "@/components/FancyLoader";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 // Mirrors the server-side allowlist (PORTAL_ALLOWED_EXTENSIONS) so junk
 // files (.DS_Store, sources maps, archives…) are dropped client-side
@@ -130,6 +131,9 @@ export default function ImportPortalButton() {
     });
   }
 
+  useDismiss(Boolean(draft), () => {
+    if (!pending) setDraft(null);
+  });
   return (
     <>
       <input

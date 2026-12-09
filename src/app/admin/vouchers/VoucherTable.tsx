@@ -275,7 +275,7 @@ export default function VoucherTable({
       <section className="overflow-hidden rounded-2xl border border-line bg-paper">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 md:px-5">
           {/* Un seul rang de filtres : états au guichet + corbeille (plus d'onglets à part). */}
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrer les tickets">
+          <div className="seg" role="group" aria-label="Filtrer les tickets">
             {(
               [
                 ["all", "Tous", stats.active],
@@ -299,12 +299,10 @@ export default function VoucherTable({
                     }
                     setShown(PAGE_SIZE);
                   }}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors ${
-                    on ? "border-transparent bg-ink text-paper" : "border-line text-ink-soft hover:text-ink"
-                  }`}
+                  className="seg-item"
                 >
                   {label}
-                  {count !== null && <span className="tabular-nums opacity-80">{count.toLocaleString("fr-FR")}</span>}
+                  {count !== null && <span className="seg-count">{count.toLocaleString("fr-FR")}</span>}
                 </button>
               );
             })}
@@ -495,7 +493,7 @@ export default function VoucherTable({
                     <td className="px-4 py-3">
                       <span className="font-mono text-[13px] font-semibold tracking-wide text-ink">{voucher.username}</span>
                     </td>
-                    <td className="min-w-44 px-4 py-3">
+                    <td className="min-w-40 px-4 py-3">
                       <div className="font-medium text-ink">{voucher.packageName}</div>
                       <div className="mt-0.5 text-xs text-ink-soft">
                         {[voucher.validity, voucher.price].filter(Boolean).join(" · ") || "—"}
@@ -537,7 +535,7 @@ export default function VoucherTable({
                         </button>
                       )}
                     </td>
-                    <td className="max-w-52 truncate px-4 py-3 text-ink-soft" title={voucher.note}>{voucher.note}</td>
+                    <td className="max-w-40 truncate px-4 py-3 text-ink-soft" title={voucher.note}>{voucher.note}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-ink-soft">
                       {view === "trash" ? voucher.deletedOn : voucher.createdOn}
                     </td>

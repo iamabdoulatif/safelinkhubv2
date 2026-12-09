@@ -26,6 +26,7 @@ import {
   getRemoteAccessBalancesPublic,
   payRemoteAccessFromBalance,
 } from "@/lib/billing/remote-access-authorization-actions";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 export default function RemoteAccessPaywallModal({
   open,
@@ -80,6 +81,7 @@ export default function RemoteAccessPaywallModal({
     };
   }, []);
 
+  useDismiss(open, onClose);
   if (!open) return null;
 
   const price = remoteAccessPriceFcfa(service, period);

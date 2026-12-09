@@ -43,7 +43,7 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
   return (
     <div>
       <div className="flex justify-center">
-        <div role="group" aria-label="Méthode de connexion" className="inline-flex gap-1 rounded-full bg-line-soft p-1">
+        <div role="group" aria-label="Méthode de connexion" className="flex w-full max-w-md gap-1 rounded-full bg-line-soft p-1">
           {(
             [
               ["vpn", "Automatique (tunnel VPN)"],
@@ -55,7 +55,7 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
               type="button"
               aria-pressed={method === key}
               onClick={() => setMethod(key)}
-              className={`flex h-9 items-center whitespace-nowrap rounded-full border px-4 text-[13px] transition-colors ${
+              className={`flex min-h-10 flex-1 items-center justify-center rounded-full border px-3 py-1.5 text-center text-[13px] leading-tight transition-colors ${
                 method === key
                   ? "border-line bg-paper font-semibold text-ink"
                   : "border-transparent font-medium text-ink-soft hover:text-ink"

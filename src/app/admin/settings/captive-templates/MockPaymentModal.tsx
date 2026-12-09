@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Check, Loader2, Smartphone, X } from "lucide-react";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 const LABELS: Record<string, string> = {
   genius_pay: "Genius Pay",
@@ -32,8 +33,9 @@ export default function MockPaymentModal({
     setTimeout(() => setStep("done"), 1800);
   }
 
+  useDismiss(true, onClose);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="max-h-[90dvh] overflow-y-auto w-full max-w-sm rounded-xl bg-paper p-6">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-ink">

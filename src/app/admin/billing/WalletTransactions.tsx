@@ -13,6 +13,7 @@ import {
   deleteWalletTransaction,
   updateWalletTransaction,
 } from "@/lib/wallet/actions";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 export type WalletTx = {
   id: string;
@@ -213,8 +214,9 @@ function EditModal({ tx, onClose }: { tx: WalletTx; onClose: () => void }) {
 
   const error = state && "error" in state ? state.error : undefined;
 
+  useDismiss(true, onClose);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="w-full max-w-md rounded-xl bg-paper p-5 shadow-modal sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div>

@@ -106,7 +106,7 @@ export default function SalesView({
 
       {/* Caisse : filtre par passerelle, la page entière suit. */}
       {gateways.length > 1 || gateway ? (
-        <nav aria-label="Passerelle" className="flex flex-wrap gap-2">
+        <nav aria-label="Passerelle" className="seg self-start">
           {[{ label: t.allGateways, slug: null as string | null, count: gateways.reduce((n, g) => n + g.count, 0) }, ...gateways].map((g) => {
             const on = gateway === g.slug;
             return (
@@ -115,9 +115,9 @@ export default function SalesView({
                 href={`?from=${picker.from}&to=${picker.to}${gwParam(g.slug)}`}
                 scroll={false}
                 aria-current={on ? "page" : undefined}
-                className={`rounded-full border px-3 py-1 text-sm ${on ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink hover:bg-clay/60"}`}
+                className="seg-item"
               >
-                {g.label} <span className="tabular-nums opacity-70">{g.count}</span>
+                {g.label} <span className="seg-count">{g.count}</span>
               </Link>
             );
           })}
@@ -174,7 +174,9 @@ export default function SalesView({
                       <span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-semibold ${gatewayPill(s.gateway)}`}>
                         {s.gateway}
                       </span>
-                      <span className="mt-1 block font-mono text-[12px]">{s.paymentReference ?? "—"}</span>
+                      <span title={s.paymentReference ?? undefined} className="mt-1 block max-w-[10rem] truncate font-mono text-xs">
+                        {s.paymentReference ?? "—"}
+                      </span>
                     </td>
                     <td className="px-5 py-2 text-ink-soft">{s.routerName ?? "—"}</td>
                     <td className="px-5 py-2 text-ink-soft">{s.packageName}</td>

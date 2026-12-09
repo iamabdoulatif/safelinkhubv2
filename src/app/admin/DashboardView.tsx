@@ -3,17 +3,11 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Coins,
-  Percent,
   Receipt,
   ChevronRight,
   Link2,
   UserPlus,
-  Router as RouterIcon,
-  ShoppingBag,
   Ticket,
-  TrendingUp,
-  WalletCards,
-  Wifi,
   Download,
 } from "lucide-react";
 import { type DailyPoint } from "@/lib/dashboard/queries";
@@ -170,10 +164,9 @@ function Card({ children, className = "" }: { children: React.ReactNode; classNa
  * Tuile de compteur : libellé, valeur dominante, précision, et un lien vers
  * l'écran qui la détaille — le « More… » de la référence.
  *
- * Même famille visuelle que les cartes de /admin/analytics : filet d'accent en
- * haut, icône en haut à droite, valeur en chiffres tabulaires. La pastille
- * d'argile derrière l'icône remplace le quart de disque pastel de la
- * référence : le motif est repris, la couleur reste celle de la charte.
+ * Sobre comme un relevé d'instrument : libellé, valeur en chiffres
+ * tabulaires, précision. Ni icône décorative ni filet coloré : l'état du parc
+ * se lit déjà sur sa barre segmentée et sur le bandeau d'alerte au-dessus.
  *
  * Toujours un lien : une tuile qui affiche un compteur sans donner accès à son
  * détail oblige à retrouver l'écran à la main.
@@ -185,8 +178,6 @@ function StatTile({
   hint,
   href,
   more,
-  icon: Icon,
-  accent = "brand",
   compact = false,
   children,
 }: {
@@ -197,38 +188,17 @@ function StatTile({
   hint: string;
   href: string;
   more: string;
-  icon: typeof WalletCards;
-  accent?: "brand" | "ok" | "err" | "ink";
-  /** Rang secondaire : même structure, chiffre plus petit, sans pastille. */
+  /** Rang secondaire : même structure, chiffre plus petit. */
   compact?: boolean;
   /** Complément sous la valeur — la barre segmentée du parc, par exemple. */
   children?: React.ReactNode;
 }) {
-  /* L'accent ne se montre plus QU'AU SURVOL. Huit filets colorés en
-     permanence faisaient une rangée d'arcs-en-ciel là où la charte ne pose la
-     couleur que sur ce qu'on désigne. Le trait garde ses 4 px au repos, en
-     couleur de bordure : la géométrie ne bouge donc pas au survol, seule la
-     teinte change. `focus-visible` double le survol pour le clavier — sans
-     lui, une tabulation ne montrerait rien. */
-  const accents = {
-    brand: "hover:border-t-brand focus-visible:border-t-brand",
-    ok: "hover:border-t-ok focus-visible:border-t-ok",
-    err: "hover:border-t-err focus-visible:border-t-err",
-    ink: "hover:border-t-ink focus-visible:border-t-ink",
-  } as const;
   return (
     <Link
       href={href}
-      className={`tile-hover flex h-full flex-col rounded-xl border border-line border-t-4 border-t-line bg-paper transition-colors ${compact ? "p-3.5" : "p-4 sm:p-5"} ${accents[accent]}`}
+      className={`flex h-full flex-col rounded-xl border border-line bg-paper transition-colors hover:border-line-strong ${compact ? "p-3.5" : "p-4 sm:p-5"}`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-[13px] font-medium text-ink-soft">{label}</p>
-        {!compact && (
-          <span className="tile-hover-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-clay">
-            <Icon aria-hidden="true" className="h-4 w-4 text-ink" />
-          </span>
-        )}
-      </div>
+      <p className="text-[13px] font-medium text-ink-soft">{label}</p>
       <p
         title={fullValue}
         className={`tabular-nums tracking-tight text-ink ${compact ? "mt-1.5 text-lg font-semibold" : "mt-3 text-xl font-semibold leading-7 sm:text-[28px] sm:leading-8"}`}
@@ -371,8 +341,6 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
             hint={t.tiles.grossHint(rangeLabel)}
             href="/admin/sales"
             more={t.tiles.more}
-            icon={Coins}
-            accent="brand"
           />
           <StatTile
             label={t.tiles.net}
@@ -380,8 +348,6 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
             hint={t.tiles.netHint}
             href="/admin/sales"
             more={t.tiles.more}
-            icon={TrendingUp}
-            accent="ok"
           />
           <StatTile
             label={t.tiles.routers}
@@ -389,8 +355,6 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
             hint={total > 0 ? t.tiles.routersHint(total) : t.tiles.routersEmpty}
             href={total > 0 ? "/admin/router" : "/admin/settings/router-setup?new=1"}
             more={total > 0 ? t.tiles.more : t.fleet.link}
-            icon={RouterIcon}
-            accent={offline.length > 0 ? "err" : "ok"}
           >
             {total > 0 && (
               <span className="mt-2 flex gap-1" aria-hidden="true">
@@ -409,8 +373,6 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
             hint={t.tiles.sessionsHint}
             href="/admin/usage-analytics"
             more={t.tiles.more}
-            icon={Wifi}
-            accent="ink"
           />
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -421,8 +383,6 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
             hint={t.tiles.salesHint}
             href="/admin/sales"
             more={t.tiles.more}
-            icon={ShoppingBag}
-            accent="brand"
           />
           <StatTile
             compact
@@ -431,8 +391,6 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
             hint={t.tiles.commissionsHint}
             href="/admin/transactions"
             more={t.tiles.more}
-            icon={Percent}
-            accent="ink"
           />
           <StatTile
             compact
@@ -441,8 +399,6 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
             hint={t.tiles.expensesHint}
             href="/admin/expenses"
             more={t.tiles.more}
-            icon={Receipt}
-            accent="err"
           />
           <StatTile
             compact
@@ -451,8 +407,6 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
             hint={t.tiles.creditHint}
             href="/admin/billing"
             more={t.tiles.more}
-            icon={WalletCards}
-            accent="ok"
           />
         </div>
         {/* fin de la grille des compteurs */}
