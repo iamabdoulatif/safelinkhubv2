@@ -3,8 +3,6 @@
 import { useActionState, useMemo, useState } from "react";
 import {
   Eye,
-  Layers3,
-  MapPin,
   Pencil,
   Plus,
   Ticket,
@@ -102,7 +100,7 @@ type ActionState =
       skipped?: string[];
     }
   | undefined;
-type View = "groups" | "catalogue" | "accounts";
+type Tab = "offers" | "zones" | "accounts" | "map";
 type Drawer =
   | "tickets"
   | "zone"
@@ -156,7 +154,6 @@ function StatusDot({ status }: { status: string }) {
 
 const inputClass = "field mt-1";
 const labelClass = "block text-xs font-medium text-ink-soft";
-const panelClass = "rounded-2xl border border-line bg-paper p-5 sm:p-6";
 
 export default function RoamingConsole({
   groups,
@@ -219,7 +216,8 @@ export default function RoamingConsole({
     useActionState(replaceRoamingDevice, undefined);
 
   const firstActiveGroupId = groups.find((group) => group.active)?.id ?? "";
-  const [activeView, setActiveView] = useState<View>("groups");
+  const [tab, setTab] = useState<Tab>("offers");
+  const [offerProfileId, setOfferProfileId] = useState("");
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [selectedGroupId, setSelectedGroupId] = useState(firstActiveGroupId);
   const [userGroupId, setUserGroupId] = useState(firstActiveGroupId);
@@ -279,6 +277,7 @@ export default function RoamingConsole({
     (offer) => offer.groupId === (selectedGroup?.id ?? selectedGroupId),
   );
   const visibleNamedUsers = namedUsers.filter((user) => {
+    if (user.groupId !== selectedGroup?.id) return false;
     const query = accountSearch.trim().toLocaleLowerCase("fr-FR");
     if (!query) return true;
     return [user.username, user.groupName, user.profileName, user.note].some(
@@ -286,9 +285,9 @@ export default function RoamingConsole({
     );
   });
 
-  function selectGroup(groupId: string, view: View = "groups") {
+  function selectGroup(groupId: string) {
     setSelectedGroupId(groupId);
-    setActiveView(view);
+    setConfirmingZoneId(null);
     setDrawer(null);
   }
 
@@ -299,194 +298,344 @@ export default function RoamingConsole({
     setDrawer(nextDrawer);
   }
 
-  const navItems: { id: View; label: string; count?: number }[] = [
-    { id: "groups", label: "Organiser les zones", count: groups.length },
-    {
-      id: "catalogue",
-      label: "Définir les forfaits",
-      count: profiles.length + offers.length,
-    },
-    { id: "accounts", label: "Gérer les comptes", count: namedUsers.length },
-  ];
+  function openOfferDrawer(profileId = "") {
+    setOfferProfileId(profileId);
+    openDrawer("offer", selectedGroup?.id);
+  }
+
+  const usersInGroup = (groupId: string) =>
+    namedUsers.filter((user) => user.groupId === groupId).length;
+  const tabs: [Tab, string, number | null][] = selectedGroup
+    ? [
+        ["offers", "Offres", selectedOffers.length],
+        ["zones", "Zones", selectedGroup.routers.length],
+        ["accounts", "Comptes", usersInGroup(selectedGroup.id)],
+        ["map", "Carte", null],
+      ]
+    : [];
 
   useDismiss(Boolean(drawer), () => setDrawer(null));
   return (
     <div className="animate-fade-in-up pb-10">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">
-            Roaming
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-ink-soft">
-            Organisez vos zones, définissez vos forfaits, puis attribuez les
-            accès. Chaque groupe partage les mêmes comptes sur ses zones Wi-Fi.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => openDrawer("tickets")}
-          disabled={!selectedGroup?.active || selectableOffers.length === 0}
-          className="btn btn-md btn-primary inline-flex items-center gap-2"
-        >
-          <Ticket aria-hidden="true" className="h-4 w-4" /> Créer des accès
-        </button>
+      <header className="min-w-0">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">
+          Roaming
+        </h1>
+        <p className="mt-1 max-w-2xl text-sm text-ink-soft">
+          Un groupe rassemble les zones Wi-Fi qui acceptent les mêmes accès :
+          payé une fois, valable dans toutes les zones du groupe.
+        </p>
       </header>
 
-      <nav
-        aria-label="Étapes de gestion roaming"
-        className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3"
-      >
-        {navItems.map((item, index) => (
+      {groups.length === 0 ? (
+        <div className="mt-6 rounded-xl border border-dashed border-line bg-paper px-5 py-10 text-center">
+          <h2 className="font-semibold text-ink">
+            Votre premier réseau commence ici
+          </h2>
+          <p className="mt-2 text-sm text-ink-soft">
+            Créez un groupe, puis choisissez les MikroTik qui partageront les
+            accès.
+          </p>
           <button
-            key={item.id}
             type="button"
-            onClick={() => {
-              setActiveView(item.id);
-              setDrawer(null);
-            }}
-            aria-current={activeView === item.id ? "step" : undefined}
-            className={`flex min-h-20 items-center gap-3 rounded-xl border p-4 text-left transition-colors ${activeView === item.id ? "border-brand-deep bg-clay text-ink" : "border-line bg-paper text-ink-soft hover:bg-clay/50"}`}
+            onClick={() => openDrawer("group")}
+            className="btn btn-md btn-primary mt-5"
           >
-            <span
-              aria-hidden="true"
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${activeView === item.id ? "bg-brand-deep text-paper" : "bg-clay text-ink-soft"}`}
-            >
-              {index + 1}
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold">{item.label}</span>
-              <span className="mt-0.5 block text-xs text-ink-soft">
-                {item.count ?? 0}{" "}
-                {item.id === "groups"
-                  ? "groupe(s)"
-                  : item.id === "catalogue"
-                    ? "profil(s) et offre(s)"
-                    : "compte(s)"}
-              </span>
-            </span>
+            Créer mon premier groupe
           </button>
-        ))}
-      </nav>
-
-      {activeView === "groups" && (
-        <section className="mt-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold text-ink">
-                Vos réseaux Wi-Fi
-              </h2>
-              <p className="mt-1 text-sm text-ink-soft">
-                Regroupez les zones qui partagent les mêmes accès.
-              </p>
-            </div>
+        </div>
+      ) : (
+        /* Console par groupe : tout ce qui concerne un groupe (offres, zones,
+           comptes, carte) se lit au même endroit. Les trois « étapes » en
+           onglets cachaient les offres d'un groupe pendant qu'on regardait
+           ses zones, et le bouton d'émission restait grisé sans dire pourquoi. */
+        <div className="mt-6 grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+          <nav
+            aria-label="Groupes roaming"
+            className="overflow-hidden rounded-xl border border-line bg-paper"
+          >
+            <ul className="divide-y divide-line-soft">
+              {groupsWithHealth.map((group) => {
+                const on = group.id === selectedGroup?.id;
+                const onSale = offers.filter(
+                  (offer) => offer.groupId === group.id && offer.active,
+                ).length;
+                return (
+                  <li key={group.id}>
+                    <button
+                      type="button"
+                      aria-current={on ? "true" : undefined}
+                      onClick={() => selectGroup(group.id)}
+                      className={`flex min-h-11 w-full items-start gap-3 px-4 py-3 text-left transition-colors ${on ? "bg-clay" : "hover:bg-clay/50"}`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${!group.active ? "bg-line-strong" : group.offlineRouters.length ? "bg-warn" : "bg-ok"}`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-ink">
+                          {group.name}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-ink-soft">
+                          {group.active
+                            ? `${group.onlineRouters.length}/${group.routers.length} en ligne`
+                            : "En pause"}{" "}
+                          · {onSale} offre(s) · {usersInGroup(group.id)} compte(s)
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
             <button
               type="button"
               onClick={() => openDrawer("group")}
-              className="btn btn-md btn-secondary inline-flex items-center gap-2"
+              className="flex min-h-11 w-full items-center gap-2 border-t border-line px-4 py-2.5 text-sm font-medium text-ink-soft hover:bg-clay/50 hover:text-ink"
             >
-              <Plus aria-hidden="true" className="h-4 w-4" />
-              Nouveau groupe
+              <Plus aria-hidden="true" className="h-4 w-4" /> Nouveau groupe
             </button>
-          </div>
-          {/* Sans groupe, l'état vide plus bas suffit : pas de carte vide en double. */}
-          {groups.length > 0 && (
-            <RoamingMap
-              groups={groups}
-              devices={namedUsers.flatMap((u) =>
-                u.device ? [{ id: u.id, username: u.username, groupId: u.groupId, macAddress: u.device.macAddress, zones: u.device.zones }] : [],
-              )}
-            />
-          )}
-          <div className="grid gap-4 xl:grid-cols-2">
-            {groupsWithHealth.map((group) => (
-              <article key={group.id} className={panelClass}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium uppercase tracking-wide text-ink-soft">
-                      Groupe · {group.code}
-                    </p>
-                    <h3 className="mt-2 break-words text-xl font-semibold text-ink">
-                      {group.name}
-                    </h3>
-                  </div>
+          </nav>
+
+          {selectedGroup && (
+            <section
+              aria-label={`Groupe ${selectedGroup.name}`}
+              className="min-w-0 rounded-xl border border-line bg-paper"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
+                <div className="min-w-0">
+                  <h2 className="break-words text-lg font-semibold text-ink">
+                    {selectedGroup.name}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-ink-soft">
+                    <span className="font-mono">{selectedGroup.code}</span> ·{" "}
+                    <span
+                      className={
+                        selectedGroup.offlineRouters.length ? "text-warn" : "text-ok"
+                      }
+                    >
+                      {selectedGroup.onlineRouters.length}/
+                      {selectedGroup.routers.length} zones en ligne
+                    </span>
+                    {!selectedGroup.active && " · en pause"}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <form action={groupToggleAction}>
-                    <input type="hidden" name="groupId" value={group.id} />
+                    <input type="hidden" name="groupId" value={selectedGroup.id} />
                     <input
                       type="hidden"
                       name="active"
-                      value={group.active ? "false" : "true"}
+                      value={selectedGroup.active ? "false" : "true"}
                     />
                     <button
                       disabled={groupTogglePending}
-                      className={`btn btn-sm btn-outline ${group.active ? "text-ok" : "text-ink-soft"}`}
+                      className="btn btn-sm btn-outline"
                     >
-                      {group.active ? "Mettre en pause" : "Reprendre"}
+                      {selectedGroup.active ? "Mettre en pause" : "Reprendre"}
                     </button>
                   </form>
+                  <RoamingManageActions
+                    entity={{ kind: "group", ...selectedGroup }}
+                  />
+                  {selectedGroup.active && (
+                    <button
+                      type="button"
+                      onClick={() => openDrawer("tickets", selectedGroup.id)}
+                      className="btn btn-sm btn-primary inline-flex items-center gap-1.5"
+                    >
+                      <Ticket aria-hidden="true" className="h-4 w-4" /> Créer
+                      des accès
+                    </button>
+                  )}
                 </div>
-                <p
-                  className={`mt-4 flex items-center gap-2 text-sm ${group.offlineRouters.length ? "text-warn" : "text-ok"}`}
-                >
-                  <MapPin aria-hidden="true" className="h-4 w-4" />
-                  {group.onlineRouters.length}/{group.routers.length} zones en
-                  ligne
-                </p>
-                <p className="mt-2 text-xs leading-5 text-ink-soft">
-                  {group.routers.map((r) => r.name).join(" · ") ||
-                    "Aucune zone"}{" "}
-                  · {namedUsers.filter((u) => u.groupId === group.id).length}{" "}
-                  compte(s)
-                </p>
-                <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
-                  <button
-                    type="button"
-                    onClick={() => selectGroup(group.id)}
-                    className="btn btn-sm btn-outline"
-                  >
-                    Gérer les zones
-                  </button>
-                  <RoamingManageActions entity={{ kind: "group", ...group }} />
-                </div>
-              </article>
-            ))}
-          </div>
-          {groups.length === 0 && (
-            <div className="rounded-xl border border-dashed border-line bg-paper px-5 py-10 text-center">
-              <h3 className="font-semibold text-ink">
-                Votre premier réseau commence ici
-              </h3>
-              <p className="mt-2 text-sm text-ink-soft">
-                Créez un groupe, puis choisissez les MikroTik qui partageront
-                les accès.
-              </p>
-              <button
-                type="button"
-                onClick={() => openDrawer("group")}
-                className="btn btn-md btn-primary mt-5"
-              >
-                Créer mon premier groupe
-              </button>
-            </div>
-          )}
-          <Notice state={groupToggleState} />
-          {selectedGroup && (
-            <div className={panelClass}>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs text-ink-soft">Couverture du groupe</p>
-                  <h3 className="mt-1 text-lg font-semibold text-ink">
-                    {selectedGroup.name}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openDrawer("zone", selectedGroup.id)}
-                  className="btn btn-sm btn-outline"
-                >
-                  Ajouter une zone
-                </button>
               </div>
-              <ul className="mt-4 divide-y divide-line-soft">
+              {groupToggleState && (
+                <div className="px-4 sm:px-5">
+                  <Notice state={groupToggleState} />
+                </div>
+              )}
+
+              <div className="px-4 pt-4 sm:px-5">
+                <div role="tablist" aria-label="Sections du groupe" className="seg">
+                  {tabs.map(([id, label, count]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === id}
+                      onClick={() => setTab(id)}
+                      className="seg-item"
+                    >
+                      {label}
+                      {count !== null && <span className="seg-count">{count}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-4 sm:p-5">
+                {tab === "offers" && (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-sm text-ink-soft">
+                        Ce que ce groupe vend, et à quel prix.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => openOfferDrawer()}
+                        className="btn btn-sm btn-secondary inline-flex items-center gap-1.5"
+                      >
+                        <Plus aria-hidden="true" className="h-4 w-4" /> Offre
+                      </button>
+                    </div>
+                    <ul className="mt-3 divide-y divide-line-soft border-y border-line-soft">
+                      {selectedOffers.map((offer) => {
+                        const profile = profiles.find(
+                          (item) => item.id === offer.profileId,
+                        );
+                        return (
+                          <li
+                            key={offer.id}
+                            className="flex flex-wrap items-center justify-between gap-3 py-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-mono text-sm font-semibold text-ink">
+                                {offer.profileName}
+                              </p>
+                              <p className="mt-0.5 text-xs text-ink-soft">
+                                {profile &&
+                                  `${duration(profile.durationValue, profile.durationUnit)} · ${profile.uploadMbps}/${profile.downloadMbps} Mbit/s · `}
+                                {offer.priceOverrideCents === null
+                                  ? "Prix catalogue"
+                                  : "Tarif spécifique au groupe"}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <strong
+                                className={`tabular-nums ${offer.active ? "text-ink" : "text-ink-soft line-through"}`}
+                              >
+                                {money(offer.effectivePriceCents)}
+                              </strong>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-xs font-medium ${offer.active ? "bg-ok-soft text-ok" : "bg-line-soft text-ink-soft"}`}
+                              >
+                                {offer.active ? "En vente" : "En pause"}
+                              </span>
+                              <form action={offerToggleAction}>
+                                <input type="hidden" name="offerId" value={offer.id} />
+                                <input
+                                  type="hidden"
+                                  name="active"
+                                  value={offer.active ? "false" : "true"}
+                                />
+                                <button
+                                  disabled={offerTogglePending}
+                                  className="btn btn-sm btn-outline"
+                                >
+                                  {offer.active ? "Pause" : "Reprendre"}
+                                </button>
+                              </form>
+                              <RoamingManageActions
+                                entity={{
+                                  kind: "offer",
+                                  ...offer,
+                                  name: offer.profileName,
+                                }}
+                              />
+                            </div>
+                          </li>
+                        );
+                      })}
+                      {selectedOffers.length === 0 && (
+                        <li className="py-6 text-sm text-ink-soft">
+                          Ce groupe ne vend encore rien : choisissez un profil
+                          ci-dessous et cliquez sur « Vendre ici ».
+                        </li>
+                      )}
+                    </ul>
+                    <Notice state={offerToggleState} />
+
+                    <div className="mt-6 flex flex-wrap items-end justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-ink">
+                          Profils communs
+                        </h3>
+                        <p className="mt-0.5 text-xs text-ink-soft">
+                          Vitesse, durée et prix catalogue, partagés par tous
+                          vos groupes.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openDrawer("profile")}
+                        className="btn btn-sm btn-outline inline-flex items-center gap-1.5"
+                      >
+                        <Plus aria-hidden="true" className="h-4 w-4" /> Profil
+                      </button>
+                    </div>
+                    <ul className="mt-3 divide-y divide-line-soft border-y border-line-soft">
+                      {profiles.map((profile) => (
+                        <li
+                          key={profile.id}
+                          className="flex flex-wrap items-center justify-between gap-3 py-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-mono text-sm font-semibold text-ink">
+                              {profile.name}
+                            </p>
+                            <p className="mt-0.5 text-xs text-ink-soft">
+                              {duration(profile.durationValue, profile.durationUnit)}{" "}
+                              · {profile.uploadMbps}/{profile.downloadMbps} Mbit/s ·
+                              catalogue {money(profile.defaultPriceCents)}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {selectedOffers.some(
+                              (offer) => offer.profileId === profile.id,
+                            ) ? (
+                              <span className="text-xs text-ink-soft">
+                                Vendu dans ce groupe
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openOfferDrawer(profile.id)}
+                                className="btn btn-sm btn-secondary"
+                              >
+                                Vendre ici
+                              </button>
+                            )}
+                            <RoamingManageActions
+                              entity={{ kind: "profile", ...profile }}
+                            />
+                          </div>
+                        </li>
+                      ))}
+                      {profiles.length === 0 && (
+                        <li className="py-6 text-sm text-ink-soft">
+                          Ajoutez votre premier profil de vitesse et de durée.
+                        </li>
+                      )}
+                    </ul>
+                  </>
+                )}
+
+                {tab === "zones" && (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-sm text-ink-soft">
+                        Les MikroTik qui acceptent les accès de ce groupe.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => openDrawer("zone", selectedGroup.id)}
+                        className="btn btn-sm btn-secondary inline-flex items-center gap-1.5"
+                      >
+                        <Plus aria-hidden="true" className="h-4 w-4" /> Ajouter une zone
+                      </button>
+                    </div>
+              <ul className="mt-3 divide-y divide-line-soft border-y border-line-soft">
                 {selectedGroup.routers.map((zone) => (
                   <li
                     key={zone.id}
@@ -548,210 +697,29 @@ export default function RoamingConsole({
                 </p>
               )}
               <Notice state={zoneDropState} />
-              <div className="mt-5 border-t border-line pt-4">
-                <button
-                  type="button"
-                  onClick={() => setActiveView("catalogue")}
-                  className="btn btn-md btn-secondary"
-                >
-                  Continuer vers les forfaits →
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-      )}
-
-      {activeView === "catalogue" && (
-        <section className={`mt-5 ${panelClass}`}>
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-semibold text-ink">
-                Vos forfaits roaming
-              </h2>
-              <p className="mt-1 text-sm text-ink-soft">
-                Les profils sont communs ; les offres choisissent où et à quel
-                prix ils sont émis.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => openDrawer("profile")}
-                className="btn btn-md btn-outline inline-flex items-center gap-2"
-              >
-                <Plus className="h-4 w-4" /> Profil
-              </button>
-              <button
-                type="button"
-                onClick={() => openDrawer("offer")}
-                className="btn btn-md btn-secondary inline-flex items-center gap-2"
-              >
-                <Plus className="h-4 w-4" /> Offre
-              </button>
-            </div>
-          </div>
-          <div className="mt-6 grid gap-5 xl:grid-cols-[0.88fr_1.12fr]">
-            <div>
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-ink">Profils communs</h3>
-                <Layers3 aria-hidden="true" className="h-4 w-4 text-ink-soft" />
-              </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-                {profiles.map((profile) => (
-                  <article
-                    key={profile.id}
-                    className="rounded-xl border border-line p-4"
-                  >
-                    <div className="flex justify-between gap-3">
-                      <div>
-                        <h4 className="font-mono text-sm font-bold text-ink">
-                          {profile.name}
-                        </h4>
-                        <p className="mt-1 text-xs text-ink-soft">
-                          {duration(
-                            profile.durationValue,
-                            profile.durationUnit,
-                          )}{" "}
-                          · {profile.uploadMbps}M/{profile.downloadMbps}M
-                        </p>
-                      </div>
-                      <strong className="text-sm text-ink">
-                        {money(profile.defaultPriceCents)}
-                      </strong>
-                    </div>
-                    <div className="mt-4 border-t border-line pt-4">
-                      <RoamingManageActions
-                        entity={{ kind: "profile", ...profile }}
-                      />
-                    </div>
-                  </article>
-                ))}
-                {profiles.length === 0 && (
-                  <p className="border border-dashed border-line-soft p-4 text-sm text-ink-soft">
-                    Ajoutez votre premier profil de vitesse et de durée.
-                  </p>
+                  </>
                 )}
-              </div>
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-semibold text-ink">Offres du groupe</h3>
-                  <p className="mt-1 text-xs text-ink-soft">
-                    Tarif catalogue ou ajustement local.
-                  </p>
-                </div>
-                <select
-                  value={selectedGroup?.id ?? ""}
-                  onChange={(event) => setSelectedGroupId(event.target.value)}
-                  className="field w-auto"
-                >
-                  {groupsWithHealth.length === 0 && (
-                    <option value="">Aucun groupe</option>
-                  )}
-                  {groupsWithHealth.map((group) => (
-                    <option key={group.id} value={group.id}>
-                      {group.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="mt-3 divide-y divide-line-soft border-y border-line-soft">
-                {selectedOffers.map((offer) => (
-                  <div
-                    key={offer.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
-                  >
-                    <div>
-                      <p className="font-medium text-ink">
-                        {offer.profileName}
+
+                {tab === "accounts" && (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-sm text-ink-soft">
+                        Comptes nominatifs : un identifiant choisi pour une
+                        personne, valable sur toutes les zones du groupe.
                       </p>
-                      <p className="mt-0.5 text-xs text-ink-soft">
-                        {offer.priceOverrideCents === null
-                          ? "Prix catalogue"
-                          : "Tarif spécifique au groupe"}
-                        {!offer.active && " · en pause"}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <strong
-                        className={
-                          offer.active
-                            ? "text-ink"
-                            : "text-ink-soft line-through"
-                        }
-                      >
-                        {money(offer.effectivePriceCents)}
-                      </strong>
-                      <form action={offerToggleAction}>
-                        <input type="hidden" name="offerId" value={offer.id} />
-                        <input
-                          type="hidden"
-                          name="active"
-                          value={offer.active ? "false" : "true"}
-                        />
+                      {selectedGroup.active && (
                         <button
-                          disabled={offerTogglePending}
-                          className="btn btn-sm btn-outline"
+                          type="button"
+                          onClick={() => {
+                            setUserGroupId(selectedGroup.id);
+                            openDrawer("account");
+                          }}
+                          className="btn btn-sm btn-secondary inline-flex items-center gap-1.5"
                         >
-                          {offer.active ? "Pause" : "Reprendre"}
+                          <UserPlus aria-hidden="true" className="h-4 w-4" /> Nouveau compte
                         </button>
-                      </form>
-                      <RoamingManageActions
-                        entity={{
-                          kind: "offer",
-                          ...offer,
-                          name: offer.profileName,
-                        }}
-                      />
+                      )}
                     </div>
-                  </div>
-                ))}
-                {selectedGroup && selectedOffers.length === 0 && (
-                  <p className="py-5 text-sm text-ink-soft">
-                    Aucune offre pour ce groupe.
-                  </p>
-                )}
-                {!selectedGroup && (
-                  <p className="py-5 text-sm text-ink-soft">
-                    Créez un groupe avant d’y activer une offre.
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-          <Notice state={offerToggleState} />
-          <div className="mt-5 border-t border-line pt-4">
-            <button
-              type="button"
-              onClick={() => setActiveView("accounts")}
-              className="btn btn-md btn-secondary"
-            >
-              Continuer vers les comptes →
-            </button>
-          </div>
-        </section>
-      )}
-
-      {activeView === "accounts" && (
-        <section className={`mt-5 ${panelClass}`}>
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-semibold text-ink">Comptes</h2>
-              <p className="mt-1 text-sm text-ink-soft">
-                Gérez les accès nominatifs sans exposer les mots de passe
-                stockés sur les MikroTik.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => openDrawer("account")}
-              className="btn btn-md btn-secondary inline-flex items-center gap-2"
-            >
-              <UserPlus className="h-4 w-4" /> Nouveau compte
-            </button>
-          </div>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <p className={labelClass}>Comptes existants</p>
             <label className="sr-only" htmlFor="account-search">
@@ -1117,7 +1085,24 @@ export default function RoamingConsole({
             Le SaaS ne conserve pas les mots de passe : ils sont relus à la
             demande sur le MikroTik, qui reste la source de vérité.
           </p>
-        </section>
+                  </>
+                )}
+
+                {tab === "map" && (
+                  <RoamingMap
+                    key={selectedGroup.id}
+                    groups={[selectedGroup]}
+                    devices={namedUsers.flatMap((u) =>
+                      u.device && u.groupId === selectedGroup.id
+                        ? [{ id: u.id, username: u.username, groupId: u.groupId, macAddress: u.device.macAddress, zones: u.device.zones }]
+                        : [],
+                    )}
+                  />
+                )}
+              </div>
+            </section>
+          )}
+        </div>
       )}
 
       {drawer && (
@@ -1207,6 +1192,18 @@ export default function RoamingConsole({
                       ))}
                     </select>
                   </label>
+                  {selectableOffers.length === 0 && (
+                    <p className="mt-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-ink">
+                      Ce groupe ne vend aucune offre pour l’instant.{" "}
+                      <button
+                        type="button"
+                        onClick={() => openOfferDrawer()}
+                        className="font-semibold underline"
+                      >
+                        Activer une offre
+                      </button>
+                    </p>
+                  )}
                   <div className="mt-3 grid gap-3 sm:grid-cols-3">
                     <label className={labelClass}>
                       Quantité
@@ -1469,7 +1466,12 @@ export default function RoamingConsole({
                   </label>
                   <label className={`mt-4 ${labelClass}`}>
                     Profil
-                    <select name="profileId" required className={inputClass}>
+                    <select
+                      name="profileId"
+                      required
+                      defaultValue={offerProfileId}
+                      className={inputClass}
+                    >
                       <option value="">Choisir…</option>
                       {profiles.map((profile) => (
                         <option key={profile.id} value={profile.id}>

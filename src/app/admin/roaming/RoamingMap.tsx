@@ -114,7 +114,9 @@ export default function RoamingMap({ groups, devices }: { groups: MapGroup[]; de
   const groupDevices = devices.filter((d) => d.groupId === selectedId);
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-paper">
+    <div className="overflow-hidden rounded-xl border border-line bg-paper">
+      {/* Un seul groupe (onglet Carte de la console) : pas de sélecteur à une option. */}
+      {groups.length > 1 && (
       <div className="flex flex-wrap gap-1.5 border-b border-line px-4 py-3" role="group" aria-label="Groupe affiché">
         {groups.map((g) => (
           <button
@@ -133,6 +135,7 @@ export default function RoamingMap({ groups, devices }: { groups: MapGroup[]; de
           </button>
         ))}
       </div>
+      )}
       <div className="grid lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="relative">
           {/* z-0 : les panneaux Leaflet montent à z-index 800, au-dessus des tiroirs sinon. */}
