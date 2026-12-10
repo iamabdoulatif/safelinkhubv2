@@ -125,7 +125,7 @@ export async function restartContainer(
       .catch(() => [] as Record<string, string>[]);
     const running = row?.running === "true" || row?.status === "running";
     if (running && stopped) return true;
-    if (running || /stopping/i.test(row?.status ?? "")) continue;
+    if (running || row?.stopping === "true" || /stopping/i.test(row?.status ?? "")) continue;
     stopped = true;
     await client.talk(["/container/start", `=numbers=${id}`], t).catch(() => {});
   }
