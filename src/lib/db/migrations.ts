@@ -527,9 +527,13 @@ alter table routers add column if not exists wifi_ssid text;
   { id: "0045_sessions_valid_from", sql: `
 alter table users add column if not exists sessions_valid_from timestamp;
 `.trim() },
+  // Appareils par code, par routeur et forfait. Miroir : scripts/add-router-devices-per-profile.sql.
+  { id: "0046_router_devices_per_profile", sql: `
+alter table routers add column if not exists devices_per_profile jsonb;
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0046_portal_customers", sql: `
+  { id: "0047_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

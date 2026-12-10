@@ -122,9 +122,15 @@ async function enqueue(
   // « Appareils par code » : toujours relu depuis l'org (pas depuis un snapshot
   // d'auto-setup figé) pour qu'une réinstallation applique la valeur ACTUELLE
   // aux profils vendables. 1 par défaut (anti-partage).
+  const [router] = await db
+    .select({ devices: routers.devicesPerProfile })
+    .from(routers)
+    .where(eq(routers.id, routerId))
+    .limit(1);
   effectiveOpts = {
     ...effectiveOpts,
     devicesPerVoucher: await getOrgDevicesPerVoucher(orgId),
+    routerDevices: router?.devices ?? null,
   };
 
   const [running] = await db
