@@ -6,7 +6,7 @@ import { and, asc, eq, isNull, notInArray, or } from "drizzle-orm";
 import type { AutoSetupHooks, AutoSetupStep } from "./autosetup-steps";
 import { getDb } from "@/lib/db";
 import { routers, organizations, captiveTemplates, packages, bridges } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { denyRouterForSession } from "@/lib/org/member-sites";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
 import { connectToRouter } from "./router-sync";
@@ -2706,7 +2706,7 @@ export async function provisionHotspotStack(
  * router unless the admin explicitly re-runs the full wizard.
  */
 export async function reinstallMikhmonContainer(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();

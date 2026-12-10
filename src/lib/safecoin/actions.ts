@@ -8,7 +8,7 @@ import { sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { completeSafecoinTopupByReference } from "./topup-confirmation";
 import { safecoinLedger, safecoinSettings } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import {
   createPlatformV3Payment,
   getPlatformV3PaymentStatus,
@@ -51,7 +51,7 @@ function paymentOrigin(host: string | null, proto: string | null) {
 export async function startSafecoinTopupPayment(_prevState: unknown, formData: FormData): Promise<
   { paymentUrl: string; pendingAmountScCents: number; status: "pending" } | { error: string }
 > {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
   if (!isGeniusPayCheckoutEnabled()) {
     return { error: "Le paiement Safecoin en ligne n'est pas encore activé." };
@@ -142,6 +142,9 @@ export async function startSafecoinTopupPayment(_prevState: unknown, formData: F
 export async function addSafecoinFundsManually(_prevState: unknown, formData: FormData) {
   const session = await getSession();
   if (!session) return { error: "Non authentifié." };
+  if (!isSuperAdmin(session.role)) {
+    return { error: "Réservé à l'équipe SafeLinkHub." };
+  }
   let amountFcfa: number;
   try {
     amountFcfa = parseSafecoinTopupAmount(String(formData.get("amount") ?? ""));
@@ -232,7 +235,7 @@ async function recomputeSafecoinBalance(orgId: string) {
  * confirmées (recharges/débits) sont protégées pour ne pas fausser le solde.
  */
 export async function deleteSafecoinEntry(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return { error: "Écriture manquante." };
@@ -256,7 +259,7 @@ export async function deleteSafecoinEntry(_prevState: unknown, formData: FormDat
 
 /** Nettoie en lot toutes les écritures en attente/échouées de l'org. */
 export async function cleanupSafecoinEntries() {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
   const rows = await db
@@ -280,6 +283,9 @@ export async function cleanupSafecoinEntries() {
 export async function updateSafecoinEntry(_prevState: unknown, formData: FormData) {
   const session = await getSession();
   if (!session) return { error: "Non authentifié." };
+  if (!isSuperAdmin(session.role)) {
+    return { error: "Réservé à l'équipe SafeLinkHub." };
+  }
   const id = String(formData.get("id") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
   const amountSc = Number(formData.get("amountSc") ?? NaN); // en SC (peut être négatif)

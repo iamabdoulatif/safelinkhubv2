@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerBackups, routerRestoreJobs, routers } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { getSession, requireCapability } from "@/lib/auth/session";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { installTemplateOnRouter } from "@/lib/captive-templates/actions";
 import { installTemplateForOrg } from "@/lib/captive-templates/install-on-router";
@@ -38,7 +38,7 @@ const RESTORE_JOB_STALE_MS = 120_000;
  * ajouter une colonne `kind` si un jour il faut lister les jobs par type.
  */
 export async function startBackupJob(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -123,7 +123,7 @@ export async function restoreBackup(
   dryRun: boolean,
   purgeTarget = false,
 ) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -181,7 +181,7 @@ export async function restoreBackup(
  * scan restent synchrones : ce sont des lectures brèves, bien en deçà des 100 s.
  */
 export async function startRestoreJob(backupId: string, targetRouterId: string, purgeTarget = false) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -418,7 +418,7 @@ async function runRestoreJob(
 
 /** Demande l'arrêt d'une restauration en cours ; effectif au tick suivant du moteur (≤ ~200 tickets). */
 export async function cancelRestoreJob(jobId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
   const db = getDb();
   const [job] = await db
@@ -498,7 +498,7 @@ export async function scanTargetForRestore(backupId: string, targetRouterId: str
 }
 
 export async function deleteBackup(backupId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();

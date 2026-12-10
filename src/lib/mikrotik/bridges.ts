@@ -5,7 +5,7 @@ import { randomUUID } from "crypto";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers, bridges, organizations } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { getSession, requireCapability } from "@/lib/auth/session";
 import { denyRouterForSession } from "@/lib/org/member-sites";
 import { getAppUrl } from "@/lib/net/app-url";
 import { RouterOSClient } from "./client";
@@ -97,7 +97,7 @@ export async function listRouterInterfaces(routerId: string) {
 
 
 export async function saveBridge(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const routerId = String(formData.get("routerId") ?? "");
@@ -248,7 +248,7 @@ export async function saveBridge(_prevState: unknown, formData: FormData) {
 }
 
 export async function testHotspotConfig(bridgeId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();

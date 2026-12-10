@@ -10,7 +10,7 @@ import {
   safecoinLedger,
   safecoinSettings,
 } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { getSession, isSuperAdmin } from "@/lib/auth/session";
 import { isGeniusPayCheckoutEnabled } from "@/lib/payment-gateways/geniuspay";
 import WalletTopupModal from "./WalletTopupModal";
 import {
@@ -216,6 +216,7 @@ export default async function BillingPage({
           <WalletTopupModal
             defaultCountry={currentUser?.country ?? "CI"}
             geniusPayEnabled={isGeniusPayCheckoutEnabled()}
+            canAdjust={isSuperAdmin(session?.role)}
             trigger={<span className={BOUTON_SOLDE}>+ Ajouter des fonds</span>}
           />
         </div>
@@ -249,6 +250,7 @@ export default async function BillingPage({
                 purpose="reseller_pack"
                 defaultCountry={currentUser?.country ?? "CI"}
                 geniusPayEnabled={isGeniusPayCheckoutEnabled()}
+            canAdjust={isSuperAdmin(session?.role)}
                 trigger={
                   <span className={BOUTON_SOLDE}>
                     {reseller.expired ? "Renouveler le pack" : "Régler le pack"}
@@ -278,6 +280,7 @@ export default async function BillingPage({
             paymentMethod: t.paymentMethod,
             dateLabel: formatDateTime(t.createdAt),
           }))}
+          canAdjust={isSuperAdmin(session?.role)}
         />
       </section>
 
@@ -290,6 +293,7 @@ export default async function BillingPage({
         entries={safecoinEntries}
         defaultCountry={currentUser?.country ?? "CI"}
         geniusPayEnabled={isGeniusPayCheckoutEnabled()}
+            canAdjust={isSuperAdmin(session?.role)}
       />
 
       <PricingTable rateFcfaPerSc={rateFcfaPerSc} />

@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from "crypto";
 import { eq, count, isNotNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers, organizations } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { denyRouterForSession } from "@/lib/org/member-sites";
 import { getAppUrl } from "@/lib/net/app-url";
 import { RouterOSClient } from "./client";
@@ -96,7 +96,7 @@ function readLocation(formData: FormData) {
 }
 
 export async function connectRouter(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   // Lier un MikroTik est GRATUIT (plus d'approbation superadmin). La
@@ -167,7 +167,7 @@ export async function connectRouter(_prevState: unknown, formData: FormData) {
  * doit pas pouvoir déplacer la zone d'un autre client.
  */
 export async function updateRouterLocation(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const routerId = String(formData.get("routerId") ?? "").trim();
@@ -232,7 +232,7 @@ export async function refreshFleetStats() {
  * ni au hotspot ni aux forfaits.
  */
 export async function optimizeRouterWifi(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -287,7 +287,7 @@ export async function optimizeRouterWifi(routerId: string) {
  * Voir fixWifiDfs (validé sur RB4011 / RouterOS 7.23).
  */
 export async function fixRouterWifiDfs(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -342,7 +342,7 @@ export async function fixRouterWifiDfs(routerId: string) {
  * RouterBOARD.
  */
 export async function upgradeRouterFirmware(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -407,7 +407,7 @@ export async function upgradeRouterFirmware(routerId: string) {
  * tunnel porte la connexion qui applique le correctif.
  */
 export async function fixRouterMikhmonApiAccess(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -478,7 +478,7 @@ export async function fixRouterApiGroupPolicy(
   routerId: string,
   admin?: { username: string; password: string },
 ) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -555,7 +555,7 @@ export async function fixRouterApiGroupPolicy(
  * l'auto-connexion inter-zones.
  */
 export async function fixRouterMacBoundTickets(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -797,7 +797,7 @@ export async function fixAllRoutersTicketExpiryFormat(): Promise<
  * en clair restent tels quels — c'est par là qu'on dépanne.
  */
 export async function fixRouterPortalTls(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -868,7 +868,7 @@ export async function fixRouterPortalTls(routerId: string) {
  * porteurs d'entrées écrites par un serveur de développement).
  */
 export async function fixRouterWalledGarden(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -929,7 +929,7 @@ export async function fixRouterWalledGarden(routerId: string) {
 }
 
 export async function cleanupRouterServices(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -987,7 +987,7 @@ export async function cleanupRouterServices(routerId: string) {
 }
 
 export async function fixRouterExpirySweep(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -1052,7 +1052,7 @@ export async function fixRouterExpirySweep(routerId: string) {
  * SaaS et les règles du profil se contredisent.
  */
 export async function fixRouterTicketExpiryFormat(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -1202,7 +1202,7 @@ export async function unlockRouterPorts(routerId: string) {
  * Garde le filtrage tls-host/ports intact. Idempotent.
  */
 export async function optimizeRouterThroughput(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -1276,7 +1276,7 @@ export async function optimizeRouterThroughput(routerId: string) {
  * au-delà de ce qu'une action HTTP peut tenir.
  */
 export async function startMikhmonContainer(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -1355,7 +1355,7 @@ export async function startMikhmonContainer(routerId: string) {
 }
 
 export async function repairMikhmonRemoteAccess(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -1389,7 +1389,7 @@ export async function repairMikhmonRemoteAccess(routerId: string) {
 }
 
 export async function repairMikhmonStorage(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -1428,7 +1428,7 @@ export async function repairMikhmonStorage(routerId: string) {
 /** Identifiants d'ouverture de MikHmon posés par SafeLinkHub (hardening.ts).
  * Réservé au propriétaire du routeur et au superadmin. */
 export async function getMikhmonAdminCredentials(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
   const [router] = await db
@@ -1455,7 +1455,7 @@ export async function getMikhmonAdminCredentials(routerId: string) {
 }
 
 export async function reconfigureMikhmonSession(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -1492,7 +1492,7 @@ export async function reconfigureMikhmonSession(routerId: string) {
 
 /** Restaure volontairement le mot de passe MikHmon d'usine pour récupérer un accès perdu. */
 export async function resetMikhmonAdminPassword(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -1587,7 +1587,7 @@ async function probeRouterApiPort(router: typeof routers.$inferSelect) {
  * appel direct à cette action pourrait faire pointer SafeLinkHub n'importe où.
  */
 export async function fixRouterApiPort(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -1678,7 +1678,7 @@ export async function runRouterAudit(routerId: string) {
  * équitable par client (PCQ) sur le hotspot. targetMbps=0 retire le plafond.
  */
 export async function setRouterBandwidthCap(routerId: string, targetMbps: number) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const target = Math.max(0, Math.min(2000, Math.round(Number(targetMbps) || 0)));
 
@@ -1719,7 +1719,7 @@ export async function setRouterBandwidthCap(routerId: string, targetMbps: number
  * tunnel ne porte que le déclenchement + le résultat.
  */
 export async function speedTestRouter(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -1771,7 +1771,7 @@ export async function generateInstallScript(
   _prevState: unknown,
   formData: FormData,
 ) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   // Créer un tunnel d'accès distant est GRATUIT (plus d'approbation superadmin) :
@@ -1808,7 +1808,7 @@ export async function generateInstallScript(
  * raison — plutôt qu'un renommage qui ne tiendrait pas.
  */
 export async function renameRouter(routerId: string, rawName: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   // Une identité RouterOS accepte presque tout ; on borne la longueur et on
@@ -1850,7 +1850,7 @@ export async function renameRouter(routerId: string, rawName: string) {
 }
 
 export async function deleteRouter(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -1976,7 +1976,7 @@ export async function deleteRouter(routerId: string) {
  * what's authoritative on whether it actually cleared.
  */
 export async function resetRouterDevice(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -2070,7 +2070,7 @@ export async function resetRouterDevice(routerId: string) {
  * le signal de réussite, alors qu'un vrai refus (!trap) doit remonter.
  */
 export async function resetRouterConfiguration(routerId: string, mode: ResetMode) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   if (!isResetMode(mode)) return { error: "Mode de réinitialisation inconnu." };
 
@@ -2221,7 +2221,7 @@ export async function checkRouterConnection(routerId: string) {
  * dst-nat 8087 et la règle hotspot manquants. Voir mikhmon-local-access.ts.
  */
 export async function fixRouterMikhmonLocalAccess(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);

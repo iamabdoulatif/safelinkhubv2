@@ -58,7 +58,14 @@ function isDeletable(t: WalletTx) {
   return t.status === "pending" || t.status === "failed";
 }
 
-export default function WalletTransactions({ transactions }: { transactions: WalletTx[] }) {
+export default function WalletTransactions({
+  transactions,
+  canAdjust,
+}: {
+  transactions: WalletTx[];
+  /** Corriger une ligne change le solde : réservé au superadmin. */
+  canAdjust: boolean;
+}) {
   const [editing, setEditing] = useState<WalletTx | null>(null);
   const [pending, startTransition] = useTransition();
   const cleanableCount = transactions.filter(isDeletable).length;
@@ -121,13 +128,15 @@ export default function WalletTransactions({ transactions }: { transactions: Wal
             <p className="mt-1.5 text-ink-soft">{t.dateLabel}</p>
             {t.note && <p className="mt-0.5 break-words text-ink-soft">{t.note}</p>}
             <div className="mt-2 flex gap-3">
-              <button
-                type="button"
-                onClick={() => setEditing(t)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-ink hover:underline"
-              >
-                <Pencil className="h-3.5 w-3.5" /> Modifier
-              </button>
+              {canAdjust && (
+                <button
+                  type="button"
+                  onClick={() => setEditing(t)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-ink hover:underline"
+                >
+                  <Pencil className="h-3.5 w-3.5" /> Modifier
+                </button>
+              )}
               {isDeletable(t) && (
                 <button
                   type="button"
@@ -171,15 +180,17 @@ export default function WalletTransactions({ transactions }: { transactions: Wal
                 <td className="px-3 py-2 text-ink-soft">{t.note ?? "—"}</td>
                 <td className="px-3 py-2">
                   <div className="flex items-center justify-end gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setEditing(t)}
-                      title="Modifier"
-                      aria-label="Modifier"
-                      className="rounded-lg p-1.5 text-ink-soft hover:bg-clay hover:text-ink"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
+                    {canAdjust && (
+                      <button
+                        type="button"
+                        onClick={() => setEditing(t)}
+                        title="Modifier"
+                        aria-label="Modifier"
+                        className="rounded-lg p-1.5 text-ink-soft hover:bg-clay hover:text-ink"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    )}
                     {isDeletable(t) && (
                       <button
                         type="button"

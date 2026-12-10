@@ -23,11 +23,14 @@ type TopupMode = "online" | "manual";
  * recharge, à montant fixe. */
 export default function WalletTopupModal({
   geniusPayEnabled,
+  canAdjust,
   defaultCountry,
   purpose = "topup",
   trigger,
 }: {
   geniusPayEnabled: boolean;
+  /** Dépôt manuel : réservé au superadmin, l'action serveur le refuse aux autres. */
+  canAdjust: boolean;
   defaultCountry: string;
   purpose?: "topup" | "reseller_pack";
   trigger?: React.ReactNode;
@@ -84,7 +87,7 @@ export default function WalletTopupModal({
               </button>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-2 rounded-lg bg-clay p-1" role="tablist" aria-label="Mode de recharge">
+            {canAdjust && <div className="mt-5 grid grid-cols-2 gap-2 rounded-lg bg-clay p-1" role="tablist" aria-label="Mode de recharge">
               <button
                 type="button"
                 role="tab"
@@ -104,12 +107,12 @@ export default function WalletTopupModal({
               >
                 Dépôt manuel
               </button>
-            </div>
+            </div>}
 
             {!geniusPayEnabled && (
               <div className="mt-4 flex items-start gap-2 rounded-lg border border-warn bg-warn-soft px-3 py-2.5 text-xs text-warn">
                 <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <p>Le paiement en ligne n&apos;est pas encore configuré. Utilisez le dépôt manuel après confirmation avec SafeLinkHub.</p>
+                <p>Le paiement en ligne n&apos;est pas encore configuré. Contactez SafeLinkHub pour créditer votre portefeuille.</p>
               </div>
             )}
 
@@ -206,7 +209,7 @@ export default function WalletTopupModal({
                   {onlinePending ? "Ouverture du paiement…" : "Continuer vers Genius Pay"}
                 </button>
               </form>
-            ) : (
+            ) : canAdjust ? (
               <form action={manualAction} className="mt-5 space-y-4">
                 <div className="flex items-start gap-2 rounded-lg border border-line-soft bg-clay px-3 py-2.5 text-xs leading-5 text-ink-soft">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-ok" aria-hidden="true" />
@@ -225,7 +228,7 @@ export default function WalletTopupModal({
                   {manualPending ? "Enregistrement…" : "Enregistrer le dépôt confirmé"}
                 </button>
               </form>
-            )}
+            ) : null}
 
             <div className="mt-5 border-t border-line-soft pt-4">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-soft">Passerelles</p>
