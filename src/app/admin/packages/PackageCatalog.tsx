@@ -195,6 +195,8 @@ export default function PackageCatalog({ zones }: { zones: ZoneCatalogue[] }) {
                           dataCapMb={f.dataCapMb}
                           label={dataCapLabel(f.dataCapMb)}
                         />
+                        {f.appareils !== undefined &&
+                          ` · ${f.appareils} appareil${f.appareils > 1 ? "s" : ""} par code`}
                       </p>
                       {/* Une grille saine coûte de moins en moins cher par jour à
                           mesure que la durée s'allonge. Quand ce n'est pas le cas,

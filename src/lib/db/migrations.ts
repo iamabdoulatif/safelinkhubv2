@@ -527,4 +527,8 @@ alter table routers add column if not exists wifi_ssid text;
   { id: "0045_sessions_valid_from", sql: `
 alter table users add column if not exists sessions_valid_from timestamp;
 `.trim() },
+  // Appareils par code, par routeur et forfait. Miroir : scripts/add-router-devices-per-profile.sql.
+  { id: "0046_router_devices_per_profile", sql: `
+alter table routers add column if not exists devices_per_profile jsonb;
+`.trim() },
 ];

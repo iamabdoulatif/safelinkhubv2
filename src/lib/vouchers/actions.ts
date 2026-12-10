@@ -16,6 +16,8 @@ import {
 } from "@/lib/mikrotik/package-voucher-profile";
 import { ensureVoucherProfileOnRouter } from "@/lib/mikrotik/voucher-profile-provision";
 import { dataCapWords } from "@/lib/mikrotik/voucher-data-cap";
+import { getOrgDevicesPerVoucher } from "@/lib/org/devices-per-voucher";
+import { devicesForProfile } from "@/lib/org/devices-rules";
 import { parseExpiryComment, wallToDate, wallKey, type Wall } from "./reconcile";
 import { batchComment, isBatchComment, ticketPrefix } from "./batch";
 import { durationFromProfileName, durationToMs } from "./expiry";
@@ -119,6 +121,7 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
     pkg.durationUnit,
     pkg.priceCents,
   );
+  const orgDevices = await getOrgDevicesPerVoucher(session.orgId);
   const batchCode = batchComment(note);
 
   // Pour chaque code, l'ensemble des routeurs où il a été RÉELLEMENT créé.
@@ -136,7 +139,12 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
       continue; // on tente les autres routeurs
     }
     try {
-      if (voucherProfile) await ensureVoucherProfileOnRouter(client, voucherProfile);
+      if (voucherProfile) {
+        await ensureVoucherProfileOnRouter(client, {
+          ...voucherProfile,
+          sharedUsers: devicesForProfile(router.devicesPerProfile, profileName, orgDevices),
+        });
+      }
       for (const code of codeList) {
         try {
           const exists = await client
