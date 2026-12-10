@@ -105,6 +105,34 @@ export function buildMikhmonConfigPhp(session: string, v: MikhmonSessionValues):
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * Redémarre un conteneur et attend qu'il tourne. `stop` rend la main tout de
+ * suite mais l'arrêt prend jusqu'à 10 s (php ignore SIGTERM), et un `start`
+ * envoyé entre-temps est PERDU : le conteneur reste arrêté (HOTSPOT-BAMBAWY,
+ * 10/12/2026). On attend donc l'arrêt, puis on relance jusqu'à le voir tourner.
+ */
+export async function restartContainer(
+  client: RouterOSClient,
+  id: string,
+  opts: { timeoutMs?: number; pollMs?: number } = {},
+): Promise<boolean> {
+  const t = opts.timeoutMs ?? 20000;
+  await client.talk(["/container/stop", `=numbers=${id}`], t).catch(() => {});
+  let stopped = false;
+  for (let i = 0; i < 16; i++) {
+    await sleep(opts.pollMs ?? 2500);
+    const [row] = await client
+      .talk(["/container/print", `?.id=${id}`], t)
+      .catch(() => [] as Record<string, string>[]);
+    const running = row?.running === "true" || row?.status === "running";
+    if (running && stopped) return true;
+    if (running || /stopping/i.test(row?.status ?? "")) continue;
+    stopped = true;
+    await client.talk(["/container/start", `=numbers=${id}`], t).catch(() => {});
+  }
+  return false;
+}
+
+/**
  * Écrit la session dans le config.php du conteneur (chemin dérivé du root-dir),
  * puis redémarre le conteneur pour que MikHmon relise le fichier (purge opcache).
  * containerId : .id du conteneur (pour le redémarrage) — optionnel.
@@ -138,11 +166,7 @@ export async function writeMikhmonSession(
   }
 
   // Redémarrage du conteneur pour relire config.php (opcache).
-  if (containerId) {
-    await client.talk(["/container/stop", `=numbers=${containerId}`], t).catch(() => {});
-    await sleep(2500);
-    await client.talk(["/container/start", `=numbers=${containerId}`], t).catch(() => {});
-  }
+  if (containerId) await restartContainer(client, containerId, { timeoutMs: t });
   return { ok: true };
 }
 
@@ -248,7 +272,7 @@ export function buildMikhmonResyncRos(session: string, user: string, pass: strin
     `  :local t ($slhCfgH . $adm . $slhCfg1 . [/ip hotspot profile get [:pick $p 0] name] . $slhCfg2 . [/ip hotspot profile get [:pick $p 0] hotspot-address] . $slhCfg3);`,
     `  :do { /file set $f contents=$t } on-error={ /file add name=$f contents=$t };`,
     `  /container stop [:pick $c 0];`,
-    `  :delay 3s;`,
+    `  :delay 15s;`, // l'arrêt prend jusqu'à 10 s ; un start avant est perdu
     `  /container start [:pick $c 0];`,
     `  :log info "SafeLinkHub resynced the MikHmon session with the new API password";`,
     `}`,

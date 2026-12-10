@@ -1655,7 +1655,7 @@ export async function runRouterAudit(routerId: string) {
     const desactives = await getOrgWalledGardenDisabledHosts(router.orgId).catch(() => []);
     const attendus = walledGardenHosts(appHost, desactives);
     const audit = await auditRouter(client, {
-      mikhmonConfigured: Boolean(router.mikhmonSessionAt),
+      mikhmonConfigured: Boolean(router.mikhmonSessionAt?.getTime()),
       walledGarden: {
         l7: attendus,
         // Les motifs (regex) ne sont pas résolvables : pas d'entrée L3 possible.
