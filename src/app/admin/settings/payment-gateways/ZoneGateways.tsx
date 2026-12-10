@@ -6,8 +6,8 @@ import Button from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { setRoutersPortalGateway } from "@/lib/portal/router-gateway-actions";
 
-type Gateway = "genius_pay" | "saspay";
-const LABEL: Record<Gateway, string> = { genius_pay: "Genius Pay", saspay: "SasPay" };
+type Gateway = "genius_pay" | "saspay" | "sebpay";
+const LABEL: Record<Gateway, string> = { genius_pay: "Genius Pay", saspay: "SasPay", sebpay: "SebPay" };
 
 export type Zone = {
   id: string;
@@ -20,7 +20,7 @@ export type Zone = {
 
 type Filter = "all" | Gateway | "none";
 
-/** Interrupteur à 3 positions Auto / SasPay / Genius : les choix restent
+/** Interrupteur à 4 positions Auto / SasPay / Genius / SebPay : les choix restent
  *  visibles, un toucher suffit. Une passerelle non activée est grisée. */
 function GatewaySwitch({
   label,
@@ -46,12 +46,13 @@ function GatewaySwitch({
     },
     { v: "saspay", text: "SasPay", title: "SasPay", ok: available.includes("saspay") },
     { v: "genius_pay", text: "Genius", title: "Genius Pay", ok: available.includes("genius_pay") },
+    { v: "sebpay", text: "SebPay", title: "SebPay", ok: available.includes("sebpay") },
   ];
   return (
     <div
       role="radiogroup"
       aria-label={label}
-      className={`grid w-full grid-cols-3 overflow-hidden rounded-lg border sm:w-64 ${dark ? "border-white/30" : "border-line"}`}
+      className={`grid w-full grid-cols-4 overflow-hidden rounded-lg border sm:w-80 ${dark ? "border-white/30" : "border-line"}`}
     >
       {opts.map((o) => {
         const on = value === o.v;
@@ -104,7 +105,7 @@ export default function ZoneGateways({
   const [rowSaving, setRowSaving] = useState<string | null>(null);
 
   const counts = useMemo(() => {
-    const c = { all: zones.length, genius_pay: 0, saspay: 0, none: 0 };
+    const c = { all: zones.length, genius_pay: 0, saspay: 0, sebpay: 0, none: 0 };
     for (const z of zones) c[z.effective ?? "none"]++;
     return c;
   }, [zones]);
@@ -176,6 +177,7 @@ export default function ZoneGateways({
     { key: "all", label: "Toutes" },
     { key: "saspay", label: "SasPay" },
     { key: "genius_pay", label: "Genius Pay" },
+    { key: "sebpay", label: "SebPay" },
     ...(counts.none > 0 ? [{ key: "none" as const, label: "Sans passerelle" }] : []),
   ];
 

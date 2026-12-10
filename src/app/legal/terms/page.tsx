@@ -63,7 +63,7 @@ export default function TermsPage() {
       <section>
         <h2>6. Encaissements et retraits</h2>
         <ul>
-          <li>Les paiements de vos clients Wi-Fi transitent par les passerelles que vous avez configurées (GeniusPay, SasPay, PawaPay, Paystack…), selon leurs propres conditions et frais.</li>
+          <li>Les paiements de vos clients Wi-Fi transitent par les passerelles que vous avez configurées (GeniusPay, SasPay, SebPay, PawaPay, Paystack…), selon leurs propres conditions et frais.</li>
           <li>Les retraits de gains exigent la double authentification et peuvent être soumis à vérification, à une vérification d&apos;identité et à un délai de réserve avant exécution, pour protéger vos fonds contre la fraude.</li>
           <li>SafeLinkHub peut suspendre un retrait en cas de soupçon de fraude, le temps de la vérification.</li>
         </ul>

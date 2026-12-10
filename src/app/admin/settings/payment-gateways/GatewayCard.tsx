@@ -12,6 +12,7 @@ const LOGOS: Record<Provider, { src: string; width: number; height: number }> = 
   genius_pay: { src: "/geniuspay.svg", width: 712, height: 205 },
   pawapay: { src: "/pawapay.svg", width: 714, height: 153 },
   saspay: { src: "/saspay.jpeg", width: 409, height: 123 },
+  sebpay: { src: "/sebpay.svg", width: 150, height: 40 },
 };
 
 const LABELS: Record<Provider, string> = {
@@ -19,25 +20,35 @@ const LABELS: Record<Provider, string> = {
   paystack: "Paystack",
   pawapay: "PawaPay",
   saspay: "SasPay",
+  sebpay: "SebPay",
 };
 
 /** Ce que fait vraiment chaque passerelle (Paystack et PawaPay n'ont pas
  *  d'encaissement au portail : retraits seulement). */
-const ROLE: Record<Provider, { portal: boolean; text: string }> = {
+const ROLE: Record<Provider, { portal: boolean; payouts: boolean; text: string }> = {
   genius_pay: {
     portal: true,
+    payouts: true,
     text: "Encaisse au portail : Wave, Orange Money, MTN, Moov, Djamo et carte Visa / Mastercard. Sert aussi aux retraits.",
   },
   saspay: {
     portal: true,
+    payouts: true,
     text: "Encaisse au portail : Wave, MTN et Moov (PIN sur le téléphone), Orange (code #144*82#). Sert aussi aux retraits.",
+  },
+  sebpay: {
+    portal: true,
+    payouts: false,
+    text: "Encaisse au portail : Wave, Orange Money, MTN et Moov. Demandez « l'API directe » dans app.sebpay.africa → API ; sans elle, le client passe par la page de paiement SebPay. Vos gains se retirent depuis app.sebpay.africa.",
   },
   paystack: {
     portal: false,
+    payouts: true,
     text: "N'encaisse pas au portail. Retraits mobile money en GHS et KES seulement (Ghana, Kenya).",
   },
   pawapay: {
     portal: false,
+    payouts: true,
     text: "N'encaisse pas au portail. Retraits mobile money en CI, SN, BF, BJ, CM, GA, CG et RDC.",
   },
 };
@@ -56,7 +67,7 @@ type FieldCopy = {
   keyHint: string;
 };
 
-const PAYOUT_KEY_COPY: Record<Provider, { placeholder: string; hint: string }> = {
+const PAYOUT_KEY_COPY: Record<Exclude<Provider, "sebpay">, { placeholder: string; hint: string }> = {
   genius_pay: {
     placeholder: "pk_payout_… (facultatif)",
     hint: "dash.geniuspay.ci → Payout. Secrète malgré son préfixe pk_. Retraits mobile money et carte Djamo dans 13 pays (CI, SN, BJ, ML, BF, TG, CM, GA, CG, GN, RDC, GH, GM).",
@@ -102,6 +113,15 @@ const FIELDS: Record<Provider, FieldCopy> = {
     keyPlaceholder: "sk_live_…",
     keyHint:
       "La clé secrète de app.saspay.me → Développeur (Authorization: Bearer). Une sk_test_… bascule sur le sandbox. Gardée chiffrée.",
+  },
+  sebpay: {
+    idLabel: "Clé publique",
+    idPlaceholder: "pk_live_…",
+    idIsKey: true,
+    idHint: "La clé publique de app.sebpay.africa → API.",
+    keyLabel: "Clé secrète",
+    keyPlaceholder: "sk_live_…",
+    keyHint: "La clé secrète de app.sebpay.africa → API. Gardée chiffrée.",
   },
   genius_pay: {
     idLabel: "API Key",
@@ -232,7 +252,11 @@ export default function GatewayCard({
   const fields = FIELDS[provider];
   const role = ROLE[provider];
   const genius = provider === "genius_pay";
-  const keys = genius ? [hasApiKey, hasApiKeyV4, hasWebhookSecretV4, hasPayoutKey] : [hasApiKey, hasPayoutKey];
+  const keys = genius
+    ? [hasApiKey, hasApiKeyV4, hasWebhookSecretV4, hasPayoutKey]
+    : provider === "sebpay"
+      ? [Boolean(merchantId), hasApiKey]
+      : [hasApiKey, hasPayoutKey];
   const keysSet = keys.filter(Boolean).length;
 
   // Lien « Réglages » (#passerelle-…) : ouvre la bonne ligne.
@@ -262,7 +286,9 @@ export default function GatewayCard({
             {role.portal ? (
               <>
                 <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-slate-deep">Portail</span>
-                <span className="rounded-full border border-line px-2 py-0.5 text-xs font-bold text-ink">Retraits</span>
+                {role.payouts ? (
+                  <span className="rounded-full border border-line px-2 py-0.5 text-xs font-bold text-ink">Retraits</span>
+                ) : null}
               </>
             ) : (
               <span className="rounded-full border border-line px-2 py-0.5 text-xs font-bold text-ink-soft">Retraits seulement</span>
@@ -361,14 +387,16 @@ export default function GatewayCard({
               </>
             ) : null}
 
-            <Field
-              label="Clé de retrait (payout)"
-              saved={hasPayoutKey}
-              wide={!genius}
-              hint={`${PAYOUT_KEY_COPY[provider].hint} Sert aux retraits (Finances → Solde flottant). ${KEEP}`}
-            >
-              <SecretInput name="payoutKey" label="Clé de retrait" placeholder={hasPayoutKey ? MASK : PAYOUT_KEY_COPY[provider].placeholder} />
-            </Field>
+            {provider === "sebpay" ? null : (
+              <Field
+                label="Clé de retrait (payout)"
+                saved={hasPayoutKey}
+                wide={!genius}
+                hint={`${PAYOUT_KEY_COPY[provider].hint} Sert aux retraits (Finances → Solde flottant). ${KEEP}`}
+              >
+                <SecretInput name="payoutKey" label="Clé de retrait" placeholder={hasPayoutKey ? MASK : PAYOUT_KEY_COPY[provider].placeholder} />
+              </Field>
+            )}
 
             {genius ? (
               <label className="flex items-start gap-2 text-sm text-ink sm:col-span-2">

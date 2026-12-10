@@ -62,7 +62,7 @@ export default function PrivacyPage() {
         <ul>
           <li>hébergement des serveurs et de la base de données (Hostinger) ; DNS et protection contre les attaques (Cloudflare) ;</li>
           <li>envoi des e-mails (Resend) ; envoi des SMS (Wassoya, via votre passerelle) ; WhatsApp (Meta), lorsque ce canal est activé ;</li>
-          <li>passerelles de paiement et de retrait choisies par l&apos;opérateur (par exemple GeniusPay, SasPay/PayDunya, PawaPay, Paystack, CinetPay) et opérateurs Mobile Money ;</li>
+          <li>passerelles de paiement et de retrait choisies par l&apos;opérateur (par exemple GeniusPay, SasPay/PayDunya, SebPay, PawaPay, Paystack, CinetPay) et opérateurs Mobile Money ;</li>
           <li>assistant de discussion (Mistral AI) pour les messages que vous lui adressez ;</li>
           <li>Google, Meta et TikTok, uniquement si vous acceptez les cookies correspondants.</li>
         </ul>

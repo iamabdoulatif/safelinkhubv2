@@ -341,7 +341,7 @@ export const adminEn: AdminDictionary = {
   finance: {
     sales: {
       title: "Sales",
-      description: "Revenue actually collected through the captive portal, all gateways (SasPay, Genius Pay…).",
+      description: "Revenue actually collected through the captive portal, all gateways (SasPay, Genius Pay, SebPay…).",
       totalRevenue: "Total revenue",
       todayRevenue: "Revenue today",
       salesCommission: "Sales / commissions",

@@ -78,6 +78,12 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
     hosts: ["paydunya.com", "payment.paydunya.com", "*.paydunya.com"],
   },
   {
+    group: "SebPay (agrégateur)",
+    description:
+      "Agrégateur CI (Wave, Orange, MTN, Moov). Page de paiement sur app.sebpay.africa, utilisée quand SebPay n'a pas encore autorisé l'API directe. Wave/Orange redirigent ensuite vers leurs propres domaines.",
+    hosts: ["sebpay.africa", "*.sebpay.africa", "sebpay.bj", "*.sebpay.bj"],
+  },
+  {
     group: "PaiementPro",
     description:
       "Passerelle GeniusPay pour Orange, MTN et Moov (Côte d'Ivoire) : page sur www.paiementpro.net. Son formulaire MTN/Moov tourne en jQuery chargé depuis ajax.googleapis.com, cdnjs et code.jquery.com — sans eux il ne réagit pas (MTN bloqué, 13/10/2026).",
