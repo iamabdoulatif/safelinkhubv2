@@ -17,6 +17,8 @@ export function gatewayLabel(provider: string | null | undefined): string {
   switch (provider) {
     case "saspay":
       return "SasPay";
+    case "sebpay":
+      return "SebPay";
     case "cinetpay":
       return "CinetPay";
     case "geniuspay_v4":

@@ -138,15 +138,18 @@ export default async function PortalPayPage({
         orderId={orderId}
         theme={theme}
         phone={order.phone}
-        prefetch={prefetch}
+        // SebPay : rien d'avance (ses collectes peuvent solliciter le téléphone),
+        // sauf Djamo qui reste chez Genius Pay.
+        prefetch={gateway === "sebpay" ? prefetch.filter((m) => m === "djamo") : prefetch}
         djamo={hasV4}
-        card={gateway !== "saspay" || available.has("genius_pay")}
+        card={(gateway !== "saspay" && gateway !== "sebpay") || available.has("genius_pay")}
         operatorsV4={Boolean(
           order.orgId &&
             (hasV4 ||
               // Zone SasPay : MTN/Moov y restent (push direct) → préparés au
               // tap, jamais d'avance (sinon push pour un opérateur non choisi).
-              gateway === "saspay"),
+              gateway === "saspay" ||
+              gateway === "sebpay"),
         )}
       />
     </Shell>

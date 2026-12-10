@@ -350,7 +350,7 @@ export const adminFr = {
   finance: {
     sales: {
       title: "Ventes",
-      description: "Revenu réellement encaissé au portail captif, toutes passerelles (SasPay, Genius Pay…).",
+      description: "Revenu réellement encaissé au portail captif, toutes passerelles (SasPay, Genius Pay, SebPay…).",
       totalRevenue: "Revenu total",
       todayRevenue: "Revenu aujourd’hui",
       salesCommission: "Ventes / Commissions",
