@@ -79,6 +79,23 @@ describe("réinstallation du conteneur MikHmon", () => {
     assert.ok(add?.includes("=root-dir=flash/mikhmon-app"));
   });
 
+  it("démarre le conteneur réinstallé même sans champ « status » (RouterOS 7.20+)", async () => {
+    let added = false;
+    let starts = 0;
+    const client = {
+      async talk([cmd]: string[]) {
+        if (cmd === "/container/add") added = true;
+        // Le premier start part pendant l'extraction : RouterOS l'ignore.
+        if (cmd === "/container/start" && added) starts++;
+        if (cmd !== "/container/print") return [];
+        const running = starts >= 2;
+        return [{ ".id": added ? "*2" : "*1", name: "mikhmon", "root-dir": "flash/mikhmon-app", "remote-image": "img:1", running: String(running), stopped: String(!running) }];
+      },
+    };
+    const result = await migrateMikhmonToFlash(client as never, { force: true, pollMs: 1 });
+    assert.equal(result.status, "migrated");
+  });
+
   it("dit clairement qu'il n'y a rien à réinstaller", async () => {
     const client = { async talk() { return [] as Record<string, string>[]; } };
     const result = await migrateMikhmonToFlash(client as never, { force: true, pollMs: 1 });

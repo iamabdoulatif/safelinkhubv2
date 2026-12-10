@@ -202,7 +202,8 @@ export async function migrateMikhmonToFlash(
       running = true;
       break;
     }
-    if (nc && /stopped|extracted/i.test(String(nc.status ?? "")) && nc[".id"]) {
+    // RouterOS 7.20+ n'a plus de « status » mais un indicateur « stopped ».
+    if (nc?.[".id"] && (nc.stopped === "true" || /stopped|extracted/i.test(String(nc.status ?? "")))) {
       await client.talk(["/container/start", `=numbers=${nc[".id"]}`], t).catch(() => {});
     }
   }

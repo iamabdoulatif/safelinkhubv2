@@ -125,12 +125,15 @@ export async function restartContainer(
       .catch(() => [] as Record<string, string>[]);
     const running = row?.running === "true" || row?.status === "running";
     if (running && stopped) return true;
-    if (running || /stopping/i.test(row?.status ?? "")) continue;
+    if (running || row?.stopping === "true" || /stopping/i.test(row?.status ?? "")) continue;
     stopped = true;
     await client.talk(["/container/start", `=numbers=${id}`], t).catch(() => {});
   }
   return false;
 }
+
+/** URL injoignable exprès : seul l'effet de bord de /tool/fetch compte (cf. writeMikhmonSession). */
+const FETCH_AMORCE = "http://127.0.0.1:1/";
 
 /**
  * Écrit la session dans le config.php du conteneur (chemin dérivé du root-dir),
@@ -148,6 +151,14 @@ export async function writeMikhmonSession(
   const t = opts.timeoutMs ?? 20000;
   const path = `${containerRootDir}/src/src/include/config.php`;
   const content = buildMikhmonConfigPhp(session, values);
+
+  // RouterOS 7.20 : dans un conteneur neuf, un /file/add direct crée les dossiers
+  // avec des droits que le conteneur n'a pas → « chdir: Permission denied », il ne
+  // redémarre plus jamais. Un /tool/fetch vers ce dossier — raté exprès (port 1),
+  // il ne laisse aucun fichier — les crée correctement. Vérifié sur CHR 7.20.8.
+  await client
+    .talk(["/tool/fetch", `=url=${FETCH_AMORCE}`, `=dst-path=${path.replace("config.php", ".slh")}`], t)
+    .catch(() => {});
 
   // /file/add crée le fichier dans la couche modifiable du conteneur (override
   // du config.php de l'image). S'il est déjà listé → /file/set.
@@ -270,7 +281,8 @@ export function buildMikhmonResyncRos(session: string, user: string, pass: strin
     `    :if ([:typeof $j] = "num") do={ :set adm [:pick $cur $i ($j + 1)] };`,
     `  };`,
     `  :local t ($slhCfgH . $adm . $slhCfg1 . [/ip hotspot profile get [:pick $p 0] name] . $slhCfg2 . [/ip hotspot profile get [:pick $p 0] hotspot-address] . $slhCfg3);`,
-    `  :do { /file set $f contents=$t } on-error={ /file add name=$f contents=$t };`,
+    // Amorce avant /file add : cf. writeMikhmonSession (droits sur RouterOS 7.20).
+    `  :do { /file set $f contents=$t } on-error={ :do { /tool fetch url="${FETCH_AMORCE}" dst-path=($rd . "/src/src/include/.slh") } on-error={}; /file add name=$f contents=$t };`,
     `  /container stop [:pick $c 0];`,
     `  :delay 15s;`, // l'arrêt prend jusqu'à 10 s ; un start avant est perdu
     `  /container start [:pick $c 0];`,

@@ -6,6 +6,7 @@ import {
   escapeRosLiteral,
   mikhmonLegacyEncrypt,
   restartContainer,
+  writeMikhmonSession,
 } from "./mikhmon-session";
 
 /* Ce que le routeur lira une fois les morceaux recollés : on rejoue ici le
@@ -114,5 +115,28 @@ describe("restartContainer", () => {
     };
     assert.equal(await restartContainer(client as never, "*1", { pollMs: 1 }), true);
     assert.equal(starts, 3);
+  });
+});
+
+describe("writeMikhmonSession", () => {
+  it("prépare le dossier avant d'écrire, même si le fetch échoue (RouterOS 7.20)", async () => {
+    const calls: string[][] = [];
+    const client = {
+      async talk(words: string[]) {
+        calls.push(words);
+        if (words[0] === "/tool/fetch") throw new Error("connection refused");
+        return [];
+      },
+    };
+    const r = await writeMikhmonSession(
+      client as never,
+      "flash/mikhmon-app",
+      "SafeLinkHub",
+      { ip: "11.11.11.1", user: "u", pass: "p", hotspot: "H", dns: "d", currency: "fcfa", autoload: 10, iface: 1, infolp: "", idle: "disable", livereport: "enable" },
+      undefined,
+    );
+    assert.deepEqual(r, { ok: true });
+    assert.deepEqual(calls.map((c) => c[0]), ["/tool/fetch", "/file/add"]);
+    assert.ok(calls[0].includes("=dst-path=flash/mikhmon-app/src/src/include/.slh"));
   });
 });
