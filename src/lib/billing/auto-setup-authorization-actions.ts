@@ -10,7 +10,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { getDb } from "@/lib/db";
 import { routers, autoSetupAuthorizations, safecoinSettings } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { createGeniusPayment, isGeniusPayCheckoutEnabled } from "@/lib/payment-gateways/geniuspay";
 import { getUserGeniusCustomer } from "@/lib/payment-gateways/customer";
@@ -200,7 +200,7 @@ export async function getAutoSetupGateConfigPublic(): Promise<{
 export async function startAutoSetupPayment(formData: FormData): Promise<
   { paymentUrl: string } | { error: string }
 > {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
 
   const routerId = String(formData.get("routerId") ?? "");
@@ -313,7 +313,7 @@ export async function getAutoSetupBalancesPublic(): Promise<{
 export async function payAutoSetupFromBalance(formData: FormData): Promise<
   { success: true; source: "wallet" | "safecoin" } | { error: string }
 > {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
 
   const routerId = String(formData.get("routerId") ?? "");

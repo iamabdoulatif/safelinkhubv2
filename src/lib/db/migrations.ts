@@ -523,4 +523,8 @@ create index if not exists vouchers_org_batch_idx on vouchers (org_id, batch_cod
   { id: "0044_router_wifi_ssid", sql: `
 alter table routers add column if not exists wifi_ssid text;
 `.trim() },
+  // Sessions révocables. Miroir : scripts/add-sessions-valid-from.sql.
+  { id: "0045_sessions_valid_from", sql: `
+alter table users add column if not exists sessions_valid_from timestamp;
+`.trim() },
 ];

@@ -74,7 +74,7 @@ export async function listCaptiveTemplates() {
 }
 
 export async function createCaptiveTemplate(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const input = readInput(formData);
@@ -278,7 +278,7 @@ export async function updateCaptiveTemplate(
   _prevState: unknown,
   formData: FormData,
 ) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -333,7 +333,7 @@ export async function updatePackageTemplateBranding(
     accountLoginTitle?: string | null;
   },
 ) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -474,7 +474,7 @@ export async function getRouterPortalBranding(routerId: string): Promise<{
 }
 
 export async function duplicateCaptiveTemplate(templateId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -516,7 +516,7 @@ export async function duplicateCaptiveTemplate(templateId: string) {
 }
 
 export async function setDefaultCaptiveTemplate(templateId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -543,7 +543,7 @@ export async function setDefaultCaptiveTemplate(templateId: string) {
 }
 
 export async function deleteCaptiveTemplate(templateId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -598,7 +598,7 @@ export async function deleteCaptiveTemplate(templateId: string) {
  * (restauration, self-heal, superadmin) appellent installTemplateForOrg.
  */
 export async function installTemplateOnRouter(routerId: string, templateId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
   return installTemplateForOrg(routerId, templateId, session.orgId);
 }
@@ -619,7 +619,7 @@ export async function installTemplateOnRouter(routerId: string, templateId: stri
  * dans le vide.
  */
 export async function reposerPortailRouteur(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -654,7 +654,7 @@ export async function reposerPortailRouteur(routerId: string) {
 }
 
 export async function assignTemplateToBridge(bridgeId: string, templateId: string | null) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();

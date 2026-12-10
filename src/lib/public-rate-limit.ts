@@ -22,6 +22,7 @@ const PUBLIC_SUBMISSION_MAX_ATTEMPTS: Record<PublicSubmissionBucket, number> = {
   portal_order: 150,
   portal_payment: 400,
   portal_sms: 30,
+  auth_email: 10,
 };
 const PUBLIC_SUBMISSION_PRUNE_AFTER_HOURS = 24;
 
@@ -32,7 +33,8 @@ export type PublicSubmissionBucket =
   | "chat"
   | "portal_order"
   | "portal_payment"
-  | "portal_sms";
+  | "portal_sms"
+  | "auth_email";
 
 type PublicSubmissionRateLimitResult =
   | { allowed: true }
