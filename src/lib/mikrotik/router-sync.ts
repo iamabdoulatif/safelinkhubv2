@@ -23,6 +23,7 @@ import { RouterOSClient } from "./client";
 import { ensureMikhmonTunnelAccess } from "./mikhmon-tunnel-access";
 import { ensureMikhmonLocalAccess } from "./mikhmon-local-access";
 import { repairBrokenMikhmonContainer } from "./mikhmon-flash";
+import { SESSION_A_REPOSER } from "./mikhmon-session-repost";
 import { ensureSshTunnelAccess } from "./ssh-tunnel-access";
 import { isWebAccessService } from "./remote-access-host";
 import { shouldRepairRouterMikhmon } from "./mikhmon-online-access";
@@ -38,6 +39,9 @@ type RouterRow = typeof routers.$inferSelect;
 // de plus) ; colonne horodatée si l'app tourne un jour sur plusieurs instances.
 const SSID_READ_EVERY_MS = 60 * 60 * 1000;
 const ssidReadAt = new Map<string, number>();
+/** Re-création automatique d'un conteneur MikHmon cassé : au plus une par demi-heure. */
+const MIKHMON_RECREATE_EVERY_MS = 30 * 60 * 1000;
+const mikhmonRecreatedAt = new Map<string, number>();
 
 /**
  * A RouterOS API refresh includes several stats calls and may fail while the
@@ -301,7 +305,17 @@ export async function syncRouterStats(
         // laisse l'accès distant muet. Le constater à chaque synchronisation
         // sans rien faire, c'est attendre qu'un exploitant tombe sur le bon
         // bouton — ce qui n'arrive pas.
-        const repair = await repairBrokenMikhmonContainer(client);
+        const repair = await repairBrokenMikhmonContainer(
+          client,
+          undefined,
+          Date.now() - (mikhmonRecreatedAt.get(routerId) ?? 0) > MIKHMON_RECREATE_EVERY_MS,
+        );
+        if (repair.recreated) {
+          // Un conteneur neuf n'a plus de session : reposée dès qu'il tourne
+          // (reconcileMikhmonAutoUpdate, plus bas).
+          mikhmonRecreatedAt.set(routerId, Date.now());
+          await db.update(routers).set({ mikhmonSessionAt: SESSION_A_REPOSER }).where(eq(routers.id, routerId));
+        }
         if (repair.repaired) {
           console.warn("[mikhmon:auto-repair]", { router: router.name, reason: repair.reason });
         }

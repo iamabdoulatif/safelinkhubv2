@@ -31,7 +31,8 @@ import { routers } from "@/lib/db/schema";
 import { getAppUrl } from "@/lib/net/app-url";
 import type { RouterOSClient } from "./client";
 import { migrateMikhmonToFlash, readdMikhmonContainer, MIKHMON_DOCKERHUB_IMAGE } from "./mikhmon-flash";
-import { repostMikhmonSession } from "./mikhmon-session-repost";
+import { restartContainer } from "./mikhmon-session";
+import { SESSION_A_REPOSER, repostMikhmonSession } from "./mikhmon-session-repost";
 
 type Sentence = Record<string, string>;
 
@@ -248,40 +249,6 @@ export async function ensureMikhmonCodeFiles(
 
 /* ═══════════════════════ Mécanisme 2 : mise à jour image ════════════════ */
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** Attend que le conteneur soit RÉELLEMENT arrêté (le stop est asynchrone, et
- * `/container remove` refuse tant qu'il n'est pas « stopped »). `running` passe
- * à faux dès l'état « stopping » : c'est ce qui a fait échouer le remove sur
- * GUEASSO-HSPT le 2026-11-21. On exige donc le statut « stopped » quand RouterOS
- * le donne. */
-async function waitStopped(client: RouterOSClient, id: string, maxMs = 60000, pollMs = 3000): Promise<boolean> {
-  const until = Date.now() + maxMs;
-  while (Date.now() < until) {
-    await sleep(pollMs);
-    const rows = await client.talk(["/container/print", `?.id=${id}`]).catch(() => [] as Sentence[]);
-    const r = rows[0];
-    if (!r) return true;
-    const status = String(r.status ?? "");
-    if (status ? status === "stopped" : r.running !== "true") return true;
-  }
-  return false;
-}
-
-/** Attend que le conteneur tourne, en relançant `start` (inoffensif tant que
- * l'image s'extrait encore). */
-async function waitRunning(client: RouterOSClient, maxMs = 180000, pollMs = 10000): Promise<boolean> {
-  if (maxMs <= 0) return (await findMikhmonContainer(client).catch(() => null))?.running ?? false;
-  const until = Date.now() + maxMs;
-  while (Date.now() < until) {
-    const c = await findMikhmonContainer(client).catch(() => null);
-    if (c?.running) return true;
-    if (c?.id) await client.talk(["/container/start", `=numbers=${c.id}`]).catch(() => {});
-    await sleep(pollMs);
-  }
-  return false;
-}
-
 /**
  * Redémarre le conteneur MikHmon (stop/start) pour qu'il SERVE les fichiers
  * d'habillage NEUFS déposés. Un fichier qui n'existait pas dans l'image (ex.
@@ -294,10 +261,7 @@ async function waitRunning(client: RouterOSClient, maxMs = 180000, pollMs = 1000
 export async function restartMikhmonContainer(client: RouterOSClient): Promise<boolean> {
   const c = await findMikhmonContainer(client);
   if (!c?.id) return false;
-  await client.talk(["/container/stop", `=numbers=${c.id}`]).catch(() => {});
-  await waitStopped(client, c.id, 20000, 2000);
-  await client.talk(["/container/start", `=numbers=${c.id}`]).catch(() => {});
-  return waitRunning(client, 45000, 5000);
+  return restartContainer(client, c.id);
 }
 
 /**
@@ -429,9 +393,11 @@ export async function reconcileMikhmonAutoUpdate(client: RouterOSClient, routerI
   try {
     const [r] = await getDb().select().from(routers).where(eq(routers.id, routerId)).limit(1);
     const sfFamily = isSfFamilyImage;
-    if (r && r.mikhmonSessionAt === null && sfFamily(r.mikhmonImage)) {
+    // Recréé par la réparation automatique : quelle que soit l'édition.
+    const recreated = r?.mikhmonSessionAt?.getTime() === SESSION_A_REPOSER.getTime();
+    if (r && (recreated || (r.mikhmonSessionAt === null && sfFamily(r.mikhmonImage)))) {
       const c = await findMikhmonContainer(client);
-      if (c?.running && sfFamily(c.remoteImage)) {
+      if (c?.running && (recreated || sfFamily(c.remoteImage))) {
         const res = await repostMikhmonSession(client, r);
         if (!res.ok) console.error(JSON.stringify({ level: "warn", msg: "mikhmon session repost failed", routerId, error: res.error }));
       }

@@ -5,6 +5,7 @@ import {
   buildMikhmonResyncRos,
   escapeRosLiteral,
   mikhmonLegacyEncrypt,
+  restartContainer,
 } from "./mikhmon-session";
 
 /* Ce que le routeur lira une fois les morceaux recollés : on rejoue ici le
@@ -77,5 +78,41 @@ describe("bloc RouterOS de resynchronisation MikHmon", () => {
 
   it("échappe dans le bon ordre — l'antislash d'abord", () => {
     assert.equal(escapeRosLiteral('a\\b"c$d\ne'), 'a\\\\b\\"c\\$d\\ne');
+  });
+});
+
+describe("restartContainer", () => {
+  it("relance un conteneur lent à s'arrêter : un start envoyé trop tôt est perdu", async () => {
+    // RouterOS met jusqu'à 10 s à arrêter php ; pendant ce temps il reste
+    // « running » et ignore start.
+    let stopping = 0;
+    let running = true;
+    const client = {
+      async talk([cmd]: string[]) {
+        if (cmd === "/container/stop") stopping = 4;
+        if (cmd === "/container/start" && stopping === 0) running = true;
+        if (cmd === "/container/print") {
+          if (stopping > 0 && --stopping === 0) running = false;
+          return [{ ".id": "*1", running: String(running) }];
+        }
+        return [];
+      },
+    };
+    assert.equal(await restartContainer(client as never, "*1", { pollMs: 1 }), true);
+    assert.equal(running, true);
+  });
+
+  it("insiste si le conteneur annonce « arrêté » avant de l'être vraiment", async () => {
+    let starts = 0;
+    let running = true;
+    const client = {
+      async talk([cmd]: string[]) {
+        if (cmd === "/container/stop") running = false;
+        if (cmd === "/container/start" && ++starts === 3) running = true;
+        return cmd === "/container/print" ? [{ ".id": "*1", running: String(running) }] : [];
+      },
+    };
+    assert.equal(await restartContainer(client as never, "*1", { pollMs: 1 }), true);
+    assert.equal(starts, 3);
   });
 });

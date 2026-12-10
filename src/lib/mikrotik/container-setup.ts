@@ -27,6 +27,7 @@ import {
 import { ROUTER_SETUP_PROFILE } from "./router-setup-profile";
 import { scenarioLabel, type DeploymentScenario } from "./device-catalog";
 import { writeMikhmonSession } from "./mikhmon-session";
+import { SESSION_A_REPOSER } from "./mikhmon-session-repost";
 import { getOrCreateMikhmonAdminPassword } from "./mikhmon-admin-password";
 import { uploadCaptiveTemplatePackage } from "./captive-template-upload";
 import { ensureWalledGarden } from "./walled-garden";
@@ -759,7 +760,7 @@ async function provisionDockerStack(
         "=name=MIKHMON_WATCHDOG",
         "=start-time=startup",
         "=interval=00:02:00",
-        `=on-event=:local mk [/container/find where name="${CONTAINER_NAME}"]; :if ([:len $mk]>0) do={ :do { /tool/fetch url="http://${VETH_ADDRESS.split("/")[0]}/admin.php?id=login" output=user as-value } on-error={ :do { /container/stop number=$mk } on-error={}; :delay 5s; :do { /container/start number=$mk } on-error={ :do { /container/start $mk } on-error={} }; :log warning "MIKHMON_WATCHDOG: MikHmon injoignable, conteneur redemarre" } }`,
+        `=on-event=:local mk [/container/find where name="${CONTAINER_NAME}"]; :if ([:len $mk]>0) do={ :do { /tool/fetch url="http://${VETH_ADDRESS.split("/")[0]}/admin.php?id=login" output=user as-value } on-error={ :do { /container/stop number=$mk } on-error={}; :delay 15s; :do { /container/start number=$mk } on-error={ :do { /container/start $mk } on-error={} }; :log warning "MIKHMON_WATCHDOG: MikHmon injoignable, conteneur redemarre" } }`,
         "=policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon",
         "=comment=Surveille MikHmon (HTTP) et le redemarre s'il ne repond plus",
       ],
@@ -2785,6 +2786,7 @@ export async function reinstallMikhmonContainer(routerId: string) {
             `Disques vus : ${inventory}. ${hint}`,
         };
       }
+      await db.update(routers).set({ mikhmonSessionAt: SESSION_A_REPOSER }).where(eq(routers.id, routerId));
       return {
         success: true,
         summary:
@@ -2795,6 +2797,8 @@ export async function reinstallMikhmonContainer(routerId: string) {
     }
 
     if (result.status === "failed") return { error: result.message };
+    // Un conteneur neuf n'a plus de session : reposée dès qu'il tourne.
+    await db.update(routers).set({ mikhmonSessionAt: SESSION_A_REPOSER }).where(eq(routers.id, routerId));
     return { success: true, summary: result.message };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Le routeur a refusé l'opération." };
