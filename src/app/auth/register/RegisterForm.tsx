@@ -22,6 +22,7 @@ import {
   RESELLER_SETUP_FEE_CENTS,
 } from "@/lib/billing/reseller";
 import { generateStrongPasswordExample } from "@/lib/auth/password-strength";
+import Turnstile from "@/components/auth/Turnstile";
 import PasswordStrengthMeter from "@/components/PasswordStrengthMeter";
 import { fieldClass, labelClass, buttonClass, errorClass } from "@/components/auth/form-classes";
 import type { Locale } from "@/lib/i18n/config";
@@ -39,6 +40,7 @@ export default function RegisterForm({
   t,
   referralCode = "",
   referrerName = null,
+  siteKey,
 }: {
   locale: Locale;
   t: AuthDictionary["register"];
@@ -46,8 +48,11 @@ export default function RegisterForm({
   referralCode?: string;
   /** Nom du parrain si le code correspond à une org, sinon null. */
   referrerName?: string | null;
+  /** Clé publique Turnstile, null = contrôle anti-robot inactif. */
+  siteKey: string | null;
 }) {
   const [state, formAction, pending] = useActionState(register, undefined);
+  const [verified, setVerified] = useState(false);
   const [dialCode, setDialCode] = useState(COUNTRIES[0].dialCode);
   const [whatsappSame, setWhatsappSame] = useState(true);
   const [telegramSame, setTelegramSame] = useState(true);
@@ -341,9 +346,13 @@ export default function RegisterForm({
         )}
       </div>
 
+      {siteKey && (
+        <Turnstile siteKey={siteKey} action="signup" locale={locale} attempt={state} onVerified={setVerified} />
+      )}
+
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || (siteKey !== null && !verified)}
         className={buttonClass}
       >
         {pending ? t.pending : t.submit}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Mail, Lock, AlertCircle, ShieldCheck } from "lucide-react";
 import { login, verifyMfaLogin } from "@/lib/auth/actions";
+import Turnstile from "@/components/auth/Turnstile";
 import ResendActivationForm from "@/components/auth/ResendActivationForm";
 import { fieldClass, buttonClass, noticeClass, errorClass } from "@/components/auth/form-classes";
 import type { Locale } from "@/lib/i18n/config";
@@ -61,15 +62,19 @@ export default function LoginForm({
   locale,
   t,
   resend,
+  siteKey,
 }: {
   locale: Locale;
   t: AuthDictionary["login"];
   resend: AuthDictionary["resend"];
+  /** Clé publique Turnstile, null = contrôle anti-robot inactif. */
+  siteKey: string | null;
 }) {
   const searchParams = useSearchParams();
   const callback = searchParams.get("callback") ?? "/admin";
   const [state, formAction, pending] = useActionState(login, undefined);
   const [email, setEmail] = useState("");
+  const [verified, setVerified] = useState(false);
 
   if (state?.mfaRequired) {
     return <MfaStep locale={locale} t={t} />;
@@ -142,9 +147,13 @@ export default function LoginForm({
         </div>
       </div>
 
+      {siteKey && (
+        <Turnstile siteKey={siteKey} action="login" locale={locale} attempt={state} onVerified={setVerified} />
+      )}
+
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || (siteKey !== null && !verified)}
         className={buttonClass}
       >
         {pending ? t.pending : t.submit}
