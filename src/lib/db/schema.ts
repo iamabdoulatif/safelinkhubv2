@@ -13,6 +13,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { ContentCategoryKey } from "@/lib/mikrotik/content-filter";
+import type { RouterDevices } from "@/lib/org/devices-rules";
 
 export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -409,6 +410,10 @@ export const routers = pgTable("routers", {
   // "sebpay", null = automatique (SasPay si activé, sinon GeniusPay, sinon SebPay). Voir
   // lib/portal/router-gateway.ts.
   portalGateway: text("portal_gateway"),
+  // « Appareils par code » propre à CE routeur : profil hotspot → nombre, « * » =
+  // tous ses forfaits. null = il suit organizations.devicesPerVoucher. Voir
+  // lib/org/devices-rules.ts.
+  devicesPerProfile: jsonb("devices_per_profile").$type<RouterDevices>(),
 });
 
 // Verrou anti-abus de l'auto-setup : le numéro de série RouterOS d'un MikroTik

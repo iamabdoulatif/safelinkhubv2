@@ -29,6 +29,8 @@ export type ForfaitBrut = {
   downloadMbps: number | null;
   /** Plafond de volume du ticket, en Mo. null = illimité. */
   dataCapMb: number | null;
+  /** Téléphones acceptés en même temps par code, pour cet affichage. */
+  appareils?: number;
   active: boolean;
   routerId: string | null;
   routerName: string | null;

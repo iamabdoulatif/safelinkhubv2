@@ -1,13 +1,15 @@
 "use server";
 
 // Réglage « Appareils par code » (organizations.devicesPerVoucher) : le fixer,
-// et le POUSSER sur le parc (shared-users des profils vendables de chaque
-// routeur en ligne). Cf. [[mikhmon-shared-users-profile-lever]].
-import { eq } from "drizzle-orm";
+// et le POUSSER sur le parc, un routeur ou un forfait (shared-users des profils
+// vendables des routeurs en ligne). Cf. [[mikhmon-shared-users-profile-lever]].
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { requireCapability } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { organizations, routers } from "@/lib/db/schema";
+import { organizations, packages, routers } from "@/lib/db/schema";
+import { scopeRoutersClause } from "@/lib/org/member-sites";
+import { forfaitProfiles } from "@/lib/mikrotik/package-voucher-profile";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import {
   clampDevicesPerVoucher,
@@ -42,34 +44,83 @@ export type ApplyFleetResult =
     };
 
 /**
- * Pousse la valeur courante sur TOUS les routeurs en ligne de l'org : set
- * shared-users sur chaque profil vendable (hors système / voie de paiement /
- * illimité). En parallèle, borné par routeur, best-effort — un routeur
- * injoignable est rapporté sans bloquer les autres.
+ * Applique `value` appareils par code : à tout le parc, à un routeur, à un
+ * forfait, ou à un forfait d'un routeur. Enregistre (pour l'auto-setup et les
+ * profils créés à la vente) puis pose shared-users sur les routeurs joignables.
+ * Le dernier réglage appliqué l'emporte : tout le parc efface les réglages
+ * particuliers, un routeur entier efface ceux de ses forfaits.
  * ponytail: synchrone ; passer en job (routerRestoreJobs) si un jour un parc
  * dépasse la fenêtre Cloudflare ~100 s (ici ≤ quelques dizaines de routeurs).
  */
-export async function applyDevicesPerVoucherToFleet(): Promise<ApplyFleetResult> {
+export async function applyDevicesPerVoucher(target: {
+  value: number;
+  routerId?: string;
+  forfait?: string;
+}): Promise<ApplyFleetResult> {
   const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
+  const n = clampDevicesPerVoucher(target.value);
+  const { routerId, forfait } = target;
   const db = getDb();
 
-  const [org] = await db
-    .select({ n: organizations.devicesPerVoucher })
-    .from(organizations)
-    .where(eq(organizations.id, session.orgId))
-    .limit(1);
-  const n = clampDevicesPerVoucher(org?.n);
-
-  const rows = await db
+  let rows = await db
     .select()
     .from(routers)
-    .where(eq(routers.orgId, session.orgId));
+    .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)));
+  if (routerId) rows = rows.filter((r) => r.id === routerId);
+
+  // Profils visés sur chaque routeur quand un forfait précis est choisi. Un
+  // routeur sans forfait à lui vend les forfaits globaux (routerId null).
+  const profilesOf = new Map<string, string[]>();
+  if (forfait) {
+    const orgPackages = await db
+      .select({
+        name: packages.name,
+        durationValue: packages.durationValue,
+        durationUnit: packages.durationUnit,
+        routerId: packages.routerId,
+      })
+      .from(packages)
+      .where(eq(packages.orgId, session.orgId));
+    rows = rows.filter((r) => {
+      const own = orgPackages.filter((p) => p.routerId === r.id);
+      const list = own.length > 0 ? own : orgPackages.filter((p) => p.routerId === null);
+      const names = forfaitProfiles(forfait, list);
+      profilesOf.set(r.id, names);
+      return names.length > 0;
+    });
+  }
+  if (rows.length === 0) {
+    return { error: forfait ? "Forfait introuvable sur ce routeur." : "Routeur introuvable." };
+  }
+
+  if (!routerId && !forfait) {
+    await db
+      .update(organizations)
+      .set({ devicesPerVoucher: n })
+      .where(eq(organizations.id, session.orgId));
+  }
+  await Promise.all(
+    rows.map((r) => {
+      const devicesPerProfile = forfait
+        ? {
+            ...r.devicesPerProfile,
+            ...Object.fromEntries((profilesOf.get(r.id) ?? []).map((name) => [name, n])),
+          }
+        : routerId
+          ? { "*": n }
+          : null;
+      return db.update(routers).set({ devicesPerProfile }).where(eq(routers.id, r.id));
+    }),
+  );
+  revalidatePath("/admin/packages");
+
   const online = rows.filter((r) => r.status === "online");
   const offline = rows.length - online.length;
 
   const settled = await Promise.allSettled(
     online.map(async (router) => {
+      const only = profilesOf.get(router.id);
       const client = await connectToRouter(router, 12000);
       try {
         const profiles = await client.talk(
@@ -81,6 +132,7 @@ export async function applyDevicesPerVoucherToFleet(): Promise<ApplyFleetResult>
           const name = p.name;
           const id = p[".id"];
           if (!name || !id || !profileTakesDevicesPerVoucher(name)) continue;
+          if (only && !only.includes(name)) continue;
           await client.talk(
             ["/ip/hotspot/user/profile/set", `=numbers=${id}`, `=shared-users=${n}`],
             12000,

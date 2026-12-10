@@ -7,6 +7,7 @@ import CreatePackageModal from "./CreatePackageModal";
 import PackageCatalog from "./PackageCatalog";
 import DevicesPerVoucherCard from "./DevicesPerVoucherCard";
 import { getOrgDevicesPerVoucher } from "@/lib/org/devices-per-voucher";
+import { devicesForProfile } from "@/lib/org/devices-rules";
 import { grouperForfaits } from "./package-ladder";
 
 export default async function PackagesPage() {
@@ -40,16 +41,31 @@ export default async function PackagesPage() {
   // Routeurs de l'org pour le sélecteur de zone du modal de création.
   const orgRouters = session
     ? await db
-        .select({ id: routers.id, name: routers.name })
+        .select({ id: routers.id, name: routers.name, devices: routers.devicesPerProfile })
         .from(routers)
         // Périmètre par site : forfaits rattachés aux routeurs de ses agences.
         .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
         .orderBy(asc(routers.name))
     : [];
 
-  const zones = grouperForfaits(orgPackages);
-  const zonesARevoir = zones.filter((z) => z.forfaits.some((f) => f.inversion)).length;
   const devicesPerVoucher = session ? await getOrgDevicesPerVoucher(session.orgId) : 1;
+  const reglages = new Map(orgRouters.map((r) => [r.id, r.devices]));
+  const zones = grouperForfaits(
+    orgPackages.map((p) => ({
+      ...p,
+      appareils: devicesForProfile(reglages.get(p.routerId ?? ""), p.name, devicesPerVoucher),
+    })),
+  );
+  const zonesARevoir = zones.filter((z) => z.forfaits.some((f) => f.inversion)).length;
+  // Forfaits proposés dans « Appareils par code » : ceux du routeur, sinon les
+  // forfaits globaux ; "" = tous routeurs confondus.
+  const noms = (cle: string) => zones.find((z) => z.cle === cle)?.forfaits.map((f) => f.name);
+  const forfaits: Record<string, string[]> = {
+    "": [...new Set(zones.flatMap((z) => z.forfaits.map((f) => f.name)))],
+  };
+  for (const r of orgRouters) {
+    forfaits[r.id] = [...new Set(noms(r.id) ?? noms("__global__") ?? [])];
+  }
 
   return (
     <div className="animate-fade-in-up">
@@ -73,10 +89,16 @@ export default async function PackagesPage() {
             </p>
           )}
         </div>
-        <CreatePackageModal routers={orgRouters} />
+        <CreatePackageModal routers={orgRouters.map(({ id, name }) => ({ id, name }))} />
       </div>
 
-      {session ? <DevicesPerVoucherCard initial={devicesPerVoucher} /> : null}
+      {session ? (
+        <DevicesPerVoucherCard
+          initial={devicesPerVoucher}
+          routers={orgRouters}
+          forfaits={forfaits}
+        />
+      ) : null}
 
       {/* Ont disparu d'ici : un bouton « Colonnes », un champ « Filtrer » et
           une pagination « Précédent / Suivant » qui ne faisaient RIEN, des

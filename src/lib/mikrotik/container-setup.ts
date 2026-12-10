@@ -8,6 +8,7 @@ import { getDb } from "@/lib/db";
 import { routers, organizations, captiveTemplates, packages, bridges } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { denyRouterForSession } from "@/lib/org/member-sites";
+import { devicesForProfile, type RouterDevices } from "@/lib/org/devices-rules";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
 import { connectToRouter } from "./router-sync";
 import { RouterOSClient } from "./client";
@@ -946,6 +947,8 @@ export type HotspotStackOptions = {
   // Omis/≤1 → 1 (anti-partage, comportement historique). Un profil qui porte
   // déjà son propre sharedUsers (forfait premium) l'emporte.
   devicesPerVoucher?: number;
+  // Réglage propre à ce routeur (routers.devicesPerProfile) : passe avant tout.
+  routerDevices?: RouterDevices | null;
   // WiFi network name broadcast on both radios (2.4GHz + 5GHz). Optional —
   // boards with no WiFi radio at all (CCR routers, plain switches) just
   // skip this step instead of failing.
@@ -2366,7 +2369,13 @@ export async function provisionHotspotStack(
         `=shared-users=${
           profile.unlimited
             ? 1
-            : clampDevicesPerVoucher(profile.sharedUsers ?? opts.devicesPerVoucher)
+            : clampDevicesPerVoucher(
+                devicesForProfile(
+                  opts.routerDevices,
+                  profile.name,
+                  profile.sharedUsers ?? opts.devicesPerVoucher ?? 1,
+                ),
+              )
         }`,
       ];
       const existingId = existingVoucherProfilesByName.get(profile.name);
