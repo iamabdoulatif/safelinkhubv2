@@ -30,6 +30,7 @@ import {
   getSession,
 } from "./session";
 import { getClientIp } from "./client-ip";
+import { passesTurnstile } from "./turnstile";
 import {
   encryptMfaSecret,
   generateBackupCodes,
@@ -60,6 +61,7 @@ function authError(locale: Locale, key: string, minutes = 0): string {
     loginRequired: "L'email et le mot de passe sont requis.",
     attempts: `Trop de tentatives. Réessayez dans ${minutes} minute${minutes > 1 ? "s" : ""}.`,
     invalidCredentials: "Email ou mot de passe invalide.",
+    robot: "Vérification anti-robot non validée. Réessayez.",
     inactive: "Votre compte n'est pas encore activé. Vérifiez votre boîte mail ou renvoyez l'email d'activation.",
     mfaExpired: "Session de connexion expirée, recommencez.",
     codeRequired: "Code requis.",
@@ -77,6 +79,7 @@ function authError(locale: Locale, key: string, minutes = 0): string {
     loginRequired: "Email and password are required.",
     attempts: `Too many attempts. Try again in ${minutes} minute${minutes > 1 ? "s" : ""}.`,
     invalidCredentials: "Invalid email or password.",
+    robot: "The anti-robot check did not pass. Please try again.",
     inactive: "Your account is not active yet. Check your inbox or resend the activation email.",
     mfaExpired: "Your sign-in session has expired. Please start again.",
     codeRequired: "A verification code is required.",
@@ -111,6 +114,9 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
   }
 
   const ip = await getClientIp();
+  if (!(await passesTurnstile(formData, "login", ip))) {
+    return { error: authError(locale, "robot") };
+  }
   const result = await verifyCredentials(email, password, ip);
   if (result.kind === "rate-limited") {
     return { error: authError(locale, "attempts", Math.ceil(result.retryAfterSeconds / 60)) };
@@ -204,6 +210,9 @@ export async function register(_prevState: unknown, formData: FormData) {
   }
   if (password !== confirmPassword) {
     return { error: authError(locale, "passwordMismatch") };
+  }
+  if (!(await passesTurnstile(formData, "signup", await getClientIp()))) {
+    return { error: authError(locale, "robot") };
   }
 
   const db = getDb();

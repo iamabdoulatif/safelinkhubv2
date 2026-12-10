@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import AuthShell from "@/components/auth/AuthShell";
+import { turnstileSiteKey } from "@/lib/auth/turnstile";
 import { getSession } from "@/lib/auth/session";
 import LoginForm from "./LoginForm";
 import { getAuthDictionary } from "@/lib/i18n/auth";
@@ -47,7 +48,7 @@ export async function LoginPageContent({ locale }: { locale: Locale }) {
           {t.lead}
         </p>
         <Suspense>
-          <LoginForm locale={locale} t={t} resend={auth.resend} />
+          <LoginForm locale={locale} t={t} resend={auth.resend} siteKey={turnstileSiteKey()} />
         </Suspense>
       </div>
     </AuthShell>

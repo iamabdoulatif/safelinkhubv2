@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import AuthShell from "@/components/auth/AuthShell";
+import { turnstileSiteKey } from "@/lib/auth/turnstile";
 import { getSession } from "@/lib/auth/session";
 import { findOrgByReferralCode } from "@/lib/referrals/service";
 import { normalizeReferralCode } from "@/lib/referrals/rewards";
@@ -61,7 +62,13 @@ export async function RegisterPageContent({
         <p className="mt-2 text-sm leading-6 text-ink-soft">
           {t.lead}
         </p>
-        <RegisterForm locale={locale} t={t} referralCode={referralCode} referrerName={referrer?.name ?? null} />
+        <RegisterForm
+          locale={locale}
+          t={t}
+          referralCode={referralCode}
+          referrerName={referrer?.name ?? null}
+          siteKey={turnstileSiteKey()}
+        />
       </div>
     </AuthShell>
   );
