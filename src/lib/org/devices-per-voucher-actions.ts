@@ -32,6 +32,50 @@ export async function setDevicesPerVoucher(value: number): Promise<SetDevicesRes
   return { success: true, value: n };
 }
 
+/** `devices` null = valeur non numérique sur le routeur (ex. « unlimited »). */
+export type RouterForfait = { name: string; devices: number | null };
+
+/**
+ * Forfaits réellement posés sur un routeur, avec leur réglage actuel. Beaucoup
+ * de routeurs ont des profils créés dans MikHmon, absents de la page Forfaits.
+ */
+export async function listRouterForfaits(
+  routerId: string,
+): Promise<{ error: string } | { forfaits: RouterForfait[] }> {
+  const session = await requireCapability("routers");
+  if (!session) return { error: "Non authentifié." };
+  const [router] = await getDb()
+    .select()
+    .from(routers)
+    .where(
+      and(
+        eq(routers.id, routerId),
+        eq(routers.orgId, session.orgId),
+        await scopeRoutersClause(session),
+      ),
+    )
+    .limit(1);
+  if (!router) return { error: "Routeur introuvable." };
+  try {
+    const client = await connectToRouter(router, 12000);
+    try {
+      const profiles = await client.talk(
+        ["/ip/hotspot/user/profile/print", "=.proplist=name,shared-users"],
+        12000,
+      );
+      return {
+        forfaits: profiles
+          .filter((p) => p.name && profileTakesDevicesPerVoucher(p.name))
+          .map((p) => ({ name: p.name, devices: Number(p["shared-users"]) || null })),
+      };
+    } finally {
+      client.close();
+    }
+  } catch {
+    return { error: "Routeur injoignable." };
+  }
+}
+
 export type ApplyFleetResult =
   | { error: string }
   | {
@@ -55,12 +99,21 @@ export type ApplyFleetResult =
 export async function applyDevicesPerVoucher(target: {
   value: number;
   routerId?: string;
-  forfait?: string;
+  /** Absent = tous les forfaits. */
+  forfaits?: string[];
 }): Promise<ApplyFleetResult> {
   const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const n = clampDevicesPerVoucher(target.value);
-  const { routerId, forfait } = target;
+  const { routerId, forfaits } = target;
+  if (
+    forfaits &&
+    (forfaits.length === 0 ||
+      forfaits.length > 100 ||
+      forfaits.some((f) => typeof f !== "string" || !f || f.length > 100))
+  ) {
+    return { error: "Choisissez au moins un forfait." };
+  }
   const db = getDb();
 
   let rows = await db
@@ -69,10 +122,13 @@ export async function applyDevicesPerVoucher(target: {
     .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)));
   if (routerId) rows = rows.filter((r) => r.id === routerId);
 
-  // Profils visés sur chaque routeur quand un forfait précis est choisi. Un
-  // routeur sans forfait à lui vend les forfaits globaux (routerId null).
+  if (rows.length === 0) return { error: "Routeur introuvable." };
+
+  // Profils visés sur chaque routeur quand des forfaits précis sont choisis. Un
+  // routeur sans forfait à lui vend les forfaits globaux (routerId null) ; un
+  // nom inconnu de la page Forfaits est celui d'un profil du routeur.
   const profilesOf = new Map<string, string[]>();
-  if (forfait) {
+  if (forfaits) {
     const orgPackages = await db
       .select({
         name: packages.name,
@@ -82,19 +138,20 @@ export async function applyDevicesPerVoucher(target: {
       })
       .from(packages)
       .where(eq(packages.orgId, session.orgId));
-    rows = rows.filter((r) => {
+    for (const r of rows) {
       const own = orgPackages.filter((p) => p.routerId === r.id);
       const list = own.length > 0 ? own : orgPackages.filter((p) => p.routerId === null);
-      const names = forfaitProfiles(forfait, list);
-      profilesOf.set(r.id, names);
-      return names.length > 0;
-    });
-  }
-  if (rows.length === 0) {
-    return { error: forfait ? "Forfait introuvable sur ce routeur." : "Routeur introuvable." };
+      profilesOf.set(
+        r.id,
+        forfaits.flatMap((f) => {
+          const names = forfaitProfiles(f, list);
+          return names.length > 0 ? names : [f];
+        }),
+      );
+    }
   }
 
-  if (!routerId && !forfait) {
+  if (!routerId && !forfaits) {
     await db
       .update(organizations)
       .set({ devicesPerVoucher: n })
@@ -102,7 +159,7 @@ export async function applyDevicesPerVoucher(target: {
   }
   await Promise.all(
     rows.map((r) => {
-      const devicesPerProfile = forfait
+      const devicesPerProfile = forfaits
         ? {
             ...r.devicesPerProfile,
             ...Object.fromEntries((profilesOf.get(r.id) ?? []).map((name) => [name, n])),
@@ -115,7 +172,8 @@ export async function applyDevicesPerVoucher(target: {
   );
   revalidatePath("/admin/packages");
 
-  const online = rows.filter((r) => r.status === "online");
+  // Un routeur choisi exprès est toujours tenté, même noté hors ligne.
+  const online = routerId ? rows : rows.filter((r) => r.status === "online");
   const offline = rows.length - online.length;
 
   const settled = await Promise.allSettled(
@@ -151,7 +209,7 @@ export async function applyDevicesPerVoucher(target: {
   const failed: { router: string; error: string }[] = [];
   settled.forEach((r, i) => {
     if (r.status === "fulfilled") {
-      routersUpdated++;
+      if (r.value.profilesUpdated > 0) routersUpdated++;
       profilesUpdated += r.value.profilesUpdated;
     } else {
       failed.push({
