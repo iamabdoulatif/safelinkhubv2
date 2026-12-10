@@ -125,11 +125,11 @@ export default async function NotificationsSettingsPage({
           </ul>
 
           <div className="flex flex-wrap gap-3">
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-md btn-primary">
               Enregistrer
             </button>
             {prefs.phone && (smsReady || waReady) ? (
-              <button type="submit" formAction={sendTestAlert} className="btn btn-secondary">
+              <button type="submit" formAction={sendTestAlert} className="btn btn-md btn-outline">
                 Envoyer un essai au {plus(prefs.phone)}
               </button>
             ) : null}

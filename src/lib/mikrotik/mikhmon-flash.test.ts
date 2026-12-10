@@ -79,6 +79,23 @@ describe("réinstallation du conteneur MikHmon", () => {
     assert.ok(add?.includes("=root-dir=flash/mikhmon-app"));
   });
 
+  it("démarre le conteneur réinstallé même sans champ « status » (RouterOS 7.20+)", async () => {
+    let added = false;
+    let starts = 0;
+    const client = {
+      async talk([cmd]: string[]) {
+        if (cmd === "/container/add") added = true;
+        // Le premier start part pendant l'extraction : RouterOS l'ignore.
+        if (cmd === "/container/start" && added) starts++;
+        if (cmd !== "/container/print") return [];
+        const running = starts >= 2;
+        return [{ ".id": added ? "*2" : "*1", name: "mikhmon", "root-dir": "flash/mikhmon-app", "remote-image": "img:1", running: String(running), stopped: String(!running) }];
+      },
+    };
+    const result = await migrateMikhmonToFlash(client as never, { force: true, pollMs: 1 });
+    assert.equal(result.status, "migrated");
+  });
+
   it("dit clairement qu'il n'y a rien à réinstaller", async () => {
     const client = { async talk() { return [] as Record<string, string>[]; } };
     const result = await migrateMikhmonToFlash(client as never, { force: true, pollMs: 1 });
@@ -148,6 +165,45 @@ describe("réinstallation du conteneur MikHmon", () => {
     assert.equal(isBrokenMikhmonContainer(mismatch, "flash/mikhmon-layers"), true);
     // Sans information de config, on ne conclut pas.
     assert.equal(isBrokenMikhmonContainer(stoppedOk, undefined), false);
+  });
+
+  it("mémoire interne : un arrêt ne détruit JAMAIS le conteneur ni sa session", async () => {
+    // HOTSPOT-BAMBAWY, 10/12/2026 : root-dir « /mikhmon-app », couches dans
+    // « mikhmon-layers » — même mémoire, mais jugées sur deux stockages. MikHmon
+    // était supprimé puis recréé à chaque synchronisation.
+    const row = { ".id": "*1", name: "mikhmon", "root-dir": "/mikhmon-app", "remote-image": "img:1", running: "false" };
+    for (const layers of ["mikhmon-layers", "/mikhmon-layers", "flash/mikhmon-layers"]) {
+      assert.equal(isBrokenMikhmonContainer(row, layers), false, layers);
+      const calls: string[][] = [];
+      const client = {
+        async talk(words: string[]) {
+          calls.push(words);
+          if (words[0] === "/container/print") return [row];
+          if (words[0] === "/container/config/print") return [{ "layer-dir": layers }];
+          return [] as Record<string, string>[];
+        },
+      };
+      const res = await repairBrokenMikhmonContainer(client as never);
+      assert.equal(res.recreated ?? false, false);
+      assert.ok(calls.some((w) => w[0] === "/container/start"));
+      assert.ok(!calls.some((w) => w[0] === "/container/remove"), "conteneur détruit");
+    }
+    // Une clé USB dont les couches sont restées en interne : toujours cassé.
+    assert.equal(isBrokenMikhmonContainer({ "root-dir": "usb1/mikhmon-app" }, "mikhmon-layers"), true);
+  });
+
+  it("re-création trop récente : on ne recommence pas", async () => {
+    const calls: string[][] = [];
+    const client = {
+      async talk(words: string[]) {
+        calls.push(words);
+        if (words[0] === "/container/print") return [{ ".id": "*1", name: "mikhmon", "root-dir": "usb1/m", "download/extract failed": "true" }];
+        return [] as Record<string, string>[];
+      },
+    };
+    const res = await repairBrokenMikhmonContainer(client as never, undefined, false);
+    assert.equal(res.repaired, false);
+    assert.ok(!calls.some((w) => w[0] === "/container/remove"));
   });
 
   it("la réparation cesse d'elle-même une fois le stockage aligné", () => {

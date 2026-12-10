@@ -5,7 +5,7 @@
 // routeur en ligne). Cf. [[mikhmon-shared-users-profile-lever]].
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/auth/session";
+import { requireCapability } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { organizations, routers } from "@/lib/db/schema";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
@@ -18,7 +18,7 @@ export type SetDevicesResult = { error: string } | { success: true; value: numbe
 
 /** Enregistre le nombre d'appareils par code pour l'org (clampé [1,100]). */
 export async function setDevicesPerVoucher(value: number): Promise<SetDevicesResult> {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const n = clampDevicesPerVoucher(value);
   const db = getDb();
@@ -50,7 +50,7 @@ export type ApplyFleetResult =
  * dépasse la fenêtre Cloudflare ~100 s (ici ≤ quelques dizaines de routeurs).
  */
 export async function applyDevicesPerVoucherToFleet(): Promise<ApplyFleetResult> {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
 

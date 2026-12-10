@@ -14,7 +14,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
 import { organizations, routers, routerSerialLocks, vpnAccessAuditEvents } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { denyRouterForSession } from "@/lib/org/member-sites";
 import type { RouterOSClient } from "./client";
 import { connectToRouter } from "./router-sync";
@@ -198,7 +198,7 @@ export type TicketDiagnosisResult =
 export async function repairTicketPortal(routerId: string): Promise<
   { error: string } | { success: true; summary: string; repair: import("./hotspot-portal-repair").PortalRepair }
 > {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();

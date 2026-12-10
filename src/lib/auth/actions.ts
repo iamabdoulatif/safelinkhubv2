@@ -11,6 +11,7 @@ import { organizations, users } from "@/lib/db/schema";
 import {
   ACTIVATION_TOKEN_TTL_MS,
   PASSWORD_RESET_TOKEN_TTL_MS,
+  canResendEmail,
   generateToken,
   hashToken,
   tokenExpiry,
@@ -30,6 +31,8 @@ import {
   getSession,
 } from "./session";
 import { getClientIp } from "./client-ip";
+import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
+import { passesTurnstile } from "./turnstile";
 import {
   encryptMfaSecret,
   generateBackupCodes,
@@ -60,6 +63,7 @@ function authError(locale: Locale, key: string, minutes = 0): string {
     loginRequired: "L'email et le mot de passe sont requis.",
     attempts: `Trop de tentatives. Réessayez dans ${minutes} minute${minutes > 1 ? "s" : ""}.`,
     invalidCredentials: "Email ou mot de passe invalide.",
+    robot: "Vérification anti-robot non validée. Réessayez.",
     inactive: "Votre compte n'est pas encore activé. Vérifiez votre boîte mail ou renvoyez l'email d'activation.",
     mfaExpired: "Session de connexion expirée, recommencez.",
     codeRequired: "Code requis.",
@@ -77,6 +81,7 @@ function authError(locale: Locale, key: string, minutes = 0): string {
     loginRequired: "Email and password are required.",
     attempts: `Too many attempts. Try again in ${minutes} minute${minutes > 1 ? "s" : ""}.`,
     invalidCredentials: "Invalid email or password.",
+    robot: "The anti-robot check did not pass. Please try again.",
     inactive: "Your account is not active yet. Check your inbox or resend the activation email.",
     mfaExpired: "Your sign-in session has expired. Please start again.",
     codeRequired: "A verification code is required.",
@@ -111,6 +116,9 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
   }
 
   const ip = await getClientIp();
+  if (!(await passesTurnstile(formData, "login", ip))) {
+    return { error: authError(locale, "robot") };
+  }
   const result = await verifyCredentials(email, password, ip);
   if (result.kind === "rate-limited") {
     return { error: authError(locale, "attempts", Math.ceil(result.retryAfterSeconds / 60)) };
@@ -204,6 +212,9 @@ export async function register(_prevState: unknown, formData: FormData) {
   }
   if (password !== confirmPassword) {
     return { error: authError(locale, "passwordMismatch") };
+  }
+  if (!(await passesTurnstile(formData, "signup", await getClientIp()))) {
+    return { error: authError(locale, "robot") };
   }
 
   const db = getDb();
@@ -356,6 +367,10 @@ export async function resendActivation(
     .trim()
     .toLowerCase();
   if (!email) return { success: false, error: authError(locale, "emailRequired") };
+  const limit = await enforcePublicSubmissionRateLimit("auth_email");
+  if (!limit.allowed) {
+    return { success: false, error: authError(locale, "attempts", Math.ceil(limit.retryAfterSeconds / 60)) };
+  }
 
   const db = getDb();
   const [user] = await db
@@ -364,7 +379,7 @@ export async function resendActivation(
     .where(eq(users.email, email))
     .limit(1);
 
-  if (user && !user.emailVerified) {
+  if (user && !user.emailVerified && canResendEmail(user.activationTokenExpiresAt, ACTIVATION_TOKEN_TTL_MS)) {
     const { token, hash } = generateToken();
     await db
       .update(users)
@@ -398,6 +413,10 @@ export async function requestPasswordReset(
     .trim()
     .toLowerCase();
   if (!email) return { success: false, error: authError(locale, "emailRequired") };
+  const limit = await enforcePublicSubmissionRateLimit("auth_email");
+  if (!limit.allowed) {
+    return { success: false, error: authError(locale, "attempts", Math.ceil(limit.retryAfterSeconds / 60)) };
+  }
 
   const db = getDb();
   const [user] = await db
@@ -406,7 +425,7 @@ export async function requestPasswordReset(
     .where(eq(users.email, email))
     .limit(1);
 
-  if (user) {
+  if (user && canResendEmail(user.passwordResetTokenExpiresAt, PASSWORD_RESET_TOKEN_TTL_MS)) {
     const { token, hash } = generateToken();
     await db
       .update(users)
@@ -472,6 +491,7 @@ export async function resetPassword(
     .update(users)
     .set({
       passwordHash,
+      sessionsValidFrom: new Date(),
       emailVerified: true,
       passwordResetTokenHash: null,
       passwordResetTokenExpiresAt: null,
@@ -539,7 +559,12 @@ export async function changePassword(
   if (!valid) return { success: false, error: "Mot de passe actuel incorrect." };
 
   const passwordHash = await bcrypt.hash(newPassword, 10);
-  await db.update(users).set({ passwordHash }).where(eq(users.id, session.userId));
+  await db
+    .update(users)
+    .set({ passwordHash, sessionsValidFrom: new Date() })
+    .where(eq(users.id, session.userId));
+  // Tous les appareils sont déconnectés, sauf celui-ci.
+  await createSession(session);
 
   return { success: true };
 }
@@ -588,10 +613,20 @@ export async function confirmMfaEnrollment(
   const backupCodesHash = await hashBackupCodes(backupCodes);
 
   const db = getDb();
-  await db
+  // Déjà activée : la remplacer exige de la désactiver d'abord, donc le mot de
+  // passe. Sinon une session volée suffirait à poser le téléphone du voleur.
+  const [armed] = await db
     .update(users)
-    .set({ mfaSecretEncrypted: secretEncrypted, mfaEnabled: true, mfaBackupCodesHash: backupCodesHash })
-    .where(eq(users.id, session.userId));
+    .set({
+      mfaSecretEncrypted: secretEncrypted,
+      mfaEnabled: true,
+      mfaBackupCodesHash: backupCodesHash,
+      sessionsValidFrom: new Date(),
+    })
+    .where(and(eq(users.id, session.userId), eq(users.mfaEnabled, false)))
+    .returning({ id: users.id });
+  if (!armed) return { success: false, error: "La double authentification est déjà activée." };
+  await createSession(session);
 
   revalidatePath("/admin/profile");
   return { success: true, backupCodes };

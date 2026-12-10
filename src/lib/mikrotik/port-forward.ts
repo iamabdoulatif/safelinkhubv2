@@ -14,7 +14,7 @@ import {
 } from "@/lib/db/schema";
 import { getVpnQuotaStatus, shouldChargeVpnActivation } from "@/lib/billing/vpn-quota";
 import { getRouterVpnQuotaFields } from "@/lib/billing/router-vpn-quota";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { denyRouterForSession } from "@/lib/org/member-sites";
 import { getSafecoinAccount } from "@/lib/safecoin/ledger";
 import { chargeVpnActivation } from "@/lib/safecoin/service-charges";
@@ -497,7 +497,7 @@ export async function enablePortForward(
 }
 
 export async function disablePortForward(forwardId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();

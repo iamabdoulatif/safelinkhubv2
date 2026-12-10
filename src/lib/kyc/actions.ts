@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { kycVerifications } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { MAX_KYC_ATTEMPTS } from "./constants";
 
 
@@ -22,7 +22,7 @@ async function currentOrRow(orgId: string) {
 
 /** L'opérateur déclare avoir transmis ses pièces par le canal privé. */
 export async function markDocumentsSent(formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return;
   const documentType = String(formData.get("documentType") ?? "").trim();
   if (!["cni", "passeport", "permis"].includes(documentType)) return;
@@ -39,7 +39,7 @@ export async function markDocumentsSent(formData: FormData) {
 
 /** Signature de l'accord : consentement explicite + coordonnées déclarées. */
 export async function signAgreement(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
 
   const fullName = String(formData.get("fullName") ?? "").trim().slice(0, 160);

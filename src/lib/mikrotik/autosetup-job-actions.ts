@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerRestoreJobs, routers } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { getAutoSetupGateStatus } from "@/lib/billing/auto-setup-authorization-actions";
 import { provisionHotspotStack, type HotspotStackOptions } from "./container-setup";
 import { getOrgDial } from "@/lib/portal/org-dial";
@@ -42,7 +42,7 @@ export type AutoSetupJobProgress = {
 };
 
 export async function startAutoSetupJob(routerId: string, opts: HotspotStackOptions) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
   const router = await ownedRouter(routerId, session);
   if (!router) return { error: "Routeur introuvable." };
@@ -56,7 +56,7 @@ export async function startAutoSetupJob(routerId: string, opts: HotspotStackOpti
  * se relance gratuitement, et le moteur tranche de toute façon.
  */
 export async function startRepairJob(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
   const router = await ownedRouter(routerId, session);
   if (!router) return { error: "Routeur introuvable." };

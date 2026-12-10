@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   // Docker image used to self-host on the Hostinger VPS. Ignored by Vercel,
   // which uses its own build pipeline — safe to keep enabled everywhere.
   output: "standalone",
+  poweredByHeader: false,
   serverExternalPackages: ["ssh2"],
   turbopack: {
     root: process.cwd(),

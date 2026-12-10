@@ -26,6 +26,7 @@ import { formatSc, scCentsToFcfa } from "@/lib/safecoin/pricing";
 import { getWalletEligibleCountries, WALLET_PAYMENT_METHODS } from "@/lib/wallet/payment-options";
 import { countryFlag } from "@/lib/intl/countries";
 import { BOUTON_SOLDE } from "./ui";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 type Entry = {
   id: string;
@@ -74,12 +75,15 @@ export default function SafecoinWalletCard({
   rateFcfaPerSc,
   entries,
   geniusPayEnabled,
+  canAdjust,
   defaultCountry,
 }: {
   balanceScCents: number;
   rateFcfaPerSc: number;
   entries: Entry[];
   geniusPayEnabled: boolean;
+  /** Dépôt manuel et correction d'une ligne : réservés au superadmin. */
+  canAdjust: boolean;
   defaultCountry: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -125,6 +129,7 @@ export default function SafecoinWalletCard({
   const close = () => {
     if (!onlinePending && !manualPending) setOpen(false);
   };
+  useDismiss(open, close);
   return (
     /* Même carte que le portefeuille XOF : solde, bouton, journal. Le bandeau
        noir d'avant faisait passer un second portefeuille pour un autre produit. */
@@ -185,15 +190,17 @@ export default function SafecoinWalletCard({
                 <span className={`font-semibold ${entry.amountScCents >= 0 ? "text-ok" : "text-warn"}`}>
                   {entry.status === "completed" && entry.amountScCents >= 0 ? "+" : ""}{formatSc(Math.abs(entry.amountScCents))}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setEditing(entry)}
-                  title="Modifier"
-                  aria-label="Modifier"
-                  className="rounded-lg p-1 text-ink-soft hover:bg-clay hover:text-ink"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
+                {canAdjust && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing(entry)}
+                    title="Modifier"
+                    aria-label="Modifier"
+                    className="rounded-lg p-1 text-ink-soft hover:bg-clay hover:text-ink"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 {isDeletableEntry(entry) && (
                   <button
                     type="button"
@@ -215,7 +222,7 @@ export default function SafecoinWalletCard({
       {editing && <SafecoinEditModal entry={editing} onClose={() => setEditing(null)} />}
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto border border-line bg-paper p-5 shadow-modal sm:p-6 rounded-lg">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -226,11 +233,11 @@ export default function SafecoinWalletCard({
               <button type="button" onClick={close} disabled={onlinePending || manualPending} aria-label="Fermer"><X className="h-5 w-5 text-ink-soft" /></button>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-2 border border-line-soft bg-clay p-1 rounded-xl" role="tablist" aria-label="Mode de recharge Safecoin">
+            {canAdjust && <div className="mt-5 grid grid-cols-2 gap-2 border border-line-soft bg-clay p-1 rounded-xl" role="tablist" aria-label="Mode de recharge Safecoin">
               <button type="button" role="tab" aria-selected={mode === "online"} disabled={!geniusPayEnabled} onClick={() => setMode("online")} className={`px-3 py-2 text-sm font-semibold ${mode === "online" ? "bg-paper text-ink shadow-sm" : "text-ink-soft"}`}>Paiement en ligne</button>
               <button type="button" role="tab" aria-selected={mode === "manual"} onClick={() => setMode("manual")} className={`px-3 py-2 text-sm font-semibold ${mode === "manual" ? "bg-paper text-ink shadow-sm" : "text-ink-soft"}`}>Dépôt manuel</button>
-            </div>
-            {!geniusPayEnabled && <div className="mt-4 flex gap-2 border border-warn bg-warn-soft px-3 py-2.5 text-xs text-warn"><CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" /> <p>Le paiement en ligne n&apos;est pas encore configuré. Utilisez le dépôt manuel confirmé par l&apos;équipe.</p></div>}
+            </div>}
+            {!geniusPayEnabled && <div className="mt-4 flex gap-2 border border-warn bg-warn-soft px-3 py-2.5 text-xs text-warn"><CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" /> <p>Le paiement en ligne n&apos;est pas encore configuré. Contactez SafeLinkHub pour créditer ce solde.</p></div>}
             {error && <p className="mt-4 bg-err-soft px-3 py-2 text-sm text-err">{error}</p>}
             {manualState?.success && <p className="mt-4 flex items-center gap-2 bg-ok-soft px-3 py-2 text-sm text-ok"><Check className="h-4 w-4" aria-hidden="true" /> Recharge Safecoin enregistrée.</p>}
 
@@ -242,14 +249,14 @@ export default function SafecoinWalletCard({
                 <div><label className="mb-1 block text-sm font-medium text-ink" htmlFor="sc-phone">Numéro mobile money {needsPhone ? <span className="text-err">*</span> : <span className="text-ink-soft">(optionnel)</span>}</label><input id="sc-phone" name="phone" type="tel" inputMode="tel" required={needsPhone} placeholder="07 00 00 00 00" className="field w-full" /><p className="mt-1 text-xs text-ink-soft">Requis pour Orange Money et MTN MoMo. L’indicatif du pays est ajouté automatiquement.</p></div>
                 <button type="submit" disabled={onlinePending} className="btn btn-md btn-secondary inline-flex w-full items-center justify-center gap-2">{onlinePending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CreditCard className="h-4 w-4" aria-hidden="true" />}{onlinePending ? "Ouverture du paiement…" : "Continuer vers Genius Pay"}</button>
               </form>
-            ) : (
+            ) : canAdjust ? (
               <form action={manualAction} className="mt-5 space-y-4">
                 <div className="flex gap-2 border border-line-soft bg-clay px-3 py-2.5 text-xs text-ink-soft rounded-xl"><Check className="h-4 w-4 shrink-0 text-ok" aria-hidden="true" /> Le dépôt manuel doit être confirmé par l&apos;équipe SafeLinkHub.</div>
                 <div><label className="mb-1 block text-sm font-medium text-ink">Montant confirmé (XOF)</label><input name="amount" type="number" min={100} required placeholder="10000" className="field w-full" /></div>
                 <div><label className="mb-1 block text-sm font-medium text-ink">Référence ou note</label><input name="note" placeholder="Ex : reçu Wave du 22/07" className="field w-full" /></div>
                 <button type="submit" disabled={manualPending} className="btn btn-md btn-secondary inline-flex w-full items-center justify-center gap-2">{manualPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{manualPending ? "Enregistrement…" : "Enregistrer le dépôt confirmé"}</button>
               </form>
-            )}
+            ) : null}
             <div className="mt-5 flex items-start gap-2 border-t border-line-soft pt-4 text-xs text-ink-soft"><Zap className="mt-0.5 h-4 w-4 text-brand-deep" aria-hidden="true" /> Les SC servent uniquement aux services SafeLinkHub et ne peuvent pas être retirés en espèces.</div>
           </div>
         </div>
@@ -267,8 +274,9 @@ function SafecoinEditModal({ entry, onClose }: { entry: Entry; onClose: () => vo
 
   const error = state && "error" in state ? state.error : undefined;
 
+  useDismiss(true, onClose);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div className="w-full max-w-md border border-line bg-paper p-5 shadow-modal sm:p-6 rounded-lg">
         <div className="flex items-start justify-between gap-4">
           <div>

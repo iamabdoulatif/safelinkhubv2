@@ -6,6 +6,9 @@ import { checkLoginRateLimit, recordLoginAttempt } from "./rate-limit";
 import { consumeBackupCode, verifyTotpCode } from "./mfa";
 import type { SessionPayload } from "./session";
 
+// Hachage d'un mot de passe que personne ne connaît (même coût que les vrais).
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomUUID(), 10);
+
 export type CredentialsResult =
   | { kind: "missing" }
   | { kind: "rate-limited"; retryAfterSeconds: number }
@@ -31,7 +34,10 @@ export async function verifyCredentials(
   if (!rateLimit.allowed) return { kind: "rate-limited", retryAfterSeconds: rateLimit.retryAfterSeconds };
 
   const [user] = await getDb().select().from(users).where(eq(users.email, email)).limit(1);
-  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+  // Compte inconnu : comparer quand même, sinon la réponse plus rapide dit
+  // quelles adresses ont un compte.
+  const passwordOk = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !passwordOk) {
     await recordLoginAttempt(email, ip, false);
     return { kind: "invalid" };
   }

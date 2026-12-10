@@ -152,6 +152,9 @@ export const users = pgTable("users", {
   // stored only as its SHA-256 hash. Cleared the moment it's redeemed.
   passwordResetTokenHash: text("password_reset_token_hash"),
   passwordResetTokenExpiresAt: timestamp("password_reset_token_expires_at"),
+  // Toute session émise avant cette date est refusée (lib/auth/session.ts) :
+  // c'est ce qui déconnecte un intrus quand on change de mot de passe.
+  sessionsValidFrom: timestamp("sessions_valid_from"),
   country: text("country"),
   phoneDialCode: text("phone_dial_code"),
   phone: text("phone"),

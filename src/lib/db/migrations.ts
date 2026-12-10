@@ -523,9 +523,13 @@ create index if not exists vouchers_org_batch_idx on vouchers (org_id, batch_cod
   { id: "0044_router_wifi_ssid", sql: `
 alter table routers add column if not exists wifi_ssid text;
 `.trim() },
+  // Sessions révocables. Miroir : scripts/add-sessions-valid-from.sql.
+  { id: "0045_sessions_valid_from", sql: `
+alter table users add column if not exists sessions_valid_from timestamp;
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0045_portal_customers", sql: `
+  { id: "0046_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

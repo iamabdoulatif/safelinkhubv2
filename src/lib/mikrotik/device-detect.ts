@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { getSession, requireCapability } from "@/lib/auth/session";
 import { denyRouterForSession } from "@/lib/org/member-sites";
 import { RouterOSClient } from "./client";
 import { decryptSecret } from "./crypto";
@@ -228,7 +228,7 @@ export async function detectRouterModel(routerId: string) {
  * https://help.mikrotik.com/docs/spaces/ROS/pages/93749258/Device-mode.
  */
 export async function requestDeviceModeUnlock(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
