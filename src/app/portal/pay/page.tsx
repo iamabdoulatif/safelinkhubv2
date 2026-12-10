@@ -123,8 +123,8 @@ export default async function PortalPayPage({
   const available = order.orgId ? await availablePortalGateways(order.orgId) : new Set<never>();
   // Zone SasPay : MTN/Moov y restent (push direct) → préparés au tap, jamais
   // d'avance (sinon push pour un opérateur non choisi).
-  const operatorsV4 = Boolean(order.orgId && (hasV4 || gateway === "saspay"));
-  const card = gateway !== "saspay" || available.has("genius_pay");
+  const operatorsV4 = Boolean(order.orgId && (hasV4 || gateway === "saspay" || gateway === "sebpay"));
+  const card = (gateway !== "saspay" && gateway !== "sebpay") || available.has("genius_pay");
   // Préparés dès le chargement : seulement les moyens qui donnent un LIEN, sans
   // demande envoyée au téléphone. v4 : MTN/Moov = push → jamais d'avance ;
   // Orange = page mpayment (lien d'app Max it, rien envoyé au téléphone) et
@@ -132,11 +132,14 @@ export default async function PortalPayPage({
   // SUR le paiement en UN tap. SasPay : seuls ceux routés vers
   // Genius Pay (lien, sans push). Sinon (GeniusPay v1) : les trois opérateurs
   // donnent une page de paiement.
-  const prefetch = hasV4
+  const prefetchBase = hasV4
     ? ["orange_money", "djamo"]
     : gateway === "saspay"
       ? ["orange_money", "mtn_money", "moov_money"].filter((m) => operatorGoesToGenius(gateway, m, available))
       : ["orange_money", "mtn_money", "moov_money"];
+  // SebPay : rien d'avance (ses collectes peuvent solliciter le téléphone),
+  // sauf Djamo qui reste chez Genius Pay.
+  const prefetch = gateway === "sebpay" ? prefetchBase.filter((m) => m === "djamo") : prefetchBase;
 
   return (
     <Shell>

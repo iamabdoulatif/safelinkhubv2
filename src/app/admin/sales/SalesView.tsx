@@ -11,6 +11,7 @@ export const SALES_PAGE_SIZE = 50;
 /** Pastille de passerelle : une couleur par passerelle, repérable d'un coup d'œil. */
 function gatewayPill(label: string): string {
   if (label === "SasPay") return "border-line bg-ok-soft text-ok";
+  if (label === "SebPay") return "border-line bg-warn-soft text-warn";
   if (label === "Genius Pay") return "border-line bg-info-soft text-info";
   return "border-line bg-clay/60 text-ink";
 }

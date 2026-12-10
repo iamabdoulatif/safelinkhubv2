@@ -13,6 +13,7 @@ import { organizations, packages, portalOrders } from "@/lib/db/schema";
 import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { getOrgGeniusCreds, createOrgPayment } from "@/lib/payment-gateways/geniuspay-org";
 import { getOrgSaspayCreds, createSaspayCharge, saspayNetwork, saspayOtpRequirement } from "@/lib/payment-gateways/saspay";
+import { SEBPAY_OTP, createSebpayCharge, getOrgSebpayCreds, sebpayOperator } from "@/lib/payment-gateways/sebpay";
 import { preselectPaiementPro } from "@/lib/payment-gateways/paiementpro";
 import { availablePortalGateways, operatorGoesToGenius, resolvePortalGateway } from "@/lib/portal/router-gateway";
 import {
@@ -139,7 +140,8 @@ export async function POST(
   // (lien vers l'app de l'opérateur) ; SasPay garde Wave.
   // viaSaspay : repli après un refus Genius Pay ; otp : code Orange renvoyé à SasPay.
   // viaGenius : repli après un refus SasPay. Chacun ne bascule qu'une fois.
-  const viaSaspay = body.viaSaspay === true || String(body.otp ?? "").trim() !== "";
+  // En zone SebPay, le code saisi répond à SebPay (sauf repli SasPay déjà engagé).
+  const viaSaspay = body.viaSaspay === true || (gateway !== "sebpay" && String(body.otp ?? "").trim() !== "");
   const viaGenius = body.viaGenius === true;
   const available = await availablePortalGateways(org.id);
   const operatorViaGenius =
@@ -237,6 +239,103 @@ export async function POST(
       checkoutUrl: charge.checkoutUrl,
       // Sans lien (push MTN/Moov, Orange après code) : la page affiche la
       // consigne « validez sur votre téléphone » au lieu d'une erreur.
+      action: charge.checkoutUrl ? null : { kind: "push" },
+      lane,
+      smsSent,
+    });
+  }
+
+  // ── Chemin SebPay ──────────────────────────────────────────────────────────
+  // Zone SebPay seulement. Wave/Orange = lien de l'opérateur ; MTN/Moov = push ;
+  // compte sans « API directe » = page de paiement SebPay (sebpay.ts).
+  const sebpayCreds = gateway === "sebpay" && !viaSaspay && !operatorViaGenius ? await getOrgSebpayCreds(org.id) : null;
+  if (sebpayCreds) {
+    if (!sebpayOperator(methodRaw)) {
+      return corsJson({ error: "Opérateur non pris en charge." }, { status: 400 });
+    }
+    const otp = String(body.otp ?? "").replace(/[^0-9]/g, "");
+    if (otp && !/^[0-9]{4,8}$/.test(otp)) {
+      return corsJson({ error: "Code de paiement invalide." }, { status: 400 });
+    }
+    const [claim] = await db
+      .update(portalOrders)
+      .set({ status: "payment_initiating", claimedAt: new Date(), failureReason: null })
+      .where(
+        and(
+          eq(portalOrders.id, order.id),
+          eq(portalOrders.orgId, org.id),
+          eq(portalOrders.status, "pending"),
+          isNull(portalOrders.paymentReference),
+        ),
+      )
+      .returning({ id: portalOrders.id });
+    if (!claim) {
+      return corsJson({ error: "Cette commande est déjà en cours de paiement." }, { status: 409 });
+    }
+    void prewarmPortalVoucherProfile(order.id);
+
+    const charge = await createSebpayCharge(sebpayCreds, {
+      orderId: order.id,
+      amountFcfa: order.priceCents ?? 0,
+      method: methodRaw,
+      phone: order.phone,
+      description: `Forfait ${order.packageName ?? "WiFi"} — WiFi`,
+      ...(otp ? { otp } : {}),
+      returnUrl: appendPortalTheme(
+        `${appUrl()}/portal/paid?orderId=${order.id}&slug=${encodeURIComponent(slug)}`,
+        theme,
+      ),
+      callbackUrl: `${appUrl()}/api/payments/sebpay/webhook?org=${org.id}`,
+    });
+    if (!charge.ok) {
+      await db
+        .update(portalOrders)
+        .set({ status: "pending", claimedAt: null, failureReason: charge.error })
+        .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")));
+      if (charge.otpRequired) {
+        return corsJson({
+          checkoutUrl: null,
+          action: { kind: "otp", ...SEBPAY_OTP, resubmit: true },
+          lane: false,
+          smsSent: false,
+        });
+      }
+      // SebPay refuse → Genius Pay, sinon SasPay, s'ils sont actifs.
+      const next = available.has("genius_pay")
+        ? { viaGenius: true }
+        : available.has("saspay")
+          ? { viaSaspay: true }
+          : null;
+      if (next) {
+        console.error(JSON.stringify({ level: "warn", msg: "portal sebpay refused, switching gateway", orderId: order.id, method: methodRaw, next, error: charge.error }));
+        return retry(next);
+      }
+      return corsJson({ error: charge.error }, { status: 422 });
+    }
+    const [updated] = await db
+      .update(portalOrders)
+      .set({
+        provider: "sebpay",
+        paymentReference: charge.reference,
+        status: "pending",
+        claimedAt: null,
+        failureReason: null,
+      })
+      .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")))
+      .returning({ id: portalOrders.id });
+    if (!updated) {
+      return corsJson({ error: "Paiement créé mais commande non mise à jour." }, { status: 500 });
+    }
+    if (charge.checkoutUrl) {
+      // Hôte du lien opérateur non documenté par SebPay : tracé pour le diagnostic.
+      console.log(JSON.stringify({ level: "info", msg: "sebpay checkout", method: methodRaw, host: URL.canParse(charge.checkoutUrl) ? new URL(charge.checkoutUrl).hostname : "" }));
+    }
+    const { lane, smsSent } =
+      charge.checkoutUrl && body.captive === true
+        ? await openPaymentLaneForOrder({ ...order, orgId: org.id, checkoutUrl: charge.checkoutUrl })
+        : { lane: false, smsSent: false };
+    return corsJson({
+      checkoutUrl: charge.checkoutUrl,
       action: charge.checkoutUrl ? null : { kind: "push" },
       lane,
       smsSent,

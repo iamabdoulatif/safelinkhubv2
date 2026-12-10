@@ -5,6 +5,7 @@
 import { getOrgGeniusCreds, getOrgPaymentStatus } from "@/lib/payment-gateways/geniuspay-org";
 import { getCinetpayStatus, getOrgCinetpayCreds } from "@/lib/payment-gateways/cinetpay";
 import { getOrgSaspayCreds, getSaspayStatus } from "@/lib/payment-gateways/saspay";
+import { getOrgSebpayCreds, getSebpayStatus } from "@/lib/payment-gateways/sebpay";
 import { getOrgGeniusV4Key, getV4PaymentStatus } from "@/lib/payment-gateways/geniuspay-v4";
 
 export type PortalPaymentStatus = "pending" | "completed" | "failed" | "unknown";
@@ -39,6 +40,13 @@ export async function checkPortalPaymentStatus(
     const st = await getSaspayStatus(creds, reference);
     if (!st.ok) return { ok: false, error: `Confirmation SasPay indisponible : ${st.error}`, reason: "check_failed" };
     return { ok: true, status: st.status, failureReason: st.failureReason };
+  }
+  if (provider === "sebpay") {
+    const creds = await getOrgSebpayCreds(orgId);
+    if (!creds) return { ok: false, error: "Passerelle SebPay indisponible.", reason: "no_gateway" };
+    const st = await getSebpayStatus(creds, reference);
+    if (!st.ok) return { ok: false, error: `Confirmation SebPay indisponible : ${st.error}`, reason: "check_failed" };
+    return { ok: true, status: st.status };
   }
   const creds = await getOrgGeniusCreds(orgId);
   if (!creds) return { ok: false, error: "Passerelle GeniusPay indisponible.", reason: "no_gateway" };

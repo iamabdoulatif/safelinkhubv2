@@ -20,6 +20,25 @@ test("une passerelle choisie mais désactivée retombe sur une passerelle active
   assert.equal(pickPortalGateway("inconnue", set("genius_pay")), "genius_pay");
 });
 
+test("SebPay : pris seulement si choisi, ou seul actif", () => {
+  assert.equal(pickPortalGateway("sebpay", set("saspay", "genius_pay", "sebpay")), "sebpay");
+  assert.equal(pickPortalGateway(null, set("saspay", "genius_pay", "sebpay")), "saspay");
+  assert.equal(pickPortalGateway(null, set("genius_pay", "sebpay")), "genius_pay");
+  assert.equal(pickPortalGateway(null, set("sebpay")), "sebpay");
+});
+
+test("zone SebPay : ses quatre opérateurs restent chez lui, carte et Djamo chez Genius Pay", () => {
+  const all = set("saspay", "genius_pay", "sebpay");
+  for (const m of ["wave", "orange_money", "mtn_money", "moov_money"]) {
+    assert.equal(operatorGoesToGenius("sebpay", m, all), false);
+    assert.equal(portalRoute("sebpay", m, all, true).via, "sebpay");
+  }
+  assert.equal(operatorGoesToGenius("sebpay", "card", all), true);
+  assert.equal(operatorGoesToGenius("sebpay", "djamo", all, true), true);
+  assert.equal(operatorGoesToGenius("sebpay", "card", set("sebpay")), false);
+  assert.deepEqual(portalRoute("sebpay", "card", set("sebpay"), false), { via: "sebpay", experience: "none" });
+});
+
 test("aucune passerelle active → null", () => {
   assert.equal(pickPortalGateway("saspay", set()), null);
 });

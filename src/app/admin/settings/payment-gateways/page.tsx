@@ -17,7 +17,7 @@ import PaymentRoutes from "./PaymentRoutes";
 import ZoneGateways from "./ZoneGateways";
 
 /** Celles du portail d'abord, les retraits seulement ensuite. */
-const MERCHANT_ORDER: Provider[] = ["genius_pay", "saspay", "paystack", "pawapay"];
+const MERCHANT_ORDER: Provider[] = ["genius_pay", "saspay", "sebpay", "paystack", "pawapay"];
 
 export default async function PaymentGatewaysPage() {
   const gateways = await listPaymentGateways();
@@ -76,7 +76,7 @@ export default async function PaymentGatewaysPage() {
 
       <h2 className="mt-8 font-display text-lg font-bold text-ink">Passerelles marchandes</h2>
       <p className="mt-1 text-sm text-ink-soft">
-        Genius Pay et SasPay encaissent au portail ; Paystack et PawaPay servent
+        Genius Pay, SasPay et SebPay encaissent au portail ; Paystack et PawaPay servent
         aux retraits seulement. Touchez une passerelle pour saisir ses clés.
       </p>
 
@@ -106,8 +106,8 @@ export default async function PaymentGatewaysPage() {
       </p>
 
       <p className="mt-6 border border-line bg-clay px-4 py-3 text-xs leading-5 text-ink rounded-xl">
-        Les clés sont chiffrées au repos. <strong>Genius Pay</strong> et{" "}
-        <strong>SasPay</strong> sont branchés au portail captif : une fois activés
+        Les clés sont chiffrées au repos. <strong>Genius Pay</strong>,{" "}
+        <strong>SasPay</strong> et <strong>SebPay</strong> sont branchés au portail captif : une fois activés
         avec vos clés, l&apos;achat d&apos;un forfait déclenche un vrai paiement,
         puis le code d&apos;accès est créé sur le routeur et envoyé par SMS.
         Paystack et PawaPay n&apos;encaissent pas au portail ; ils servent aux

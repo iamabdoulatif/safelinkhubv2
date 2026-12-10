@@ -405,8 +405,8 @@ export const routers = pgTable("routers", {
     intervalMinutes: number;
     updatedAt: string;
   }>(),
-  // Passerelle de paiement du portail de CETTE zone : "genius_pay" | "saspay",
-  // null = automatique (SasPay si activé, sinon GeniusPay). Voir
+  // Passerelle de paiement du portail de CETTE zone : "genius_pay" | "saspay" |
+  // "sebpay", null = automatique (SasPay si activé, sinon GeniusPay, sinon SebPay). Voir
   // lib/portal/router-gateway.ts.
   portalGateway: text("portal_gateway"),
 });

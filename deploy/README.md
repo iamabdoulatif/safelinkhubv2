@@ -180,3 +180,12 @@ Installée sur le VPS le 06/12/2026 :
   `on` affiche un **lien d'accès admin** (`/__acces-maintenance/<jeton>`, jeton neuf à chaque `on`) : l'ouvrir pose le cookie `slh_maint` (12 h) et redirige vers `/admin` ; ce navigateur voit alors le site normal. `status` réaffiche le lien.
 
 Modifier la page : éditer `deploy/maintenance/index.html`, puis `scp` vers `/root/slh-maintenance/index.html` (lu à chaque requête, pas de redémarrage). Modifier `nginx.conf` : l'écrire **en place** (`cat … | ssh … 'cat > /root/slh-maintenance/nginx.conf'`, montage d'un fichier = même inode) puis `docker exec slh-maintenance nginx -s reload`.
+
+## Sécurité du bord : Cloudflare + verrou d'origine (`deploy/security/`)
+
+En place depuis le 10/12/2026.
+
+- **Verrou d'origine** : `/root/slh-origin-lock.sh` écrit `/docker/traefik/dynamic/origin-lock.yml`. `safelinkhub.io` et `www` ne répondent qu'aux adresses de Cloudflare et au VPS ; viser l'IP du serveur donne 403. Les autres sous-domaines ne passent pas par Cloudflare et ne sont pas concernés. Annuler = supprimer le fichier (effet en ~1 s). Si de vrais visiteurs reçoivent 403 : Cloudflare a publié de nouvelles plages, relancer le script.
+- **Règles Cloudflare** (zone `safelinkhub.io`, Sécurité → Règles) : `/api/cron/` et `/api/internal/` réservés au VPS ; chemins et outils de pirates bloqués (`.env`, `.git`, `*.php`, `*.sql`, sqlmap…) — donc **ne jamais servir de `.php` ou `.sql` public** ; vérification pour Tor sur `/auth` et `/admin` ; 300 requêtes / 10 s par IP, hors `/admin`, portail, paiements et routeurs (une page d'admin en envoie plus de 100 d'un coup).
+- **Chiffrement** : TLS 1.2 minimum, mode Full (strict).
+- **À laisser désactivés** : *Bot Fight Mode* (bloquerait les routeurs et les webhooks de paiement) et *Always Use HTTPS* (casserait le renouvellement Let's Encrypt, en HTTP).

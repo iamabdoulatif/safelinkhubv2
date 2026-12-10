@@ -76,7 +76,7 @@ export async function POST(
   // L'envoi du ticket par SMS après paiement reste géré par la passerelle de
   // l'org (fulfill.ts), inchangé.
 
-  // Au moins une passerelle du portail (GeniusPay ou SasPay) : laquelle
+  // Au moins une passerelle du portail (GeniusPay, SasPay ou SebPay) : laquelle
   // encaisse se décide par zone au moment du paiement (pay/route.ts).
   if ((await availablePortalGateways(org.id)).size === 0) {
     return corsJson({ error: "Paiement en ligne non configuré." }, { status: 400 });
