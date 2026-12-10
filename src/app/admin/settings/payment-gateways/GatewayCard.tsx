@@ -12,7 +12,7 @@ const LOGOS: Record<Provider, { src: string; width: number; height: number }> = 
   genius_pay: { src: "/geniuspay.svg", width: 712, height: 205 },
   pawapay: { src: "/pawapay.svg", width: 714, height: 153 },
   saspay: { src: "/saspay.jpeg", width: 409, height: 123 },
-  sebpay: { src: "/sebpay.svg", width: 150, height: 40 },
+  sebpay: { src: "/sebpay.svg", width: 784, height: 272 },
 };
 
 const LABELS: Record<Provider, string> = {
