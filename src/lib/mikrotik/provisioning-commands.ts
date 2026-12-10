@@ -41,3 +41,35 @@ export const WIFI_ENABLE_ANY_VERSION =
  */
 export const DEVICE_MODE_UNLOCK_COMMAND =
   "/system/device-mode/update mode=advanced container=yes hotspot=yes scheduler=yes fetch=yes activation-timeout=10m";
+
+/**
+ * Installation au téléphone : un SEUL texte à coller dans le champ Source d'un
+ * script RouterOS. (Le Terminal WebFig ne sait pas coller sur Android ni
+ * iPhone ; un champ de formulaire, si.)
+ *
+ * Routeur bridé (device-mode d'usine) : le script demande l'ouverture, que l'on
+ * confirme en coupant le courant, et le client DHCP le relance au rallumage,
+ * dès que la box a donné une adresse. Le planificateur ne peut pas s'en
+ * charger : il est interdit tant que le routeur est bridé.
+ *
+ * Un RouterOS trop ancien pour ce device-mode refuse la demande : on installe
+ * alors directement (`:parse`, pour que le refus soit rattrapable).
+ */
+export function phoneInstallScript(command: string): string {
+  return `# SafeLinkHub
+:local locked false
+:foreach f in={"fetch";"hotspot";"scheduler";"container"} do={
+  :do { :if (![/system/device-mode/get value-name=$f]) do={ :set locked true } } on-error={}
+}
+:if ($locked) do={
+  /ip/dhcp-client/set [find] script=":if (\\$bound=1 && [/system/device-mode/get fetch]) do={ :local s [/system/script/find where source~\\"^# SafeLinkHub\\"]; /system/script/run (\\$s->([:len \\$s]-1)) }"
+  :delay 3s
+  :do { :local u [:parse "${DEVICE_MODE_UNLOCK_COMMAND}"]; $u } on-error={ :set locked false }
+}
+:if (!$locked) do={
+  /ip/dhcp-client/set [find] script=""
+  :local n 0
+  :while ($n < 60) do={ :do { :resolve "safelinkhub.io"; :set n 60 } on-error={ :set n ($n + 1); :delay 5s } }
+  ${command}
+}`;
+}

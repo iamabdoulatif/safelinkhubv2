@@ -217,7 +217,6 @@ test("l'installation au téléphone est à un clic de la page de configuration",
   const read = (path) => readFile(new URL(`../src/app/admin/settings/router-setup/${path}`, import.meta.url), "utf8");
   assert.match(await read("page.tsx"), /href="\/admin\/settings\/router-setup\/telephone"/);
   const phone = await read("telephone/PhoneSetup.tsx");
-  assert.match(phone, /DEVICE_MODE_UNLOCK_COMMAND/);
-  assert.match(phone, /install\.command/);
+  assert.match(phone, /phoneInstallScript\(install\.command\)/);
   assert.match(phone, /router-setup\?router=\$\{install\.routerId\}/);
 });
