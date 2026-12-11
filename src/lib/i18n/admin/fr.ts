@@ -349,39 +349,66 @@ export const adminFr = {
   },
   finance: {
     sales: {
-      title: "Ventes",
-      description: "Revenu réellement encaissé au portail captif, toutes passerelles (SasPay, Genius Pay, SebPay…).",
-      totalRevenue: "Revenu total",
-      todayRevenue: "Revenu aujourd’hui",
-      salesCommission: "Ventes / Commissions",
-      commission: (amount: string) => `(${amount} en commissions)`,
-      voucher: "Voucher",
-      phone: "Téléphone",
-      reference: "Passerelle · réf.",
-      package: "Forfait",
-      price: "Prix",
-      status: "Statut",
-      zone: "Zone",
-      byZone: "Revenu par zone",
-      byZoneHint: "Chaque zone Wi-Fi est un routeur MikroTik.",
-      zoneSales: (n: number) => `${n} vente${n > 1 ? "s" : ""}`,
-      date: "Date",
-      empty: "Aucune vente pour le moment.",
-      periodRevenue: "Revenu de la période",
-      net: "Net après commissions",
-      count: "Ventes",
-      average: "Panier moyen",
-      daily: "Revenu par jour",
-      byPackage: "Revenu par forfait",
-      exportCsv: "Exporter en CSV",
-      emptyPeriod: "Aucune vente sur cette période.",
+      // Déroulés côté serveur (lib/sales/grille.ts) : une fonction ne passe pas au navigateur.
+      headline: (sold: number, silent: number, count: number) =>
+        silent
+          ? `${sold} zone${sold > 1 ? "s vendent" : " vend"} en ligne, ${silent} n’${silent > 1 ? "ont" : "a"} rien vendu`
+          : sold > 1
+            ? `Vos ${sold} zones vendent en ligne`
+            : `${count} vente${count > 1 ? "s" : ""} en ligne`,
+      salesCount: (n: number) => `${n} vente${n > 1 ? "s" : ""} en ligne`,
+      money: (n: number) => `${n.toLocaleString("fr")}\u00a0F`,
+      collected: (amount: string, period: string, before: string, beforePeriod: string) =>
+        `${amount} encaissés ${period}, contre ${before} ${beforePeriod}.`,
+      buyers: (paid: number, attempted: number) =>
+        `${paid} client${paid > 1 ? "s" : ""} sur ${attempted} ${paid > 1 ? "sont allés" : "est allé"} au bout du paiement.`,
+      period: (from: Date, to: Date, now: Date): string => {
+        const date = (d: Date, complet = true) => {
+          const an = d.getFullYear() === now.getFullYear() ? "" : ` ${d.getFullYear()}`;
+          const mois = complet ? ` ${d.toLocaleDateString("fr", { month: "long" })}${an}` : "";
+          return `${d.getDate() === 1 ? "1er" : d.getDate()}${mois}`;
+        };
+        if (from.toDateString() === to.toDateString()) return `le ${date(to)}`;
+        const memeMois = from.getMonth() === to.getMonth() && from.getFullYear() === to.getFullYear();
+        return `du ${date(from, !memeMois)} au ${date(to)}`;
+      },
+      weekOf: (day: string) => `Semaine du ${day}`,
+      lastSaleOn: (day: string) => `dernière vente le ${day}`,
+      neverSold: "jamais vendu en ligne",
+      routerOffline: "routeur hors ligne",
+      emptyPeriod: "Aucune vente sur cette période",
       emptyPeriodHint: "Élargissez la période ou vérifiez que la passerelle de paiement est active.",
-      pageInfo: (a: number, b: number, total: number) => `${a}–${b} sur ${total}`,
-      previous: "Précédentes",
-      next: "Suivantes",
-      buyers: "Clients qui ont payé",
-      buyersHint: (paid: number, attempted: number) => `${paid} sur ${attempted} (toutes passerelles)`,
-      allGateways: "Toutes",
+      // Chaînes simples, remises telles quelles au navigateur.
+      grid: {
+        currency: "F",
+        zones: "Zones",
+        packages: "Forfaits",
+        gateways: "Caisses",
+        rows: "Lignes de la grille",
+        gatewayFilter: "Passerelle",
+        allGateways: "Toutes les caisses",
+        exportCsv: "Exporter en CSV",
+        total: "Total",
+        lastSale: "Dernière vente",
+        allSales: "Toutes les ventes",
+        allZones: "Toutes les zones",
+        allPackages: "Tous les forfaits",
+        wholePeriod: "Revenir à toute la période",
+        sale: "vente",
+        sales: "ventes",
+        average: "Prix moyen",
+        net: "Net après commissions",
+        when: "Quand",
+        zone: "Zone",
+        package: "Forfait",
+        customer: "Client",
+        code: "Code",
+        gateway: "Caisse",
+        paid: "Payé",
+        unknownZone: "Zone non identifiée",
+        none: "Aucune vente en ligne ici.",
+        showMore: "Afficher les ventes plus anciennes",
+      },
     },
     transactions: {
       title: "Transactions",
