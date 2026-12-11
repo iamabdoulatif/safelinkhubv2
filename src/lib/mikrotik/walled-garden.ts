@@ -78,6 +78,12 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
     hosts: ["paydunya.com", "payment.paydunya.com", "*.paydunya.com"],
   },
   {
+    group: "SebPay (agrégateur)",
+    description:
+      "Agrégateur CI (Wave, Orange, MTN, Moov). Page de paiement sur app.sebpay.africa, utilisée quand SebPay n'a pas encore autorisé l'API directe. Wave/Orange redirigent ensuite vers leurs propres domaines.",
+    hosts: ["sebpay.africa", "*.sebpay.africa", "sebpay.bj", "*.sebpay.bj"],
+  },
+  {
     group: "PaiementPro",
     description:
       "Passerelle GeniusPay pour Orange, MTN et Moov (Côte d'Ivoire) : page sur www.paiementpro.net. Son formulaire MTN/Moov tourne en jQuery chargé depuis ajax.googleapis.com, cdnjs et code.jquery.com — sans eux il ne réagit pas (MTN bloqué, 13/10/2026).",
@@ -92,8 +98,16 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
   {
     group: "Djamo",
     description:
-      "Paiement Djamo via GeniusPay : lien universel p.djamo.com qui ouvre l'app Djamo (iPhone et Android).",
-    hosts: ["djamo.com", "*.djamo.com"],
+      "Paiement Djamo via GeniusPay : lien universel p.djamo.com qui ouvre l'app Djamo (iPhone et Android). L'API de l'app vit sur *.djamo.io (apiv2-/authv2-/atlas-production-civ, relevés au DNS de MOSQUEE-ADJA le 08/12/2026) — sans elle, l'app ouverte depuis le portail affiche une erreur. Serveurs NOMMÉS en plus des jokers : ouverts par adresse dès l'installation.",
+    hosts: [
+      "djamo.com",
+      "*.djamo.com",
+      "djamo.io",
+      "apiv2-production-civ.djamo.io",
+      "authv2-production-civ.djamo.io",
+      "atlas-production-civ.djamo.io",
+      "*.djamo.io",
+    ],
   },
   {
     group: "Wave",
@@ -108,14 +122,36 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
   {
     group: "Moov Money (Moov Africa)",
     description:
-      "Page de validation web Moov Africa (.ci / .com selon le pays) + serveurs de l'app Moov Money CI (*.greenpayci.com : crm., routinecommercial.) — sans eux l'app ouverte depuis le portail n'a pas de réseau.",
-    hosts: ["moov-africa.ci", "*.moov-africa.ci", "*.moov-africa.com", "greenpayci.com", "*.greenpayci.com"],
+      "Page de validation web Moov Africa (.ci / .com selon le pays) + serveurs de l'app Moov Money / Flooz CI (*.greenpayci.com : crm., routinecommercial.) — sans eux l'app ouverte depuis le portail n'a pas de réseau. Serveurs NOMMÉS en plus des jokers : ouverts par adresse dès l'installation, même si le téléphone a l'adresse en cache (crm./routinecommercial. = 51.75.95.225, jamais vue au DNS de MOSQUEE-ADJA le 08/12/2026).",
+    hosts: [
+      "moov-africa.ci",
+      "www.moov-africa.ci",
+      "*.moov-africa.ci",
+      "*.moov-africa.com",
+      "greenpayci.com",
+      "www.greenpayci.com",
+      "crm.greenpayci.com",
+      "routinecommercial.greenpayci.com",
+      "*.greenpayci.com",
+    ],
   },
   {
     group: "MTN MoMo",
     description:
-      "App MoMo (MTN) : son API vit sur *.momo.africa (mobile.momo.africa, appbiz.momo.africa) — sans elle, l'app ouverte depuis le portail affiche « Erreur réseau » et la demande de paiement ne peut pas être validée (MOSQUEE-ADJA, 07/12/2026). *.mtn.com / *.mtn.ci : pages web MoMoPay.",
-    hosts: ["momo.mtn.com", "*.mtn.com", "*.mtn.ci", "momo.africa", "*.momo.africa"],
+      "App MoMo (MTN) : son API vit sur *.momo.africa (mobile.momo.africa, appbiz.momo.africa) — sans elle, l'app ouverte depuis le portail affiche « Erreur réseau » et la demande de paiement ne peut pas être validée (MOSQUEE-ADJA, 07/12/2026). Serveurs NOMMÉS en plus des jokers : ouverts par adresse dès l'installation (mobile./www. derrière Azure Front Door). mtnmymomo.onelink.me : lien qui ouvre l'app depuis le portail. *.mtn.com / *.mtn.ci : pages web MoMoPay.",
+    hosts: [
+      "momo.mtn.com",
+      "momo.mtn.ci",
+      "*.mtn.com",
+      "*.mtn.ci",
+      "momo.africa",
+      "appbiz.momo.africa",
+      "mobile.momo.africa",
+      "app.momo.africa",
+      "www.momo.africa",
+      "*.momo.africa",
+      "mtnmymomo.onelink.me",
+    ],
   },
   // NB : PAS de Wassoya ici. Wassoya est la passerelle SMS appelée CÔTÉ SERVEUR
   // (safelinkhub.io → api.wassoya.com) pour envoyer les codes ; le navigateur du
@@ -425,7 +461,7 @@ export async function reconcileWalledGardenOnce(
      processus. */
   const adresses = await resolveAppAddresses(appHost).catch(() => [] as string[]);
   const pinnedPayment = await resolvePinnedPaymentAddresses(disabledHosts);
-  const key = `wg-v7|${walledGardenHosts(appHost, disabledHosts).join(",")}|${adresses.join(",")}|${pinnedPayment.join(",")}`;
+  const key = `wg-v8|${walledGardenHosts(appHost, disabledHosts).join(",")}|${adresses.join(",")}|${pinnedPayment.join(",")}`;
   if (reconciledRouters.get(routerId) === key) return;
   await ensureWalledGarden(client, appHost, disabledHosts);
   // Voie de paiement (session restreinte pour l'app Wave depuis la fenêtre

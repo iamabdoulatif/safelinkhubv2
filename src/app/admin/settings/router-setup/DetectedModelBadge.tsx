@@ -13,6 +13,7 @@ import {
   deploymentScenario,
   scenarioLabel,
 } from "@/lib/mikrotik/device-catalog";
+import { DEVICE_MODE_UNLOCK_COMMAND } from "@/lib/mikrotik/provisioning-commands";
 
 export default function DetectedModelBadge({
   routerId,
@@ -173,7 +174,7 @@ export default function DetectedModelBadge({
             onClick={() => {
               try {
                 navigator.clipboard?.writeText(
-                  UNLOCK_COMMAND,
+                  DEVICE_MODE_UNLOCK_COMMAND,
                 );
               } catch {
                 // clipboard can fail (older browser, no HTTPS, denied
@@ -225,9 +226,6 @@ export default function DetectedModelBadge({
   );
 }
 
-const UNLOCK_COMMAND =
-  "/system/device-mode/update mode=advanced container=yes hotspot=yes scheduler=yes fetch=yes activation-timeout=10m";
-
 function DeviceModeUnlock({ routerId }: { routerId: string }) {
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ success?: boolean; message?: string; error?: string } | null>(
@@ -244,7 +242,7 @@ function DeviceModeUnlock({ routerId }: { routerId: string }) {
   }
 
   function copyCommand() {
-    navigator.clipboard.writeText(UNLOCK_COMMAND);
+    navigator.clipboard.writeText(DEVICE_MODE_UNLOCK_COMMAND);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -268,7 +266,7 @@ function DeviceModeUnlock({ routerId }: { routerId: string }) {
       </p>
       <div className="relative mt-1">
         <pre className="code-block px-3 py-2 pr-10">
-          {UNLOCK_COMMAND}
+          {DEVICE_MODE_UNLOCK_COMMAND}
         </pre>
         <button
           type="button"

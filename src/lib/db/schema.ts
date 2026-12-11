@@ -13,6 +13,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { ContentCategoryKey } from "@/lib/mikrotik/content-filter";
+import type { RouterDevices } from "@/lib/org/devices-rules";
 
 export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -152,6 +153,9 @@ export const users = pgTable("users", {
   // stored only as its SHA-256 hash. Cleared the moment it's redeemed.
   passwordResetTokenHash: text("password_reset_token_hash"),
   passwordResetTokenExpiresAt: timestamp("password_reset_token_expires_at"),
+  // Toute session émise avant cette date est refusée (lib/auth/session.ts) :
+  // c'est ce qui déconnecte un intrus quand on change de mot de passe.
+  sessionsValidFrom: timestamp("sessions_valid_from"),
   country: text("country"),
   phoneDialCode: text("phone_dial_code"),
   phone: text("phone"),
@@ -359,6 +363,10 @@ export const routers = pgTable("routers", {
   wanQuotaAlertedAt: timestamp("wan_quota_alerted_at"),
   wanThrottledAt: timestamp("wan_throttled_at"),
   lastAutoSetupConfig: jsonb("last_auto_setup_config"),
+  // Nom du WiFi lu sur le routeur (configuration.ssid), imprimé sur les
+  // tickets. Séparé de lastAutoSetupConfig : celui-ci est REJOUÉ par
+  // « Continuer l'auto-setup », on n'y écrit pas une simple lecture.
+  wifiSsid: text("wifi_ssid"),
   // Quota VPN SCOPÉ AU ROUTEUR — surcharge celui de l'organisation. null = ce
   // routeur SUIT l'org (comportement historique). Une organisation peut avoir
   // plusieurs zones et n'en offrir qu'une : sans cette surcharge, offrir un
@@ -398,10 +406,14 @@ export const routers = pgTable("routers", {
     intervalMinutes: number;
     updatedAt: string;
   }>(),
-  // Passerelle de paiement du portail de CETTE zone : "genius_pay" | "saspay",
-  // null = automatique (SasPay si activé, sinon GeniusPay). Voir
+  // Passerelle de paiement du portail de CETTE zone : "genius_pay" | "saspay" |
+  // "sebpay", null = automatique (SasPay si activé, sinon GeniusPay, sinon SebPay). Voir
   // lib/portal/router-gateway.ts.
   portalGateway: text("portal_gateway"),
+  // « Appareils par code » propre à CE routeur : profil hotspot → nombre, « * » =
+  // tous ses forfaits. null = il suit organizations.devicesPerVoucher. Voir
+  // lib/org/devices-rules.ts.
+  devicesPerProfile: jsonb("devices_per_profile").$type<RouterDevices>(),
 });
 
 // Verrou anti-abus de l'auto-setup : le numéro de série RouterOS d'un MikroTik
@@ -942,12 +954,18 @@ export const vouchers = pgTable(
     expiresAt: timestamp("expires_at"),
     useCase: text("use_case").notNull().default("Batch Create"),
     note: text("note"),
+    // Code de lot MikHmon (vc-482-12.09.26-note) posé en commentaire sur le
+    // routeur à la génération ; sert à retrouver un lot pour l'archiver.
+    batchCode: text("batch_code"),
     // Corbeille restaurable : les liens de routeur et l'utilisateur hotspot
     // restent intacts tant que le ticket est archivé.
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
-  (t) => [index("vouchers_org_deleted_created_idx").on(t.orgId, t.deletedAt, t.createdAt)],
+  (t) => [
+    index("vouchers_org_deleted_created_idx").on(t.orgId, t.deletedAt, t.createdAt),
+    index("vouchers_org_batch_idx").on(t.orgId, t.batchCode),
+  ],
 );
 
 // Un voucher peut vivre sur PLUSIEURS MikroTik (zones WiFi) à la fois : le

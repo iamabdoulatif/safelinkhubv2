@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { smsGateways } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { getSession, requireCapability } from "@/lib/auth/session";
 import { encryptSecret } from "@/lib/mikrotik/crypto";
 import { sendOrgSms } from "./send";
 import { PROVIDERS, type Provider } from "./providers";
@@ -29,7 +29,7 @@ export async function listSmsGateways() {
 }
 
 export async function saveSmsGateway(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("settings");
   if (!session) return { error: "Not authenticated." };
 
   const provider = String(formData.get("provider") ?? "");
@@ -70,7 +70,7 @@ export async function saveSmsGateway(_prevState: unknown, formData: FormData) {
 }
 
 export async function sendTestSms(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("settings");
   if (!session) return { error: "Not authenticated." };
 
   const to = String(formData.get("to") ?? "").trim();

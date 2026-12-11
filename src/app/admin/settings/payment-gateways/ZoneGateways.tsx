@@ -6,8 +6,8 @@ import Button from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { setRoutersPortalGateway } from "@/lib/portal/router-gateway-actions";
 
-type Gateway = "genius_pay" | "saspay";
-const LABEL: Record<Gateway, string> = { genius_pay: "Genius Pay", saspay: "SasPay" };
+type Gateway = "genius_pay" | "saspay" | "sebpay";
+const LABEL: Record<Gateway, string> = { genius_pay: "Genius Pay", saspay: "SasPay", sebpay: "SebPay" };
 
 export type Zone = {
   id: string;
@@ -20,14 +20,13 @@ export type Zone = {
 
 type Filter = "all" | Gateway | "none";
 
-/** Interrupteur à 3 positions Auto / SasPay / Genius : les choix restent
+/** Interrupteur à 4 positions Auto / SasPay / Genius / SebPay : les choix restent
  *  visibles, un toucher suffit. Une passerelle non activée est grisée. */
 function GatewaySwitch({
   label,
   value,
   onChange,
   available,
-  auto,
   disabled = false,
   dark = false,
 }: {
@@ -35,20 +34,25 @@ function GatewaySwitch({
   value: string;
   onChange: (v: string) => void;
   available: Gateway[];
-  auto: Gateway | null;
   disabled?: boolean;
   dark?: boolean;
 }) {
   const opts = [
-    { v: "", text: "Auto", title: `Automatique${auto ? ` : ${LABEL[auto]}` : ""}`, ok: true },
+    {
+      v: "",
+      text: "Auto",
+      title: "Automatique : par opérateur, l’agrégateur qui ouvre l’app (Genius Pay, sinon SasPay) — jamais Paystack",
+      ok: true,
+    },
     { v: "saspay", text: "SasPay", title: "SasPay", ok: available.includes("saspay") },
     { v: "genius_pay", text: "Genius", title: "Genius Pay", ok: available.includes("genius_pay") },
+    { v: "sebpay", text: "SebPay", title: "SebPay", ok: available.includes("sebpay") },
   ];
   return (
     <div
       role="radiogroup"
       aria-label={label}
-      className={`grid w-full grid-cols-3 overflow-hidden rounded-lg border sm:w-64 ${dark ? "border-white/30" : "border-line"}`}
+      className={`grid w-full grid-cols-4 overflow-hidden rounded-lg border sm:w-80 ${dark ? "border-white/30" : "border-line"}`}
     >
       {opts.map((o) => {
         const on = value === o.v;
@@ -101,7 +105,7 @@ export default function ZoneGateways({
   const [rowSaving, setRowSaving] = useState<string | null>(null);
 
   const counts = useMemo(() => {
-    const c = { all: zones.length, genius_pay: 0, saspay: 0, none: 0 };
+    const c = { all: zones.length, genius_pay: 0, saspay: 0, sebpay: 0, none: 0 };
     for (const z of zones) c[z.effective ?? "none"]++;
     return c;
   }, [zones]);
@@ -173,6 +177,7 @@ export default function ZoneGateways({
     { key: "all", label: "Toutes" },
     { key: "saspay", label: "SasPay" },
     { key: "genius_pay", label: "Genius Pay" },
+    { key: "sebpay", label: "SebPay" },
     ...(counts.none > 0 ? [{ key: "none" as const, label: "Sans passerelle" }] : []),
   ];
 
@@ -184,7 +189,8 @@ export default function ZoneGateways({
       </div>
       <p className="mt-1 text-sm text-ink-soft">
         Choisissez qui encaisse le portail de chaque zone, ou cochez-en plusieurs pour les changer
-        d&apos;un coup. « Automatique » prend {auto ? LABEL[auto] : "la passerelle active"}. Une
+        d&apos;un coup. « Automatique » choisit, opérateur par opérateur, l&apos;agrégateur qui ouvre
+        l&apos;app de paiement (Genius Pay, sinon {auto ? LABEL[auto] : "la passerelle active"}). Une
         passerelle choisie mais désactivée bascule sur une passerelle active : le client peut
         toujours payer.
       </p>
@@ -253,7 +259,6 @@ export default function ZoneGateways({
                     disabled={rowSaving === z.id}
                     onChange={(v) => setOne(z, v)}
                     available={available}
-                    auto={auto}
                   />
                 </li>
               );
@@ -262,8 +267,8 @@ export default function ZoneGateways({
         )}
       </div>
       <p className="mt-2 text-xs text-ink-soft">
-        Auto = {auto ? LABEL[auto] : "la passerelle active"}. Paystack et PawaPay servent aux
-        retraits seulement : ils n&apos;encaissent pas au portail.
+        Auto = l&apos;app Orange Money, MTN MoMo ou Moov Money s&apos;ouvre au paiement. Jamais de
+        Paystack au portail captif.
       </p>
 
       {selected.size > 0 || msg ? (
@@ -281,7 +286,6 @@ export default function ZoneGateways({
                 value={target}
                 onChange={setTarget}
                 available={available}
-                auto={auto}
                 dark
               />
               <Button size="sm" onClick={apply} disabled={pending} className="w-full sm:w-auto">

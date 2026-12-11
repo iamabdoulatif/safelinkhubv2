@@ -27,8 +27,15 @@ export const MIKHMON_DOCKERHUB_IMAGE = "latif225/mikhmon-sf-v1:latest";
  * est trop petit pour une couche : « not enough disk space to download layer »,
  * HSPT-DOUCOURE), sinon /tmp. */
 export function pullTmpDir(rootDir: string): string {
-  const prefix = rootDir.replace(/^\/+/, "").split("/")[0] ?? "";
-  return rootDir.includes("/") && /^(usb|disk|sata|nvme|sd)/i.test(prefix) ? `${prefix}/mikhmon-pull` : "tmp/pull";
+  const storage = externalStorage(rootDir);
+  return storage ? `${storage}/mikhmon-pull` : "tmp/pull";
+}
+
+/** Stockage ajouté (« usb1 », « disk1 »…) où vit ce chemin, null pour la mémoire
+ * interne : « flash/mikhmon-app » et « mikhmon-app » sont au même endroit. */
+function externalStorage(path: string): string | null {
+  const [prefix, ...rest] = path.replace(/^\/+/, "").split("/");
+  return rest.length > 0 && /^(usb|disk|sata|nvme|sd)/i.test(prefix) ? prefix : null;
 }
 
 export type MikhmonFlashResult = {
@@ -135,6 +142,10 @@ export async function migrateMikhmonToFlash(
     await client.talk(["/container/stop", `=numbers=${mk[".id"]}`], t).catch(() => {});
   }
   if (!removed) return { status: "failed", message: "Impossible de retirer l'ancien conteneur (réessayez)." };
+  // « remove » rend la main alors que RouterOS efface encore les couches. Un add
+  // aussitôt les croit « already downloaded » : le conteneur naît VIDE et meurt
+  // au démarrage (« exited with status 255 », HOTSPOT-BAMBAWY le 10/12/2026).
+  await sleep(Math.min(20000, poll * 3));
 
   // 3. Re-création (déclenche le re-pull de l'image).
   const add = (img: string, nm: string) =>
@@ -191,7 +202,8 @@ export async function migrateMikhmonToFlash(
       running = true;
       break;
     }
-    if (nc && /stopped|extracted/i.test(String(nc.status ?? "")) && nc[".id"]) {
+    // RouterOS 7.20+ n'a plus de « status » mais un indicateur « stopped ».
+    if (nc?.[".id"] && (nc.stopped === "true" || /stopped|extracted/i.test(String(nc.status ?? "")))) {
       await client.talk(["/container/start", `=numbers=${nc[".id"]}`], t).catch(() => {});
     }
   }
@@ -216,9 +228,11 @@ export async function migrateMikhmonToFlash(
  *  • RouterOS annonce lui-même un échec de téléchargement/extraction — c'est
  *    l'état « rebooted during download/extract, need repull », qui ne se
  *    résout jamais tout seul ;
- *  • les COUCHES sont sur un autre stockage que le conteneur. Sur un L009
- *    (128 Mo de flash) dont le conteneur vit sur la clé, extraire les couches
- *    sur la flash ne peut qu'échouer, indéfiniment.
+ *  • le conteneur vit sur une clé et ses COUCHES ailleurs. Sur un L009 (128 Mo
+ *    de flash), extraire les couches sur la flash ne peut qu'échouer,
+ *    indéfiniment. En mémoire interne on ne compare rien : « mikhmon-app » et
+ *    « mikhmon-layers » passaient pour deux stockages, et le moindre arrêt
+ *    détruisait MikHmon et sa session en boucle (HOTSPOT-BAMBAWY, 10/12/2026).
  *
  * Un conteneur qui TOURNE n'est jamais touché, et un conteneur arrêté dont le
  * stockage est cohérent non plus : l'exploitant a pu l'arrêter exprès.
@@ -233,10 +247,8 @@ export function isBrokenMikhmonContainer(
   // RouterOS récents : plus de « status », un indicateur dédié à l'échec.
   if (row["download/extract failed"] === "true") return true;
 
-  const storageOf = (p: string) => String(p ?? "").replace(/^\/+/, "").split("/")[0];
-  const rootStorage = storageOf(row["root-dir"] ?? "");
-  const layerStorage = storageOf(configLayerDir ?? "");
-  return Boolean(rootStorage && layerStorage && rootStorage !== layerStorage);
+  const storage = externalStorage(String(row["root-dir"] ?? ""));
+  return Boolean(storage && configLayerDir && storage !== externalStorage(configLayerDir));
 }
 
 /**
@@ -250,7 +262,10 @@ export function isBrokenMikhmonContainer(
 export async function repairBrokenMikhmonContainer(
   client: RouterOSClient,
   log?: string[],
-): Promise<{ repaired: boolean; reason: string }> {
+  // Faux = ne pas re-créer maintenant (déjà fait il y a peu) : un téléchargement
+  // qui échoue à chaque fois userait la flash une fois par synchronisation.
+  allowRecreate = true,
+): Promise<{ repaired: boolean; recreated?: boolean; reason: string }> {
   const conts = await client.talk(["/container/print", "=detail"], 20000).catch(() => []);
   const mk = conts.find(
     (c) => /mikhmon/i.test(String(c.name ?? "")) || /mikhmon/i.test(String(c["root-dir"] ?? "")),
@@ -279,6 +294,8 @@ export async function repairBrokenMikhmonContainer(
     return { repaired: true, reason: "conteneur arrêté relancé" };
   }
 
+  if (!allowRecreate) return { repaired: false, reason: "conteneur cassé, re-création trop récente" };
+
   // Échec de téléchargement depuis ghcr.io : le routeur n'atteint pas ce
   // registre, re-tirer la même image échouerait encore. On repart de Docker Hub.
   const ghcrFailed = mk["download/extract failed"] === "true" && /^ghcr\.io\//.test(String(mk["remote-image"] ?? ""));
@@ -289,10 +306,8 @@ export async function repairBrokenMikhmonContainer(
     ...(ghcrFailed ? { image: MIKHMON_DOCKERHUB_IMAGE } : {}),
   });
   log?.push(`AUTO-RÉPARATION MikHmon : ${result.status} — ${result.message}`);
-  return {
-    repaired: result.status === "migrated" || result.status === "pulling",
-    reason: result.message,
-  };
+  const recreated = result.status === "migrated" || result.status === "pulling";
+  return { repaired: recreated, recreated, reason: result.message };
 }
 
 /**

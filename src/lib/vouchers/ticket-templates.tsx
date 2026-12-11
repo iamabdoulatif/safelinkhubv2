@@ -26,11 +26,15 @@ export type TicketVoucher = {
   qr: string;
 };
 
+/** Support d'impression : sert aux filtres de la galerie et à l'échelle de l'aperçu. */
+export type TicketFormat = "a4" | "thermal" | "labels";
+
 export type TicketTemplate = {
   id: string;
   name: string;
   description: string;
   tags: string[];
+  format: TicketFormat;
   /** Vignette d'aperçu affichée dans la modale. */
   Thumbnail: () => ReactNode;
   /** Construit le document HTML complet à imprimer. */
@@ -38,6 +42,43 @@ export type TicketTemplate = {
 };
 
 const DEFAULT_PRIMARY = "#B8860B"; // moutarde SafeLinkHub
+/** Couleur des tickets choisie à l'impression, mémorisée dans ce navigateur. */
+export const TICKET_COLOR_KEY = "slh-ticket-color";
+export const DEFAULT_TICKET_COLOR = DEFAULT_PRIMARY;
+/** Couleurs proposées pour les tickets : un nom lisible et son code. */
+export const TICKET_COLORS: { name: string; hex: string }[] = [
+  { name: "Moutarde", hex: "#B8860B" },
+  { name: "Noir", hex: "#111111" },
+  { name: "Bleu nuit", hex: "#0F172A" },
+  { name: "Bleu roi", hex: "#1D4ED8" },
+  { name: "Bleu ciel", hex: "#0284C7" },
+  { name: "Vert forêt", hex: "#166534" },
+  { name: "Vert émeraude", hex: "#059669" },
+  { name: "Rouge", hex: "#C62828" },
+  { name: "Orange", hex: "#EA580C" },
+  { name: "Violet", hex: "#6D28D9" },
+  { name: "Rose framboise", hex: "#BE185D" },
+  { name: "Marron", hex: "#7C2D12" },
+  { name: "Gris ardoise", hex: "#475569" },
+];
+
+/** Nom du WiFi corrigé à la main pour une zone (SSID inconnu en base → nom du
+ *  routeur proposé par défaut), mémorisé dans ce navigateur. */
+export function rememberedWifi(detected: string): string {
+  try {
+    return localStorage.getItem(`slh-wifi:${detected}`) || detected;
+  } catch {
+    return detected;
+  }
+}
+export function rememberWifi(detected: string, chosen: string): void {
+  try {
+    if (chosen && chosen !== detected) localStorage.setItem(`slh-wifi:${detected}`, chosen);
+    else localStorage.removeItem(`slh-wifi:${detected}`);
+  } catch {
+    /* navigation privée : rien de retenu */
+  }
+}
 
 function esc(s: string | null | undefined): string {
   return String(s ?? "")
@@ -94,50 +135,59 @@ function htmlDoc(title: string, css: string, body: string, page = "A4"): string 
 </html>`;
 }
 
-// ── 1. Voucher Business Personnalisé ──────────────────────────────────────
+// ── 1. Voucher Business Personnalisé — planche A4 de 60 (4 × 15) ─────────
+export const BUSINESS_COLS = 4;
+export const BUSINESS_ROWS = 15;
+export const BUSINESS_PER_PAGE = BUSINESS_COLS * BUSINESS_ROWS;
+
 function buildBusiness(vouchers: TicketVoucher[], brand: TicketBrand): string {
   const primary = brand.primaryColor || DEFAULT_PRIMARY;
   const support = supportLine(brand);
-  const cards = vouchers
-    .map(
-      (v) => `
-    <div class="ticket">
-      <div class="tk-head">
-        ${logoOrName(brand, "tk-logo")}
-        <span class="tk-brand">${esc(brand.hotspotName)}</span>
-      </div>
-      <div class="tk-body">
-        <span class="tk-label">Code d'accès</span>
-        <span class="tk-code mono">${esc(v.code)}</span>
-        <div class="tk-meta">
-          <span>${esc(v.packageName)}</span>
-          ${v.validity ? `<span class="tk-dot">•</span><span>${esc(v.validity)}</span>` : ""}
-          ${v.price ? `<span class="tk-price">${esc(v.price)}</span>` : ""}
+  const cell = (v: TicketVoucher) => `
+      <div class="b-cell">
+        <div class="b-head">
+          ${logoOrName(brand, "b-logo")}
+          <span class="b-brand">${esc(brand.hotspotName)}</span>
+          ${v.price ? `<span class="b-price">${esc(v.price)}</span>` : ""}
         </div>
-      </div>
-      ${support ? `<div class="tk-foot">${esc(support)}</div>` : ""}
-    </div>`,
-    )
-    .join("");
+        <div class="b-body">
+          <img src="${esc(v.qr)}" alt="" />
+          <div class="b-txt">
+            <span class="b-label">Code d'accès</span>
+            <span class="b-code mono">${esc(v.code)}</span>
+            <span class="b-meta">${esc([v.packageName, v.validity].filter(Boolean).join(" · "))}</span>
+            ${support ? `<span class="b-sup">${esc(support)}</span>` : ""}
+          </div>
+        </div>
+      </div>`;
+  const sheets: string[] = [];
+  for (let i = 0; i < vouchers.length; i += BUSINESS_PER_PAGE) {
+    sheets.push(`<section class="sheet">${vouchers.slice(i, i + BUSINESS_PER_PAGE).map(cell).join("")}</section>`);
+  }
+  // Grille fixe en mm : 4 × 50 mm de large, 15 × 19 mm de haut = une feuille A4.
   const css = `
-    .grid { grid-template-columns: repeat(2, 1fr); }
-    .ticket { border: 1.5px solid #e5e0d5; border-radius: 10px; overflow: hidden;
-      display: flex; flex-direction: column; }
-    .tk-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    .page { width: 210mm; padding: 0; }
+    .grid { display: block; }
+    .sheet { width: 210mm; height: 297mm; padding: 6mm 5mm; display: grid;
+      grid-template-columns: repeat(${BUSINESS_COLS}, 50mm); grid-template-rows: repeat(${BUSINESS_ROWS}, 19mm);
+      break-after: page; page-break-after: always; overflow: hidden; }
+    .sheet:last-child { break-after: auto; page-break-after: auto; }
+    .b-cell { display: flex; flex-direction: column; border: 0.3px dashed #bbb; margin: -0.15px; overflow: hidden; }
+    .b-head { display: flex; align-items: center; gap: 1.5mm; height: 4.2mm; padding: 0 2mm;
       background: ${primary}; color: #fff; }
-    .tk-logo { height: 20px; width: auto; object-fit: contain; filter: brightness(0) invert(1); }
-    .tk-brand { font-weight: 700; font-size: 12px; letter-spacing: .3px; text-transform: uppercase; }
-    .tk-body { padding: 12px; text-align: center; }
-    .tk-label { display: block; font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase; color: #8a8578; }
-    .tk-code { display: block; margin-top: 4px; font-size: 26px; font-weight: 700;
-      letter-spacing: 3px; color: #1a1a1a; }
-    .tk-meta { margin-top: 8px; display: flex; align-items: center; justify-content: center;
-      gap: 6px; flex-wrap: wrap; font-size: 11px; color: #57534e; }
-    .tk-dot { color: #c9c3b4; }
-    .tk-price { margin-left: 4px; font-weight: 700; color: ${primary}; }
-    .tk-foot { padding: 6px 12px; border-top: 1px dashed #e5e0d5; font-size: 9px;
-      color: #8a8578; text-align: center; }`;
-  return htmlDoc(`Vouchers — ${brand.hotspotName}`, css, cards);
+    .b-logo { height: 3mm; width: auto; object-fit: contain; filter: brightness(0) invert(1); }
+    .b-brand { flex: 1; min-width: 0; font-size: 7px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .b-price { font-size: 7px; font-weight: 800; white-space: nowrap; }
+    .b-body { flex: 1; display: flex; align-items: center; gap: 2mm; padding: 0 2mm; min-height: 0; }
+    .b-body img { width: 12mm; height: 12mm; flex: none; display: block; }
+    .b-txt { min-width: 0; display: flex; flex-direction: column; gap: 0.4mm; }
+    .b-label { font-size: 5.5px; letter-spacing: 1px; text-transform: uppercase; color: #8a8578; }
+    .b-code { font-size: 13px; font-weight: 800; letter-spacing: 1.2px; color: #000; line-height: 1.05; word-break: break-all; }
+    .b-meta, .b-sup { font-size: 6.5px; color: #57534e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .b-sup { font-size: 6px; color: #8a8578; }
+    @media print { .page { padding: 0; width: 210mm; } @page { size: A4; margin: 0; } }`;
+  return htmlDoc(`Vouchers — ${brand.hotspotName}`, css, sheets.join(""));
 }
 
 // ── 2. Modèle Classique (dense, N&B, économique) ──────────────────────────
@@ -459,20 +509,62 @@ function buildLabels(vouchers: TicketVoucher[], brand: TicketBrand): string {
   return htmlDoc(`Étiquettes — ${brand.hotspotName}`, css, cards);
 }
 
+// ── Planche économique A4 : 65 tickets par feuille (5 × 13) ──────────────
+// Grille FIXE en mm, une feuille par bloc de 65 avec saut de page : le compte
+// par page ne dépend ni du navigateur ni de la longueur des noms.
+export const DENSE_COLS = 5;
+export const DENSE_ROWS = 13;
+export const DENSE_PER_PAGE = DENSE_COLS * DENSE_ROWS;
+
+function buildDense(vouchers: TicketVoucher[], brand: TicketBrand): string {
+  const primary = brand.primaryColor || DEFAULT_PRIMARY;
+  const cell = (v: TicketVoucher) => `
+      <div class="d-cell">
+        <img src="${esc(v.qr)}" alt="" />
+        <div class="d-txt">
+          <span class="d-brand">${esc(brand.hotspotName)}</span>
+          <span class="d-code mono">${esc(v.code)}</span>
+          <span class="d-meta">${esc([v.validity || v.packageName, v.price].filter(Boolean).join(" · "))}</span>
+        </div>
+      </div>`;
+  const sheets: string[] = [];
+  for (let i = 0; i < vouchers.length; i += DENSE_PER_PAGE) {
+    sheets.push(`<section class="sheet">${vouchers.slice(i, i + DENSE_PER_PAGE).map(cell).join("")}</section>`);
+  }
+  const css = `
+    .page { width: 210mm; padding: 0; }
+    .grid { display: block; }
+    .sheet { width: 210mm; height: 297mm; padding: 8.5mm 5mm; display: grid;
+      grid-template-columns: repeat(${DENSE_COLS}, 40mm); grid-template-rows: repeat(${DENSE_ROWS}, 21.5mm);
+      break-after: page; page-break-after: always; overflow: hidden; }
+    .sheet:last-child { break-after: auto; page-break-after: auto; }
+    .d-cell { display: flex; align-items: center; gap: 1.5mm; padding: 1.5mm 2mm; border: 0.3px dashed #bbb;
+      margin: -0.15px; overflow: hidden; }
+    .d-cell img { width: 13mm; height: 13mm; flex: none; display: block; }
+    .d-txt { min-width: 0; display: flex; flex-direction: column; gap: 0.6mm; }
+    .d-brand { font-size: 7px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; color: ${primary};
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .d-code { font-size: 12px; font-weight: 800; letter-spacing: 1px; color: #000; word-break: break-all; line-height: 1.1; }
+    .d-meta { font-size: 7px; color: #444; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @media print { .page { padding: 0; width: 210mm; } @page { size: A4; margin: 0; } }`;
+  return htmlDoc(`Planche — ${brand.hotspotName}`, css, sheets.join(""));
+}
+
 // ── Vignettes d'aperçu (mini-maquettes fidèles au rendu) ──────────────────
 const M = DEFAULT_PRIMARY;
 
 function ThumbBusiness() {
   return (
-    <div className="h-full w-full overflow-hidden rounded-md border border-line-soft bg-white">
-      <div className="flex items-center gap-1 px-2 py-1" style={{ background: M }}>
-        <div className="h-1 w-6 rounded-full bg-white/80" />
-      </div>
-      <div className="px-2 py-2 text-center">
-        <div className="text-[5px] uppercase tracking-widest text-neutral-400">Code</div>
-        <div className="font-mono text-[10px] font-bold tracking-widest text-neutral-800">A1B2C3</div>
-        <div className="mt-0.5 text-[5px] text-neutral-400">01-JOUR • 500 F</div>
-      </div>
+    <div className="grid h-full w-full grid-cols-2 gap-px bg-neutral-200 p-px">
+      {Array.from({ length: 6 }).map((_, k) => (
+        <div key={k} className="flex flex-col overflow-hidden bg-white">
+          <div className="h-1.5" style={{ background: M }} />
+          <div className="flex items-center gap-1 px-1 py-0.5">
+            <MiniQr size={2.5} seed={k} />
+            <span className="font-mono text-[6px] font-bold">1j{k}x9k</span>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -626,12 +718,34 @@ function ThumbLabels() {
   );
 }
 
+function ThumbDense() {
+  return (
+    <div className="grid h-full w-full grid-cols-5 gap-px bg-neutral-300 p-px">
+      {Array.from({ length: 15 }).map((_, k) => (
+        <div key={k} className="flex items-center justify-center bg-white">
+          <span className="font-mono text-[4px] font-bold">x{k}9k</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export const TICKET_TEMPLATES: TicketTemplate[] = [
+  {
+    id: "dense",
+    name: "Planche économique A4",
+    description: "65 tickets par feuille (5 × 13), QR et code, pointillés pour découper",
+    tags: ["65 par page", "QR Code", "Économique"],
+    format: "a4",
+    Thumbnail: ThumbDense,
+    buildDocument: buildDense,
+  },
   {
     id: "stub",
     name: "Ticket à souche",
     description: "Bords perforés, QR à scanner, forfait et code en couleur, numéro de ticket",
     tags: ["QR Code", "Perforé", "Usage unique"],
+    format: "a4",
     Thumbnail: ThumbStub,
     buildDocument: buildStub,
   },
@@ -640,6 +754,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Carte d'embarquement",
     description: "Forfait, durée et prix en champs, souche détachable avec le QR",
     tags: ["Souche", "QR Code", "Lisible"],
+    format: "a4",
     Thumbnail: ThumbBoarding,
     buildDocument: buildBoarding,
   },
@@ -648,6 +763,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Reçu thermique 58 mm",
     description: "Pour imprimante de caisse : un ticket par bande, QR et mode d'emploi",
     tags: ["Imprimante 58 mm", "Guichet", "N&B"],
+    format: "thermal",
     Thumbnail: ThumbThermal,
     buildDocument: buildThermal,
   },
@@ -656,14 +772,16 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Planche d'étiquettes",
     description: "Autocollants A4 de 3 × 8 (70 × 37 mm), QR et code, à coller sur des cartes",
     tags: ["Autocollant", "24 par page", "QR Code"],
+    format: "labels",
     Thumbnail: ThumbLabels,
     buildDocument: buildLabels,
   },
   {
     id: "business",
     name: "Voucher Business Personnalisé",
-    description: "Style professionnel avec image de marque du hotspot et coordonnées",
-    tags: ["Nom du Hotspot", "Contacts Support", "Professionnel"],
+    description: "60 tickets par feuille A4 (4 × 15) : bandeau couleur au nom du WiFi, QR, code, prix et contacts",
+    tags: ["60 par page", "QR Code", "Professionnel"],
+    format: "a4",
     Thumbnail: ThumbBusiness,
     buildDocument: buildBusiness,
   },
@@ -672,6 +790,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Modèle Classique",
     description: "Design en grille propre et professionnel, dense et économique",
     tags: ["Liste de codes", "Noir & Blanc", "Économique"],
+    format: "a4",
     Thumbnail: ThumbClassic,
     buildDocument: buildClassic,
   },
@@ -680,6 +799,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Modèle QR Moderne",
     description: "Design contemporain avec couleurs vives et QR code",
     tags: ["QR Code", "Couleur", "Design Moderne"],
+    format: "a4",
     Thumbnail: ThumbQrModern,
     buildDocument: buildQrModern,
   },
@@ -688,6 +808,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "Carte Business Premium",
     description: "Design premium plus grand avec image de marque mise en avant",
     tags: ["Grand format", "QR Code", "Premium"],
+    format: "a4",
     Thumbnail: ThumbPremium,
     buildDocument: buildPremium,
   },
@@ -696,6 +817,7 @@ export const TICKET_TEMPLATES: TicketTemplate[] = [
     name: "QR + Image de marque",
     description: "Vouchers QR code avec nom du hotspot et coordonnées",
     tags: ["QR Code", "Support", "Compact"],
+    format: "a4",
     Thumbnail: ThumbQrBrand,
     buildDocument: buildQrBrand,
   },

@@ -9,6 +9,7 @@
 import { useState, useTransition } from "react";
 import { ShieldAlert, Loader2, CheckCircle2, ExternalLink } from "lucide-react";
 import { requestSerialUnlock } from "@/lib/mikrotik/serial-unlock-actions";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 export default function SerialUnlockRequestModal({
   open,
@@ -30,6 +31,7 @@ export default function SerialUnlockRequestModal({
   const [done, setDone] = useState<{ whatsappUrl: string; emailSent: boolean } | null>(null);
   const [pending, startTransition] = useTransition();
 
+  useDismiss(open, onClose);
   if (!open) return null;
 
   function submit() {

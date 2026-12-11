@@ -23,3 +23,10 @@ export function hashToken(token: string): string {
 export function tokenExpiry(ttlMs: number): Date {
   return new Date(Date.now() + ttlMs);
 }
+
+/** Un e-mail par compte toutes les deux minutes : sinon n'importe qui inonde
+ *  la boîte d'un client en connaissant seulement son adresse. La date d'envoi
+ *  se déduit de l'expiration du dernier jeton. */
+export function canResendEmail(expiresAt: Date | null, ttlMs: number): boolean {
+  return !expiresAt || expiresAt.getTime() - ttlMs < Date.now() - 2 * 60_000;
+}

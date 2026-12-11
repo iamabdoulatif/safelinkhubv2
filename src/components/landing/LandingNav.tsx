@@ -156,9 +156,12 @@ export default function LandingNav({
             <Search aria-hidden="true" className="h-4 w-4" />
           </Link>
           {authenticated ? (
-            <Link href="/admin" className="inline-flex items-center justify-center gap-2 slate-btn slate-btn-dark px-4 py-2 text-sm">
-              <LayoutDashboard className="h-4 w-4" />
-              {nav.dashboard}
+            /* Sous 400 px, le libellé ne tient pas à côté du logo et du menu :
+               la page entière défilait de 86 px en largeur. L'icône reste, le
+               nom passe aux lecteurs d'écran. */
+            <Link href="/admin" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 slate-btn slate-btn-dark px-3 py-2 text-sm min-[400px]:px-4">
+              <LayoutDashboard aria-hidden="true" className="h-4 w-4" />
+              <span className="sr-only min-[400px]:not-sr-only">{nav.dashboard}</span>
             </Link>
           ) : (
             <>
@@ -171,12 +174,16 @@ export default function LandingNav({
             </>
           )}
           {/* Des LIENS : la bascule marche sans JavaScript et renvoie
-              l'ÉQUIVALENT de la page courante (/contact → /en/contact). */}
+              l'ÉQUIVALENT de la page courante (/contact → /en/contact).
+              `max-sm:hidden` et non `hidden sm:inline-flex` : le `inline-flex`
+              de la pastille l'emportait sur `hidden`, et ses 122 px
+              poussaient le bouton menu hors de l'écran sous 640 px. Le menu
+              mobile reprend la bascule. */}
           <LangPillLinks
             locale={locale}
             label={nav.switchLabel}
             hrefFor={(to) => switchLocalePath(pathname, to)}
-            className="hidden sm:inline-flex"
+            className="max-sm:hidden"
           />
 
           <button

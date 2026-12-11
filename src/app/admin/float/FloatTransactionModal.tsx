@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { X } from "lucide-react";
 import { createFloatTransaction } from "@/lib/float/actions";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 export default function FloatTransactionModal({
   type,
@@ -26,6 +27,7 @@ export default function FloatTransactionModal({
 
   const isDeposit = type === "deposit";
 
+  useDismiss(open, () => setOpen(false));
   return (
     <>
       <button
@@ -40,7 +42,7 @@ export default function FloatTransactionModal({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form
             action={formAction}
             className="max-h-[90dvh] overflow-y-auto w-full max-w-sm rounded-xl bg-paper p-6"

@@ -94,7 +94,7 @@ describe("la réparation est atteignable depuis le routeur", () => {
     const actions = await lire("./actions.ts");
     assert.match(
       actions,
-      /export async function installTemplateOnRouter\(routerId: string, templateId: string\) \{\n  const session = await getSession\(\);\n  if \(!session\) return/,
+      /export async function installTemplateOnRouter\(routerId: string, templateId: string\) \{\n  const session = await requireCapability\("routers"\);\n  if \(!session\) return/,
     );
     assert.doesNotMatch(actions, /export async function installTemplateForOrg/);
     const coeur = await lire("./install-on-router.ts");

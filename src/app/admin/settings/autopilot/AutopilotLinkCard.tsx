@@ -33,7 +33,7 @@ export default function AutopilotLinkCard({ status }: { status: Status }) {
           <br />À saisir dans Auto-Pilot → Tableau de bord → « Ajouter un routeur ».
         </div>
       )}
-      <div className="mt-4 flex gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
           disabled={busy}
@@ -53,7 +53,7 @@ export default function AutopilotLinkCard({ status }: { status: Status }) {
           <button
             type="button"
             disabled={busy}
-            className="btn btn-md btn-secondary"
+            className="btn btn-md btn-outline"
             onClick={() =>
               start(async () => {
                 const r = await revokeAutopilotLink();

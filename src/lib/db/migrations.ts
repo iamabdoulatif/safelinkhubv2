@@ -514,4 +514,21 @@ alter table routers add column if not exists portal_gateway text;
   { id: "0042_notification_prefs", sql: `
 alter table organizations add column if not exists notification_prefs jsonb;
 `.trim() },
+  // Lots de tickets façon MikHmon. Miroir : scripts/add-voucher-batch-code.sql.
+  { id: "0043_voucher_batch_code", sql: `
+alter table vouchers add column if not exists batch_code text;
+create index if not exists vouchers_org_batch_idx on vouchers (org_id, batch_code);
+`.trim() },
+  // SSID réel par routeur, pour les tickets. Miroir : scripts/add-router-wifi-ssid.sql.
+  { id: "0044_router_wifi_ssid", sql: `
+alter table routers add column if not exists wifi_ssid text;
+`.trim() },
+  // Sessions révocables. Miroir : scripts/add-sessions-valid-from.sql.
+  { id: "0045_sessions_valid_from", sql: `
+alter table users add column if not exists sessions_valid_from timestamp;
+`.trim() },
+  // Appareils par code, par routeur et forfait. Miroir : scripts/add-router-devices-per-profile.sql.
+  { id: "0046_router_devices_per_profile", sql: `
+alter table routers add column if not exists devices_per_profile jsonb;
+`.trim() },
 ];

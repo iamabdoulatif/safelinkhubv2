@@ -27,6 +27,30 @@ const BASE_URL = "https://api.geniuspay.ci/v2";
 // vérifié par une charge test de 200 F le 06/12/2026.
 export const V4_PORTAL_METHODS = new Set(["orange_money", "mtn_money", "moov_money", "djamo"]);
 
+/** Prestataires FORCÉS par opérateur au portail captif, essayés DANS L'ORDRE :
+ *  le suivant prend le relais si le précédent refuse (bascule automatique),
+ *  puis SasPay (route /pay). JAMAIS Paystack (choix auto de GeniusPay pour MTN
+ *  → « unable to process transaction », 08/12/2026). PawaPay / PAL envoient la
+ *  demande au téléphone → le portail ouvre l'app ; PaiementPro = sa page ;
+ *  Orange Money Direct = page mpayment (lien d'app Max it).
+ *  Relevé le 08/12/2026 (10 h) : PawaPay répond 403 REJECTED à TOUT (MTN,
+ *  Orange, numéros tests), PAL 400 — à faire activer chez GeniusPay. */
+export const V4_PORTAL_PROVIDERS: Record<string, string[]> = {
+  mtn_money: ["pawapay", "pal", "paiementpro"],
+  moov_money: ["pal", "paiementpro"],
+  // Orange : PAS de prestataire forcé. `provider: "orange_money"` laisse le
+  // rail VIDE côté GeniusPay → le client est débité mais la transaction reste
+  // « initiated » puis expire (« pool credit failed: rail … required »), relevé
+  // le 08/12/2026. Le choix auto donne le même Orange Money Direct (même page
+  // Max it) avec le rail rempli.
+};
+
+/** Choix auto de GeniusPay refusé au portail (route /pay → repli SasPay). */
+export const V4_REFUSED_AUTO_PROVIDERS = new Set(["paystack"]);
+
+/** Prestataires qui poussent la demande sur le téléphone (exigent le numéro). */
+const PUSH_PROVIDERS = new Set(["pawapay", "pal"]);
+
 /** Clé v4 (Bearer) de l'org si GeniusPay est activé et la clé renseignée, sinon null. */
 export async function getOrgGeniusV4Key(orgId: string): Promise<string | null> {
   const [row] = await getDb()
@@ -127,6 +151,8 @@ export type V4Initiated = {
   action: V4NextAction;
   /** Page web de repli (checkout_url), si fournie en plus du deep_link. */
   checkoutUrl: string | null;
+  /** Prestataire retenu par GeniusPay (ex. "orange_money", "paystack"). */
+  provider: string | null;
 };
 
 const DEFAULT_OTP_INSTRUCTIONS =
@@ -147,6 +173,10 @@ export function parseV4Initiate(json: Record<string, unknown>): V4Initiated | nu
   let action: V4NextAction;
   if (d.otp_required === true || status === "awaiting_otp") {
     action = { kind: "otp", instructions: str(d.otp_instructions) ?? DEFAULT_OTP_INSTRUCTIONS };
+  } else if (PUSH_PROVIDERS.has(str(d.provider) ?? "")) {
+    // PawaPay / PAL : la demande de code PIN part DIRECTEMENT au téléphone ; leur
+    // page d'attente reste en repli — le portail affiche la consigne et ouvre l'app.
+    action = { kind: "push" };
   } else if (deepLink) {
     action = { kind: "app", url: deepLink };
   } else if (checkoutUrl) {
@@ -154,7 +184,7 @@ export function parseV4Initiate(json: Record<string, unknown>): V4Initiated | nu
   } else {
     action = { kind: "push" };
   }
-  return { transactionId, status, action, checkoutUrl };
+  return { transactionId, status, action, checkoutUrl, provider: str(d.provider) };
 }
 
 /** Statut v4 → vocabulaire du portail. Pure (testée). */
@@ -223,6 +253,8 @@ export async function initiateV4Payment(
     metadata?: Record<string, string>;
     /** "payout" : les fonds alimentent le wallet payout au lieu du solde. */
     purpose?: "payout";
+    /** Force le prestataire (ex. "pawapay") au lieu du choix auto de GeniusPay. */
+    provider?: string;
   },
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true; payment: V4Initiated } | { ok: false; error: string }> {
@@ -245,6 +277,7 @@ export async function initiateV4Payment(
         ...(input.cancelUrl ? { cancel_url: input.cancelUrl } : {}),
         ...(input.metadata ? { metadata: input.metadata } : {}),
         ...(input.purpose ? { purpose: input.purpose } : {}),
+        ...(input.provider ? { provider: input.provider } : {}),
       },
     },
     fetchImpl,

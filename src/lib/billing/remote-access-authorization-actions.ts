@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { getDb } from "@/lib/db";
 import { routers, remoteAccessAuthorizations, safecoinSettings } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { createGeniusPayment, isGeniusPayCheckoutEnabled } from "@/lib/payment-gateways/geniuspay";
 import { getUserGeniusCustomer } from "@/lib/payment-gateways/customer";
@@ -187,7 +187,7 @@ export async function getRemoteAccessPaymentConfigPublic(): Promise<{ geniusPayE
 export async function startRemoteAccessPayment(formData: FormData): Promise<
   { paymentUrl: string } | { error: string }
 > {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
 
   const routerId = String(formData.get("routerId") ?? "");
@@ -291,7 +291,7 @@ export async function getRemoteAccessBalancesPublic(): Promise<{
 export async function payRemoteAccessFromBalance(formData: FormData): Promise<
   { success: true; source: "wallet" | "safecoin" } | { error: string }
 > {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
 
   const routerId = String(formData.get("routerId") ?? "");

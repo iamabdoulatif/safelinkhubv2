@@ -8,7 +8,7 @@
 // `paid` → paiement confirmé (webhook ou poll GeniusPay) ; `fulfilling` et
 // `fulfilled` → suite du même paiement (création du user hotspot). `pending`,
 // `payment_initiating` et `failed` = aucun encaissement.
-import { and, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, max, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { packages, portalOrders, routers, vouchers } from "@/lib/db/schema";
 
@@ -17,6 +17,8 @@ export function gatewayLabel(provider: string | null | undefined): string {
   switch (provider) {
     case "saspay":
       return "SasPay";
+    case "sebpay":
+      return "SebPay";
     case "cinetpay":
       return "CinetPay";
     case "geniuspay_v4":
@@ -116,6 +118,21 @@ export async function getPaidSales(
     routerId: r.routerId ?? null,
     routerName: r.routerName ?? null,
   }));
+}
+
+export type SalesZone = { id: string; name: string; status: string; lastSale: Date | null };
+
+/** Toutes les zones de l'org et leur dernière vente en ligne (null = jamais). */
+export async function getSalesZones(orgId: string): Promise<SalesZone[]> {
+  return getDb()
+    .select({ id: routers.id, name: routers.name, status: routers.status, lastSale: max(portalOrders.createdAt) })
+    .from(routers)
+    .leftJoin(
+      portalOrders,
+      and(eq(portalOrders.routerId, routers.id), inArray(portalOrders.status, [...PAID_ORDER_STATUSES])),
+    )
+    .where(eq(routers.orgId, orgId))
+    .groupBy(routers.id);
 }
 
 /** Clé d'URL d'une passerelle (« Genius Pay » → « genius-pay »), pour le filtre ?gw=. */

@@ -111,11 +111,14 @@ export default async function PortalPayPage({
   const gateway = order.orgId ? await resolvePortalGateway(order.orgId, order.routerId) : null;
   const available = order.orgId ? await availablePortalGateways(order.orgId) : new Set<never>();
   // Préparés dès le chargement : seulement les moyens qui donnent un LIEN, sans
-  // demande envoyée au téléphone. v4 : préparer = vrai paiement → rien. SasPay :
-  // seuls ceux routés vers Genius Pay (lien, sans push). Sinon
-  // (GeniusPay v1) : les trois opérateurs donnent une page de paiement.
+  // demande envoyée au téléphone. v4 : MTN/Moov = push → jamais d'avance ;
+  // Orange = page mpayment (lien d'app Max it, rien envoyé au téléphone) et
+  // Djamo = lien p.djamo.com (sans numéro) → préparés : la tuile ouvre l'app
+  // SUR le paiement en UN tap. SasPay : seuls ceux routés vers
+  // Genius Pay (lien, sans push). Sinon (GeniusPay v1) : les trois opérateurs
+  // donnent une page de paiement.
   const prefetch = hasV4
-    ? []
+    ? ["orange_money", "djamo"]
     : gateway === "saspay"
       ? ["orange_money", "mtn_money", "moov_money"].filter((m) => operatorGoesToGenius(gateway, m, available))
       : ["orange_money", "mtn_money", "moov_money"];
@@ -135,15 +138,18 @@ export default async function PortalPayPage({
         orderId={orderId}
         theme={theme}
         phone={order.phone}
-        prefetch={prefetch}
+        // SebPay : rien d'avance (ses collectes peuvent solliciter le téléphone),
+        // sauf Djamo qui reste chez Genius Pay.
+        prefetch={gateway === "sebpay" ? prefetch.filter((m) => m === "djamo") : prefetch}
         djamo={hasV4}
-        card={gateway !== "saspay" || available.has("genius_pay")}
+        card={(gateway !== "saspay" && gateway !== "sebpay") || available.has("genius_pay")}
         operatorsV4={Boolean(
           order.orgId &&
             (hasV4 ||
               // Zone SasPay : MTN/Moov y restent (push direct) → préparés au
               // tap, jamais d'avance (sinon push pour un opérateur non choisi).
-              gateway === "saspay"),
+              gateway === "saspay" ||
+              gateway === "sebpay"),
         )}
       />
     </Shell>

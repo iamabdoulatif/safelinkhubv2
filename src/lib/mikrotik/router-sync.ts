@@ -23,12 +23,25 @@ import { RouterOSClient } from "./client";
 import { ensureMikhmonTunnelAccess } from "./mikhmon-tunnel-access";
 import { ensureMikhmonLocalAccess } from "./mikhmon-local-access";
 import { repairBrokenMikhmonContainer } from "./mikhmon-flash";
+import { SESSION_A_REPOSER } from "./mikhmon-session-repost";
 import { ensureSshTunnelAccess } from "./ssh-tunnel-access";
 import { isWebAccessService } from "./remote-access-host";
 import { shouldRepairRouterMikhmon } from "./mikhmon-online-access";
 import { isTunnelMethod } from "./tunnel-methods";
+import { primarySsid, readWifiState } from "./wifi-compat";
 
 type RouterRow = typeof routers.$inferSelect;
+
+// Nom du WiFi diffusé (routers.wifi_ssid, imprimé sur les tickets) : relu au
+// plus une fois par heure, et à chaque retour en ligne, pour suivre un
+// renommage sans alourdir le cron de santé (budget serré).
+// ponytail: horloge en mémoire, remise à zéro au redéploiement (une relecture
+// de plus) ; colonne horodatée si l'app tourne un jour sur plusieurs instances.
+const SSID_READ_EVERY_MS = 60 * 60 * 1000;
+const ssidReadAt = new Map<string, number>();
+/** Re-création automatique d'un conteneur MikHmon cassé : au plus une par demi-heure. */
+const MIKHMON_RECREATE_EVERY_MS = 30 * 60 * 1000;
+const mikhmonRecreatedAt = new Map<string, number>();
 
 /**
  * A RouterOS API refresh includes several stats calls and may fail while the
@@ -209,6 +222,19 @@ export async function syncRouterStats(
       })
       .where(eq(routers.id, routerId));
 
+    if (wasOffline || Date.now() - (ssidReadAt.get(routerId) ?? 0) > SSID_READ_EVERY_MS) {
+      ssidReadAt.set(routerId, Date.now());
+      try {
+        // Écrit seulement s'il change ; sans radio, la valeur connue reste.
+        const ssid = primarySsid(await readWifiState(client, timeoutMs));
+        if (ssid && ssid !== router.wifiSsid) {
+          await db.update(routers).set({ wifiSsid: ssid }).where(eq(routers.id, routerId));
+        }
+      } catch {
+        // Non-fatal : relu au prochain créneau.
+      }
+    }
+
     // Retour en ligne : les comptes roaming qui avaient mémorisé un appareil
     // pendant cette indisponibilité sont posés maintenant, sur la connexion API
     // déjà ouverte. L'import dynamique évite un cycle de chargement avec le
@@ -279,7 +305,17 @@ export async function syncRouterStats(
         // laisse l'accès distant muet. Le constater à chaque synchronisation
         // sans rien faire, c'est attendre qu'un exploitant tombe sur le bon
         // bouton — ce qui n'arrive pas.
-        const repair = await repairBrokenMikhmonContainer(client);
+        const repair = await repairBrokenMikhmonContainer(
+          client,
+          undefined,
+          Date.now() - (mikhmonRecreatedAt.get(routerId) ?? 0) > MIKHMON_RECREATE_EVERY_MS,
+        );
+        if (repair.recreated) {
+          // Un conteneur neuf n'a plus de session : reposée dès qu'il tourne
+          // (reconcileMikhmonAutoUpdate, plus bas).
+          mikhmonRecreatedAt.set(routerId, Date.now());
+          await db.update(routers).set({ mikhmonSessionAt: SESSION_A_REPOSER }).where(eq(routers.id, routerId));
+        }
         if (repair.repaired) {
           console.warn("[mikhmon:auto-repair]", { router: router.name, reason: repair.reason });
         }

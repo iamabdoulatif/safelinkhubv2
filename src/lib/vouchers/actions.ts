@@ -16,7 +16,10 @@ import {
 } from "@/lib/mikrotik/package-voucher-profile";
 import { ensureVoucherProfileOnRouter } from "@/lib/mikrotik/voucher-profile-provision";
 import { dataCapWords } from "@/lib/mikrotik/voucher-data-cap";
+import { getOrgDevicesPerVoucher } from "@/lib/org/devices-per-voucher";
+import { devicesForProfile } from "@/lib/org/devices-rules";
 import { parseExpiryComment, wallToDate, wallKey, type Wall } from "./reconcile";
+import { batchComment, isBatchComment, ticketPrefix } from "./batch";
 import { durationFromProfileName, durationToMs } from "./expiry";
 import { matchPackageForProfile, parseMikhmonVoucherCsv } from "./csv-import";
 import { isImportedVoucherUseCase } from "./source";
@@ -54,7 +57,7 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
     .filter(Boolean);
   const quantity = Number(formData.get("quantity") ?? 0);
   const note = String(formData.get("note") ?? "").trim() || null;
-  const prefix = sanitizePrefix(String(formData.get("prefix") ?? "").trim());
+  const typedPrefix = sanitizePrefix(String(formData.get("prefix") ?? "").trim());
 
   if (!packageId) return { error: "Sélectionnez un forfait." };
   if (routerIds.length === 0) return { error: "Sélectionnez au moins un routeur." };
@@ -79,6 +82,8 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
 
   if (!pkg) return { error: "Forfait introuvable." };
   if (!pkg.active) return { error: "Ce forfait est désactivé." };
+  // Sans préfixe saisi : celui de la durée (1j, 3j, 1s…), comme au guichet.
+  const prefix = typedPrefix || ticketPrefix(pkg);
 
   const profileName = packageProfileName(pkg.durationValue, pkg.durationUnit);
   if (!profileName) {
@@ -116,6 +121,8 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
     pkg.durationUnit,
     pkg.priceCents,
   );
+  const orgDevices = await getOrgDevicesPerVoucher(session.orgId);
+  const batchCode = batchComment(note);
 
   // Pour chaque code, l'ensemble des routeurs où il a été RÉELLEMENT créé.
   const createdOn = new Map<string, string[]>();
@@ -132,7 +139,12 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
       continue; // on tente les autres routeurs
     }
     try {
-      if (voucherProfile) await ensureVoucherProfileOnRouter(client, voucherProfile);
+      if (voucherProfile) {
+        await ensureVoucherProfileOnRouter(client, {
+          ...voucherProfile,
+          sharedUsers: devicesForProfile(router.devicesPerProfile, profileName, orgDevices),
+        });
+      }
       for (const code of codeList) {
         try {
           const exists = await client
@@ -144,6 +156,8 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
               `=name=${code}`,
               `=password=${code}`,
               `=profile=${profileName}`,
+              // Lot visible dans MikHmon ; préfixe « vc » requis par le on-login (batch.ts).
+              `=comment=${batchCode}`,
               // Plafond de volume du forfait, s'il en a un (rien émis sinon).
               ...dataCapWords(pkg.dataCapMb),
             ]);
@@ -179,6 +193,7 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
       status: "PROVISIONED" as const,
       useCase: "Batch Create",
       note,
+      batchCode,
     }));
 
     const links = voucherRows.flatMap((v) =>
@@ -207,10 +222,13 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
     return created.length > 0
       ? {
           error: `Créés : ${created.length}/${quantity} sur ${orgRouters.length} routeur(s).${detail ? " Incidents : " + detail : ""}`,
+          codes: created,
+          batchCode,
         }
       : { error: `Aucun voucher créé. ${detail || "Routeur(s) injoignable(s)."}` };
   }
-  return { success: true, created: created.length };
+  // Les codes servent à « Générer et imprimer » (barre express de la page Tickets).
+  return { success: true, created: created.length, codes: created, batchCode };
 }
 
 /**
@@ -601,6 +619,8 @@ export async function importCsvTickets(_prevState: unknown, formData: FormData) 
       status: "PROVISIONED" as const,
       useCase: "Imported CSV",
       note: row.comment,
+      // Ticket MikHmon pas encore utilisé : son commentaire est son lot.
+      batchCode: isBatchComment(row.comment) ? row.comment : null,
     }));
     const links = voucherRows.map((voucher) => ({
       orgId: session.orgId,

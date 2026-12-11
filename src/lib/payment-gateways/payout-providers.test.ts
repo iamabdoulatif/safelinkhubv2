@@ -8,6 +8,8 @@ import {
   pickPaystackBank,
   sendPayout,
   sumBalances,
+  nonZeroBalances,
+  readBalances,
   type PayoutTarget,
 } from "./payout-providers";
 
@@ -139,4 +141,20 @@ test("recharge portefeuille : numéro SafeLinkHub lu dans l'env, XOF seulement",
   assert.equal(parseTopupTarget("CI:wave:07 00"), null, "format strict : rien de deviné");
   assert.deepEqual(topupProvidersFor(t, ["genius_pay", "paystack", "pawapay"]), ["genius_pay", "pawapay"], "Paystack ne verse pas en XOF");
   assert.deepEqual(topupProvidersFor(null, ["genius_pay"]), []);
+});
+
+test("SasPay : solde lu dans available_amount, une page de 100, devises vides masquées", async () => {
+  let url = "";
+  const wallet = (country: string, currency: string, available: string) => ({ country, currency, available_amount: available, pending_amount: "0.00" });
+  const f = (async (u: string) => {
+    url = u;
+    return new Response(
+      JSON.stringify({ success: true, data: { count: 3, next: null, results: [wallet("ZM", "ZMW", "0.00"), wallet("CI", "XOF", "500.00"), wallet("SN", "XOF", "0.00")] } }),
+      { status: 200 },
+    );
+  }) as unknown as typeof fetch;
+  const r = await readBalances("saspay", "sk_live_x", f);
+  assert.match(url, /\/merchant-balances\/\?page_size=100$/);
+  assert.deepEqual(r, { ok: true, balances: [{ currency: "XOF", amount: 500 }] });
+  assert.deepEqual(nonZeroBalances([{ currency: "USD", amount: 0 }, { currency: "XOF", amount: 0 }]), [{ currency: "XOF", amount: 0 }]);
 });

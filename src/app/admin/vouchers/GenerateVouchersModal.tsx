@@ -131,7 +131,7 @@ export default function GenerateVouchersModal({
       </label>
       <label className="block text-sm font-medium text-ink">
         Préfixe <span className="font-normal text-ink-soft">(optionnel)</span>
-        <input name="prefix" maxLength={10} placeholder="ex : fatou" className="field mt-1" />
+        <input name="prefix" maxLength={10} placeholder="auto : 1j, 3j, 1s…" className="field mt-1" />
       </label>
       <label className="col-span-2 block text-sm font-medium text-ink">
         Note <span className="font-normal text-ink-soft">(optionnel)</span>
@@ -172,8 +172,8 @@ export default function GenerateVouchersModal({
 
   return (
     <>
-      <button onClick={() => setOpen(true)} type="button" className="btn btn-md btn-primary">
-        Générer des tickets
+      <button onClick={() => setOpen(true)} type="button" className="btn btn-md btn-outline">
+        Plus d&apos;options
       </button>
 
       {open && (

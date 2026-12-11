@@ -48,6 +48,12 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
   const apiKey = String(formData.get("apiKey") ?? "").trim();
   const enabled = formData.get("enabled") === "on";
 
+  // SebPay : deux clés faciles à inverser ; une clé de test « encaisserait » sans argent.
+  if (provider === "sebpay") {
+    if (merchantId && !/^pk_live_\S+$/.test(merchantId)) return { error: "Clé publique invalide : elle commence par pk_live_." };
+    if (apiKey && !/^sk_live_\S+$/.test(apiKey)) return { error: "Clé secrète invalide : elle commence par sk_live_." };
+  }
+
   const db = getDb();
   const [existing] = await db
     .select()
