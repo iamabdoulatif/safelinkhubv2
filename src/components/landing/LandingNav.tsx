@@ -113,17 +113,20 @@ export default function LandingNav({
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-paper">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-        <Link href={localeHref("/", locale)} aria-label={nav.home}>
+        <Link href={localeHref("/", locale)} aria-label={nav.home} className="xl:mr-10">
           <Logo />
         </Link>
 
         {/* lg (1024) et non md (768) : à 768 px la barre complète réclamait
             1055 px — les liens chevauchaient le logo, « Connexion » et « English »
             sortaient de l'écran, et TOUTE la page défilait latéralement sur iPad
-            portrait. Mesuré à 1024 px avec les seules entrées gardées ici : 884 px. */}
+            portrait. Mesuré à 1024 px avec les seules entrées gardées ici : 884 px.
+            Les 40 px après le logo (xl) sont pris sur l'écart entre les liens
+            (28 → 20 px) : visiteur non connecté, la barre est pleine dès 1280 px,
+            et à 1024 px il ne reste même pas ces 40 px. */}
         <nav
           aria-label={nav.mainNav}
-          className="hidden min-w-0 items-center gap-5 text-sm font-semibold text-ink lg:flex xl:gap-7"
+          className="hidden min-w-0 items-center gap-5 text-sm font-semibold text-ink lg:flex"
         >
           <ServicesMenu menu={nav.servicesMenu} locale={locale} />
           {links.map((l) =>
