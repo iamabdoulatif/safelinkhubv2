@@ -342,6 +342,9 @@ export default function SalesView({
                       </p>
                       <p className="mt-0.5 flex justify-between gap-3 text-[15px] text-ink-soft">
                         <span className="min-w-0 truncate tabular-nums">
+                          {(v.customerName || v.customerEmail) && (
+                            <span className="mr-3 font-medium text-ink">{v.customerName || v.customerEmail}</span>
+                          )}
                           {v.phone}
                           {v.username !== v.phone && <span className="ml-3 font-medium text-ink">{v.username}</span>}
                         </span>
@@ -367,7 +370,16 @@ export default function SalesView({
                         <td className="whitespace-nowrap py-2 pr-4">{v.when}</td>
                         <td className="py-2 pr-4">{v.routerName ?? t.unknownZone}</td>
                         <td className="whitespace-nowrap py-2 pr-4">{v.packageName}</td>
-                        <td className="whitespace-nowrap py-2 pr-4">{v.phone}</td>
+                        <td className="whitespace-nowrap py-2 pr-4">
+                          {v.customerName || v.customerEmail ? (
+                            <>
+                              <span className="block">{v.customerName || v.customerEmail}</span>
+                              <span className="block text-xs text-ink-soft">{v.phone}</span>
+                            </>
+                          ) : (
+                            v.phone
+                          )}
+                        </td>
                         <td className="py-2 pr-4 font-medium">{v.username === v.phone ? "—" : v.username}</td>
                         <td className="py-2 pr-4">
                           {v.gateway}

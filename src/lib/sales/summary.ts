@@ -4,6 +4,8 @@ export function salesCsv(
     createdAt: Date;
     username: string;
     phone: string;
+    customerName: string | null;
+    customerEmail: string | null;
     paymentReference: string | null;
     gateway?: string;
     routerName: string | null;
@@ -17,7 +19,7 @@ export function salesCsv(
     return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [
-    ["Date", "Passerelle", "Référence", "Ticket", "Téléphone", "Zone", "Forfait", "Montant XOF", "Commission XOF"].join(";"),
+    ["Date", "Passerelle", "Référence", "Ticket", "Nom", "Email", "Téléphone", "Zone", "Forfait", "Montant XOF", "Commission XOF"].join(";"),
   ];
   for (const s of sales) {
     lines.push(
@@ -26,6 +28,8 @@ export function salesCsv(
         s.gateway ?? "",
         s.paymentReference ?? "",
         s.username,
+        s.customerName ?? "",
+        s.customerEmail ?? "",
         s.phone,
         s.routerName ?? "",
         s.packageName,

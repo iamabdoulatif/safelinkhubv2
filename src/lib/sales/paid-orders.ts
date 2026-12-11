@@ -10,7 +10,7 @@
 // `payment_initiating` et `failed` = aucun encaissement.
 import { and, desc, eq, gte, inArray, lte, max, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { packages, portalOrders, routers, vouchers } from "@/lib/db/schema";
+import { packages, portalCustomers, portalOrders, routers, vouchers } from "@/lib/db/schema";
 
 /** Nom lisible de la passerelle d'une commande (`provider` vide = GeniusPay, l'historique). */
 export function gatewayLabel(provider: string | null | undefined): string {
@@ -38,8 +38,12 @@ export type PaidSale = {
   id: string;
   /** Code du ticket livré ; retombe sur le numéro du client si l'honneur a échoué. */
   username: string;
-  /** Numéro du client (acheteur du portail captif) — seule info client connue. */
+  /** Numéro du client (acheteur du portail captif). */
   phone: string;
+  /** Nom complet de la fiche client (prénom + nom), saisi à la 1re commande, ou null. */
+  customerName: string | null;
+  /** Email de la fiche client, ou null si jamais renseigné. */
+  customerEmail: string | null;
   /** Référence de la transaction chez la passerelle, ou null. */
   paymentReference: string | null;
   /** Passerelle qui a encaissé (« SasPay », « Genius Pay »…). */
@@ -87,6 +91,9 @@ export async function getPaidSales(
       commissionCents: packages.commissionCents,
       routerId: portalOrders.routerId,
       routerName: routers.name,
+      customerFirstName: portalCustomers.firstName,
+      customerLastName: portalCustomers.lastName,
+      customerEmail: portalCustomers.email,
     })
     .from(portalOrders)
     // Jointures externes : un forfait supprimé ou un ticket non encore honoré
@@ -96,6 +103,15 @@ export async function getPaidSales(
     // Externe elle aussi : un routeur retiré du parc ne doit pas faire
     // disparaître les ventes qu'il a encaissées.
     .leftJoin(routers, eq(portalOrders.routerId, routers.id))
+    // Fiche client reliée par (org, numéro) : renseignée à la 1re commande du
+    // numéro, elle rattache nom + email à TOUTES ses ventes (passées et futures).
+    .leftJoin(
+      portalCustomers,
+      and(
+        eq(portalCustomers.orgId, portalOrders.orgId),
+        eq(portalCustomers.phone, portalOrders.phone),
+      ),
+    )
     .where(and(...filters))
     .orderBy(desc(portalOrders.createdAt));
 
@@ -106,6 +122,8 @@ export async function getPaidSales(
     id: r.id,
     username: r.username ?? r.phone,
     phone: r.phone,
+    customerName: [r.customerFirstName, r.customerLastName].filter(Boolean).join(" ") || null,
+    customerEmail: r.customerEmail ?? null,
     paymentReference: r.paymentReference ?? null,
     gateway: gatewayLabel(r.provider),
     packageName: r.packageName ?? r.profileName ?? "Forfait",

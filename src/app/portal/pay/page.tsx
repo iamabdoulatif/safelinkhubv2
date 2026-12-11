@@ -12,9 +12,9 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { organizations, packages, portalOrders } from "@/lib/db/schema";
+import { organizations, packages, portalCustomers, portalOrders } from "@/lib/db/schema";
 import {
   SLATE_PORTAL_THEME,
   portalCssVars,
@@ -23,7 +23,7 @@ import {
 } from "@/lib/portal/theme";
 import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
 import { availablePortalGateways, operatorGoesToGenius, resolvePortalGateway } from "@/lib/portal/router-gateway";
-import PayMethods from "./PayMethods";
+import PayGate from "./PayGate";
 import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
 
@@ -78,11 +78,11 @@ export default async function PortalPayPage({
       status: portalOrders.status,
       paymentReference: portalOrders.paymentReference,
       priceCents: portalOrders.priceCents,
+      orgId: portalOrders.orgId,
+      phone: portalOrders.phone,
       packageName: packages.name,
       orgSlug: organizations.slug,
-      orgId: portalOrders.orgId,
       routerId: portalOrders.routerId,
-      phone: portalOrders.phone,
     })
     .from(portalOrders)
     .leftJoin(packages, eq(packages.id, portalOrders.packageId))
@@ -107,9 +107,24 @@ export default async function PortalPayPage({
     );
   }
 
+  // Fiche client déjà connue pour ce numéro ? Sinon on demande prénom/nom/email
+  // avant le paiement (1re commande), puis on mémorise (lié par (org, numéro)).
+  const [customer] = await db
+    .select({ id: portalCustomers.id })
+    .from(portalCustomers)
+    .where(and(eq(portalCustomers.orgId, order.orgId), eq(portalCustomers.phone, order.phone)))
+    .limit(1);
+  const needsCustomer = !customer;
+
+  // Clé GeniusPay v4 (Djamo) ou passerelle saspay de la zone → les apps
+  // opérateur (Orange/MTN/Moov) s'ouvrent.
   const hasV4 = Boolean(order.orgId && (await getOrgGeniusV4Key(order.orgId)));
   const gateway = order.orgId ? await resolvePortalGateway(order.orgId, order.routerId) : null;
   const available = order.orgId ? await availablePortalGateways(order.orgId) : new Set<never>();
+  // Zone SasPay : MTN/Moov y restent (push direct) → préparés au tap, jamais
+  // d'avance (sinon push pour un opérateur non choisi).
+  const operatorsV4 = Boolean(order.orgId && (hasV4 || gateway === "saspay" || gateway === "sebpay"));
+  const card = (gateway !== "saspay" && gateway !== "sebpay") || available.has("genius_pay");
   // Préparés dès le chargement : seulement les moyens qui donnent un LIEN, sans
   // demande envoyée au téléphone. v4 : MTN/Moov = push → jamais d'avance ;
   // Orange = page mpayment (lien d'app Max it, rien envoyé au téléphone) et
@@ -117,11 +132,14 @@ export default async function PortalPayPage({
   // SUR le paiement en UN tap. SasPay : seuls ceux routés vers
   // Genius Pay (lien, sans push). Sinon (GeniusPay v1) : les trois opérateurs
   // donnent une page de paiement.
-  const prefetch = hasV4
+  const prefetchBase = hasV4
     ? ["orange_money", "djamo"]
     : gateway === "saspay"
       ? ["orange_money", "mtn_money", "moov_money"].filter((m) => operatorGoesToGenius(gateway, m, available))
       : ["orange_money", "mtn_money", "moov_money"];
+  // SebPay : rien d'avance (ses collectes peuvent solliciter le téléphone),
+  // sauf Djamo qui reste chez Genius Pay.
+  const prefetch = gateway === "sebpay" ? prefetchBase.filter((m) => m === "djamo") : prefetchBase;
 
   return (
     <Shell>
@@ -133,24 +151,16 @@ export default async function PortalPayPage({
         <p className={styles.planName}>{order.packageName ?? "Forfait Wi-Fi"}</p>
         <p className={styles.planPrice}>{fcfa(order.priceCents ?? 0)}</p>
       </div>
-      <PayMethods
+      <PayGate
+        needsCustomer={needsCustomer}
+        phone={order.phone}
         slug={slug}
         orderId={orderId}
         theme={theme}
-        phone={order.phone}
-        // SebPay : rien d'avance (ses collectes peuvent solliciter le téléphone),
-        // sauf Djamo qui reste chez Genius Pay.
-        prefetch={gateway === "sebpay" ? prefetch.filter((m) => m === "djamo") : prefetch}
+        operatorsV4={operatorsV4}
+        prefetch={prefetch}
         djamo={hasV4}
-        card={(gateway !== "saspay" && gateway !== "sebpay") || available.has("genius_pay")}
-        operatorsV4={Boolean(
-          order.orgId &&
-            (hasV4 ||
-              // Zone SasPay : MTN/Moov y restent (push direct) → préparés au
-              // tap, jamais d'avance (sinon push pour un opérateur non choisi).
-              gateway === "saspay" ||
-              gateway === "sebpay"),
-        )}
+        card={card}
       />
     </Shell>
   );
