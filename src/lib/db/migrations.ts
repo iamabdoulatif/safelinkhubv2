@@ -531,4 +531,11 @@ alter table users add column if not exists sessions_valid_from timestamp;
   { id: "0046_router_devices_per_profile", sql: `
 alter table routers add column if not exists devices_per_profile jsonb;
 `.trim() },
+  // Fermeture des accès distants à leur date de fin : les accès DÉJÀ expirés
+  // reçoivent 7 jours pour être prolongés avant la première fermeture (décision
+  // du 16/12/2026). Jouée une seule fois. Miroir : scripts/grace-remote-access-expiry.sql.
+  { id: "0047_remote_access_expiry_grace", sql: `
+update router_port_forwards set expires_at = now() + interval '7 days'
+where status = 'active' and expires_at < now();
+`.trim() },
 ];

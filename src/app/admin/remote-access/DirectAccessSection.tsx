@@ -609,7 +609,7 @@ function RouterDirectAccess({
                     {!unlimited && planLabel && (
                       <span className="text-xs text-ink-soft">
                         Plan {planLabel}
-                        {expiry && <> · renouvellement le {expiry}</>}
+                        {expiry && <> · fermé le {expiry} sans prolongation</>}
                       </span>
                     )}
                     {/* Achat cumulable : la durée payée s'ajoute aux jours
