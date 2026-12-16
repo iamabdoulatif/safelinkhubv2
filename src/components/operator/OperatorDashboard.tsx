@@ -20,7 +20,7 @@ function IconButton({ label, children }: { label: string; children: React.ReactN
     <button
       type="button"
       aria-label={label}
-      className="grid size-[30px] place-items-center rounded-[10px] bg-[#eef5f0] text-[#477d68] transition-colors hover:bg-[#d9f0e5]"
+      className="grid size-[30px] place-items-center rounded-[10px] bg-[#f3f6ef] text-[#3f6212] transition-colors hover:bg-[#edf0e8]"
     >
       {children}
     </button>
@@ -29,8 +29,8 @@ function IconButton({ label, children }: { label: string; children: React.ReactN
 
 export default function OperatorDashboard() {
   return (
-    <main className="min-h-dvh bg-[#fbfdfb] text-[#172b23]">
-      <div className="mx-auto flex min-h-dvh w-full max-w-[402px] flex-col overflow-hidden rounded-[38px] bg-[#fbfdfb]">
+    <main className="min-h-dvh bg-[#f3f6ef] text-[#10160f]">
+      <div className="mx-auto flex min-h-dvh w-full max-w-[402px] flex-col overflow-hidden rounded-[38px] bg-[#f3f6ef]">
         <div className="flex h-[112px] shrink-0 items-center justify-between px-5 pb-3 pt-16">
           <div aria-hidden="true" className="size-[30px]" />
           <div className="flex items-start gap-2">
@@ -46,22 +46,22 @@ export default function OperatorDashboard() {
         <div className="flex-1 overflow-y-auto px-5 py-4">
           <section className="flex items-center justify-between">
             <div>
-              <p className="font-mono text-[9px] tracking-[0.18em] text-[#1f9d72]">VUE GLOBALE</p>
+              <p className="font-mono text-[9px] tracking-[0.18em] text-[#3f6212]">VUE GLOBALE</p>
               <h1 className="pt-2 text-[20px] font-bold leading-6 tracking-[-0.055em]">Tout est sous contrôle.</h1>
             </div>
-            <div className="grid size-9 place-items-center rounded-xl bg-[#d9f0e5] text-[10px] font-extrabold text-[#288468]">
+            <div className="grid size-9 place-items-center rounded-xl bg-[#edf0e8] text-[10px] font-extrabold text-[#3f6212]">
               AD
             </div>
           </section>
 
-          <section className="mt-4 flex h-28 items-center gap-4 rounded-2xl bg-[linear-gradient(156deg,#193e32_6%,#28614d_94%)] p-4 shadow-[0_12px_12px_rgba(23,68,50,0.09)]">
-            <div className="grid size-14 shrink-0 place-items-center rounded-full border-4 border-[#3dbc8c] text-center text-white">
+          <section className="mt-4 flex h-28 items-center gap-4 rounded-2xl bg-[#12301d] p-4 shadow-[0_12px_12px_rgba(23,68,50,0.09)]">
+            <div className="grid size-14 shrink-0 place-items-center rounded-full border-4 border-[#d6f344] text-center text-white">
               <span className="text-[18px] font-extrabold leading-4">98<small className="block text-[10px] leading-3">%</small></span>
             </div>
             <div className="min-w-0">
               <h2 className="text-xs font-bold leading-[18px] text-white">Santé du système</h2>
-              <p className="mt-1 text-[9px] leading-[13px] text-[#bad9c9]">Réseau de démonstration</p>
-              <span className="mt-2 inline-flex rounded-full bg-[#e3f8ed] px-2 py-[3px] text-[8px] leading-3 text-[#29815b]">● Stable</span>
+              <p className="mt-1 text-[9px] leading-[13px] text-[#a9bfb0]">Réseau de démonstration</p>
+              <span className="mt-2 inline-flex rounded-full bg-[#d6f344] px-2 py-[3px] text-[8px] leading-3 text-[#12301d]">● Stable</span>
             </div>
           </section>
 
@@ -70,31 +70,31 @@ export default function OperatorDashboard() {
             <SummaryCard label="Vendeurs" value="2" hint="Équipe du réseau" />
           </section>
 
-          <section className="mt-4 rounded-2xl border border-[#e4ece7] bg-white p-4">
+          <section className="mt-4 rounded-2xl border border-[#e2e7dc] bg-white p-4">
             <SectionHeading title="Mes zones" action="Ajouter" icon={<Plus size={12} />} />
             <div className="flex items-center gap-3 pt-6">
-              <div className="grid size-[30px] shrink-0 place-items-center rounded-[10px] bg-[#e1f3e9] text-[#288365]">
+              <div className="grid size-[30px] shrink-0 place-items-center rounded-[10px] bg-[#f3f6ef] text-[#3f6212]">
                 <Wifi size={18} strokeWidth={1.7} />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-bold leading-4">Wi-Fi Zone Cocody</p>
-                <p className="pt-[3px] text-[9px] leading-[14px] text-[#75877e]">Abidjan · Cocody</p>
+                <p className="pt-[3px] text-[9px] leading-[14px] text-[#5a625a]">Abidjan · Cocody</p>
               </div>
               <ChevronRight size={14} strokeWidth={1.5} />
             </div>
           </section>
 
-          <section className="mt-4 rounded-2xl border border-[#e4ece7] bg-white p-4">
+          <section className="mt-4 rounded-2xl border border-[#e2e7dc] bg-white p-4">
             <SectionHeading title="Mon équipe" action="Voir tout" />
             <div className="pt-3">
               {team.map((member, index) => (
-                <div key={member.initials} className={`flex items-center gap-3 py-3 ${index === 0 ? "border-b border-[#edf2ee]" : ""}`}>
-                  <div className="grid size-[30px] shrink-0 place-items-center rounded-[10px] bg-[#e1f3e9] font-mono text-[9px] text-[#288365]">
+                <div key={member.initials} className={`flex items-center gap-3 py-3 ${index === 0 ? "border-b border-[#edf0e8]" : ""}`}>
+                  <div className="grid size-[30px] shrink-0 place-items-center rounded-[10px] bg-[#f3f6ef] font-mono text-[9px] text-[#3f6212]">
                     {member.initials}
                   </div>
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold leading-4">{member.name}</p>
-                    <p className="pt-[3px] text-[9px] leading-[14px] text-[#75877e]">{member.detail}</p>
+                    <p className="pt-[3px] text-[9px] leading-[14px] text-[#5a625a]">{member.detail}</p>
                   </div>
                 </div>
               ))}
@@ -102,7 +102,7 @@ export default function OperatorDashboard() {
           </section>
         </div>
 
-        <nav className="grid h-[78px] shrink-0 grid-cols-4 border-t border-[#e4ece7] bg-white px-5 pb-4 pt-3" aria-label="Navigation principale">
+        <nav className="grid h-[78px] shrink-0 grid-cols-4 border-t border-[#e2e7dc] bg-white px-5 pb-4 pt-3" aria-label="Navigation principale">
           <NavItem label="Accueil" active><House size={20} strokeWidth={1.7} /></NavItem>
           <NavItem label="Équipe"><UsersRound size={20} strokeWidth={1.7} /></NavItem>
           <NavItem label="Activité"><Radio size={20} strokeWidth={1.7} /></NavItem>
@@ -115,10 +115,10 @@ export default function OperatorDashboard() {
 
 function SummaryCard({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-[#e4ece7] bg-white p-4">
-      <p className="truncate text-[10px] leading-[15px] text-[#75877e]">{label}</p>
+    <div className="min-w-0 rounded-2xl border border-[#e2e7dc] bg-white p-4">
+      <p className="truncate text-[10px] leading-[15px] text-[#5a625a]">{label}</p>
       <p className="py-[6px] text-[21px] font-bold leading-8 tracking-[-0.055em]">{value}</p>
-      <p className="truncate text-[9px] leading-[14px] text-[#1f9d72]">{hint}</p>
+      <p className="truncate text-[9px] leading-[14px] text-[#3f6212]">{hint}</p>
     </div>
   );
 }
@@ -127,7 +127,7 @@ function SectionHeading({ title, action, icon }: { title: string; action: string
   return (
     <div className="flex items-center justify-between">
       <h2 className="text-xs font-extrabold tracking-[-0.02em]">{title}</h2>
-      <button type="button" className="flex items-center gap-1 py-1 text-[10px] font-bold text-[#1f9d72]">
+      <button type="button" className="flex items-center gap-1 py-1 text-[10px] font-bold text-[#3f6212]">
         {icon}
         {action}
         {!icon && <span aria-hidden="true">›</span>}
@@ -141,7 +141,7 @@ function NavItem({ label, active, children }: { label: string; active?: boolean;
     <button
       type="button"
       aria-current={active ? "page" : undefined}
-      className={`flex flex-col items-center gap-1 text-[9px] ${active ? "text-[#1f9d72]" : "text-[#9ca9a3]"}`}
+      className={`flex flex-col items-center gap-1 text-[9px] ${active ? "text-[#3f6212]" : "text-[#8c9588]"}`}
     >
       {children}
       <span>{label}</span>

@@ -67,18 +67,18 @@ export default function SafecoinSection({
                 <p className="font-display text-2xl font-bold" translate="no">
                   Safecoin
                 </p>
-                <p className="mt-1 text-sm text-[#A8A29E]">{t.card.tagline}</p>
+                <p className="mt-1 text-sm text-slate-deep-soft">{t.card.tagline}</p>
               </div>
             </div>
 
             <div className="mt-10 border-t border-white/20 pt-5">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#A8A29E]">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-slate-deep-soft">
                 {t.card.rateLabel}
               </p>
               <p className="mt-2 font-display text-4xl font-extrabold tracking-tight">
                 1 SC <span className="text-brand">=</span> {fcfa.format(DEFAULT_SC_RATE_FCFA)} XOF
               </p>
-              <p className="mt-3 max-w-sm text-sm leading-6 text-[#A8A29E]">{t.card.rateNote}</p>
+              <p className="mt-3 max-w-sm text-sm leading-6 text-slate-deep-soft">{t.card.rateNote}</p>
             </div>
           </div>
 
@@ -168,7 +168,7 @@ export default function SafecoinSection({
             <h3 className="mt-2 font-display text-xl font-bold text-slate-deep">{t.setup.title}</h3>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <div className="border border-slate-deep bg-brand px-3 py-3">
-                <p className="text-xs font-semibold text-[#44403C]">{t.setup.hotspotOnly}</p>
+                <p className="text-xs font-semibold text-slate-deep/80">{t.setup.hotspotOnly}</p>
                 <p className="mt-2 font-display text-2xl font-extrabold text-slate-deep">
                   {scFromFcfa(autoSetupFeeCentsFor(false))}
                 </p>
