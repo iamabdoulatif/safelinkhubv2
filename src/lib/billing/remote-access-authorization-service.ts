@@ -348,7 +348,7 @@ export async function extendActiveRemoteAccess(row: RemoteAccessAuthorizationRow
     for (const forward of forwards) {
       await tx
         .update(routerPortForwards)
-        .set({ expiresAt: cumulatedExpiry(forward.expiresAt, period), billingPeriod: period })
+        .set({ expiresAt: cumulatedExpiry(forward.expiresAt, period), billingPeriod: period, expiryNotifiedAt: null })
         .where(eq(routerPortForwards.id, forward.id));
     }
     return true;

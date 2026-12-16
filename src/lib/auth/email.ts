@@ -236,11 +236,11 @@ export async function sendOrgInvitationEmail(
 }
 
 /**
- * Notification du flux de retrait (payout-flow.ts) : demande programmée, à
- * approuver, versée, échouée, refusée. `lines` est du texte brut (échappé ici).
+ * Avis simple en texte brut (`lines`, échappé ici) : flux de retrait
+ * (payout-flow.ts), fin des accès distants (remote-access/expiry.ts).
  * Best-effort : false si Resend n'est pas configuré ou l'envoi échoue.
  */
-export async function sendPayoutEmail(
+export async function sendNoticeEmail(
   to: string | string[],
   subject: string,
   title: string,

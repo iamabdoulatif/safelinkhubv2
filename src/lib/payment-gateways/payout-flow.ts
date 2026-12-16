@@ -15,7 +15,7 @@ import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { creditWalletFromPayout } from "@/lib/wallet/topup-confirmation";
 import { orgPayouts, payoutEvents, users } from "@/lib/db/schema";
-import { sendPayoutEmail } from "@/lib/auth/email";
+import { sendNoticeEmail } from "@/lib/auth/email";
 import { sendAlertExtras } from "@/lib/notifications/notification-delivery";
 import { FINAL_PAYOUT_STATUSES } from "./geniuspay-payout";
 import { findPayoutDestination, formatPayoutAmount, PAYOUT_PROVIDER_LABELS, type PayoutProviderId } from "./payout-catalog";
@@ -54,7 +54,7 @@ async function superadminEmails(): Promise<string[]> {
 async function mail(to: string[], subject: string, title: string, lines: string[], cta: string, path: string) {
   if (!to.length) return;
   try {
-    await sendPayoutEmail(to, subject, title, lines, cta, path);
+    await sendNoticeEmail(to, subject, title, lines, cta, path);
   } catch (e) {
     console.warn("[payout] e-mail non envoyé", String(e));
   }
