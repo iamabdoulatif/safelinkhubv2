@@ -410,7 +410,7 @@ export async function enablePortForward(
 
   // Activation réussie via une autorisation manuelle : on la consomme (une par
   // paiement) et on NE débite PAS le wallet (paiement déjà fait hors-app).
-  if (result.success && gate.reason === "authorized" && gate.authorizationId) {
+  if (result.success && result.created && gate.reason === "authorized" && gate.authorizationId) {
     await consumeRemoteAccessAuthorization(gate.authorizationId);
   }
 
