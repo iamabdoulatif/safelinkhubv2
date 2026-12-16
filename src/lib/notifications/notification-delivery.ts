@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations } from "@/lib/db/schema";
 import { sendOrgSms } from "@/lib/sms/send";
-import { sendWhatsappCloud } from "./whatsapp-broadcast";
+import { isWhatsappConfigured, sendWhatsappCloud } from "./whatsapp-broadcast";
 import { normalizeNotificationPrefs, toWhatsappAlertParam, type AlertKey, type NotificationPrefs } from "./notification-prefs";
 
 export async function getNotificationPrefs(orgId: string): Promise<NotificationPrefs> {
@@ -28,12 +28,12 @@ export async function wantsAlertEmail(orgId: string, alert: AlertKey): Promise<b
 }
 
 /**
- * WhatsApp n'est proposé que si l'API WhatsApp Cloud de la plateforme est
+ * WhatsApp n'est proposé que si l'API WhatsApp (Kapso) de la plateforme est
  * configurée ET qu'un modèle d'alerte approuvé par Meta est déclaré : hors de
  * la fenêtre de 24 h (le client ne nous a pas écrit), Meta refuse le texte libre.
  */
 export function isWhatsappAlertsAvailable(): boolean {
-  return Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_ID && process.env.WHATSAPP_ALERT_TEMPLATE);
+  return isWhatsappConfigured() && Boolean(process.env.WHATSAPP_ALERT_TEMPLATE);
 }
 
 /** Alerte WhatsApp via le modèle WHATSAPP_ALERT_TEMPLATE (corps « … {{1}} … »). */

@@ -60,11 +60,11 @@ export default function WhatsappBroadcast({
       <div className="border border-line bg-paper p-4 sm:p-5 rounded-xl">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-semibold text-ink">Envoi automatique (API WhatsApp Cloud)</p>
+            <p className="font-semibold text-ink">Envoi automatique (API WhatsApp Kapso)</p>
             <p className="mt-0.5 text-xs text-ink-soft">
               {apiConfigured
                 ? `Prêt — ${withNumber.length} organisation(s) avec un numéro.`
-                : "Non configuré : définir WHATSAPP_TOKEN / WHATSAPP_PHONE_ID (+ modèle Meta approuvé) pour activer."}
+                : "Non configuré : définir KAPSO_API_KEY / WHATSAPP_PHONE_ID (+ modèle approuvé) pour activer."}
             </p>
           </div>
           <button

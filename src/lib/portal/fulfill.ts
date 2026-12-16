@@ -9,7 +9,7 @@ import { getDb } from "@/lib/db";
 import { portalOrders, packages, routers, voucherRouters, vouchers } from "@/lib/db/schema";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import { isOrgSmsEnabled, sendOrgSms } from "@/lib/sms/send";
-import { sendWhatsappCloud } from "@/lib/notifications/whatsapp-broadcast";
+import { isWhatsappConfigured, sendWhatsappCloud } from "@/lib/notifications/whatsapp-broadcast";
 import { getOrgGeniusCreds, getOrgPaymentStatus } from "@/lib/payment-gateways/geniuspay-org";
 import { voucherProfileForPackage } from "@/lib/mikrotik/package-voucher-profile";
 import { inferVoucherDuration, voucherCodePrefix } from "@/lib/mikrotik/voucher-profiles";
@@ -543,10 +543,10 @@ export async function holdPortalTicketSms(orderId: string): Promise<void> {
     .where(and(eq(portalOrders.id, orderId), eq(portalOrders.smsStatus, "pending")));
 }
 
-/** Modèle WhatsApp (Meta) du ticket, si l'API WhatsApp Cloud de la plateforme
- * est configurée ; sinon null (SMS seul). */
+/** Modèle WhatsApp du ticket, si l'API WhatsApp (Kapso) de la plateforme est
+ * configurée ; sinon null (SMS seul). */
 export function ticketWhatsappTemplate(): string | null {
-  if (!process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_PHONE_ID) return null;
+  if (!isWhatsappConfigured()) return null;
   return process.env.WHATSAPP_TICKET_TEMPLATE || null;
 }
 
@@ -617,19 +617,20 @@ async function trySendPortalSms(
     ? `Forfait ${packageName} activé. Votre code WiFi : ${code}. Saisissez-le sur le portail WiFi pour vous connecter.`
     : `Forfait WiFi activé. Votre code WiFi : ${code}. Saisissez-le sur le portail WiFi pour vous connecter.`;
 
-  // WhatsApp d'abord (modèle Meta « forfait {{1}}, ticket {{2}} »), SMS de
-  // l'org en repli. messageId préfixé « whatsapp: » = canal utilisé.
+  // SMS de l'org (Wassoya) s'il est activé ; WhatsApp (Kapso, modèle « forfait
+  // {{1}}, ticket {{2}} ») sinon, ou si le SMS échoue. messageId préfixé
+  // « whatsapp: » = canal utilisé.
   let sms: { ok: true; messageId?: string | null } | { ok: false; error: string } = { ok: false, error: "Aucun canal." };
-  if (waTemplate) {
-    const wa = await sendWhatsappCloud(order.phone.replace(/\D/g, ""), [packageName || "WiFi", code], { template: waTemplate });
-    sms = wa.ok ? { ok: true, messageId: `whatsapp:${wa.messageId ?? ""}` } : { ok: false, error: `WhatsApp : ${wa.error}` };
-  }
-  if (!sms.ok && smsOn) {
+  if (smsOn) {
     try {
       sms = await sendOrgSms({ orgId: order.orgId, to: order.phone, content: message });
     } catch (e) {
       sms = { ok: false, error: e instanceof Error ? e.message : "Échec d'envoi SMS." };
     }
+  }
+  if (!sms.ok && waTemplate) {
+    const wa = await sendWhatsappCloud(order.phone.replace(/\D/g, ""), [packageName || "WiFi", code], { template: waTemplate });
+    sms = wa.ok ? { ok: true, messageId: `whatsapp:${wa.messageId ?? ""}` } : { ok: false, error: `WhatsApp : ${wa.error}` };
   }
 
   await db

@@ -5,6 +5,8 @@ import { and, asc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerMikhmonCloudInstances, routerPortForwards, routers, users } from "@/lib/db/schema";
 import { sendNoticeEmail } from "@/lib/auth/email";
+import { isWhatsappAlertsAvailable, sendWhatsappAlert } from "@/lib/notifications/notification-delivery";
+import { toInternationalDigits } from "@/lib/notifications/whatsapp-shared";
 import { getVpnQuotaStatus, type VpnQuotaStatus } from "@/lib/billing/vpn-quota";
 import { getRouterVpnQuotaFields } from "@/lib/billing/router-vpn-quota";
 import { revokePortForward } from "@/lib/mikrotik/relay";
@@ -78,7 +80,7 @@ export async function remindExpiringRemoteAccess(now = new Date(), limit = 200) 
   let reminded = 0, failed = 0;
   for (const [orgId, items] of byOrg) {
     const admins = await db
-      .select({ email: users.email })
+      .select({ email: users.email, whatsapp: users.whatsapp, phone: users.phone, dial: users.phoneDialCode })
       .from(users)
       .where(and(eq(users.orgId, orgId), inArray(users.role, ["admin", "superadmin"]), eq(users.emailVerified, true)));
     if (!admins.length) continue;
@@ -97,7 +99,17 @@ export async function remindExpiringRemoteAccess(now = new Date(), limit = 200) 
       "Prolonger mes accès",
       "/admin/remote-access",
     ).catch(() => false);
-    if (ok) { reminded++; continue; }
+    if (ok) {
+      reminded++;
+      // WhatsApp en plus, au numéro du compte, une fois l'e-mail parti (un échec
+      // d'e-mail rejoue tout le rappel : pas de WhatsApp en double).
+      if (isWhatsappAlertsAvailable()) {
+        const text = `${items.length > 1 ? `${items.length} accès distants seront fermés` : "Un accès distant sera fermé"} le ${first} sans prolongation. Pour prolonger : safelinkhub.io, page Accès distant.`;
+        const numbers = new Set(admins.map((a) => toInternationalDigits(a.whatsapp || a.phone, a.dial)).filter((d): d is string => Boolean(d)));
+        await Promise.all([...numbers].map((d) => sendWhatsappAlert(d, text).catch(() => null)));
+      }
+      continue;
+    }
     failed++;
     await db.update(routerPortForwards).set({ expiryNotifiedAt: null }).where(inArray(routerPortForwards.id, items.map((i) => i.id)));
   }
