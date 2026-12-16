@@ -538,9 +538,14 @@ alter table routers add column if not exists devices_per_profile jsonb;
 update router_port_forwards set expires_at = now() + interval '7 days'
 where status = 'active' and expires_at < now();
 `.trim() },
+  // Rappel par e-mail 7 jours avant la fermeture d'un accès distant.
+  // Miroir : scripts/add-remote-access-expiry-notice.sql.
+  { id: "0048_remote_access_expiry_notice", sql: `
+alter table router_port_forwards add column if not exists expiry_notified_at timestamp;
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0048_portal_customers", sql: `
+  { id: "0049_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

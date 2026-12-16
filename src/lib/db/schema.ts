@@ -1202,6 +1202,9 @@ export const routerPortForwards = pgTable("router_port_forwards", {
   // see PLAN comment in port-forward.ts).
   billingPeriod: text("billing_period").notNull().default("monthly"), // "monthly" | "quarterly" | "semiannual" | "yearly" (1/3/6/12 months — see BillingPeriod in port-forward.ts)
   expiresAt: timestamp("expires_at"),
+  // Rappel « fermé le … sans prolongation » envoyé (remote-access/expiry.ts) ;
+  // remis à null quand expiresAt bouge, pour rappeler la nouvelle date.
+  expiryNotifiedAt: timestamp("expiry_notified_at"),
 });
 
 /** A MikHmon instance hosted by the SafeLinkHub relay for a router that

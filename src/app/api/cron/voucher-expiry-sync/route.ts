@@ -3,7 +3,7 @@ import { reconcileVoucherExpiries } from "@/lib/vouchers/reconcile";
 import { reconcilePortalOrders } from "@/lib/portal/reconcile";
 import { retryAllPendingRoamingBindings } from "@/lib/roaming/pending-binding-retry";
 import { bearerMatches } from "@/lib/auth/bearer";
-import { closeExpiredRemoteAccess } from "@/lib/remote-access/expiry";
+import { closeExpiredRemoteAccess, remindExpiringRemoteAccess } from "@/lib/remote-access/expiry";
 
 export const maxDuration = 300;
 
@@ -25,14 +25,16 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const [vouchers, portalOrders, roamingBindings, remoteAccess] = await Promise.all([
+    const [vouchers, portalOrders, roamingBindings, remoteAccess, remoteAccessReminders] = await Promise.all([
       reconcileVoucherExpiries(),
       reconcilePortalOrders(),
       retryAllPendingRoamingBindings(),
       // Accès distants arrivés à leur date de fin : fermés (voir expiry.ts).
       closeExpiredRemoteAccess(),
+      // … et rappelés par e-mail 7 jours avant.
+      remindExpiringRemoteAccess(),
     ]);
-    return Response.json({ vouchers, portalOrders, roamingBindings, remoteAccess });
+    return Response.json({ vouchers, portalOrders, roamingBindings, remoteAccess, remoteAccessReminders });
   } catch (e) {
     return Response.json(
       { error: e instanceof Error ? e.message : "reconcile failed" },
