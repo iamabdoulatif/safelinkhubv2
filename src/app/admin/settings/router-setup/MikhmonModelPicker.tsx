@@ -17,9 +17,10 @@ export default function MikhmonModelPicker({ model, setModel }: {
           return (
             <label
               key={option.id}
-              className={`relative flex cursor-pointer items-start gap-3 rounded-xl border-2 p-4 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink ${active
-                ? "border-ink bg-brand/15"
-                : "border-line-soft bg-paper hover:border-ink"}`}
+              // Les couleurs de la grille des ventes : vert profond et citron pour le choix fait.
+              className={`relative flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink ${active
+                ? "border-slate-deep bg-slate-deep"
+                : "border-line bg-paper hover:border-brand-deep"}`}
             >
               <input
                 type="radio"
@@ -29,12 +30,12 @@ export default function MikhmonModelPicker({ model, setModel }: {
                 checked={active}
                 onChange={() => setModel(option.id)}
               />
-              <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${active ? "border-ink bg-brand" : "border-line-strong"}`}>
+              <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${active ? "border-brand bg-brand" : "border-line-strong"}`}>
                 {active && <Check className="size-3.5 text-ink" strokeWidth={3} />}
               </span>
               <span>
-                <span className="block text-sm font-bold text-ink">{option.label}</span>
-                <span className="mt-1 block text-sm leading-snug text-ink-soft">{option.detail}</span>
+                <span className={`block text-sm font-bold ${active ? "text-white" : "text-ink"}`}>{option.label}</span>
+                <span className={`mt-1 block text-sm leading-snug ${active ? "text-slate-deep-soft" : "text-ink-soft"}`}>{option.detail}</span>
               </span>
             </label>
           );
