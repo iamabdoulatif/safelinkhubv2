@@ -29,7 +29,8 @@ type Props = { countries: CountryRow[]; labels: Labels };
 type FeatureProperties = { ISO_A2?: string; name?: string };
 type WorldGeoJson = FeatureCollection<Geometry, FeatureProperties>;
 
-const COLORS = ["#D8D2C6", "#F7E7B0", "#EAB308", "#A16207", "#6B4604"] as const;
+// Rampe de la grille des ventes : du vert-gris pâle au vert profond.
+const COLORS = ["#EDF0E8", "#D6F344", "#7FB04B", "#3F7848", "#12301D"] as const;
 
 function percent(share: number) {
   return `${Math.round(share * 100)} %`;
@@ -73,7 +74,7 @@ export default function AccountsCountryChoropleth({ countries, labels }: Props) 
           style: (feature) => {
             const iso2 = feature?.properties?.ISO_A2 ?? "";
             const metric = countryMetrics(countries, iso2);
-            return { color: "#FBFAF8", weight: 0.7, fillColor: COLORS[colorBucket(metric?.accounts ?? 0, maxAccounts)], fillOpacity: 0.9 };
+            return { color: "#FFFFFF", weight: 0.7, fillColor: COLORS[colorBucket(metric?.accounts ?? 0, maxAccounts)], fillOpacity: 0.9 };
           },
           onEachFeature: (feature, countryLayer) => {
             const iso2 = feature.properties?.ISO_A2 ?? "";
@@ -81,7 +82,7 @@ export default function AccountsCountryChoropleth({ countries, labels }: Props) 
             const label = metric?.label ?? feature.properties?.name ?? "Pays";
             countryLayer.bindTooltip(`<strong>${escapeHtml(label)}</strong><br>${metric ? escapeHtml(interpolate(labels.selected, { label, accounts: metric.accounts, share: Math.round(metric.share * 100) })) : escapeHtml(labels.noAccounts)}`, { sticky: true, className: "sfl-map-tooltip" });
             countryLayer.on({
-              mouseover: (event) => event.target.setStyle({ color: "#1C1917", weight: 1.4 }),
+              mouseover: (event) => event.target.setStyle({ color: "#10160F", weight: 1.4 }),
               mouseout: (event) => layer.resetStyle(event.target),
               click: () => { if (iso2) setSelectedIso2(iso2); },
             });
