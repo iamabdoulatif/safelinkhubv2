@@ -24,3 +24,12 @@ export const BILLING_PERIOD_MONTHS: Record<BillingPeriod, number> = {
   semiannual: 6,
   yearly: 12,
 };
+
+/** Achat cumulable : la période achetée part de l'expiration en cours tant
+ * qu'elle est à venir (5 jours restants + 1 mois ≈ 35 jours), sinon de
+ * maintenant — un accès déjà expiré ne fait pas payer des jours perdus. */
+export function cumulatedExpiry(current: Date | null, period: BillingPeriod, now = new Date()): Date {
+  const from = new Date(Math.max(now.getTime(), current?.getTime() ?? 0));
+  from.setMonth(from.getMonth() + BILLING_PERIOD_MONTHS[period]);
+  return from;
+}

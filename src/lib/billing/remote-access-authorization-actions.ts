@@ -23,6 +23,7 @@ import {
   createPendingRemoteAccessPayment,
   attachRemoteAccessPaymentReference,
   createApprovedRemoteAccessAuthorization,
+  extendActiveRemoteAccess,
   markRemoteAccessAuthorizationRejected,
 } from "./remote-access-authorization-service";
 import {
@@ -367,6 +368,8 @@ export async function payRemoteAccessFromBalance(formData: FormData): Promise<
   // passe donc ni par le webhook ni par la validation admin — la prime « 1 an »
   // doit être versée ici aussi.
   await awardVpnYearlyReferral(session.orgId, billingPeriod);
+  // Accès déjà ouvert : le paiement le prolonge aussitôt (achat cumulable).
+  await extendActiveRemoteAccess(auth);
 
   revalidatePath("/admin/remote-access");
   revalidatePath("/admin/authorizations");

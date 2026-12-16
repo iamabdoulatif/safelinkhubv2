@@ -4,15 +4,16 @@ import { chargeWalletAtomically } from "@/lib/wallet/charge";
 // (dashboard) et la garde de enablePortForward.
 // TODO: Remplacer par système de paiement intégré.
 
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { remoteAccessAuthorizations } from "@/lib/db/schema";
+import { remoteAccessAuthorizations, routerPortForwards } from "@/lib/db/schema";
 import { isSuperAdmin, type SessionPayload } from "@/lib/auth/session";
 import { getVpnQuotaStatus } from "./vpn-quota";
 import { getRouterVpnQuotaFields } from "./router-vpn-quota";
 import type { PaymentMethodId } from "./auto-setup-gate-config";
 import type { RemoteAccessService } from "./remote-access-gate-config";
-import type { BillingPeriod } from "@/lib/mikrotik/billing-plans";
+import { cumulatedExpiry, type BillingPeriod } from "@/lib/mikrotik/billing-plans";
+import { isBillingPeriod } from "./remote-access-gate-config";
 import { findUsableRemoteAccessGrant } from "@/lib/remote-access/grants";
 import { awardVpnYearlyReferral } from "@/lib/referrals/service";
 
@@ -215,6 +216,7 @@ export async function approveRemoteAccessPaymentByReference(
   // webhook quel que soit son point d'entrée. Le `pending`-only ci-dessus rend
   // l'appel idempotent, awardReferral l'est aussi.
   if (row) await awardVpnYearlyReferral(row.orgId, row.billingPeriod);
+  if (row) await extendActiveRemoteAccess(row);
   return row ?? null;
 }
 
@@ -307,6 +309,48 @@ export async function decideRemoteAccessAuthorization(
   // Même prime que par le webhook quand l'admin valide une preuve manuelle.
   if (row && decision === "approved") {
     await awardVpnYearlyReferral(row.orgId, row.billingPeriod);
+    await extendActiveRemoteAccess(row);
   }
   return row ?? null;
+}
+
+/**
+ * Achat CUMULABLE : un paiement approuvé alors que l'accès est déjà ouvert le
+ * prolonge tout de suite — même port, même adresse — au lieu d'attendre un
+ * clic d'activation qui n'existe pas pour un accès déjà public. Les jours
+ * restants sont gardés (5 jours + 1 mois ≈ 35 jours). Consomme l'autorisation
+ * dans la même transaction : un paiement = une prolongation. Sans accès ouvert
+ * (ou accès illimité), rien ne change : l'autorisation sert à l'activation.
+ */
+export async function extendActiveRemoteAccess(row: RemoteAccessAuthorizationRow): Promise<boolean> {
+  const { routerId, billingPeriod: period } = row;
+  if (row.status !== "approved" || row.consumedAt || !routerId || !isBillingPeriod(period)) return false;
+  return getDb().transaction(async (tx) => {
+    const forwards = await tx
+      .select({ id: routerPortForwards.id, expiresAt: routerPortForwards.expiresAt })
+      .from(routerPortForwards)
+      .where(
+        and(
+          eq(routerPortForwards.routerId, routerId),
+          eq(routerPortForwards.service, row.service),
+          eq(routerPortForwards.status, "active"),
+          isNotNull(routerPortForwards.expiresAt),
+        ),
+      )
+      .for("update");
+    if (forwards.length === 0) return false;
+    const [used] = await tx
+      .update(remoteAccessAuthorizations)
+      .set({ consumedAt: new Date() })
+      .where(and(eq(remoteAccessAuthorizations.id, row.id), isNull(remoteAccessAuthorizations.consumedAt)))
+      .returning({ id: remoteAccessAuthorizations.id });
+    if (!used) return false;
+    for (const forward of forwards) {
+      await tx
+        .update(routerPortForwards)
+        .set({ expiresAt: cumulatedExpiry(forward.expiresAt, period), billingPeriod: period })
+        .where(eq(routerPortForwards.id, forward.id));
+    }
+    return true;
+  });
 }
