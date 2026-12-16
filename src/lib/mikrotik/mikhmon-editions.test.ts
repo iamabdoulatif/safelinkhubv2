@@ -1,3 +1,4 @@
+import { mikhmonModel } from "./mikhmon-models";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFile } from "node:fs/promises";
@@ -151,10 +152,7 @@ describe("d'où viennent les images", () => {
     /* Deux chemins d'installation qui divergent, c'est un parc où la moitié
        des routeurs imprime le bon prix et l'autre non. */
     const { readFile } = await import("node:fs/promises");
-    const setup = await readFile(new URL("./container-setup.ts", import.meta.url), "utf8");
-    const ligne = setup.match(/const REMOTE_IMAGE = "([^"]+)"/);
-    assert.ok(ligne, "REMOTE_IMAGE introuvable");
-    assert.equal(ligne![1], MIKHMON_EDITIONS.v7.image);
+    assert.equal(mikhmonModel(undefined).image, MIKHMON_EDITIONS.v7.image);
 
     /* Et le profil de référence AFFICHÉ à l'exploitant : il ne pilote rien,
        mais s'il annonce une autre image que celle réellement installée, il

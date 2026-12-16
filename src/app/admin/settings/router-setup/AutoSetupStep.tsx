@@ -1,5 +1,8 @@
 "use client";
 
+import MikhmonModelPicker from "./MikhmonModelPicker";
+import { mikhmonModel, type MikhmonModel } from "@/lib/mikrotik/mikhmon-models";
+
 /**
  * Étape 3 unique : configuration automatique complète. Remplace les
  * anciennes étapes 3 à 9 (Domaine/Wi-Fi, USB/MikHmon, Profils, Portail,
@@ -234,6 +237,7 @@ export default function AutoSetupStep({
 
   const [hasUsbStorage, setHasUsbStorage] = useState(false);
   const [usbTouched, setUsbTouched] = useState(false);
+  const [model, setModel] = useState<MikhmonModel>("sf");
   const [skipMikhmon, setSkipMikhmon] = useState(false);
   // Liaison(s) internet : « uni » (une seule) ou « dual » (deux liens —
   // ex. Starlink + FAI — répartis en PCC + failover). Choisi ici, appliqué
@@ -332,6 +336,7 @@ export default function AutoSetupStep({
            un changement de bridge relançait l'auto-setup sur l'ancien réseau. */
         if (typeof s.hasUsbStorage === "boolean") setHasUsbStorage(s.hasUsbStorage);
         if (typeof s.usbTouched === "boolean") setUsbTouched(s.usbTouched);
+        setModel(mikhmonModel(s.mikhmonModel).id);
         if (typeof s.skipMikhmon === "boolean") setSkipMikhmon(s.skipMikhmon);
         if (s.wanMode === "uni" || s.wanMode === "dual") setWanMode(s.wanMode);
         const paire = STARLINK_PAIRS.find((p) => p.cas === s.starlinkCas);
@@ -380,6 +385,7 @@ export default function AutoSetupStep({
           hotspotPrefixBits,
           hasUsbStorage,
           usbTouched,
+          mikhmonModel: model,
           skipMikhmon,
           wanMode,
           starlinkCas,
@@ -419,6 +425,7 @@ export default function AutoSetupStep({
     hotspotPrefixBits,
     hasUsbStorage,
     usbTouched,
+    model,
     skipMikhmon,
     wanMode,
     starlinkCas,
@@ -934,6 +941,10 @@ export default function AutoSetupStep({
         </div>
       )}
 
+      {mikhmonIncluded && (
+        <MikhmonModelPicker model={model} setModel={setModel} />
+      )}
+
       {mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage && (
         <p className="mt-2 rounded-lg bg-clay px-3 py-2 text-xs text-warn">
           Ce modèle a besoin d&apos;une clé USB pour MikHmon (flash interne insuffisante) —
@@ -1348,7 +1359,7 @@ export default function AutoSetupStep({
           <div>
             <dt className="text-xs font-medium uppercase tracking-wide text-ink-soft mb-1">MikHmon / portail</dt>
             <dd className="font-semibold text-ink leading-snug">
-              {mikhmonIncluded ? "Inclus" : "Ignoré"} ·{" "}
+              {mikhmonIncluded ? mikhmonModel(model).label : "Ignoré"} ·{" "}
               {installCaptivePortal
                 ? (packageTemplates.find((t) => t.id === selectedTemplateId)?.name ?? "Portail par défaut")
                 : "Page RouterOS"}

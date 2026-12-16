@@ -97,7 +97,7 @@ function ConnectionLines({ lines }: { lines: Line[] }) {
           key={line.key}
           d={`M ${line.x1} ${line.y1} C ${line.x1} ${line.y1 + 60}, ${line.x2} ${line.y2 - 60}, ${line.x2} ${line.y2}`}
           fill="none"
-          stroke="#34d399"
+          stroke="#7FB04B"
           strokeDasharray="5 5"
           strokeLinecap="round"
           strokeWidth="2"

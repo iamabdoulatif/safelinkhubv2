@@ -531,9 +531,16 @@ alter table users add column if not exists sessions_valid_from timestamp;
   { id: "0046_router_devices_per_profile", sql: `
 alter table routers add column if not exists devices_per_profile jsonb;
 `.trim() },
+  // Fermeture des accès distants à leur date de fin : les accès DÉJÀ expirés
+  // reçoivent 7 jours pour être prolongés avant la première fermeture (décision
+  // du 16/12/2026). Jouée une seule fois. Miroir : scripts/grace-remote-access-expiry.sql.
+  { id: "0047_remote_access_expiry_grace", sql: `
+update router_port_forwards set expires_at = now() + interval '7 days'
+where status = 'active' and expires_at < now();
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0047_portal_customers", sql: `
+  { id: "0048_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

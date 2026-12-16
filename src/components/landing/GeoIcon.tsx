@@ -8,7 +8,7 @@ import type { GeoIconName } from "./content";
 export default function GeoIcon({
   name,
   className = "h-8 w-8",
-  accent = "#EAB308",
+  accent = "#3F6212",
 }: {
   name: GeoIconName;
   className?: string;

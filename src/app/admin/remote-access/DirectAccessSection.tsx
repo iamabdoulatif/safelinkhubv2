@@ -609,8 +609,19 @@ function RouterDirectAccess({
                     {!unlimited && planLabel && (
                       <span className="text-xs text-ink-soft">
                         Plan {planLabel}
-                        {expiry && <> · renouvellement le {expiry}</>}
+                        {expiry && <> · fermé le {expiry} sans prolongation</>}
                       </span>
+                    )}
+                    {/* Achat cumulable : la durée payée s'ajoute aux jours
+                        restants, sur la même adresse. */}
+                    {!unlimited && forward.expiresAt && router.tunnelIp && (
+                      <button
+                        type="button"
+                        onClick={() => setPaywall({ service, period: "monthly" })}
+                        className="inline-flex h-8 items-center rounded-lg border border-line px-2.5 text-xs font-semibold text-ink hover:border-brand-deep"
+                      >
+                        Prolonger
+                      </button>
                     )}
                   </div>
                 )}
@@ -661,7 +672,10 @@ function RouterDirectAccess({
           service={paywall.service}
           initialPeriod={paywall.period}
           latestStatus={null}
-          onSubmitted={() => setPaywall(null)}
+          onSubmitted={() => {
+            setPaywall(null);
+            navRouter.refresh();
+          }}
         />
       )}
 

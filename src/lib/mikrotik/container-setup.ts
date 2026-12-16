@@ -1,7 +1,6 @@
 "use server";
 
-
-
+import { mikhmonModel, type MikhmonModel } from "./mikhmon-models";
 import { and, asc, eq, isNull, notInArray, or } from "drizzle-orm";
 import type { AutoSetupHooks, AutoSetupStep } from "./autosetup-steps";
 import { getDb } from "@/lib/db";
@@ -94,18 +93,8 @@ const VETH_NAME = "MIKHMON";
 const VETH_ADDRESS = "11.11.11.11/28";
 const VETH_GATEWAY = "11.11.11.1";
 const DOCKER_NETWORK = "11.11.11.0/28";
-// Image MikHmon installée par l'auto-setup. Repassée à mikhmon-sf-v1 (choix
-// explicite de l'opérateur) : image multi-arch (arm/v6+v7, arm64, amd64), ~12 Mo,
-// qui tient dans le tmpfs des petits boards (hAP ax lite/ax²). L'ancienne v3
-// devient legacy → nettoyée au provisioning.
+// Nom RouterOS stable, indépendant de l’interface choisie.
 const CONTAINER_NAME = "mikhmon-sf-v1:latest";
-const LEGACY_CONTAINER_NAMES = ["mikhmonv3-safelinkhub:latest"];
-/* Notre couche mince sur l'image de l'exploitant : même contenu, avec le prix
-   des tickets corrigé (deploy/mikhmon-v7). Publiée en arm/v7 + arm64 + amd64,
-   sans quoi elle ne démarrerait sur aucun MikroTik du parc — vérifié en lisant
-   les modèles dans la variante arm64 avant cette bascule, et le paquet GHCR
-   répond bien en anonyme, seul mode dont disposent les routeurs. */
-const REMOTE_IMAGE = "ghcr.io/iamabdoulatif/mikhmon-v7:prix-corrige";
 const NTP_SERVERS = ["196.200.131.160", "196.10.52.57"]; // Côte d'Ivoire NTP
 
 function rosBoolean(value: string | undefined) {
@@ -228,6 +217,7 @@ async function provisionDockerStack(
   run: RunFn,
   opts: {
     supportsContainers: boolean;
+    mikhmonModel?: MikhmonModel;
     hasUsbStorage: boolean;
     hasLargeOnboardStorage?: boolean;
     // eMMC enterprise (CCR/CRS) : disque interne, jamais tmpfs (scénario 3).
@@ -282,6 +272,14 @@ async function provisionDockerStack(
   }
 
   if (containerPackageReady) {
+    // Ne pas réécrire la session ou le stockage d'une installation v3.
+    const installed = await client.talk(["/container/print", "detail"]).catch(() => null);
+    if (!installed) return { status: "failed", message: "Inventaire des conteneurs indisponible." };
+    if (installed.some(c => /mikhmonv3/i.test(c.name ?? "") || /mikhmonv3/i.test(c["remote-image"] ?? ""))) {
+      log.push("SKIP: installation MikHmon v3 existante conservée");
+      return { status: "skipped", message: "MikHmon v3 déjà installé, interface conservée." };
+    }
+
     // DOCKERS bridge + veth pair: gives the MikHmon container its own
     // subnet, isolated from the hotspot LAN, router as gateway.
     await migrateLegacyDockerBridge(client, log);
@@ -551,10 +549,6 @@ async function provisionDockerStack(
     }
     log.push(`OK: Scénario ${scenario} sélectionné (${scenarioLabel(scenario)})`);
 
-    for (const name of LEGACY_CONTAINER_NAMES) {
-      await client.talk(["/container/remove", `=numbers=${name}`]).catch(() => {});
-    }
-
     // Session MikHmon auto-configurée : on pose un envlist "mikhmon" que l'image
     // lit au démarrage pour écrire sa « Paramètres de session » (nom, IP MikroTik
     // = passerelle du veth, user/pass API, nom hotspot, DNS, devise) — l'admin
@@ -607,7 +601,7 @@ async function provisionDockerStack(
       if (added > 0 && !envFailed) mikhmonEnvlist = MIKHMON_ENVLIST;
     }
 
-    let containers = await client.talk(["/container/print"]).catch(() => [] as Sentence[]);
+    let containers = installed;
 
     // MIGRATION tmpfs → flash (scénario 2, routeurs DÉJÀ installés). Un conteneur
     // MikHmon posé sur le tmpfs RAM (root-dir « tmp/… », l'ancien comportement)
@@ -690,11 +684,13 @@ async function provisionDockerStack(
       if (!containerUpdated.ok) return { status: "failed", message: containerUpdated.error };
       log.push("OK: existing MikHmon container download preserved");
     } else {
+      const selected = mikhmonModel(opts.mikhmonModel);
+      log.push("MikHmon : " + selected.label);
       const containerAddCommand = [
         "/container/add",
         `=interface=${VETH_NAME}`,
         `=name=${CONTAINER_NAME}`,
-        `=remote-image=${REMOTE_IMAGE}`,
+        `=remote-image=${selected.image}`,
         `=root-dir=${containerRootDir}`,
         "=start-on-boot=yes",
         ...(mikhmonEnvlist ? [`=envlist=${mikhmonEnvlist}`] : []),
@@ -918,6 +914,7 @@ export type HotspotStackOptions = {
   // falls back to "HSPT-<first word of hotspotName>" as before, so existing
   // callers that never set this keep their previous behavior.
   identity?: string;
+  mikhmonModel?: MikhmonModel;
   hasUsbStorage: boolean; // ax2 / hAP ax lite have none; some boards take a USB stick
   // True on boards with enough onboard flash (RB4011, etc.) to skip both
   // USB and tmpfs and use a plain "disk1" Files directory instead. Ignored
@@ -2184,6 +2181,7 @@ export async function provisionHotspotStack(
     await step("mikhmon");
     const containerSetup = await provisionDockerStack(client, log, run, {
       supportsContainers: opts.supportsContainers,
+      mikhmonModel: opts.mikhmonModel,
       hasUsbStorage: opts.hasUsbStorage,
       hasLargeOnboardStorage: opts.hasLargeOnboardStorage,
       hasEmmcStorage: opts.hasEmmcStorage,
@@ -2767,6 +2765,7 @@ export async function reinstallMikhmonContainer(routerId: string) {
       };
       const installed = await provisionDockerStack(client, log, run, {
         supportsContainers: true,
+        mikhmonModel: mikhmonModel((router.lastAutoSetupConfig as HotspotStackOptions | null)?.mikhmonModel).id,
         hasUsbStorage: false, // redétecté en direct sur l'appareil
       });
       if (installed.status === "failed") {

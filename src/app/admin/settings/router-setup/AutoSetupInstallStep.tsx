@@ -1,5 +1,7 @@
 "use client";
 
+import { mikhmonModel, type MikhmonModel } from "@/lib/mikrotik/mikhmon-models";
+
 /**
  * Étape 4 : Installation. Écran dédié au LANCEMENT de l'auto-setup, séparé du
  * formulaire de l'étape 3 pour que le retour de paiement (GeniusPay renvoie
@@ -74,6 +76,7 @@ type Snapshot = {
   dnsName?: string;
   hasUsbStorage?: boolean;
   skipMikhmon?: boolean;
+  mikhmonModel?: MikhmonModel;
   installCaptivePortal?: boolean;
   adminPortalUser?: string;
   adminPortalPassword?: string;
@@ -208,6 +211,7 @@ export default function AutoSetupInstallStep({
               },
             ]
           : [],
+        mikhmonModel: mikhmonIncluded ? mikhmonModel(snapshot.mikhmonModel).id : undefined,
         hasUsbStorage: snapshot.hasUsbStorage ?? false,
         hasLargeOnboardStorage: device?.hasLargeOnboardStorage ?? false,
         hasEmmcStorage: device?.hasEmmcStorage ?? false,
@@ -865,7 +869,7 @@ function buildPlan(
       icon: Box,
       title: "MikHmon",
       hint: "Conteneur",
-      facts: [{ label: "Stockage", value: snap.hasUsbStorage ? "Clé USB" : "Mémoire interne" }],
+      facts: [{ label: "Interface demandée", value: mikhmonModel(snap.mikhmonModel).label }, { label: "Stockage", value: snap.hasUsbStorage ? "Clé USB" : "Mémoire interne" }],
     },
     packages.length > 0 && {
       key: "packages",
