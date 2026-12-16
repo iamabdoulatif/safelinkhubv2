@@ -538,4 +538,9 @@ alter table routers add column if not exists devices_per_profile jsonb;
 update router_port_forwards set expires_at = now() + interval '7 days'
 where status = 'active' and expires_at < now();
 `.trim() },
+  // Rappel par e-mail 7 jours avant la fermeture d'un accès distant.
+  // Miroir : scripts/add-remote-access-expiry-notice.sql.
+  { id: "0048_remote_access_expiry_notice", sql: `
+alter table router_port_forwards add column if not exists expiry_notified_at timestamp;
+`.trim() },
 ];
