@@ -223,7 +223,7 @@ export default function CreatePackageModal({
                   className="field w-full placeholder:text-ink-soft"
                 />
                 <p className="mt-1 text-xs text-ink-soft">
-                  Prix minimum : FCFA 500
+                  Prix minimum : XOF 500
                 </p>
               </div>
 

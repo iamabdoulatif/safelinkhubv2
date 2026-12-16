@@ -10,7 +10,7 @@ un administrateur d’organisation que pour le superadmin.
 
 ## Décision de produit
 
-- Taux de référence initial : **1 SC = 100 FCFA/XOF**.
+- Taux de référence initial : **1 SC = 100 XOF/XOF**.
 - Le taux est fixe, interne au SaaS et configurable uniquement par le
   superadmin.
 - Un SC n’est ni une monnaie légale, ni un actif spéculatif, ni un avoir
@@ -22,10 +22,10 @@ un administrateur d’organisation que pour le superadmin.
 
 ## Conversion des prix existants
 
-Le système conserve les prix en FCFA comme source de vérité commerciale, puis
+Le système conserve les prix en XOF comme source de vérité commerciale, puis
 affiche l’équivalent SC :
 
-| Service | Prix FCFA | Prix SC à 100 FCFA/SC |
+| Service | Prix XOF | Prix SC à 100 XOF/SC |
 | --- | ---: | ---: |
 | VPN — 1 mois | 500 | 5 SC |
 | VPN — 3 mois | 1 300 | 13 SC |
@@ -35,7 +35,7 @@ affiche l’équivalent SC :
 | Auto-Setup sans conteneur | 10 000 | 100 SC |
 
 Les conversions arrondissent toujours vers le haut au centième de SC si un
-prix futur n’est pas un multiple exact de 100 FCFA. Les montants sont stockés
+prix futur n’est pas un multiple exact de 100 XOF. Les montants sont stockés
 en centièmes de SC pour éviter les erreurs de flottants.
 
 ## Expérience utilisateur
@@ -66,19 +66,19 @@ pas artificiellement facturés.
 
 ### Portefeuille client (`/admin/billing`)
 
-Ajouter une carte Safecoin en tête de l’actuel portefeuille FCFA :
+Ajouter une carte Safecoin en tête de l’actuel portefeuille XOF :
 
-- solde principal en `SC`, équivalent indicatif en FCFA/XOF ;
+- solde principal en `SC`, équivalent indicatif en XOF/XOF ;
 - bouton « Ajouter des SC » qui réutilise les passerelles déjà configurées ;
-- aperçu des prochains coûts VPN et Auto-Setup en SC + FCFA ;
+- aperçu des prochains coûts VPN et Auto-Setup en SC + XOF ;
 - ligne de frais distincte avant validation ;
 - historique filtrable : recharge, VPN, Auto-Setup, frais, remboursement
   administratif et correction ;
 - avertissement explicite « crédit interne, non retirable ».
 
-L’ancien portefeuille FCFA reste visible pendant la transition. Les anciennes
+L’ancien portefeuille XOF reste visible pendant la transition. Les anciennes
 transactions ne sont pas réécrites : elles restent la comptabilité historique
-du portefeuille FCFA. Un encart de migration affiche leur équivalent SC à titre
+du portefeuille XOF. Un encart de migration affiche leur équivalent SC à titre
 informatif, sans créer artificiellement de nouveaux crédits.
 
 ### Station de contrôle superadmin (`/admin/safecoin`)
@@ -86,7 +86,7 @@ informatif, sans créer artificiellement de nouveaux crédits.
 Nouvelle entrée dans la section Superadmin de la sidebar, avec une page dense
 et orientée exploitation :
 
-- bandeau de taux actif : `1 SC = 100 FCFA/XOF`, date de dernière modification
+- bandeau de taux actif : `1 SC = 100 XOF/XOF`, date de dernière modification
   et bouton de simulation ;
 - KPI sur la période : SC émis, SC consommés, frais collectés, solde en
   circulation et organisations actives ;
@@ -105,11 +105,11 @@ consommation et frais du mois) qui renvoie vers cette station.
 Créer un ledger séparé plutôt que de modifier silencieusement
 `wallet_transactions` :
 
-1. `safecoin_settings` (singleton) : taux FCFA par SC, devise d’affichage,
+1. `safecoin_settings` (singleton) : taux XOF par SC, devise d’affichage,
    frais de recharge, frais VPN, frais Auto-Setup, version, auteur et dates.
 2. `safecoin_accounts` : un compte par organisation, solde dérivé et statut.
 3. `safecoin_ledger` : journal append-only en centièmes de SC, type d’opération,
-   référence métier, montant FCFA de référence, frais, statut, acteur et date.
+   référence métier, montant XOF de référence, frais, statut, acteur et date.
 4. `safecoin_fee_rules` : règles versionnées par service et période ; aucune
    modification destructive d’une règle déjà utilisée.
 5. `remote_access_grants` : passes temporaires attribués par le superadmin,
@@ -138,13 +138,13 @@ Types d’écriture V1 : `topup`, `vpn_charge`, `auto_setup_charge`, `fee`,
 
 - Déployer le schéma et les paramètres par défaut avec une migration SQL
   idempotente.
-- Ne pas convertir automatiquement les anciens soldes FCFA en SC. Afficher
+- Ne pas convertir automatiquement les anciens soldes XOF en SC. Afficher
   seulement un équivalent indicatif pour préserver la traçabilité.
 - Pendant la phase de transition, les nouveaux débits VPN/Auto-Setup restent
-  compatibles avec le portefeuille FCFA si le compte Safecoin est vide ; le
-  choix de priorité (SC puis FCFA) est explicite dans le paramétrage de
+  compatibles avec le portefeuille XOF si le compte Safecoin est vide ; le
+  choix de priorité (SC puis XOF) est explicite dans le paramétrage de
   l’organisation.
-- Les rapports affichent séparément FCFA historique et SC natif pour éviter de
+- Les rapports affichent séparément XOF historique et SC natif pour éviter de
   mélanger deux comptabilités.
 
 ## Alternatives évaluées
@@ -169,10 +169,10 @@ Types d’écriture V1 : `topup`, `vpn_charge`, `auto_setup_charge`, `fee`,
 
 - Un même webhook ne crédite jamais deux fois un compte.
 - Un débit impossible laisse le solde inchangé et explique le motif à l’écran.
-- Les montants VPN/Auto-Setup affichent SC et FCFA sans divergence.
+- Les montants VPN/Auto-Setup affichent SC et XOF sans divergence.
 - Le superadmin peut auditer, filtrer et exporter les opérations.
 - Les clients ne peuvent ni retirer ni transférer des SC.
-- Les anciennes transactions FCFA restent intactes et lisibles.
+- Les anciennes transactions XOF restent intactes et lisibles.
 - Un pass 1 h, 2 h, 7 j ou 10 j expire automatiquement et peut être révoqué.
 - Un pass attribué à une organisation débloque uniquement les services et
   routeurs autorisés, sans paiement ni crédit fictif.

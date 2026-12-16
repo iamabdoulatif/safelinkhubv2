@@ -2,7 +2,7 @@
 --
 -- À passer AVANT le déploiement du code. Idempotent, additif, sans verrou long.
 --
--- reseller_activated_at reste NULL tant que les 40 000 FCFA ne sont pas
+-- reseller_activated_at reste NULL tant que les 40 000 XOF ne sont pas
 -- encaissés : c'est cette colonne, et non account_type, qui ouvre la remise.
 -- Demander le statut à l'inscription ne suffit jamais à l'obtenir.
 

@@ -96,6 +96,7 @@ export default function BlogExperience({
             />
             {query && (
               <button
+                type="button"
                 onClick={() => setQuery("")}
                 aria-label={t.clearSearch}
                 className="shrink-0 text-slate-deep-soft hover:text-white"
@@ -193,6 +194,7 @@ function SidebarItem({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       className={`inline-flex shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-semibold transition-colors lg:w-full lg:text-left ${
         active

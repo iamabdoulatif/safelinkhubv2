@@ -30,7 +30,7 @@ export default function TransactionsView({
   page: number;
   csvHref: string;
 }) {
-  const money = (n: number) => `${Math.abs(n).toLocaleString(locale)} FCFA`;
+  const money = (n: number) => `${Math.abs(n).toLocaleString(locale)} XOF`;
   const signed = (n: number) => `${n < 0 ? "−" : "+"}${money(n)}`;
   const dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   const filtered = category ? entries.filter((e) => e.category === category) : entries;

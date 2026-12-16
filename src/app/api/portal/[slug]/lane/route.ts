@@ -7,6 +7,17 @@ import { organizations, packages, portalOrders } from "@/lib/db/schema";
 import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { openPaymentLaneForOrder } from "@/lib/portal/payment-lane-open";
 import { waveQrHref } from "@/lib/portal/browser-href";
+import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
+
+/** Page de paiement SasPay ou SebPay (domaines de ces passerelles seulement). */
+function isGatewayCheckout(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && /(^|\.)(saspay\.me|sebpay\.africa|sebpay\.bj)$/.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
 
 export function OPTIONS() {
   return corsPreflight();
@@ -17,10 +28,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const orderId = String(body.orderId ?? "").trim();
   const checkoutUrl = String(body.checkoutUrl ?? "").trim();
-  // Le lien part par SMS au client : on n'accepte qu'un checkout Wave.
-  if (!orderId || !waveQrHref(checkoutUrl)) {
+  // Le lien part par SMS au client : on n'accepte qu'un checkout Wave
+  // (GeniusPay) ou une page SasPay / SebPay (qui fournissent leur propre URL).
+  if (!orderId || !(waveQrHref(checkoutUrl) || isGatewayCheckout(checkoutUrl))) {
     return corsJson({ error: "Requête invalide." }, { status: 400 });
   }
+
+  const limit = await enforcePublicSubmissionRateLimit("portal_payment");
+  if (!limit.allowed) return corsJson({ error: limit.error }, { status: 429 });
 
   const db = getDb();
   const [org] = await db

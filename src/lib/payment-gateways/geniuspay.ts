@@ -62,7 +62,7 @@ export function isGeniusPayCheckoutEnabled(): boolean {
 }
 
 export type CreatePaymentInput = {
-  /** Montant en FCFA (entier). Minimum GeniusPay : 100. */
+  /** Montant en XOF (entier). Minimum GeniusPay : 100. */
   amountFcfa: number;
   description: string;
   customer?: GeniusPayCustomer;
@@ -88,7 +88,7 @@ export async function createGeniusPayment(input: CreatePaymentInput): Promise<Cr
   const config = getGeniusPayConfig();
   if (!config) return { ok: false, error: "GeniusPay non configuré (clés API manquantes)." };
   if (!Number.isInteger(input.amountFcfa) || input.amountFcfa < 100) {
-    return { ok: false, error: "Montant invalide (minimum 100 FCFA)." };
+    return { ok: false, error: "Montant invalide (minimum 100 XOF)." };
   }
 
   try {

@@ -869,7 +869,7 @@ byId('auto-run').addEventListener('click', async () => {
       return;
     }
     // Paiement requis : on ouvre le checkout et on interroge jusqu’à « payé ».
-    status.textContent = `À payer : ${r.amountFcfa.toLocaleString('fr-FR')} FCFA. Une page de paiement s’ouvre — réglez par Wave/Orange/MTN/Moov. Détection automatique du paiement…`;
+    status.textContent = `À payer : ${r.amountFcfa.toLocaleString('fr-FR')} XOF. Une page de paiement s’ouvre — réglez par Wave/Orange/MTN/Moov. Détection automatique du paiement…`;
     setTone(status, 'info');
     window.open(r.paymentUrl, '_blank', 'noopener');
     await pollPayment(payload, status);

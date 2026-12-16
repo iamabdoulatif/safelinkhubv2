@@ -14,9 +14,10 @@ test("isCaptiveBrowser : CNA iOS et WebView Android oui, Safari et desktop non",
   assert.equal(isCaptiveBrowser(DESKTOP), false);
 });
 
-test("waveAppHref : schéma wave://capture pour pay.wave.com seulement", () => {
-  const u = "https://pay.wave.com/c/cos-abc?a=1000&c=XOF";
+test("waveAppHref : schéma wave://capture vers pay.wave.com (comme le bouton de Wave)", () => {
+  const u = "https://pay.wave.com/c/cos-abc?a=1000&c=XOF&m=GENIUS%20GROUPS";
   assert.equal(waveAppHref(u), `wave://capture/${u}`);
+  assert.equal(waveAppHref("https://qr.pay.wave.com/c/cos-abc?a=1000&c=XOF"), "wave://capture/https://pay.wave.com/c/cos-abc?a=1000&c=XOF");
   assert.equal(waveAppHref("https://checkout.paystack.com/x"), null);
   assert.equal(waveAppHref("pas une url"), null);
 });
@@ -27,4 +28,13 @@ test("waveQrHref : même checkout sur qr.pay.wave.com", () => {
     "https://qr.pay.wave.com/c/cos-abc?a=1000&c=XOF",
   );
   assert.equal(waveQrHref("https://checkout.paystack.com/x"), null);
+});
+
+test("waveIntentHref : force l'app Wave (package), repli sur le lien qr", async () => {
+  const { waveIntentHref } = await import("./browser-href");
+  assert.equal(
+    waveIntentHref("https://pay.wave.com/c/cos-abc?a=1000&c=XOF"),
+    "intent://qr.pay.wave.com/c/cos-abc?a=1000&c=XOF#Intent;scheme=https;package=com.wave.personal;S.browser_fallback_url=https%3A%2F%2Fqr.pay.wave.com%2Fc%2Fcos-abc%3Fa%3D1000%26c%3DXOF;end",
+  );
+  assert.equal(waveIntentHref("https://checkout.paystack.com/x"), null);
 });

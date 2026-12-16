@@ -5,7 +5,7 @@ import { autoSetupFeeCentsFor } from "@/lib/billing/auto-setup-pricing";
  * Les tarifs, une seule fois et dans les deux monnaies.
  *
  * Ils étaient écrits DEUX fois sur la page : en prose dans le portefeuille
- * FCFA (« VPN : 1 mois = FCFA 500, 3 mois = FCFA 1,300, 6 mois… ») et en
+ * XOF (« VPN : 1 mois = XOF 500, 3 mois = XOF 1,300, 6 mois… ») et en
  * trois cartes dans le bloc Safecoin. Un prix en phrase ne se compare pas —
  * il faut le relire en entier pour trouver la ligne qu'on cherche. Et deux
  * listes séparées, c'est deux occasions de se contredire au prochain
@@ -29,7 +29,7 @@ export default function PricingTable({ rateFcfaPerSc }: { rateFcfaPerSc: number 
     <section className="rounded-xl border border-line bg-paper p-4 sm:p-6">
       <h2 className="font-display text-base font-bold text-ink">Tarifs</h2>
       <p className="mt-1 text-sm text-ink-soft">
-        Payables indifféremment depuis le portefeuille FCFA ou en Safecoin.
+        Payables indifféremment depuis le portefeuille XOF ou en Safecoin.
       </p>
       <table className="mt-4 w-full text-sm">
         <thead>
@@ -38,7 +38,7 @@ export default function PricingTable({ rateFcfaPerSc }: { rateFcfaPerSc: number 
               Prestation
             </th>
             <th scope="col" className="py-2 text-right font-semibold">
-              FCFA
+              XOF
             </th>
             <th scope="col" className="py-2 text-right font-semibold">
               Safecoin

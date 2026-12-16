@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import AnalyticsScripts from "@/components/analytics/AnalyticsScripts";
 import SupportChat from "@/components/support/SupportChat";
+import CookieConsent from "@/components/consent/CookieConsent";
 import { getMarketingSettings } from "@/lib/marketing/queries";
 import { isMistralConfigured } from "@/lib/ai/mistral";
 
@@ -30,6 +31,7 @@ export default async function RootLayout({
             un bouton qui ouvre une conversation morte vaut moins que pas de
             bouton. */}
         {assistantActif && <SupportChat />}
+        <CookieConsent />
       </body>
     </html>
   );

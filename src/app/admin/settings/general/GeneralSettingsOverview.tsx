@@ -35,7 +35,7 @@ const descriptions: Record<string, string> = {
     "Choisissez comment encaisser les paiements en ligne.",
   "/admin/billing": "Retrouvez votre formule, votre solde et vos factures.",
   "/admin/settings/notifications":
-    "Connectez Telegram et choisissez vos alertes.",
+    "Choisissez les alertes que vous recevez et comment.",
   "/admin/settings/sms": "Envoyez les codes et les notifications par SMS.",
 };
 const sections = [
@@ -47,6 +47,7 @@ const sections = [
       "/admin/settings/router-setup",
       "/admin/settings/captive-templates",
       "/admin/settings/walled-garden",
+      "/admin/settings/autopilot",
     ],
   },
   {

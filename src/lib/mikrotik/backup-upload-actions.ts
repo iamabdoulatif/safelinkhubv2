@@ -5,7 +5,7 @@ import { randomUUID } from "crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations, routers, routerUploadedBackups } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { getAppUrl } from "@/lib/net/app-url";
 import { RouterOSClient } from "./client";
 import { connectToRouter } from "./router-sync";
@@ -29,7 +29,7 @@ const RESTORE_FILE_NAME = "slh-restore";
  * sauvegarde RouterOS pour ne jamais pousser un blob arbitraire vers un routeur.
  */
 export async function uploadRouterBackup(formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const file = formData.get("file");
@@ -82,7 +82,7 @@ export async function getOrgUploadedBackups() {
 }
 
 export async function deleteUploadedBackup(id: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
   await db

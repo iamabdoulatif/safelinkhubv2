@@ -20,7 +20,7 @@ const expenseCategoryKeys = {
 } as const;
 
 function formatFcfa(cents: number, locale: string) {
-  return `FCFA ${cents.toLocaleString(locale)}`;
+  return `XOF ${cents.toLocaleString(locale)}`;
 }
 
 function formatDate(date: Date, locale: string) {

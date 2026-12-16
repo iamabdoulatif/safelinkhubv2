@@ -96,6 +96,8 @@ describe("lien web d'une redirection du relais", () => {
 class FakeRelayClient extends EventEmitter {
   static created = 0;
   static last: FakeRelayClient | null = null;
+  static forwardDelayMs = 0;
+  static streams: { destroyed: boolean }[] = [];
   private ended = false;
   constructor() {
     super();
@@ -113,8 +115,13 @@ class FakeRelayClient extends EventEmitter {
     _dstPort: number,
     cb: (err: Error | undefined, stream: unknown) => void,
   ) {
-    const stream = Object.assign(new EventEmitter(), { end() {}, destroy() {} });
-    setImmediate(() => cb(undefined, stream));
+    const stream = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      end() {},
+      destroy() { stream.destroyed = true; },
+    });
+    FakeRelayClient.streams.push(stream);
+    setTimeout(() => cb(undefined, stream), FakeRelayClient.forwardDelayMs);
     return this;
   }
   end() {
@@ -136,6 +143,8 @@ describe("connexion relais mutualisée", () => {
     process.env.WG_RELAY_SSH_KEY_B64 = Buffer.from("fake-key").toString("base64");
     FakeRelayClient.created = 0;
     FakeRelayClient.last = null;
+    FakeRelayClient.forwardDelayMs = 0;
+    FakeRelayClient.streams = [];
     __setRelayClientFactoryForTests(
       () => new FakeRelayClient() as unknown as import("ssh2").Client,
     );
@@ -166,5 +175,14 @@ describe("connexion relais mutualisée", () => {
     await new Promise((r) => setImmediate(r));
     await openRouterTunnel("10.66.0.11", 8728);
     assert.equal(FakeRelayClient.created, 2, "une nouvelle connexion est rouverte après une chute");
+  });
+
+  it("ferme le canal qui s'ouvre APRÈS le timeout (sinon fd orphelin sur le sshd relais)", async () => {
+    withRelayEnv();
+    await openRouterTunnel("10.66.0.9", 8728); // connexion partagée prête
+    FakeRelayClient.forwardDelayMs = 60;
+    await assert.rejects(openRouterTunnel("10.66.0.10", 8728, 20), /inaccessible/);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(FakeRelayClient.streams.at(-1)?.destroyed, true);
   });
 });

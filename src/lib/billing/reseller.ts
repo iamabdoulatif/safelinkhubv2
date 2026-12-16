@@ -4,9 +4,9 @@
 //
 // L'ÉCONOMIE, pour qu'un futur lecteur ne la reconstitue pas de travers :
 //
-//   Le revendeur paie 40 000 FCFA. Cette somme lui revient INTÉGRALEMENT en
-//   crédit libre sur son portefeuille (400 SC au taux de 100 FCFA/SC), et lui
-//   ouvre 50 installations à 800 FCFA au lieu de 10 000 ou 15 000.
+//   Le revendeur paie 40 000 XOF. Cette somme lui revient INTÉGRALEMENT en
+//   crédit libre sur son portefeuille (400 SC au taux de 100 XOF/SC), et lui
+//   ouvre 50 installations à 800 XOF au lieu de 10 000 ou 15 000.
 //
 //   400 SC ÷ 8 SC par installation = exactement 50. Le pack n'est donc pas un
 //   droit d'entrée : c'est un prépaiement dont le montant finance très

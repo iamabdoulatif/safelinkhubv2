@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { floatTransactions } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { requireCapability } from "@/lib/auth/session";
 
 // Non exporté À DESSEIN : dans un module "use server", toute fonction
 // exportée devient un endpoint appelable — et celle-ci prend l'organisation en
@@ -27,7 +27,7 @@ export async function createFloatTransaction(
   _prevState: unknown,
   formData: FormData,
 ) {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Not authenticated." };
 
   const type = String(formData.get("type") ?? "");

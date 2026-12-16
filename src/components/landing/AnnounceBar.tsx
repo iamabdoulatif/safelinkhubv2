@@ -17,7 +17,10 @@ import { SITE_SOCIALS } from "@/lib/site/contact";
 export default function AnnounceBar({ dict, locale }: { dict: Dictionary; locale: Locale }) {
 
   return (
-      <div className="bg-slate-deep text-white">
+      <div
+        className="bg-slate-deep text-white"
+        style={{ paddingTop: "env(safe-area-inset-top)" }}
+      >
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-1.5 sm:px-6 md:justify-between">
         <p className="text-center text-xs font-medium leading-5 text-slate-deep-soft md:text-left">
           <span className="text-white">{dict.announce.trial(VPN_TRIAL_DAYS)}</span>

@@ -8,6 +8,11 @@ import { writeMikhmonSession } from "./mikhmon-session";
 
 type RouterRow = typeof routers.$inferSelect;
 
+/** Valeur de routers.mikhmonSessionAt d'un conteneur recréé par la réparation :
+ * la session est à reposer dès qu'il tourne. (NULL veut dire autre chose : une
+ * session saisie à la main, qu'on ne doit pas écraser.) */
+export const SESSION_A_REPOSER = new Date(0);
+
 /**
  * Repose la session MikHmon « SafeLinkHub » dans le conteneur du routeur et
  * horodate routers.mikhmonSessionAt. Partagé par le bouton « Reconfigurer la

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations } from "@/lib/db/schema";
-import { getSession, destroySession } from "@/lib/auth/session";
+import { getSession, destroySession, requireCapability } from "@/lib/auth/session";
 
 export async function getCurrentOrganization() {
   const session = await getSession();
@@ -21,7 +21,7 @@ export async function getCurrentOrganization() {
 }
 
 export async function updateOrganizationName(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("settings");
   if (!session) return { error: "Not authenticated." };
 
   const name = String(formData.get("name") ?? "").trim();
@@ -41,7 +41,7 @@ export async function updateOrganizationName(_prevState: unknown, formData: Form
  * org slug as a confirmation, same pattern as GitHub's "delete repository".
  */
 export async function deleteOrganization(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("members");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();

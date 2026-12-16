@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS v4, Drizzle, existing Server Actions, and tsx --test.
 
-**Pricing decision:** The product already exposes 1/3/6/12 month durations. Apply the user's linear 500 FCFA/month instruction to MikHmon only: **500 / 1,500 / 3,000 / 6,000 FCFA**. Keep the current price table for all other remote-access services.
+**Pricing decision:** The product already exposes 1/3/6/12 month durations. Apply the user's linear 500 XOF/month instruction to MikHmon only: **500 / 1,500 / 3,000 / 6,000 XOF**. Keep the current price table for all other remote-access services.
 
 ---
 
@@ -43,7 +43,7 @@ import { describe, it } from "node:test";
 import { remoteAccessPriceFcfa } from "./remote-access-gate-config";
 
 describe("tarifs MikHmon Online", () => {
-  it("applique 500 FCFA par mois sans changer les autres accès", () => {
+  it("applique 500 XOF par mois sans changer les autres accès", () => {
     assert.equal(remoteAccessPriceFcfa("mikhmon", "monthly"), 500);
     assert.equal(remoteAccessPriceFcfa("mikhmon", "quarterly"), 1500);
     assert.equal(remoteAccessPriceFcfa("mikhmon", "semiannual"), 3000);
@@ -89,7 +89,7 @@ Replace each authorization-action lookup with remoteAccessPriceFcfa(service, bil
 const priceFcfa = remoteAccessPriceFcfa(service, billingPeriod);
 ~~~
 
-Use this value for wallet sufficiency, wallet charge, and chargeVpnActivation. This avoids a successful 1,500 FCFA checkout being followed by a 1,300 FCFA ledger entry.
+Use this value for wallet sufficiency, wallet charge, and chargeVpnActivation. This avoids a successful 1,500 XOF checkout being followed by a 1,300 XOF ledger entry.
 
 - [ ] **Step 5: Pass the selected service into the existing paywall view**
 
@@ -263,7 +263,7 @@ git commit -m "feat: add MikHmon Online deployment plan"
 
 - [ ] **Step 1: Record the payment schedule in the design spec**
 
-Add the MikHmon-only 500/1,500/3,000/6,000 FCFA schedule and state that existing server-side payment methods remain authoritative.
+Add the MikHmon-only 500/1,500/3,000/6,000 XOF schedule and state that existing server-side payment methods remain authoritative.
 
 - [ ] **Step 2: Run the full validation set**
 

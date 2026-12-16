@@ -6,6 +6,7 @@ import { Check, ChevronDown, Copy, Plug, ShieldCheck } from "lucide-react";
 import GenerateScriptForm from "./GenerateScriptForm";
 import ConnectRouterForm from "./ConnectRouterForm";
 import TargetProfileCard from "./TargetProfileCard";
+import { DEVICE_MODE_UNLOCK_COMMAND } from "@/lib/mikrotik/provisioning-commands";
 
 /**
  * Active l'API et la réserve au serveur SafeLinkHub, en une ligne.
@@ -20,7 +21,7 @@ export function enableApiScript(serverIp: string | null) {
   return `/ip service set api port=8728 address=${serverIp ?? "<ip-du-serveur-safelinkhub>"}/32 disabled=no`;
 }
 
-const DEVICE_MODE_UNLOCK_SCRIPT = `/system/device-mode/update mode=advanced container=yes hotspot=yes scheduler=yes fetch=yes activation-timeout=10m
+const DEVICE_MODE_UNLOCK_SCRIPT = `${DEVICE_MODE_UNLOCK_COMMAND}
 # Confirmez ensuite physiquement dans les 10 minutes : bouton reset/mode ou coupure d'alimentation froide.
 /system/device-mode/print`;
 
@@ -43,7 +44,7 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
   return (
     <div>
       <div className="flex justify-center">
-        <div role="group" aria-label="Méthode de connexion" className="inline-flex gap-1 rounded-full bg-line-soft p-1">
+        <div role="group" aria-label="Méthode de connexion" className="flex w-full max-w-md gap-1 rounded-full bg-line-soft p-1">
           {(
             [
               ["vpn", "Automatique (tunnel VPN)"],
@@ -55,7 +56,7 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
               type="button"
               aria-pressed={method === key}
               onClick={() => setMethod(key)}
-              className={`flex h-9 items-center whitespace-nowrap rounded-full border px-4 text-[13px] transition-colors ${
+              className={`flex min-h-10 flex-1 items-center justify-center rounded-full border px-3 py-1.5 text-center text-[13px] leading-tight transition-colors ${
                 method === key
                   ? "border-line bg-paper font-semibold text-ink"
                   : "border-transparent font-medium text-ink-soft hover:text-ink"

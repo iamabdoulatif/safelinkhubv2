@@ -8,12 +8,11 @@ import {
   ChevronDown,
   Menu,
   X,
-  Languages,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import UserMenu from "./UserMenu";
 import Logo from "./landing/Logo";
-import { setLocale } from "@/lib/i18n/actions";
+import { LangPillForm } from "@/components/LangPill";
 import type { Locale } from "@/lib/i18n/config";
 import type { AdminDictionary } from "@/lib/i18n/admin/fr";
 import { KYC_TABS } from "@/lib/kyc/statuses";
@@ -172,15 +171,16 @@ export default function AdminSidebar({
       <div className="fixed left-0 right-0 top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-paper px-4 lg:hidden">
         <button
           onClick={() => setMobileOpen(true)}
-          className="flex items-center justify-center border border-line p-1.5 text-ink hover:bg-clay rounded-xl"
+          className="-ml-1.5 flex h-11 w-11 items-center justify-center rounded-xl text-ink hover:bg-clay"
           aria-label={nav.openMenu}
+          aria-expanded={mobileOpen}
         >
-          <Menu className="h-4 w-4" />
+          <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
-        <Link href="/" aria-label={nav.backToLanding}>
+        <Link href="/" aria-label={nav.backToLanding} className="flex h-11 items-center">
           <Logo />
         </Link>
-        <div className="w-9" />
+        <div className="w-11" />
       </div>
 
       {/* Mobile overlay — aplat opaque, pas de blur */}
@@ -200,7 +200,7 @@ export default function AdminSidebar({
       {/* Sidebar — desktop always visible, mobile drawer */}
       <aside
         ref={asideRef}
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-shrink-0 flex-col overscroll-contain border-r border-line bg-paper transition-transform duration-300 ease-in-out lg:static lg:w-60 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-shrink-0 flex-col overscroll-contain border-r border-line bg-paper transition-transform duration-300 ease-in-out lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:self-start lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -215,10 +215,10 @@ export default function AdminSidebar({
           </Link>
           <button
             onClick={closeMobile}
-            className="border border-line p-1 text-ink hover:bg-clay lg:hidden rounded-xl"
+            className="-mr-2.5 flex h-11 w-11 items-center justify-center rounded-xl text-ink hover:bg-clay lg:hidden"
             aria-label={nav.closeMenu}
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -338,17 +338,10 @@ export default function AdminSidebar({
 
         {/* Sélecteur de langue — action serveur : un cookie ne peut pas être
             posé pendant le rendu, les en-têtes sont déjà partis. */}
-        <form action={setLocale} className="border-t border-line-soft px-3 py-2">
-          <input type="hidden" name="locale" value={locale === "fr" ? "en" : "fr"} />
-          <button
-            type="submit"
-            className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium text-ink-soft transition-colors hover:bg-clay hover:text-ink"
-          >
-            <Languages className="h-4 w-4 flex-shrink-0" />
-            <span className="truncate">{language.label}</span>
-            <span className="ml-auto font-semibold text-ink">{language.switchTo}</span>
-          </button>
-        </form>
+        <div className="flex items-center gap-3 border-t border-line-soft px-5 py-2">
+          <span className="truncate text-sm font-medium text-ink-soft">{language.label}</span>
+          <LangPillForm locale={locale} label={language.label} className="ml-auto" />
+        </div>
 
         <UserMenu
           userName={userName}

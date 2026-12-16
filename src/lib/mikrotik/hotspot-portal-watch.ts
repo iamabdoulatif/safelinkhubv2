@@ -21,6 +21,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations, routers, users } from "@/lib/db/schema";
 import { sendPortalRepairedEmail } from "@/lib/auth/email";
+import { getNotificationPrefs, sendAlertExtras } from "@/lib/notifications/notification-delivery";
 import type { RouterOSClient } from "./client";
 import { assessPortalHealth, type PortalHealth } from "./hotspot-portal-health";
 import { repairHotspotPortal } from "./hotspot-portal-repair";
@@ -94,6 +95,8 @@ async function notifyAdmins(
   health: PortalHealth,
 ): Promise<void> {
   try {
+    void sendAlertExtras(router.orgId, "portal_repaired", `SafeLinkHub : le portail captif de ${router.name} ne s'affichait plus, il a été relancé automatiquement.`);
+    if (!(await getNotificationPrefs(router.orgId)).alerts.portal_repaired.email) return;
     const db = getDb();
     const [org] = await db
       .select({ name: organizations.name })

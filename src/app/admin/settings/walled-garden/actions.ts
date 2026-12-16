@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { getSession, requireCapability } from "@/lib/auth/session";
 import { PAYMENT_WALLED_GARDEN_HOSTS } from "@/lib/mikrotik/walled-garden";
 
 /** Sélection courante de l'org : hôtes de paiement explicitement désactivés. */
@@ -33,7 +33,7 @@ export async function getWalledGardenSelection(): Promise<{ disabledHosts: strin
 export async function saveWalledGardenSelection(
   disabledHosts: string[],
 ): Promise<{ success: true } | { error: string }> {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   if (!Array.isArray(disabledHosts)) return { error: "Sélection invalide." };

@@ -5,7 +5,8 @@ import { randomUUID } from "crypto";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers, bridges, organizations } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, requireCapability } from "@/lib/auth/session";
+import { denyRouterForSession } from "@/lib/org/member-sites";
 import { getAppUrl } from "@/lib/net/app-url";
 import { RouterOSClient } from "./client";
 import { decryptSecret } from "./crypto";
@@ -50,7 +51,7 @@ export async function listRouterInterfaces(routerId: string) {
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Router not found." };
   }
 
@@ -96,7 +97,7 @@ export async function listRouterInterfaces(routerId: string) {
 
 
 export async function saveBridge(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const routerId = String(formData.get("routerId") ?? "");
@@ -116,7 +117,7 @@ export async function saveBridge(_prevState: unknown, formData: FormData) {
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Router not found." };
   }
 
@@ -247,7 +248,7 @@ export async function saveBridge(_prevState: unknown, formData: FormData) {
 }
 
 export async function testHotspotConfig(bridgeId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -259,7 +260,7 @@ export async function testHotspotConfig(bridgeId: string) {
     .from(routers)
     .where(eq(routers.id, bridge.routerId))
     .limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Router not found." };
   }
   if (!bridge.hotspotEnabled) {

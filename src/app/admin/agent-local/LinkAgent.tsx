@@ -31,7 +31,7 @@ export default function LinkAgent() {
               if (r.ok) { setCode(r.code); setCopied(false); } else setError(r.error);
             })
           }
-          className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+          className="btn btn-md btn-secondary"
         >
           {pending ? "Génération…" : code ? "Générer un nouveau code" : "Générer un code de liaison"}
         </button>

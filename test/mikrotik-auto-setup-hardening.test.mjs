@@ -7,19 +7,12 @@ const containerSetupSource = () =>
 const mikhmonTunnelAccessSource = () =>
   readFile(new URL("../src/lib/mikrotik/mikhmon-tunnel-access.ts", import.meta.url), "utf8");
 
-test("auto-setup installs the mikhmon-sf-v1 image and cleans up the legacy v3 container", async () => {
+test("auto-setup uses the approved model and preserves existing v3 installations", async () => {
   const source = await containerSetupSource();
-
-  // Image active : notre couche mince sur l'image de l'exploitant
-  // (deploy/mikhmon-v7), qui corrige le prix imprimé sur les tickets. Le
-  // contenu reste celui de mikhmon-sf-v1 — seuls les trois modèles changent.
-  // Le registre est épinglé : un nom nu serait résolu sur Docker Hub, et le
-  // routeur lancerait l'image d'un inconnu avec ses propres identifiants.
-  assert.match(source, /REMOTE_IMAGE = "ghcr\.io\/iamabdoulatif\/mikhmon-v7:[a-z-]+"/);
-  assert.match(source, /CONTAINER_NAME = "mikhmon-sf-v1:latest"/);
-  // The previous v3 container must still be referenced so it is removed as a
-  // legacy container during provisioning (in-place migration).
-  assert.match(source, /LEGACY_CONTAINER_NAMES = \["mikhmonv3-safelinkhub:latest"\]/);
+  assert.match(source, /const selected = mikhmonModel\(opts.mikhmonModel\)/);
+  assert.ok(source.includes("=remote-image=${selected.image}"));
+  assert.ok(source.includes("MikHmon v3 déjà installé"));
+  assert.doesNotMatch(source, /LEGACY_CONTAINER_NAMES/);
 });
 
 test("MikHmon container commands only use RouterOS 7.23 supported properties and fail fast", async () => {
@@ -117,7 +110,16 @@ test("device-mode unlock instructions request all required flags in one confirma
     "utf8",
   );
 
-  for (const source of [autoSetup, detectedBadge, deviceDetect]) {
+  const shared = await readFile(
+    new URL("../src/lib/mikrotik/provisioning-commands.ts", import.meta.url),
+    "utf8",
+  );
+
+  // Les deux écrans affichent la commande partagée ; device-detect l'exécute.
+  for (const source of [autoSetup, detectedBadge]) {
+    assert.match(source, /\{DEVICE_MODE_UNLOCK_COMMAND\}/);
+  }
+  for (const source of [shared, deviceDetect]) {
     assert.match(source, /mode=advanced/);
     assert.match(source, /container=yes/);
     assert.match(source, /hotspot=yes/);
@@ -250,6 +252,26 @@ test("le conteneur existant se voit RÉAFFIRMER son interface", async () => {
   assert.match(setBlock, /`=interface=\$\{VETH_NAME\}`/);
   // Repli si le build refuse le paramètre, comme pour envlist.
   assert.match(source, /\/interface\/i\.test\(containerUpdated\.error\)/);
+});
+
+test("le watchdog surveille le httpd de MikHmon, pas seulement le boot", async () => {
+  const source = await containerSetupSource();
+
+  // L'ancien MIKHMON_BOOT ne (re)démarrait qu'au boot et avec la forme
+  // positionnelle `/container/start [find ...]` — cassée sur ROS 7.19. Le
+  // watchdog doit : (1) tourner périodiquement (interval), pas juste au
+  // startup ; (2) SONDER le httpd via /tool/fetch, pour attraper un httpd mort
+  // dans un conteneur "running" ; (3) redémarrer en `number=` (7.19) avec repli
+  // positionnel. Et MIGRER l'ancien scheduler pour ne pas laisser deux filets.
+  assert.match(source, /=name=MIKHMON_WATCHDOG/);
+  assert.match(source, /"\/system\/scheduler\/remove", "=numbers=MIKHMON_BOOT"/);
+  assert.match(source, /=interval=00:02:00/);
+  assert.match(source, /\/tool\/fetch url="http:\/\/\$\{VETH_ADDRESS\.split\("\/"\)\[0\]\}\/admin\.php\?id=login"/);
+  // Redémarrage tolérant aux versions : number= d'abord, positionnel en repli.
+  assert.match(source, /\/container\/start number=\$mk/);
+  assert.match(source, /on-error=\{ :do \{ \/container\/start \$mk \}/);
+  // Et plus de forme positionnelle `[ /container/find ... ]` au démarrage.
+  assert.doesNotMatch(source, /\/container\/start \[\/container\/find/);
 });
 
 test("chaque scénario de stockage pose layer-dir sur SON stockage", async () => {

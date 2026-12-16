@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { RouterOSClient } from "./client";
-import { applySsid, optimizeWifiThroughput, primarySsid, readWifiState } from "./wifi-compat";
+import {
+  applySsid,
+  optimizeWifiThroughput,
+  primarySsid,
+  readWifiState,
+  routerOsWifiCountry,
+} from "./wifi-compat";
 
 type Rows = Record<string, string>[];
 
@@ -66,6 +72,16 @@ describe("wifi-compat — détection de l'API", () => {
     assert.equal(state.radios.length, 1);
     assert.equal(state.radios[0].name, "wlan2");
     assert.equal(primarySsid(state), "YAHYA WIFI");
+  });
+
+  it("SSID porté par un profil de configuration (configuration=open-config)", async () => {
+    const state = await readWifiState(
+      fakeClient({
+        "/interface/wifi/print": [{ name: "wifi1", configuration: "open-config" }],
+        "/interface/wifi/configuration/print": [{ name: "open-config", ssid: "ADAMA BAMBA" }],
+      }),
+    );
+    assert.equal(primarySsid(state), "ADAMA BAMBA");
   });
 
   it("board sans radio (RB4011iGS+, CCR) : api=none, sans erreur", async () => {
@@ -175,5 +191,18 @@ describe("optimizeWifiThroughput", () => {
     assert.equal(res.api, "none");
     assert.deepEqual(res.applied, []);
     assert.ok(res.summary.length > 0);
+  });
+});
+
+describe("routerOsWifiCountry", () => {
+  it("mappe le marché principal (CI) vers le nom RouterOS", () => {
+    assert.equal(routerOsWifiCountry("CI"), "Ivory Coast");
+    assert.equal(routerOsWifiCountry("ci"), "Ivory Coast"); // casse ignorée
+    assert.equal(routerOsWifiCountry(" SN "), "Senegal"); // espaces ignorés
+  });
+  it("retombe sur undefined pour un ISO2 inconnu ou vide (défaut United States côté moteur)", () => {
+    assert.equal(routerOsWifiCountry("XX"), undefined);
+    assert.equal(routerOsWifiCountry(""), undefined);
+    assert.equal(routerOsWifiCountry(null), undefined);
   });
 });

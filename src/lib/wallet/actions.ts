@@ -5,7 +5,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { headers } from "next/headers";
 import { getDb } from "@/lib/db";
 import { walletTransactions } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { completeWalletTopupByReference } from "./topup-confirmation";
 import {
   createPlatformV3Payment,
@@ -39,6 +39,9 @@ function toIntlPhone(localRaw: string, countryIso2: string): string {
 export async function addWalletFunds(_prevState: unknown, formData: FormData) {
   const session = await getSession();
   if (!session) return { error: "Not authenticated." };
+  if (!isSuperAdmin(session.role)) {
+    return { error: "Réservé à l'équipe SafeLinkHub." };
+  }
 
   const amount = Math.round(Number(formData.get("amount") ?? 0));
   const note = String(formData.get("note") ?? "").trim();
@@ -75,7 +78,7 @@ type EditableStatus = (typeof EDITABLE_STATUSES)[number];
  * dépôts confirmés et les débits VPN/Auto-Setup sont volontairement protégés.
  */
 export async function deleteWalletTransaction(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return { error: "Transaction manquante." };
@@ -100,7 +103,7 @@ export async function deleteWalletTransaction(_prevState: unknown, formData: For
 
 /** Nettoie en lot TOUTES les transactions en attente/échouées de l'org. */
 export async function cleanupWalletTransactions() {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -125,6 +128,9 @@ export async function cleanupWalletTransactions() {
 export async function updateWalletTransaction(_prevState: unknown, formData: FormData) {
   const session = await getSession();
   if (!session) return { error: "Non authentifié." };
+  if (!isSuperAdmin(session.role)) {
+    return { error: "Réservé à l'équipe SafeLinkHub." };
+  }
   const id = String(formData.get("id") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
   const amountCents = Math.round(Number(formData.get("amount") ?? 0));
@@ -140,7 +146,7 @@ export async function updateWalletTransaction(_prevState: unknown, formData: For
   const db = getDb();
   // Cette action peut faire passer une ligne en « completed » et en changer le
   // montant : sans garde, elle serait le contournement du seuil (créer un
-  // dépôt de 200 FCFA, puis l'éditer). On retranche ce que la ligne pèse déjà
+  // dépôt de 200 XOF, puis l'éditer). On retranche ce que la ligne pèse déjà
   // pour ne pas compter deux fois une simple correction de libellé.
   const [avant] = await db
     .select({
@@ -172,7 +178,7 @@ export async function updateWalletTransaction(_prevState: unknown, formData: For
 export async function startWalletTopupPayment(_prevState: unknown, formData: FormData): Promise<
   { paymentUrl: string } | { error: string }
 > {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
   if (!isGeniusPayCheckoutEnabled()) {
     return { error: "Le paiement en ligne du portefeuille n'est pas encore activé." };
@@ -189,12 +195,12 @@ export async function startWalletTopupPayment(_prevState: unknown, formData: For
       : Math.round(Number(formData.get("amount") ?? 0));
   const paymentMethod = String(formData.get("paymentMethod") ?? "");
   const countryIso2 = String(formData.get("countryIso2") ?? "").toUpperCase();
-  // Minimum GeniusPay v3 = 200 FCFA (l'API rejette 422 en dessous).
+  // Minimum GeniusPay v3 = 200 XOF (l'API rejette 422 en dessous).
   if (!Number.isInteger(amountCents) || amountCents < 200) {
-    return { error: "Le montant minimum est de 200 FCFA." };
+    return { error: "Le montant minimum est de 200 XOF." };
   }
   if (amountCents > 5_000_000) {
-    return { error: "Le montant maximum par dépôt est de 5 000 000 FCFA." };
+    return { error: "Le montant maximum par dépôt est de 5 000 000 XOF." };
   }
   if (!isWalletPaymentMethod(paymentMethod)) return { error: "Moyen de paiement invalide." };
   if (!isWalletEligibleCountry(countryIso2)) return { error: "Pays non éligible pour ce paiement." };
@@ -243,7 +249,7 @@ export async function startWalletTopupPayment(_prevState: unknown, formData: For
     description:
       purpose === "reseller_pack"
         ? `Pack revendeur SafeLinkHub — ${RESELLER_QUOTA} installations`
-        : `Recharge portefeuille SafeLinkHub — ${amountCents.toLocaleString("fr-FR")} FCFA`,
+        : `Recharge portefeuille SafeLinkHub — ${amountCents.toLocaleString("fr-FR")} XOF`,
     customer: {
       name: session.name,
       email: session.email,

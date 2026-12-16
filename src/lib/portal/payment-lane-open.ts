@@ -10,6 +10,7 @@ import { closePaymentLane, openPaymentLane } from "@/lib/mikrotik/payment-lane";
 import { normalizeMac } from "@/lib/portal/fulfill";
 import { portalOrders } from "@/lib/db/schema";
 import { isOrgSmsEnabled, sendOrgSms } from "@/lib/sms/send";
+import { waveQrHref } from "@/lib/portal/browser-href";
 
 export async function openPaymentLaneForOrder(
   order: {
@@ -53,10 +54,15 @@ export async function openPaymentLaneForOrder(
     }
   }
   if (lane && opts.sms !== false && (await isOrgSmsEnabled(order.orgId))) {
+    // Wave : lien universel qr.pay.wave.com — touché depuis le SMS, iOS ouvre
+    // l'app directement. JAMAIS le pay.wave.com brut : il passe par le schéma
+    // wave:// (refusé en fenêtre captive, détour Safari sinon). Autres
+    // opérateurs : URL inchangée.
+    const link = waveQrHref(order.checkoutUrl) ?? order.checkoutUrl;
     const sms = await sendOrgSms({
       orgId: order.orgId,
       to: order.phone,
-      content: `WiFi ${order.packageName ?? ""} : touchez ce lien pour payer ${order.checkoutUrl}`.replace(/\s+/g, " "),
+      content: `WiFi ${order.packageName ?? ""} : touchez ce lien pour payer ${link}`.replace(/\s+/g, " "),
     });
     smsSent = sms.ok;
   }

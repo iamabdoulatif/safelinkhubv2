@@ -660,7 +660,7 @@ export function ChoixRouteur({
                 : "a déjà son domaine : gérez-le depuis sa ligne."}
             </p>
           )}
-          <p>À partir de 500 F CFA / mois. Vous choisissez la durée à l’étape suivante.</p>
+          <p>À partir de 500 XOF / mois. Vous choisissez la durée à l’étape suivante.</p>
         </div>
       </div>
     </div>
@@ -759,7 +759,7 @@ export default function MikhmonOnlineConsole({
           <span className="rounded-full border border-white/20 px-3 py-1.5">WireGuard</span>
           <span className="rounded-full border border-white/20 px-3 py-1.5">OpenVPN</span>
           <span className="rounded-full border border-white/20 px-3 py-1.5">L2TP</span>
-          <span className="rounded-full border border-brand/60 px-3 py-1.5 text-brand">À partir de 500 F CFA / mois</span>
+          <span className="rounded-full border border-brand/60 px-3 py-1.5 text-brand">À partir de 500 XOF / mois</span>
         </div>
       </div>
 

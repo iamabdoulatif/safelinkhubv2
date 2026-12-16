@@ -1,4 +1,7 @@
-import { eq, desc } from "drizzle-orm";
+import Link from "next/link";
+import { ChevronRight, Smartphone } from "lucide-react";
+import { and, eq, desc } from "drizzle-orm";
+import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { getDb } from "@/lib/db";
 import { routers, bridges } from "@/lib/db/schema";
 import { getSession } from "@/lib/auth/session";
@@ -35,7 +38,7 @@ export default async function RouterSetupPage({
     ? await db
         .select()
         .from(routers)
-        .where(eq(routers.orgId, session.orgId))
+        .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
         .orderBy(desc(routers.createdAt))
     : [];
 
@@ -109,6 +112,20 @@ export default async function RouterSetupPage({
               />
             </div>
           )}
+          <Link
+            href="/admin/settings/router-setup/telephone"
+            className="mt-4 flex items-center gap-3 rounded-xl border border-brand-deep/25 bg-brand/15 px-4 py-3"
+          >
+            <Smartphone aria-hidden="true" className="h-5 w-5 shrink-0 text-ink" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-ink">Installer depuis mon téléphone</span>
+              <span className="block text-[13px] text-ink-soft">
+                Android ou iPhone, sans ordinateur.
+              </span>
+            </span>
+            <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-soft" />
+          </Link>
+
           <MethodTabs serverIp={await safelinkhubEgressIp()} />
         </>
       ) : (

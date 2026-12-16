@@ -537,7 +537,7 @@ function TopologyCanvas({
 
         <section
           ref={sectionRef}
-          className="relative min-h-[700px] overflow-hidden bg-clay"
+          className="relative min-h-[480px] overflow-auto overscroll-contain bg-clay md:min-h-[700px]"
         >
           {keyboardMode ? (
             <form
@@ -627,7 +627,7 @@ function TopologyCanvas({
               {visibleBridge || hasDockerBridge ? (
                 <>
                   <ConnectionLines lines={lines} />
-                  <div className="absolute left-1/2 top-[290px] flex -translate-x-1/2 items-start gap-6">
+                  <div className="absolute left-4 top-[290px] flex w-max items-start gap-6 md:left-1/2 md:-translate-x-1/2">
                     {visibleBridge ? (
                       <BridgeNode
                         bridge={visibleBridge}
@@ -656,7 +656,7 @@ function TopologyCanvas({
                   </div>
                 </>
               ) : (
-                <div className="absolute left-1/2 top-[290px] flex h-40 w-80 -translate-x-1/2 items-center justify-center rounded-xl border border-dashed border-ok bg-paper/80 text-sm font-medium text-ok">
+                <div className="absolute left-4 top-[290px] flex h-40 w-80 items-center justify-center rounded-xl border border-dashed border-ok bg-paper/80 text-sm font-medium text-ok md:left-1/2 md:-translate-x-1/2">
                   Cliquez sur &quot;Ajouter un bridge&quot; pour commencer
                 </div>
               )}

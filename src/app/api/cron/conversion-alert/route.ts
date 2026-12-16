@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { sendConversionAlertEmail } from "@/lib/auth/email";
+import { getNotificationPrefs, sendAlertExtras } from "@/lib/notifications/notification-delivery";
 import { bearerMatches } from "@/lib/auth/bearer";
 
 export const maxDuration = 60;
@@ -45,10 +46,13 @@ export async function GET(request: NextRequest) {
     const rate = r.total > 0 ? Math.round((r.paid / r.total) * 100) : 0;
     if (rate >= threshold) continue;
 
-    const recipients = await db
-      .select({ email: users.email, name: users.name })
-      .from(users)
-      .where(and(eq(users.orgId, r.org_id), eq(users.emailVerified, true)));
+    await sendAlertExtras(r.org_id, "conversion_drop", `SafeLinkHub : hier, ${r.paid} paiement(s) abouti(s) sur ${r.total} commande(s) au portail (${rate} %). Voir « Conversion paiement ».`);
+    const recipients = (await getNotificationPrefs(r.org_id)).alerts.conversion_drop.email
+      ? await db
+          .select({ email: users.email, name: users.name })
+          .from(users)
+          .where(and(eq(users.orgId, r.org_id), eq(users.emailVerified, true)))
+      : [];
 
     // Nom de l'org (une requête légère, réutilisée pour tous les destinataires).
     const orgRow = (

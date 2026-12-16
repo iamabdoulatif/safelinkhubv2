@@ -22,7 +22,8 @@ test("le film respecte le mouvement réduit et ne capte pas les lecteurs d'écra
   assert.match(film, /"use client"/);
   assert.match(film, /prefers-reduced-motion: reduce/);
   // Mouvement réduit : l'affiche, ni scrub ni vidéo.
-  assert.match(film, /setMode\(reduced \? "poster"/);
+  assert.match(film, /nextMode: Mode = reduced \? "poster"/);
+  assert.match(film, /setMode\(nextMode\)/);
   assert.match(film, /<canvas ref=\{canvasRef\} aria-hidden="true"/);
   // Le texte vit dans le HTML, jamais dans les images générées.
   assert.doesNotMatch(film, /fillText/);

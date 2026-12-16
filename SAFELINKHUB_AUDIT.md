@@ -149,7 +149,7 @@ L'architecture actuelle tient sans difficulté jusqu'à quelques centaines d'org
 |---|---|---|
 | 🟡 MEDIUM | **Le schéma Drizzle et la base réelle divergent sur les index.** Les index vivent dans les fichiers SQL, pas dans `schema.ts` : en prod `routers` n'a que **2** index, `wallet_transactions` **2**, alors que ces tables sont filtrées par `org_id` partout. | `pg_indexes` en prod |
 | 🟡 MEDIUM | **Pagination absente sur les listes qui grossissent.** 39 requêtes `select` sur `vouchers` / `portal_orders` / `safecoin_ledger` / `wallet_transactions` sans `limit`. Aujourd'hui indolore (2 048 tickets), douloureux à 100 000. | grep |
-| 🟡 MEDIUM | **Soldes recalculés par agrégation applicative.** `getWalletBalanceCents` charge **toutes** les transactions de l'org et les réduit en JS (`src/lib/wallet/actions.ts:34-46`) ; idem `getFloatBalanceCents`. Coût linéaire et croissant, là où un `SUM` SQL serait constant. Le grand livre Safecoin, lui, maintient un solde matérialisé — le portefeuille FCFA non. | `wallet/actions.ts:34`, `float/actions.ts:9` |
+| 🟡 MEDIUM | **Soldes recalculés par agrégation applicative.** `getWalletBalanceCents` charge **toutes** les transactions de l'org et les réduit en JS (`src/lib/wallet/actions.ts:34-46`) ; idem `getFloatBalanceCents`. Coût linéaire et croissant, là où un `SUM` SQL serait constant. Le grand livre Safecoin, lui, maintient un solde matérialisé — le portefeuille XOF non. | `wallet/actions.ts:34`, `float/actions.ts:9` |
 | 🔵 LOW | **Pas de `soft delete` ni de `updated_at` généralisés.** Une suppression est définitive et non tracée. | `schema.ts` |
 
 ### Concurrence — analyse par scénario
@@ -161,7 +161,7 @@ L'architecture actuelle tient sans difficulté jusqu'à quelques centaines d'org
 | Double débit Safecoin | ✅ Oui | Même requête, avec `AND balance_sc_cents >= montant` |
 | Double prime de parrainage | ✅ Oui | Index unique `(referred_org_id, event)` réservé **avant** le crédit |
 | Double traitement de webhook | ✅ Oui | Toutes les transitions filtrent sur `status='pending'` |
-| **Double débit du portefeuille FCFA** | ⚠️ **Partiel** | Pas de contrainte d'unicité ni de transaction : `db.insert(walletTransactions)` est un simple `INSERT`. La protection repose sur des gardes applicatives (`findUsableAuthorization`). Deux requêtes strictement simultanées passeraient les deux gardes. **RISQUE**, non exploité à ce jour. |
+| **Double débit du portefeuille XOF** | ⚠️ **Partiel** | Pas de contrainte d'unicité ni de transaction : `db.insert(walletTransactions)` est un simple `INSERT`. La protection repose sur des gardes applicatives (`findUsableAuthorization`). Deux requêtes strictement simultanées passeraient les deux gardes. **RISQUE**, non exploité à ce jour. |
 | Vente du même ticket à deux clients | ✅ Oui | Le ticket est créé sur le routeur *par* la livraison, pas puisé dans un stock partagé |
 
 Seulement **5 `db.transaction()`** dans tout le dépôt : la cohérence repose davantage sur des requêtes atomiques uniques (bon choix avec le driver actuel) que sur des transactions.
@@ -367,7 +367,7 @@ La même valeur signe les sessions **et** chiffre tous les mots de passe MikroTi
 | 🟠 HIGH | `completeWalletTopupByReference` / `completeSafecoinTopupByReference` exportées sans garde (§10) : quiconque atteint l'action **et** connaît une référence en attente crédite le compte sans paiement. | `wallet/actions.ts:293`, `safecoin/actions.ts:165` |
 | 🟡 MEDIUM | **Pas de fenêtre temporelle sur le webhook plateforme.** `verifyGeniusWebhookSignature` (`geniuspay.ts:148-166`) intègre l'horodatage au HMAC mais **ne vérifie jamais qu'il est récent** — contrairement au webhook par organisation, qui impose ±5 minutes (`geniuspay-org.ts:68`). Un webhook capturé est rejouable indéfiniment. Atténué par l'idempotence, mais l'asymétrie entre les deux implémentations est un défaut réel. | comparaison des deux fonctions |
 | 🟡 MEDIUM | **Aucune réconciliation automatique** entre les paiements GeniusPay et les commandes locales. Le rattrapage (`reconcilePortalOrders`) rejoue les commandes bloquées mais ne détecte pas un encaissement sans commande. | `lib/portal/reconcile.ts` |
-| 🔵 LOW | **Pas de piste d'audit financière dédiée.** Les mouvements Safecoin sont traçables (grand livre), les mouvements FCFA du portefeuille sont de simples lignes sans acteur systématique. | `schema.ts` |
+| 🔵 LOW | **Pas de piste d'audit financière dédiée.** Les mouvements Safecoin sont traçables (grand livre), les mouvements XOF du portefeuille sont de simples lignes sans acteur systématique. | `schema.ts` |
 
 ---
 
@@ -523,7 +523,7 @@ Les 69 tests actifs sont par ailleurs presque tous des **tests de câblage** (le
 | Traces / métriques (OTel) | ❌ absent |
 | Logs structurés | ❌ 26 `console.*` en texte libre |
 | Alerting | ⚠️ un seul : email « routeur hors ligne » |
-| Piste d'audit | ⚠️ partielle — `vpnAccessAuditEvents` (révélation d'identifiants) et grand livre Safecoin. **Pas d'audit** des connexions, changements de rôle, suppressions, mouvements FCFA. |
+| Piste d'audit | ⚠️ partielle — `vpnAccessAuditEvents` (révélation d'identifiants) et grand livre Safecoin. **Pas d'audit** des connexions, changements de rôle, suppressions, mouvements XOF. |
 | Corrélation de requêtes | ❌ absente |
 
 ✅ Point positif : **aucun secret journalisé**. Les logs consultés masquent ou omettent les valeurs sensibles (`hasSig: Boolean(signature)` plutôt que la signature).
@@ -555,7 +555,7 @@ Aujourd'hui, **une erreur en production n'est visible que si quelqu'un lit `dock
 | A-01 | 🟡 MED | Archi | `container-setup.ts` | 2 364 lignes, responsabilités mêlées | Maintenance risquée | Extraire la facturation |
 | A-02 | 🟡 MED | Archi | 176 actions | Pas de validation de schéma | Erreurs d'entrée | Zod aux frontières |
 | M-01 | 🟡 MED | Multi-tenant | global | Isolation par discipline, pas structurelle | Une erreur = brèche | RLS PostgreSQL |
-| C-01 | 🟡 MED | Concurrence | `wallet` | Débit FCFA sans contrainte d'unicité | Double débit théorique | Clé d'idempotence comme Safecoin |
+| C-01 | 🟡 MED | Concurrence | `wallet` | Débit XOF sans contrainte d'unicité | Double débit théorique | Clé d'idempotence comme Safecoin |
 | U-01 | 🟡 MED | UI | global | Pas de primitives ni de toasts | Incohérence | Bibliothèque de composants |
 | R-01 | 🟡 MED | Responsive | 7 tableaux | Pas de `overflow-x-auto` | Inutilisable sur mobile | Envelopper |
 | X-01 | 🟡 MED | A11y | modales | Pas de piège de focus | Navigation clavier | `focus trap` |

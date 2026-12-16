@@ -6,15 +6,15 @@ function assertRate(rate: number) {
   }
 }
 
-/** Convertit des FCFA entiers en centièmes de Safecoin, sans flottants. */
+/** Convertit des XOF entiers en centièmes de Safecoin, sans flottants. */
 export function fcfaToScCents(fcfa: number, rate = DEFAULT_SC_RATE_FCFA) {
-  if (!Number.isInteger(fcfa)) throw new Error("Le montant FCFA doit être entier.");
-  if (fcfa < 0) throw new Error("Le montant FCFA doit être positif.");
+  if (!Number.isInteger(fcfa)) throw new Error("Le montant XOF doit être entier.");
+  if (fcfa < 0) throw new Error("Le montant XOF doit être positif.");
   assertRate(rate);
   return Math.ceil((fcfa * SC_SCALE) / rate);
 }
 
-/** Convertit des centièmes de Safecoin en FCFA de référence. */
+/** Convertit des centièmes de Safecoin en XOF de référence. */
 export function scCentsToFcfa(scCents: number, rate = DEFAULT_SC_RATE_FCFA) {
   if (!Number.isInteger(scCents) || scCents < 0) {
     throw new Error("Le montant SC est invalide.");

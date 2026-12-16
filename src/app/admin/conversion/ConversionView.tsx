@@ -30,7 +30,7 @@ function fmtDate(d: string) {
   return new Date(d).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 }
 
-// priceCents stocke le montant EN FCFA directement (voir pay/route.ts :
+// priceCents stocke le montant EN XOF directement (voir pay/route.ts :
 // amountFcfa = order.priceCents), pas des centimes — donc pas de division.
 function fcfa(amount: number) {
   return `${Math.round(amount).toLocaleString("fr-FR")} F`;

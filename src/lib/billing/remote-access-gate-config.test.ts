@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { remoteAccessPriceFcfa } from "./remote-access-gate-config";
 
 describe("tarifs MikHmon Online", () => {
-  it("applique 500 FCFA par mois sans changer les autres accès", () => {
+  it("applique 500 XOF par mois sans changer les autres accès", () => {
     assert.equal(remoteAccessPriceFcfa("mikhmon", "monthly"), 500);
     assert.equal(remoteAccessPriceFcfa("mikhmon", "quarterly"), 1500);
     assert.equal(remoteAccessPriceFcfa("mikhmon", "semiannual"), 3000);

@@ -15,6 +15,7 @@ import {
   featureAccessDescription,
 } from "@/lib/billing/feature-access-config";
 import { requestFeatureAccess } from "@/lib/billing/feature-access-actions";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 export default function FeatureAccessRequestModal({
   open,
@@ -34,6 +35,7 @@ export default function FeatureAccessRequestModal({
   const [done, setDone] = useState<{ whatsappUrl: string; emailSent: boolean } | null>(null);
   const [pending, startTransition] = useTransition();
 
+  useDismiss(open, onClose);
   if (!open) return null;
 
   const label = featureAccessLabel(feature);
@@ -62,7 +64,7 @@ export default function FeatureAccessRequestModal({
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-paper p-6"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl bg-paper p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2">

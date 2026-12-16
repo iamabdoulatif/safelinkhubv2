@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fcfaToScCents, scCentsToFcfa, priceScInCents } from "./pricing";
 
-test("convertit 500 FCFA en 5 SC sans perte", () => {
+test("convertit 500 XOF en 5 SC sans perte", () => {
   assert.equal(fcfaToScCents(500), 500);
   assert.equal(scCentsToFcfa(500), 500);
 });

@@ -34,7 +34,7 @@ describe("catalogue de profils posé par l'auto-setup", () => {
     }
   });
 
-  it("ajoute MOIS-TV-PC : un mois, 5 000 FCFA, débit dédié", () => {
+  it("ajoute MOIS-TV-PC : un mois, 5 000 XOF, débit dédié", () => {
     const profile = VOUCHER_PROFILES.find((entry) => entry.name === "MOIS-TV-PC");
     assert.ok(profile, "le profil doit être posé par l'auto-setup");
     assert.equal(profile, TV_PC_MONTH_PROFILE);

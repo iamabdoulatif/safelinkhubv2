@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Lock, Wallet } from "lucide-react";
 
 function fcfa(cents: number) {
-  return `${cents.toLocaleString("fr-FR")} FCFA`;
+  return `${cents.toLocaleString("fr-FR")} XOF`;
 }
 
 /**

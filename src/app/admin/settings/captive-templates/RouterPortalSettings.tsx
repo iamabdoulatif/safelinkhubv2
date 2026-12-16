@@ -119,7 +119,7 @@ export default function RouterPortalSettings({
                   </span>
                 </span>
                 <span className="text-sm font-semibold tabular-nums text-ink">
-                  <PriceEditor packageId={p.id} priceCents={p.priceCents} formatted={`${p.priceCents.toLocaleString("fr-FR")} FCFA`} />
+                  <PriceEditor packageId={p.id} priceCents={p.priceCents} formatted={`${p.priceCents.toLocaleString("fr-FR")} XOF`} />
                 </span>
               </li>
             ))}

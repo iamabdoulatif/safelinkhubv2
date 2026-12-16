@@ -11,7 +11,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
 import { routers } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { getManualPaymentContact } from "@/lib/billing/manual-payment";
 import { buildWhatsappLink } from "@/lib/billing/auto-setup-gate-config";
 import {
@@ -36,7 +36,7 @@ export type RequestSerialUnlockResult =
  * demandeur.
  */
 export async function requestSerialUnlock(formData: FormData): Promise<RequestSerialUnlockResult> {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const serialNumber = String(formData.get("serial") ?? "").trim();

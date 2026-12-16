@@ -200,33 +200,41 @@ export async function unbindMacBoundTickets(
   client: RouterOSClient,
   timeoutMs = 20000,
 ): Promise<MacBoundTicketsResult> {
-  const users = await client
-    .talk(["/ip/hotspot/user/print", "=.proplist=.id,name,mac-address"], timeoutMs)
-    .catch(() => [] as Record<string, string>[]);
-
+  const heavyMs = Math.max(timeoutMs, 60000);
   const normalize = (value: string | undefined) => (value ?? "").trim().toUpperCase();
+
+  const users = await client
+    .talk(["/ip/hotspot/user/print", "=.proplist=.id,name,mac-address"], heavyMs)
+    .catch(() => [] as Record<string, string>[]);
   const bound = users.filter((user) => {
     const mac = normalize(user["mac-address"]);
     return mac !== "" && mac !== "00:00:00:00:00:00";
   });
-  const roaming = bound.filter((user) => normalize(user.name) === normalize(user["mac-address"]));
-  const target = bound.filter((user) => normalize(user.name) !== normalize(user["mac-address"]));
+  const roaming = bound.filter((u) => normalize(u.name) === normalize(u["mac-address"]));
+  const target = bound.filter((u) => normalize(u.name) !== normalize(u["mac-address"]));
+  const sample = target.slice(0, 5).map((u) => `${u.name} (${normalize(u["mac-address"])})`);
 
-  const sample: string[] = [];
+  // COMMENT ON DÉLIE. RouterOS 7.x REFUSE `set mac-address=` (vide, « mac address
+  // required ») et n'offre ni commande `unset` ni `!mac-address` par l'API ou le
+  // moteur de script (tous rejetés — vérifié sur routeur). En revanche
+  // `mac-address=00:00:00:00:00:00` est ACCEPTÉ et VIDE le champ : RouterOS traite
+  // le MAC nul comme « aucune liaison », et le champ se relit vide ensuite. C'est
+  // donc ça, délier un ticket. On épargne les comptes de roaming (name = MAC) et
+  // on ne SUPPRIME jamais le ticket (le client garde son code et son expiration).
   let unbound = 0;
-  for (const user of target) {
-    const id = user[".id"];
+  for (const u of target) {
+    const id = u[".id"];
     if (!id) continue;
     try {
-      // Valeur vide = champ effacé côté RouterOS.
-      await client.talk(["/ip/hotspot/user/set", `=numbers=${id}`, "=mac-address="], timeoutMs);
+      await client.talk(
+        ["/ip/hotspot/user/set", `=.id=${id}`, "=mac-address=00:00:00:00:00:00"],
+        timeoutMs,
+      );
       unbound += 1;
-      if (sample.length < 5) sample.push(`${user.name} (${normalize(user["mac-address"])})`);
     } catch {
       // Un échec isolé ne doit pas arrêter le balayage du routeur.
     }
   }
-
   return { found: target.length, unbound, skippedRoaming: roaming.length, sample };
 }
 

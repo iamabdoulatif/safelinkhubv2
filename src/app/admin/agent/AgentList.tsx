@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Banknote, Trash2, Users, X } from "lucide-react";
 import { deleteAgent, sellPackageAsAgent, type AgentWithStats } from "@/lib/agents/actions";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 type PackageRow = {
   id: string;
@@ -17,7 +18,7 @@ function formatFcfa(cents: number) {
   // fr-FR : espace insécable comme séparateur de milliers, comme partout
   // ailleurs dans l'administration. En en-US, « 1,500 » se lit « 1,5 » pour un
   // francophone — le pire malentendu possible sur un montant.
-  return `FCFA ${cents.toLocaleString("fr-FR")}`;
+  return `XOF ${cents.toLocaleString("fr-FR")}`;
 }
 
 function formatDate(date: Date) {
@@ -92,8 +93,9 @@ function SellPackageModal({
 
   const activePackages = packages.filter((p) => p.active);
 
+  useDismiss(true, onClose);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <form action={formAction} className="max-h-[90dvh] overflow-y-auto w-full max-w-md rounded-xl bg-paper p-6">
         <input type="hidden" name="agentId" value={agent.id} />
 

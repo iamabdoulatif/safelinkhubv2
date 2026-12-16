@@ -32,7 +32,7 @@ foreach ($modeles as $nom) {
     /* 1. Le prix, tel que MikHmon l'a calculé.
        La partie décimale est retirée AVANT l'extraction des chiffres : c'est
        le seul cas que la division par 100 traitait correctement (« USD 5.00 »
-       donne les chiffres « 500 »). Les devises entières comme le FCFA, que
+       donne les chiffres « 500 »). Les devises entières comme le XOF, que
        MikHmon formate déjà en francs, tombent juste elles aussi. */
     $src = preg_replace(
         '/^([ \t]*)\$priceClean\s*=.*$/m',

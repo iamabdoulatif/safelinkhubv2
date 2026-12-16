@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerRestoreJobs, routers } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { connectToRouter } from "./router-sync";
 import type { RouterOSClient } from "./client";
 import {
@@ -57,7 +57,7 @@ async function ownedRouter(
 }
 
 export async function startRouterOsDowngradeJob(routerId: string, targetVersion: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const router = await ownedRouter(routerId, session);
   if (!router) return { error: "Routeur introuvable." };

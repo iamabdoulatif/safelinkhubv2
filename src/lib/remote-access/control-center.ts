@@ -130,6 +130,16 @@ export function serviceLabel(service: string) {
   return labels[service] ?? service;
 }
 
+/** « il y a 3 min » : la date complète ne sert à rien pour juger un routeur muet. */
+export function timeAgo(iso: string | null, now: number) {
+  if (!iso) return "jamais vu";
+  const seconds = Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
+  if (seconds < 60) return "à l’instant";
+  if (seconds < 3600) return `il y a ${Math.floor(seconds / 60)} min`;
+  if (seconds < 86400) return `il y a ${Math.floor(seconds / 3600)} h`;
+  return `il y a ${Math.floor(seconds / 86400)} j`;
+}
+
 export function requiresAction(router: RemoteAccessControlRouter) {
   return (
     router.status === "pending" ||
@@ -192,6 +202,7 @@ export function filterControlCenterRouters(
 
     const haystack = [
       router.name,
+      router.tunnelIp ?? "",
       connectionMethodLabel(router.connectionMethod),
       ...router.activeForwards.flatMap((forward) => [
         serviceLabel(forward.service),

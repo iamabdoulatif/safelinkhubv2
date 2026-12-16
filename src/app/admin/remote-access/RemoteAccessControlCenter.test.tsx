@@ -23,9 +23,20 @@ const routers = [
     auditEvents: [],
     replacementStatus: null,
   },
+  {
+    id: "r2",
+    name: "HSPT-MUET",
+    status: "offline",
+    lastSyncAt: "2026-08-13T08:00:00.000Z",
+    connectionMethod: "openvpn",
+    tunnelIp: "10.0.0.3",
+    activeForwards: [],
+    auditEvents: [],
+    replacementStatus: null,
+  },
 ];
 
-test("rend les métriques, la recherche et le détail", () => {
+test("liste dense : routeurs muets en tête, accès en un clic", () => {
   const markup = renderToStaticMarkup(
     <RemoteAccessControlCenter
       routers={routers}
@@ -34,10 +45,15 @@ test("rend les métriques, la recherche et le détail", () => {
     />,
   );
 
-  assert.match(markup, /Routeurs en ligne/);
+  assert.match(markup, /1 \/ 2<\/span> routeurs en ligne/);
   assert.match(markup, /Rechercher un routeur, un accès ou un endpoint/);
-  assert.match(markup, /SHIA-HSPT/);
-  assert.match(markup, /https:\/\/s3\.example:20111/);
+  // WebFig s'ouvre directement depuis la ligne, sans panneau intermédiaire.
+  assert.match(markup, /href="https:\/\/s3\.example:20111"/);
+  // Le routeur muet passe avant celui en ligne et propose le diagnostic.
+  assert.ok(markup.indexOf("HSPT-MUET") < markup.indexOf("SHIA-HSPT"));
+  assert.match(markup, /href="\/admin\/router\/r2\?tab=diagnostic"/);
+  // Tunnel nommé seulement quand ce n'est pas WireGuard.
+  assert.match(markup, /· OpenVPN/);
 });
 
 test("affiche le CTA tunnel quand le parc est vide", () => {

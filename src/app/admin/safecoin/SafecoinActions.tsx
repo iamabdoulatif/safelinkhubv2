@@ -29,7 +29,7 @@ export default function SafecoinActions({
       {state && "error" in state && <p className="mt-4 bg-err-soft px-3 py-2 text-sm text-err">{state.error}</p>}
       {state && "success" in state && <p className="mt-4 flex items-center gap-2 bg-ok-soft px-3 py-2 text-sm text-ok"><Check className="h-4 w-4" aria-hidden="true" /> Paramètres Safecoin enregistrés.</p>}
       <form action={action} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-sm font-medium text-ink">FCFA pour 1 SC<input name="rateFcfaPerSc" type="number" min={1} required defaultValue={rateFcfaPerSc} className="field mt-1.5 w-full" /></label>
+        <label className="text-sm font-medium text-ink">XOF pour 1 SC<input name="rateFcfaPerSc" type="number" min={1} required defaultValue={rateFcfaPerSc} className="field mt-1.5 w-full" /></label>
         <label className="text-sm font-medium text-ink">Frais recharge (centièmes SC)<input name="rechargeFeeScCents" type="number" min={0} required defaultValue={rechargeFeeScCents} className="field mt-1.5 w-full" /></label>
         <label className="text-sm font-medium text-ink">Frais VPN (centièmes SC)<input name="vpnFeeScCents" type="number" min={0} required defaultValue={vpnFeeScCents} className="field mt-1.5 w-full" /></label>
         <label className="text-sm font-medium text-ink">Frais Auto-Setup (centièmes SC)<input name="autoSetupFeeScCents" type="number" min={0} required defaultValue={autoSetupFeeScCents} className="field mt-1.5 w-full" /></label>

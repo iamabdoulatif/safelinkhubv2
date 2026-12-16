@@ -5,6 +5,7 @@ import {
   filterControlCenterRouters,
   getControlCenterMetrics,
   sortControlCenterRouters,
+  timeAgo,
   type RemoteAccessControlRouter,
 } from "./control-center";
 
@@ -153,4 +154,13 @@ test("utilise le domaine HTTPS dédié pour MikHmon cloud", () => {
     router.activeForwards[0].endpoint,
     "https://rb951-korhogo-14174000.mikhmon.safelinkhub.io",
   );
+});
+
+test("date relative du dernier contact", () => {
+  const now = Date.parse("2026-08-13T10:00:00.000Z");
+  assert.equal(timeAgo(null, now), "jamais vu");
+  assert.equal(timeAgo("2026-08-13T09:59:30.000Z", now), "à l’instant");
+  assert.equal(timeAgo("2026-08-13T09:58:00.000Z", now), "il y a 2 min");
+  assert.equal(timeAgo("2026-08-13T07:00:00.000Z", now), "il y a 3 h");
+  assert.equal(timeAgo("2026-08-10T10:00:00.000Z", now), "il y a 3 j");
 });

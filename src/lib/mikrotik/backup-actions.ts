@@ -5,8 +5,10 @@ import { after } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerBackups, routerRestoreJobs, routers } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { getSession, requireCapability } from "@/lib/auth/session";
+import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { installTemplateOnRouter } from "@/lib/captive-templates/actions";
+import { installTemplateForOrg } from "@/lib/captive-templates/install-on-router";
 import {
   captureRouterBackup,
   listOrgBackups,
@@ -36,14 +38,14 @@ const RESTORE_JOB_STALE_MS = 120_000;
  * ajouter une colonne `kind` si un jour il faut lister les jobs par type.
  */
 export async function startBackupJob(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
   const [router] = await db
     .select({ id: routers.id })
     .from(routers)
-    .where(and(eq(routers.id, routerId), eq(routers.orgId, session.orgId)))
+    .where(and(eq(routers.id, routerId), eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
     .limit(1);
   if (!router) return { error: "Routeur introuvable." };
 
@@ -121,7 +123,7 @@ export async function restoreBackup(
   dryRun: boolean,
   purgeTarget = false,
 ) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -135,7 +137,7 @@ export async function restoreBackup(
   const [target] = await db
     .select({ id: routers.id })
     .from(routers)
-    .where(and(eq(routers.id, targetRouterId), eq(routers.orgId, session.orgId)))
+    .where(and(eq(routers.id, targetRouterId), eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
     .limit(1);
   if (!target) return { error: "Routeur cible introuvable." };
 
@@ -179,7 +181,7 @@ export async function restoreBackup(
  * scan restent synchrones : ce sont des lectures brèves, bien en deçà des 100 s.
  */
 export async function startRestoreJob(backupId: string, targetRouterId: string, purgeTarget = false) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -195,7 +197,7 @@ export async function startRestoreJob(backupId: string, targetRouterId: string, 
   const [target] = await db
     .select({ id: routers.id })
     .from(routers)
-    .where(and(eq(routers.id, targetRouterId), eq(routers.orgId, session.orgId)))
+    .where(and(eq(routers.id, targetRouterId), eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
     .limit(1);
   if (!target) return { error: "Routeur cible introuvable." };
 
@@ -355,7 +357,7 @@ async function runRestoreJob(
     let portal: { installed: boolean; templateName?: string | null; error?: string } | undefined;
     const templateId = plan ? plan.portal.templateId : null;
     if (templateId) {
-      const install = await installTemplateOnRouter(targetRouterId, templateId, { orgId });
+      const install = await installTemplateForOrg(targetRouterId, templateId, orgId);
       portal =
         install && "error" in install && install.error
           ? { installed: false, error: install.error }
@@ -416,7 +418,7 @@ async function runRestoreJob(
 
 /** Demande l'arrêt d'une restauration en cours ; effectif au tick suivant du moteur (≤ ~200 tickets). */
 export async function cancelRestoreJob(jobId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
   const db = getDb();
   const [job] = await db
@@ -488,7 +490,7 @@ export async function scanTargetForRestore(backupId: string, targetRouterId: str
   const [target] = await db
     .select({ id: routers.id })
     .from(routers)
-    .where(and(eq(routers.id, targetRouterId), eq(routers.orgId, session.orgId)))
+    .where(and(eq(routers.id, targetRouterId), eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
     .limit(1);
   if (!target) return { error: "Routeur cible introuvable." };
 
@@ -496,7 +498,7 @@ export async function scanTargetForRestore(backupId: string, targetRouterId: str
 }
 
 export async function deleteBackup(backupId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();

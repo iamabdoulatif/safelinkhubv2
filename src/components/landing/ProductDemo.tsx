@@ -30,7 +30,7 @@ export default function ProductDemo({ dict, locale }: { dict: Dictionary; locale
       label: dict.demo.autoSetup,
       // Fourchette réelle : hotspot seul (matériel léger) → stack complète
       // Hotspot + MikHmon (cartes compatibles conteneur).
-      value: `${fcfa.format(AUTO_SETUP_FEE_CENTS.hotspotOnly)} – ${fcfa.format(AUTO_SETUP_FEE_CENTS.containerCapable)} FCFA`,
+      value: `${fcfa.format(AUTO_SETUP_FEE_CENTS.hotspotOnly)} – ${fcfa.format(AUTO_SETUP_FEE_CENTS.containerCapable)} XOF`,
       sub: `${safecoin(AUTO_SETUP_FEE_CENTS.hotspotOnly)} – ${safecoin(AUTO_SETUP_FEE_CENTS.containerCapable)} · ${dict.demo.autoSetupSub}`,
     },
     {

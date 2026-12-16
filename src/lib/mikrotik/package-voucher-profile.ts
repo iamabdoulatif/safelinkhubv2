@@ -61,6 +61,25 @@ export function packageProfileName(durationValue: number, durationUnit: string):
   return buildCustomProfileName(durationValue, unit);
 }
 
+/**
+ * Profils hotspot qui portent le forfait `name` : son propre nom (profil posé par
+ * l'auto-setup) et celui déduit de sa durée (utilisé à la vente), sauf si ce
+ * dernier appartient à un AUTRE forfait de la liste.
+ */
+export function forfaitProfiles(
+  name: string,
+  list: { name: string; durationValue: number; durationUnit: string }[],
+): string[] {
+  const names = new Set<string>();
+  for (const p of list) {
+    if (p.name !== name) continue;
+    names.add(p.name);
+    const derived = packageProfileName(p.durationValue, p.durationUnit);
+    if (derived && !list.some((o) => o.name === derived)) names.add(derived);
+  }
+  return [...names];
+}
+
 /** Définition COMPLÈTE du profil (on-login + planificateur), pour le créer sur le routeur si absent. */
 export function voucherProfileForPackage(
   durationValue: number,
@@ -71,9 +90,13 @@ export function voucherProfileForPackage(
     name?: string;
     uploadMbps?: number;
     downloadMbps?: number;
+    /** « Appareils par code » de l'org — posé en shared-users sur le profil. */
+    sharedUsers?: number;
   },
 ): VoucherProfile | null {
   if (isUnlimitedUnit(durationUnit)) {
+    // Profil illimité = comptes admin/technicien, pas des ventes : il reste à 1
+    // appareil, on n'y applique pas « Appareils par code ».
     return buildUnlimitedProfile({
       name: options?.name,
       uploadMbps: options?.uploadMbps,
@@ -89,6 +112,7 @@ export function voucherProfileForPackage(
     price: priceCents,
     uploadMbps: options?.uploadMbps,
     downloadMbps: options?.downloadMbps,
+    sharedUsers: options?.sharedUsers,
   });
 }
 

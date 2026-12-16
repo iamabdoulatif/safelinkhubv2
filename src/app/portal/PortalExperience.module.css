@@ -3,6 +3,7 @@
   isolation: isolate;
   display: grid;
   min-height: 100vh;
+  min-height: 100dvh;
   place-items: center;
   overflow: hidden;
   padding: 24px 16px;
@@ -627,6 +628,16 @@ a.ctaButton {
 .selectChevron {
   margin-left: auto;
   font-size: 1.1rem;
+  transition: transform 0.18s ease;
+}
+
+.selectChevronOpen {
+  transform: rotate(180deg);
+}
+
+.selectTrigger:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--portal-accent);
 }
 
 .selectMenu {
@@ -636,6 +647,47 @@ a.ctaButton {
   border-radius: 12px;
   background: var(--portal-surface);
   list-style: none;
+  box-shadow: 4px 4px 0 var(--portal-text);
+  transform-origin: top center;
+  animation: slhMenuIn 0.16s ease-out both;
+}
+
+@keyframes slhMenuIn {
+  from { opacity: 0; transform: translateY(-6px) scaleY(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+.selectMenu > li + li .selectOption {
+  border-top: 1px solid color-mix(in srgb, var(--portal-text) 10%, transparent);
+}
+
+/* En tête du menu pendant la préparation des paiements. */
+.selectStatus {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 10px 10px 12px;
+  border-radius: 8px;
+  background: var(--portal-clay);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.selectProgress {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--portal-text) 12%, transparent);
+}
+
+.selectProgress > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--portal-accent);
+  box-shadow: inset 0 0 0 1px var(--portal-text);
+  transition: width 0.35s ease;
 }
 
 .selectOption {
@@ -661,9 +713,62 @@ a.ctaButton {
   background: var(--portal-clay);
 }
 
+.selectOption:active {
+  transform: scale(0.99);
+}
+
+/* Moyen en préparation : reflet qui balaie la ligne (squelette), pas un gris mort. */
 .selectOptionWait {
-  opacity: 0.6;
+  position: relative;
+  overflow: hidden;
   cursor: wait;
+}
+
+.selectOptionWait .selectLogo,
+.selectOptionWait .selectTitle {
+  opacity: 0.55;
+}
+
+.selectOptionWait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, var(--portal-accent) 35%, transparent) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: slhShimmer 1.1s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes slhShimmer {
+  to { transform: translateX(100%); }
+}
+
+.selectTitle {
+  display: block;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.selectHint {
+  display: block;
+  margin-top: 2px;
+  color: var(--portal-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.selectGo {
+  flex: 0 0 auto;
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0.45;
 }
 
 .selectLogo {
@@ -732,4 +837,28 @@ a.ctaButton {
 @media (prefers-reduced-motion: reduce) {
   .paySpinner { animation: none; }
   .payLoading { animation: none; }
+  .selectMenu { animation: none; }
+  .selectOptionWait::after { animation: none; }
+  .selectChevron { transition: none; }
+}
+
+/* Étapes du paiement en pictos : peu de mots, gros repères (clients peu lettrés). */
+.paySteps {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.paySteps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.paySteps li > span:first-child {
+  flex: none;
+  font-size: 26px;
+  line-height: 1;
 }

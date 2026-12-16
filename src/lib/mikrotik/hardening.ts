@@ -202,7 +202,7 @@ export function buildMikhmonRotateScript(newEnc: string): string {
     '  :if ([:typeof $i] = "num") do={',
     `    :set t ([:pick $t 0 $i] . "mikhmon>|>${newEnc}" . [:pick $t ($i + ${`mikhmon>|>${def}`.length}) [:len $t]]);`,
     '    /file set $f contents=$t;',
-    '    /container stop [:pick $c 0]; :delay 3s; /container start [:pick $c 0];',
+    '    /container stop [:pick $c 0]; :delay 15s; /container start [:pick $c 0];',
     '    :set slhMkRot "1";',
     '  };',
     '};',

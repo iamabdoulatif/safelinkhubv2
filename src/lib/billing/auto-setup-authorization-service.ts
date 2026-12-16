@@ -254,7 +254,7 @@ export async function approveAutoSetupPaymentByReference(
 
 /**
  * Crée une autorisation DÉJÀ APPROUVÉE — utilisée par le paiement « depuis le
- * solde » (portefeuille FCFA ou Safecoins), débité côté serveur. Pendant exact
+ * solde » (portefeuille XOF ou Safecoins), débité côté serveur. Pendant exact
  * de createApprovedRemoteAccessAuthorization : aucun webhook à attendre, aucun
  * admin à solliciter, l'auto-setup passe la porte au clic suivant.
  * `paymentMethod` = "wallet" | "safecoin" (colonne texte libre, comme

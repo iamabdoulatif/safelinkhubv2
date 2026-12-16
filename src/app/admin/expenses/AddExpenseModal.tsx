@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { X } from "lucide-react";
 import { createExpense } from "@/lib/expenses/actions";
 import type { AdminDictionary } from "@/lib/i18n/admin";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 const CATEGORIES = [
   { value: "Internet / Bande passante", key: "bandwidth" },
@@ -30,6 +31,7 @@ export default function AddExpenseModal({ t }: { t: ExpenseCopy["modal"] & Pick<
     if (state?.success) setOpen(false);
   }
 
+  useDismiss(open, () => setOpen(false));
   return (
     <>
       <button
@@ -40,7 +42,7 @@ export default function AddExpenseModal({ t }: { t: ExpenseCopy["modal"] & Pick<
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form
             action={formAction}
             className="max-h-[90dvh] overflow-y-auto w-full max-w-sm rounded-xl bg-paper p-6"

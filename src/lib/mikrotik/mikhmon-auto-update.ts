@@ -30,8 +30,9 @@ import { getDb } from "@/lib/db";
 import { routers } from "@/lib/db/schema";
 import { getAppUrl } from "@/lib/net/app-url";
 import type { RouterOSClient } from "./client";
-import { migrateMikhmonToFlash } from "./mikhmon-flash";
-import { repostMikhmonSession } from "./mikhmon-session-repost";
+import { migrateMikhmonToFlash, readdMikhmonContainer, MIKHMON_DOCKERHUB_IMAGE } from "./mikhmon-flash";
+import { restartContainer } from "./mikhmon-session";
+import { SESSION_A_REPOSER, repostMikhmonSession } from "./mikhmon-session-repost";
 
 type Sentence = Record<string, string>;
 
@@ -41,7 +42,13 @@ type Sentence = Record<string, string>;
  * à chaud, alors qu'un fichier CSS NEUF restait 404 tant que le conteneur
  * n'avait pas redémarré, et ce redémarrage n'aboutissait pas partout (vu sur
  * DIAK-HSPT). Plus de redémarrage requis. */
-export const MIKHMON_UI_VERSION = "ui-2";
+export const MIKHMON_UI_VERSION = "ui-7";
+/* ui-4 (21/11/2026) : + correction du prix des tickets (division par 100) sur
+ * les conteneurs Docker Hub latif225/mikhmon-sf-v1, modèles non personnalisés
+ * uniquement.
+ * ui-3 (21/11/2026) : + dépôt des fichiers du RAPPORT DE VENTE (filtres période
+ * et vendeur, mikhmon-sf-v1 81632b5) sur la famille sf-v1 uniquement, sans
+ * re-création : vendeurs, gérants, journaux et ventes restent en place. */
 /** Image conteneur voulue sur tout le parc (tag immuable recommandé).
  * ui-1 : prix-corrige + habillage SafeLinkHub CUIT dans l'image (skin inline).
  * On bascule le parc dessus par re-création de conteneur (mécanisme 2) car le
@@ -57,7 +64,7 @@ const UI_SYNC_ENABLED = true;
  * re-création maison (remove trop tôt, puis add refusé) ; elle passe désormais
  * par migrateMikhmonToFlash, le chemin de « Réinstaller MikHmon » qui a réparé
  * ce même routeur. */
-const IMAGE_UPDATE_ENABLED = true;
+const IMAGE_UPDATE_ENABLED = false; // PAUSE 2026-11-21 12:00 : sauvegarder vendeurs/gérants/journaux avant re-création
 /** Images remplacées par MIKHMON_DESIRED_IMAGE : la famille sf-v1 et ses
  * dérivés SafeLinkHub. Les éditions v3 (latif225/mikhmonv3-safelinkhub,
  * naufkia/mikhmonv3) ne sont PAS dans la liste : leur code n'est pas le même. */
@@ -67,6 +74,38 @@ export const IMAGE_UPDATE_SOURCE_IMAGES = [
   "ghcr.io/iamabdoulatif/mikhmon-v7:latest",
   "ghcr.io/iamabdoulatif/mikhmon-v7:ui-1",
 ];
+/** Routeurs laissés SANS conteneur MikHmon par une mise à jour d'image : la
+ * synchronisation y recrée le conteneur (readdMikhmonContainer). Sans effet dès
+ * qu'un conteneur existe. */
+const MIKHMON_REINSTALL_IDS: string[] = [
+  "52d71a14-a71f-48cd-96c6-93d0cb19be16", // HSPT-DUBONHEUR (21/11/2026, layer-dir overlap)
+  "4840d6f8-9110-4053-8cbe-9f254695a33e", // HSPT-BENY (sans conteneur, forward MikHmon 39024 actif)
+];
+
+/** Recrée le conteneur MikHmon disparu, puis marque la session à reposer. */
+async function readdMissingMikhmon(
+  client: RouterOSClient,
+  routerId: string,
+  why: string,
+  old: { rootDir?: string; image?: string } = {},
+): Promise<string> {
+  const res = await readdMikhmonContainer(client, {
+    // Docker Hub : joignable même des routeurs qui n'atteignent pas ghcr.io.
+    image: old.image && !/^ghcr\.io\//.test(old.image) ? old.image : MIKHMON_DOCKERHUB_IMAGE,
+    rootDir: old.rootDir,
+    timeoutMs: 45000,
+  }).catch((e: unknown) => ({ status: "failed" as const, message: `add: ${e instanceof Error ? e.message : String(e)}` }));
+  console.warn(JSON.stringify({ level: "info", msg: "mikhmon auto-readd", routerId, why, result: res }));
+  if (res.status !== "failed") {
+    try {
+      await getDb().update(routers).set({ mikhmonSessionAt: null }).where(eq(routers.id, routerId));
+    } catch {
+      /* la session pourra être reposée par le bouton */
+    }
+  }
+  return res.status;
+}
+
 /** Déploiement progressif : au plus N re-créations par fenêtre glissante. */
 const IMAGE_UPDATE_MAX_PER_WINDOW = 3;
 const IMAGE_UPDATE_WINDOW_MS = 10 * 60_000;
@@ -85,6 +124,43 @@ export const UI_FILES: { url: string; dst: string }[] = [
   { url: "mikhmon-ui/headhtml.txt", dst: "include/headhtml.php" },
   { url: "mikhmon-ui/sessions.txt", dst: "settings/sessions.php" },
 ];
+
+/** Fichiers du rapport de vente (copie de mikhmon-sf-v1, public/mikhmon-code). */
+const CODE_FILES: { url: string; dst: string }[] = [
+  { url: "mikhmon-code/seller_summary.txt", dst: "report/seller_summary.php" },
+  { url: "mikhmon-code/mikhmon_compat.txt", dst: "include/mikhmon_compat.php" },
+  { url: "mikhmon-code/selling.txt", dst: "report/selling.php" },
+  { url: "mikhmon-code/print.txt", dst: "report/print.php" },
+];
+
+/** Correction du prix (même résultat que deploy/mikhmon-v7/patch-modeles.php),
+ * pour les conteneurs sur l'image Docker Hub — prix-corrige et ui-* l'ont déjà. */
+const PRICE_FIX_IMAGE = "latif225/mikhmon-sf-v1:latest";
+const PRICE_FIX_SHARED = { url: "mikhmon-code/voucher/couleurs-prix.txt", dst: "voucher/couleurs-prix.php" };
+/** Modèles corrigés, avec la taille EXACTE de l'original (inchangé depuis le
+ * 17/05/2026). Un modèle d'une autre taille a été personnalisé dans l'éditeur
+ * de tickets : on n'y touche pas. */
+const PRICE_FIX_TEMPLATES: { url: string; dst: string; stockSize: number }[] = [
+  { url: "mikhmon-code/voucher/template.txt", dst: "voucher/template.php", stockSize: 8894 },
+  { url: "mikhmon-code/voucher/template-small.txt", dst: "voucher/template-small.php", stockSize: 8133 },
+  { url: "mikhmon-code/voucher/safetmp.txt", dst: "voucher/safetmp.php", stockSize: 8838 },
+];
+
+/** Conteneur de la famille sf-v1 (jamais les éditions v3, dont le code diffère).
+ *
+ * Cas réel (MAMBA-WIFI, 31/10/2026) : conteneur `mikhmonv3-safelinkhub:latest`,
+ * root-dir `/mikhmonv3`. `findMikhmonContainer` le reconnaît (« mikhmon » dans
+ * le nom) et on y déposait des fichiers v7 — ils atterrissaient hors de
+ * l'arborescence servie. Sans dégât tant que le chemin n'existe pas, mais c'est
+ * un coup de dé : écraser un headhtml.php ou un sessions.php v3 par sa version
+ * v7 casserait l'interface.
+ *
+ * Liste d'images EXACTES, donc sous-inclusive : une image inconnue est écartée.
+ * C'est le bon sens de l'erreur — ne rien faire est moins grave que remplacer du
+ * PHP par celui d'une autre génération. */
+function isSfFamilyImage(img: string | null | undefined): boolean {
+  return !!img && (img === MIKHMON_DESIRED_IMAGE || IMAGE_UPDATE_SOURCE_IMAGES.includes(img));
+}
 
 let recentRecreates: number[] = [];
 /** Coupe-circuit : un échec arrête les re-créations jusqu'au prochain process. */
@@ -112,45 +188,13 @@ export async function findMikhmonContainer(client: RouterOSClient, timeoutMs = 1
 
 /* ═══════════════════════ Mécanisme 1 : dépôt de fichiers ════════════════ */
 
-/**
- * L'habillage est fait POUR MikHmon v7 : son arborescence (`src/src/include`,
- * `src/src/settings`) et ses fichiers PHP n'existent pas en v3.
- *
- * Cas réel (MAMBA-WIFI, 31/10/2026) : conteneur `mikhmonv3-safelinkhub:latest`,
- * root-dir `/mikhmonv3`. `findMikhmonContainer` le reconnaît (« mikhmon » dans
- * le nom), et on y déposait donc des fichiers v7 — ils atterrissaient hors de
- * l'arborescence servie (safelink-skin.css y répond 404). Sans dégât tant que
- * le chemin n'existe pas, mais c'est un coup de dé : écraser un headhtml.php ou
- * un sessions.php v3 par leur version v7 casserait l'interface.
- *
- * On ne dépose donc QUE sur un conteneur dont l'image est de la lignée v7.
- * Image inconnue (remote-image vide) = on s'abstient : ne rien faire est
- * toujours moins grave que remplacer du PHP par celui d'une autre génération.
- *
- * LIGNÉE v7 = deux images, pas une. `ghcr.io/…/mikhmon-v7:prix-corrige` est une
- * COUCHE MINCE sur `latif225/mikhmon-sf-v1` (cf. deploy/mikhmon-v7/Dockerfile,
- * `FROM latif225/mikhmon-sf-v1:latest`) : même génération, même arborescence.
- * Ne reconnaître que « mikhmon-v7 » écartait 14 routeurs du parc — le plus gros
- * groupe après la cible elle-même (inventaire du 31/10/2026).
- *
- * Les vraies v3 (`naufkia/mikhmonv3`, `latif225/mikhmonv3-safelinkhub`) ne
- * contiennent ni « mikhmon-v7 » ni « mikhmon-sf-v1 » : aucun recouvrement.
- *
- * MÉCANISME 1 UNIQUEMENT. La mise à jour d'image a sa propre éligibilité, plus
- * stricte (IMAGE_UPDATE_SOURCE_IMAGES, liste d'images exactes) : inutile de
- * doubler ce garde-fou dans ensureMikhmonImage.
- */
-export function isMikhmonV7Image(remoteImage: string): boolean {
-  return /mikhmon-v7|mikhmon-sf-v1/i.test(remoteImage);
-}
-
 /** Dépose les fichiers d'habillage dans le conteneur en marche. Sûr (présentation
- * uniquement). Renvoie le nombre de fichiers posés, -1 si pas de conteneur,
- * -2 si le conteneur n'est pas un MikHmon v7 (rien n'est déposé). */
+ * uniquement). Renvoie le nombre de fichiers posés, 0 si le conteneur n'est pas
+ * éligible (édition v3 : rien n'est déposé), -1 s'il n'y en a pas. */
 export async function ensureMikhmonUiFiles(client: RouterOSClient, timeoutMs = 20000): Promise<number> {
   const c = await findMikhmonContainer(client, timeoutMs);
   if (!c) return -1;
-  if (!isMikhmonV7Image(c.remoteImage)) return -2;
+  if (!isSfFamilyImage(c.remoteImage)) return 0;
   const base = getAppUrl().replace(/\/+$/, "");
   let ok = 0;
   for (const f of UI_FILES) {
@@ -163,41 +207,65 @@ export async function ensureMikhmonUiFiles(client: RouterOSClient, timeoutMs = 2
   return ok;
 }
 
+/**
+ * Corrige le prix des tickets sur un conteneur Docker Hub : dépose
+ * couleurs-prix.php puis chaque modèle resté d'origine. Pas de redémarrage ici
+ * (ensureMikhmonCodeFiles redémarre juste après). Renvoie le nombre de modèles
+ * corrigés, 0 si non concerné, -1 en cas d'échec de dépôt.
+ */
+export async function ensureMikhmonPriceFix(client: RouterOSClient, timeoutMs = 30000): Promise<number> {
+  const c = await findMikhmonContainer(client, timeoutMs);
+  if (!c || c.remoteImage !== PRICE_FIX_IMAGE) return 0;
+  const base = getAppUrl().replace(/\/+$/, "");
+  const path = (dst: string) => `${c.rootDir}/src/src/${dst}`;
+  const todo: typeof PRICE_FIX_TEMPLATES = [];
+  for (const f of PRICE_FIX_TEMPLATES) {
+    const rows = await client.talk(["/file/print", `?name=${path(f.dst)}`], timeoutMs).catch(() => [] as Sentence[]);
+    if (Number(rows[0]?.size) === f.stockSize) todo.push(f);
+  }
+  if (todo.length === 0) return 0;
+  const fetch = (f: { url: string; dst: string }) =>
+    client
+      .talk(["/tool/fetch", `=url=${base}/${f.url}`, `=dst-path=${path(f.dst)}`], timeoutMs)
+      .then(() => true)
+      .catch(() => false);
+  // La table des couleurs d'abord : un modèle corrigé sans elle planterait.
+  if (!(await fetch(PRICE_FIX_SHARED))) return -1;
+  let ok = 0;
+  for (const f of todo) if (await fetch(f)) ok++;
+  return ok === todo.length ? ok : -1;
+}
+
+/**
+ * Dépose les fichiers du rapport de vente dans le conteneur (famille sf-v1
+ * uniquement), puis le redémarre (stop/start, SANS remove : rien n'est perdu)
+ * pour purger l'opcache. Renvoie le nombre de fichiers posés, 0 si le conteneur
+ * n'est pas éligible, -1 s'il n'y en a pas.
+ * `keep-result` reste à sa valeur par défaut (yes) : avec « no », /tool fetch
+ * n'écrit PAS le fichier.
+ */
+export async function ensureMikhmonCodeFiles(
+  client: RouterOSClient,
+  deps: { restart?: (c: RouterOSClient) => Promise<boolean>; timeoutMs?: number } = {},
+): Promise<number> {
+  const t = deps.timeoutMs ?? 30000;
+  const c = await findMikhmonContainer(client, t);
+  if (!c) return -1;
+  if (!isSfFamilyImage(c.remoteImage)) return 0;
+  const base = getAppUrl().replace(/\/+$/, "");
+  let ok = 0;
+  for (const f of CODE_FILES) {
+    const r = await client
+      .talk(["/tool/fetch", `=url=${base}/${f.url}`, `=dst-path=${c.rootDir}/src/src/${f.dst}`], t)
+      .then(() => true)
+      .catch(() => false);
+    if (r) ok++;
+  }
+  if (ok === CODE_FILES.length) await (deps.restart ?? restartMikhmonContainer)(client).catch(() => false);
+  return ok;
+}
+
 /* ═══════════════════════ Mécanisme 2 : mise à jour image ════════════════ */
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** Attend que le conteneur soit RÉELLEMENT arrêté (le stop est asynchrone, et
- * `/container remove` refuse tant qu'il n'est pas « stopped »). `running` passe
- * à faux dès l'état « stopping » : c'est ce qui a fait échouer le remove sur
- * GUEASSO-HSPT le 2026-11-21. On exige donc le statut « stopped » quand RouterOS
- * le donne. */
-async function waitStopped(client: RouterOSClient, id: string, maxMs = 60000, pollMs = 3000): Promise<boolean> {
-  const until = Date.now() + maxMs;
-  while (Date.now() < until) {
-    await sleep(pollMs);
-    const rows = await client.talk(["/container/print", `?.id=${id}`]).catch(() => [] as Sentence[]);
-    const r = rows[0];
-    if (!r) return true;
-    const status = String(r.status ?? "");
-    if (status ? status === "stopped" : r.running !== "true") return true;
-  }
-  return false;
-}
-
-/** Attend que le conteneur tourne, en relançant `start` (inoffensif tant que
- * l'image s'extrait encore). */
-async function waitRunning(client: RouterOSClient, maxMs = 180000, pollMs = 10000): Promise<boolean> {
-  if (maxMs <= 0) return (await findMikhmonContainer(client).catch(() => null))?.running ?? false;
-  const until = Date.now() + maxMs;
-  while (Date.now() < until) {
-    const c = await findMikhmonContainer(client).catch(() => null);
-    if (c?.running) return true;
-    if (c?.id) await client.talk(["/container/start", `=numbers=${c.id}`]).catch(() => {});
-    await sleep(pollMs);
-  }
-  return false;
-}
 
 /**
  * Redémarre le conteneur MikHmon (stop/start) pour qu'il SERVE les fichiers
@@ -211,10 +279,7 @@ async function waitRunning(client: RouterOSClient, maxMs = 180000, pollMs = 1000
 export async function restartMikhmonContainer(client: RouterOSClient): Promise<boolean> {
   const c = await findMikhmonContainer(client);
   if (!c?.id) return false;
-  await client.talk(["/container/stop", `=numbers=${c.id}`]).catch(() => {});
-  await waitStopped(client, c.id, 20000, 2000);
-  await client.talk(["/container/start", `=numbers=${c.id}`]).catch(() => {});
-  return waitRunning(client, 45000, 5000);
+  return restartContainer(client, c.id);
 }
 
 /**
@@ -255,6 +320,11 @@ export async function ensureMikhmonImage(
   }
   imageUpdateTripped = true;
   console.error(JSON.stringify({ level: "warn", msg: "mikhmon image update failed", routerId, result: res }));
+  // Ne jamais laisser le routeur sans MikHmon : si plus aucun conteneur
+  // n'existe, réinstallation complète.
+  if (!deps.migrate && !(await findMikhmonContainer(client))) {
+    await readdMissingMikhmon(client, routerId, "image update left no container", { rootDir: c.rootDir, image: c.remoteImage }).catch(() => "error");
+  }
   return "failed";
 }
 
@@ -296,6 +366,10 @@ export async function recordMikhmonInventory(client: RouterOSClient, routerId: s
 }
 
 export async function reconcileMikhmonAutoUpdate(client: RouterOSClient, routerId: string): Promise<void> {
+  // 0) Routeur laissé sans conteneur par une mise à jour : réinstallation.
+  if (MIKHMON_REINSTALL_IDS.includes(routerId) && !(await findMikhmonContainer(client))) {
+    await readdMissingMikhmon(client, routerId, "listed in MIKHMON_REINSTALL_IDS").catch(() => "error");
+  }
   // 1) Image D'ABORD : si on re-crée le conteneur, il repart sur l'image NUE
   //    (l'habillage n'est pas cuit dedans) — il faut re-déposer les fichiers
   //    ensuite. L'image a son propre garde-fou (allowlist + cap).
@@ -319,7 +393,10 @@ export async function reconcileMikhmonAutoUpdate(client: RouterOSClient, routerI
       .catch(() => [] as { v: string | null }[]);
     if (imageUpdated || row?.v !== MIKHMON_UI_VERSION) {
       const n = await ensureMikhmonUiFiles(client).catch(() => -1);
-      if (n > 0) {
+      const price = await ensureMikhmonPriceFix(client).catch(() => -1);
+      const code = await ensureMikhmonCodeFiles(client).catch(() => -1);
+      // Version posée seulement si le rapport est complet (ou non concerné : v3).
+      if (n === UI_FILES.length && price >= 0 && (code === 0 || code === CODE_FILES.length)) {
         await getDb()
           .update(routers)
           .set({ mikhmonUiVersion: MIKHMON_UI_VERSION })
@@ -333,9 +410,12 @@ export async function reconcileMikhmonAutoUpdate(client: RouterOSClient, routerI
   //    mikhmon_session_at repasse à une date).
   try {
     const [r] = await getDb().select().from(routers).where(eq(routers.id, routerId)).limit(1);
-    if (r && r.mikhmonSessionAt === null && r.mikhmonImage === MIKHMON_DESIRED_IMAGE) {
+    const sfFamily = isSfFamilyImage;
+    // Recréé par la réparation automatique : quelle que soit l'édition.
+    const recreated = r?.mikhmonSessionAt?.getTime() === SESSION_A_REPOSER.getTime();
+    if (r && (recreated || (r.mikhmonSessionAt === null && sfFamily(r.mikhmonImage)))) {
       const c = await findMikhmonContainer(client);
-      if (c?.running && c.remoteImage === MIKHMON_DESIRED_IMAGE) {
+      if (c?.running && (recreated || sfFamily(c.remoteImage))) {
         const res = await repostMikhmonSession(client, r);
         if (!res.ok) console.error(JSON.stringify({ level: "warn", msg: "mikhmon session repost failed", routerId, error: res.error }));
       }

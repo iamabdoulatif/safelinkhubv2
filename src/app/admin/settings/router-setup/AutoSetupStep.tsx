@@ -1,5 +1,8 @@
 "use client";
 
+import MikhmonModelPicker from "./MikhmonModelPicker";
+import { mikhmonModel, type MikhmonModel } from "@/lib/mikrotik/mikhmon-models";
+
 /**
  * Étape 3 unique : configuration automatique complète. Remplace les
  * anciennes étapes 3 à 9 (Domaine/Wi-Fi, USB/MikHmon, Profils, Portail,
@@ -55,9 +58,7 @@ import { detectRouterModel, type DetectedRouter } from "@/lib/mikrotik/device-de
 import DetectedModelBadge from "./DetectedModelBadge";
 import TrialBadge from "@/components/billing/TrialBadge";
 import PaywallCard from "@/components/billing/PaywallCard";
-
-const UNLOCK_COMMAND =
-  "/system/device-mode/update mode=advanced container=yes hotspot=yes scheduler=yes fetch=yes activation-timeout=10m";
+import { DEVICE_MODE_UNLOCK_COMMAND } from "@/lib/mikrotik/provisioning-commands";
 
 const DURATION_UNIT_OPTIONS: { value: DurationUnit; label: string }[] = [
   { value: "m", label: "Minutes" },
@@ -94,12 +95,12 @@ function UnlockCommandBlock() {
         débranchant/rebranchant l&apos;appareil) dans les 10 minutes :
       </p>
       <div className="relative mt-1.5">
-        <pre className="code-block px-3 py-2 pr-10">{UNLOCK_COMMAND}</pre>
+        <pre className="code-block px-3 py-2 pr-10">{DEVICE_MODE_UNLOCK_COMMAND}</pre>
         <button
           type="button"
           onClick={() => {
             try {
-              navigator.clipboard?.writeText(UNLOCK_COMMAND);
+              navigator.clipboard?.writeText(DEVICE_MODE_UNLOCK_COMMAND);
             } catch {
               // non-fatal — la commande reste visible pour copie manuelle.
             }
@@ -236,6 +237,7 @@ export default function AutoSetupStep({
 
   const [hasUsbStorage, setHasUsbStorage] = useState(false);
   const [usbTouched, setUsbTouched] = useState(false);
+  const [model, setModel] = useState<MikhmonModel>("sf");
   const [skipMikhmon, setSkipMikhmon] = useState(false);
   // Liaison(s) internet : « uni » (une seule) ou « dual » (deux liens —
   // ex. Starlink + FAI — répartis en PCC + failover). Choisi ici, appliqué
@@ -334,6 +336,7 @@ export default function AutoSetupStep({
            un changement de bridge relançait l'auto-setup sur l'ancien réseau. */
         if (typeof s.hasUsbStorage === "boolean") setHasUsbStorage(s.hasUsbStorage);
         if (typeof s.usbTouched === "boolean") setUsbTouched(s.usbTouched);
+        setModel(mikhmonModel(s.mikhmonModel).id);
         if (typeof s.skipMikhmon === "boolean") setSkipMikhmon(s.skipMikhmon);
         if (s.wanMode === "uni" || s.wanMode === "dual") setWanMode(s.wanMode);
         const paire = STARLINK_PAIRS.find((p) => p.cas === s.starlinkCas);
@@ -382,6 +385,7 @@ export default function AutoSetupStep({
           hotspotPrefixBits,
           hasUsbStorage,
           usbTouched,
+          mikhmonModel: model,
           skipMikhmon,
           wanMode,
           starlinkCas,
@@ -421,6 +425,7 @@ export default function AutoSetupStep({
     hotspotPrefixBits,
     hasUsbStorage,
     usbTouched,
+    model,
     skipMikhmon,
     wanMode,
     starlinkCas,
@@ -466,7 +471,7 @@ export default function AutoSetupStep({
             name,
             label:
               pkg.priceCents > 0
-                ? `${buildCustomProfileLabel(pkg.durationValue, unit)} — ${pkg.priceCents.toLocaleString("fr-FR")} FCFA`
+                ? `${buildCustomProfileLabel(pkg.durationValue, unit)} — ${pkg.priceCents.toLocaleString("fr-FR")} XOF`
                 : buildCustomProfileLabel(pkg.durationValue, unit),
             durationCode: buildCustomDurationCode(pkg.durationValue, unit),
             price: pkg.priceCents,
@@ -571,7 +576,7 @@ export default function AutoSetupStep({
     }
     const price = customPrice.trim() === "" ? 0 : Number(customPrice);
     if (!Number.isInteger(price) || price < 0) {
-      setCustomProfileError("Indiquez un prix entier (FCFA) supérieur ou égal à 0.");
+      setCustomProfileError("Indiquez un prix entier (XOF) supérieur ou égal à 0.");
       return;
     }
     const name = buildCustomProfileName(amount, customUnit, customVariant);
@@ -597,7 +602,7 @@ export default function AutoSetupStep({
       ...prev,
       buildVoucherProfile({
         name,
-        label: price > 0 ? `${baseLabel} — ${price.toLocaleString("fr-FR")} FCFA` : baseLabel,
+        label: price > 0 ? `${baseLabel} — ${price.toLocaleString("fr-FR")} XOF` : baseLabel,
         durationCode: buildCustomDurationCode(amount, customUnit),
         price,
         uploadMbps: up,
@@ -936,6 +941,10 @@ export default function AutoSetupStep({
         </div>
       )}
 
+      {mikhmonIncluded && (
+        <MikhmonModelPicker model={model} setModel={setModel} />
+      )}
+
       {mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage && (
         <p className="mt-2 rounded-lg bg-clay px-3 py-2 text-xs text-warn">
           Ce modèle a besoin d&apos;une clé USB pour MikHmon (flash interne insuffisante) —
@@ -953,7 +962,7 @@ export default function AutoSetupStep({
         <div className="mt-3 flex flex-wrap gap-2">
           {customProfiles.length === 0 && (
             <p className="text-sm text-ink-soft italic">
-              Aucun profil — créez-en au moins un ci-dessous (ex : 1 jour, 500 FCFA).
+              Aucun profil — créez-en au moins un ci-dessous (ex : 1 jour, 500 XOF).
             </p>
           )}
           {customProfiles.map((profile) => (
@@ -1012,7 +1021,7 @@ export default function AutoSetupStep({
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-ink-soft">Prix (FCFA)</label>
+            <label className="mb-1.5 block text-sm font-medium text-ink-soft">Prix (XOF)</label>
             <input
               type="number"
               min={0}
@@ -1350,7 +1359,7 @@ export default function AutoSetupStep({
           <div>
             <dt className="text-xs font-medium uppercase tracking-wide text-ink-soft mb-1">MikHmon / portail</dt>
             <dd className="font-semibold text-ink leading-snug">
-              {mikhmonIncluded ? "Inclus" : "Ignoré"} ·{" "}
+              {mikhmonIncluded ? mikhmonModel(model).label : "Ignoré"} ·{" "}
               {installCaptivePortal
                 ? (packageTemplates.find((t) => t.id === selectedTemplateId)?.name ?? "Portail par défaut")
                 : "Page RouterOS"}

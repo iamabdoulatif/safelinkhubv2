@@ -61,3 +61,39 @@ export async function completeWalletTopupByReference(paymentReference: string): 
   revalidatePath("/admin/billing");
   return true;
 }
+
+/**
+ * Recharge du portefeuille depuis les gains : crédite le montant d'un retrait
+ * « wallet_topup » quand le fournisseur l'a VERSÉ au numéro de réception
+ * SafeLinkHub. Appelé uniquement par le flux de retrait (transition gardée
+ * par statut) ; la référence `payout:<id>` rend un rejeu sans effet.
+ */
+export async function creditWalletFromPayout(p: {
+  id: string;
+  orgId: string;
+  amountFcfa: number;
+  operator: string;
+  requestedBy: string | null;
+}): Promise<boolean> {
+  const db = getDb();
+  const paymentReference = `payout:${p.id}`;
+  const [already] = await db
+    .select({ id: walletTransactions.id })
+    .from(walletTransactions)
+    .where(eq(walletTransactions.paymentReference, paymentReference))
+    .limit(1);
+  if (already) return false;
+  await db.insert(walletTransactions).values({
+    orgId: p.orgId,
+    type: "topup",
+    purpose: "topup",
+    amountCents: p.amountFcfa,
+    status: "completed",
+    note: "Recharge depuis vos gains",
+    paymentReference,
+    paymentMethod: p.operator,
+    createdBy: p.requestedBy,
+  });
+  revalidatePath("/admin/billing");
+  return true;
+}

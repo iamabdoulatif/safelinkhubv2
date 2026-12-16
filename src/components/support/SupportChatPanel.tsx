@@ -134,7 +134,7 @@ export default function SupportChatPanel({
           role="dialog"
           aria-modal="false"
           aria-label={t.title}
-          className="fixed inset-x-0 bottom-0 z-50 flex h-[85vh] flex-col overflow-hidden rounded-t-2xl border border-line bg-paper shadow-[0_-8px_40px_-16px_rgba(16,22,15,0.35)] sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[32rem] sm:w-[23rem] sm:rounded-xl"
+          className="fixed inset-x-0 bottom-0 z-50 flex h-[85dvh] max-h-[calc(100dvh-env(safe-area-inset-top))] flex-col overflow-hidden rounded-t-2xl border border-line bg-paper shadow-[0_-8px_40px_-16px_rgba(16,22,15,0.35)] sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[32rem] sm:max-h-none sm:w-[23rem] sm:rounded-xl"
         >
           <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
             <div className="min-w-0">

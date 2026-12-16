@@ -3,10 +3,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 test("generated RouterOS install command reapplies the SafeLinkHub VPN route after import", async () => {
-  const source = await readFile(new URL("../src/lib/mikrotik/actions.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/lib/mikrotik/vpn-install.ts", import.meta.url), "utf8");
   const commandLine = source
     .split("\n")
-    .find((line) => line.includes("const command ="));
+    .find((line) => line.includes("return `/interface/ethernet/set"));
 
   assert.ok(commandLine, "generateInstallScript should build a RouterOS command");
   assert.match(
@@ -199,4 +199,24 @@ test("relay peer allocation uses live WireGuard allowed IPs to pick the next tun
   assert.match(source, /wg show wg0 allowed-ips/);
   assert.match(source, /used\[\$octet\]=1/);
   assert.doesNotMatch(source, /safelinkhub-add-peer\.sh/);
+});
+
+test("un routeur en configuration d'usine laisse entrer le tunnel avant d'annoncer l'installation", async () => {
+  const source = await readFile(
+    new URL("../src/app/api/router/v1/[slug]/scripts/install-vpn/route.ts", import.meta.url),
+    "utf8",
+  );
+  const guard = source.indexOf('/ip firewall filter find where chain=input and comment~"defconf"');
+  assert.ok(guard > 0, "le pare-feu d'usine (defconf) doit être traité");
+  assert.ok(guard > source.indexOf("/interface wireguard add name=safelinkhub-wg0"));
+  assert.ok(guard < source.indexOf('/tool fetch url="${opts.callbackUrl}"'));
+  assert.match(source, /:foreach i in=\{"safelinkhub-wg0";"DOCKERS"\}/);
+});
+
+test("l'installation au téléphone est à un clic de la page de configuration", async () => {
+  const read = (path) => readFile(new URL(`../src/app/admin/settings/router-setup/${path}`, import.meta.url), "utf8");
+  assert.match(await read("page.tsx"), /href="\/admin\/settings\/router-setup\/telephone"/);
+  const phone = await read("telephone/PhoneSetup.tsx");
+  assert.match(phone, /phoneInstallScript\(install\.command\)/);
+  assert.match(phone, /router-setup\?router=\$\{install\.routerId\}/);
 });

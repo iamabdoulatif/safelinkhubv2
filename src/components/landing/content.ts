@@ -215,7 +215,7 @@ export const faqs = [
   },
   {
     q: "Qu'est-ce que le Safecoin ?",
-    a: "Safecoin (SC) est le crédit interne de SafeLinkHub : 1 SC vaut actuellement 100 FCFA. Vous rechargez votre solde une fois, puis il sert à activer vos accès VPN et vos Auto-Setup. Les quotas offerts et promotions ne débitent pas de Safecoin.",
+    a: "Safecoin (SC) est le crédit interne de SafeLinkHub : 1 SC vaut actuellement 100 XOF. Vous rechargez votre solde une fois, puis il sert à activer vos accès VPN et vos Auto-Setup. Les quotas offerts et promotions ne débitent pas de Safecoin.",
   },
   {
     q: "Comment fonctionne la surveillance réseau ?",

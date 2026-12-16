@@ -76,7 +76,7 @@ export default function SafecoinSection({
                 {t.card.rateLabel}
               </p>
               <p className="mt-2 font-display text-4xl font-extrabold tracking-tight">
-                1 SC <span className="text-brand">=</span> {fcfa.format(DEFAULT_SC_RATE_FCFA)} FCFA
+                1 SC <span className="text-brand">=</span> {fcfa.format(DEFAULT_SC_RATE_FCFA)} XOF
               </p>
               <p className="mt-3 max-w-sm text-sm leading-6 text-[#A8A29E]">{t.card.rateNote}</p>
             </div>
@@ -150,7 +150,7 @@ export default function SafecoinSection({
                       {scFromFcfa(amount)}
                     </p>
                     <p className="mt-1 font-mono text-[10px] text-ink-soft">
-                      {fcfa.format(amount)} FCFA
+                      {fcfa.format(amount)} XOF
                     </p>
                   </div>
                 );

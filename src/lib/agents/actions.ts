@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 import { eq, and, desc } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { users, vouchers, packages, floatTransactions } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { getSession, requireCapability } from "@/lib/auth/session";
 
 import { randomAccessCode as randomCode } from "@/lib/access-code";
 
@@ -69,7 +69,7 @@ export async function listAgentsWithStats(): Promise<AgentWithStats[]> {
 }
 
 export async function createAgent(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("members");
   if (!session) return { error: "Not authenticated." };
 
   const name = String(formData.get("name") ?? "").trim();
@@ -107,7 +107,7 @@ export async function createAgent(_prevState: unknown, formData: FormData) {
 }
 
 export async function deleteAgent(agentId: string) {
-  const session = await getSession();
+  const session = await requireCapability("members");
   if (!session) return { error: "Not authenticated." };
 
   const db = getDb();
@@ -133,7 +133,7 @@ export async function deleteAgent(agentId: string) {
  * mirroring what createFloatTransaction does for the manual float page.
  */
 export async function sellPackageAsAgent(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("tickets");
   if (!session) return { error: "Not authenticated." };
 
   const agentId = String(formData.get("agentId") ?? "");

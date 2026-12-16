@@ -12,12 +12,16 @@ export function isCaptiveBrowser(userAgent: string): boolean {
 
 /** Lien qui ouvre l'app Wave directement sur un checkout — ce que fait la
  * page pay.wave.com elle-même (`location.href = 'wave://capture/<url>'`,
- * relevé le 12/10/2026). null si ce n'est pas un checkout Wave. */
+ * relevé le 12/10/2026 ; c'est aussi le bouton « Finaliser le paiement » de
+ * qr.pay.wave.com, qui ouvre l'app DEPUIS la fenêtre Wi-Fi Android, Redmi
+ * Android 15, 08/12/2026). Toujours vers pay.wave.com, comme Wave. null si ce
+ * n'est pas un checkout Wave. */
 export function waveAppHref(checkoutUrl: string): string | null {
   try {
     const u = new URL(checkoutUrl);
-    if (u.hostname !== "pay.wave.com") return null;
-    return `wave://capture/${checkoutUrl}`;
+    if (u.hostname !== "pay.wave.com" && u.hostname !== "qr.pay.wave.com") return null;
+    u.hostname = "pay.wave.com";
+    return `wave://capture/${u}`;
   } catch {
     return null;
   }
@@ -36,4 +40,16 @@ export function waveQrHref(checkoutUrl: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Lien Android qui FORCE l'app Wave (package explicite) sur le checkout
+ * qr.pay.wave.com, repli Play Store/page Wave si l'app manque. Ouvre l'app
+ * depuis Chrome et depuis la fenêtre Wi-Fi quand Android l'affiche dans un
+ * onglet Chrome ; la fenêtre Wi-Fi « WebView » refuse toute app (Android).
+ * null si ce n'est pas un checkout Wave. */
+export function waveIntentHref(checkoutUrl: string): string | null {
+  const qr = waveQrHref(checkoutUrl);
+  if (!qr) return null;
+  const u = new URL(qr);
+  return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.wave.personal;S.browser_fallback_url=${encodeURIComponent(qr)};end`;
 }

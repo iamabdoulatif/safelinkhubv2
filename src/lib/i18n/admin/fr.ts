@@ -34,6 +34,7 @@ export const adminFr = {
       float: "Solde flottant",
       expenses: "Dépenses",
       users: "Utilisateurs",
+      sites: "Sites & agences",
       members: "Membres",
       transfers: "Transferts de routeur",
       verification: "Vérification",
@@ -41,6 +42,7 @@ export const adminFr = {
       billing: "Facturation",
       support: "Support",
       kyc: "Vérifications KYC",
+      payouts: "Retraits",
       authorizations: "Autorisations",
       vpnAccess: "Accès VPN clients",
       analytics: "Analyse commerciale",
@@ -68,7 +70,7 @@ export const adminFr = {
     reseller: {
       pendingTitle: "Votre compte revendeur attend son paiement",
       pendingText: (pack: string, quota: number, fee: string) =>
-        `Tant que le pack de ${pack} FCFA n'est pas réglé, vos installations restent au tarif public. Une fois payé : ${quota} poses à ${fee} FCFA, et le montant revient en crédit sur votre portefeuille.`,
+        `Tant que le pack de ${pack} XOF n'est pas réglé, vos installations restent au tarif public. Une fois payé : ${quota} poses à ${fee} XOF, et le montant revient en crédit sur votre portefeuille.`,
       pendingCta: "Régler le pack",
       active: (left: number, total: number) =>
         `Compte revendeur actif — ${left} installation${left > 1 ? "s" : ""} remisée${left > 1 ? "s" : ""} sur ${total}`,
@@ -174,7 +176,7 @@ export const adminFr = {
     },
     safecoin: {
       title: "Safecoin",
-      rate: (rate: string) => `1 SC = ${rate} FCFA`,
+      rate: (rate: string) => `1 SC = ${rate} XOF`,
       issued: "Émis",
       spent: "Consommés",
       circulating: "En circulation",
@@ -347,36 +349,66 @@ export const adminFr = {
   },
   finance: {
     sales: {
-      title: "Ventes",
-      description: "Revenu réellement encaissé par la passerelle GeniusPay au portail captif.",
-      totalRevenue: "Revenu total",
-      todayRevenue: "Revenu aujourd’hui",
-      salesCommission: "Ventes / Commissions",
-      commission: (amount: string) => `(${amount} en commissions)`,
-      voucher: "Voucher",
-      phone: "Téléphone",
-      reference: "Réf. GeniusPay",
-      package: "Forfait",
-      price: "Prix",
-      status: "Statut",
-      zone: "Zone",
-      byZone: "Revenu par zone",
-      byZoneHint: "Chaque zone Wi-Fi est un routeur MikroTik.",
-      zoneSales: (n: number) => `${n} vente${n > 1 ? "s" : ""}`,
-      date: "Date",
-      empty: "Aucune vente pour le moment.",
-      periodRevenue: "Revenu de la période",
-      net: "Net après commissions",
-      count: "Ventes",
-      average: "Panier moyen",
-      daily: "Revenu par jour",
-      byPackage: "Revenu par forfait",
-      exportCsv: "Exporter en CSV",
-      emptyPeriod: "Aucune vente sur cette période.",
+      // Déroulés côté serveur (lib/sales/grille.ts) : une fonction ne passe pas au navigateur.
+      headline: (sold: number, silent: number, count: number) =>
+        silent
+          ? `${sold} zone${sold > 1 ? "s vendent" : " vend"} en ligne, ${silent} n’${silent > 1 ? "ont" : "a"} rien vendu`
+          : sold > 1
+            ? `Vos ${sold} zones vendent en ligne`
+            : `${count} vente${count > 1 ? "s" : ""} en ligne`,
+      salesCount: (n: number) => `${n} vente${n > 1 ? "s" : ""} en ligne`,
+      money: (n: number) => `${n.toLocaleString("fr")}\u00a0F`,
+      collected: (amount: string, period: string, before: string, beforePeriod: string) =>
+        `${amount} encaissés ${period}, contre ${before} ${beforePeriod}.`,
+      buyers: (paid: number, attempted: number) =>
+        `${paid} client${paid > 1 ? "s" : ""} sur ${attempted} ${paid > 1 ? "sont allés" : "est allé"} au bout du paiement.`,
+      period: (from: Date, to: Date, now: Date): string => {
+        const date = (d: Date, complet = true) => {
+          const an = d.getFullYear() === now.getFullYear() ? "" : ` ${d.getFullYear()}`;
+          const mois = complet ? ` ${d.toLocaleDateString("fr", { month: "long" })}${an}` : "";
+          return `${d.getDate() === 1 ? "1er" : d.getDate()}${mois}`;
+        };
+        if (from.toDateString() === to.toDateString()) return `le ${date(to)}`;
+        const memeMois = from.getMonth() === to.getMonth() && from.getFullYear() === to.getFullYear();
+        return `du ${date(from, !memeMois)} au ${date(to)}`;
+      },
+      weekOf: (day: string) => `Semaine du ${day}`,
+      lastSaleOn: (day: string) => `dernière vente le ${day}`,
+      neverSold: "jamais vendu en ligne",
+      routerOffline: "routeur hors ligne",
+      emptyPeriod: "Aucune vente sur cette période",
       emptyPeriodHint: "Élargissez la période ou vérifiez que la passerelle de paiement est active.",
-      pageInfo: (a: number, b: number, total: number) => `${a}–${b} sur ${total}`,
-      previous: "Précédentes",
-      next: "Suivantes",
+      // Chaînes simples, remises telles quelles au navigateur.
+      grid: {
+        currency: "F",
+        zones: "Zones",
+        packages: "Forfaits",
+        gateways: "Caisses",
+        rows: "Lignes de la grille",
+        gatewayFilter: "Passerelle",
+        allGateways: "Toutes les caisses",
+        exportCsv: "Exporter en CSV",
+        total: "Total",
+        lastSale: "Dernière vente",
+        allSales: "Toutes les ventes",
+        allZones: "Toutes les zones",
+        allPackages: "Tous les forfaits",
+        wholePeriod: "Revenir à toute la période",
+        sale: "vente",
+        sales: "ventes",
+        average: "Prix moyen",
+        net: "Net après commissions",
+        when: "Quand",
+        zone: "Zone",
+        package: "Forfait",
+        customer: "Client",
+        code: "Code",
+        gateway: "Caisse",
+        paid: "Payé",
+        unknownZone: "Zone non identifiée",
+        none: "Aucune vente en ligne ici.",
+        showMore: "Afficher les ventes plus anciennes",
+      },
     },
     transactions: {
       title: "Transactions",
@@ -430,7 +462,7 @@ export const adminFr = {
         open: "+ Ajouter une dépense",
         title: "Ajouter une dépense",
         category: "Catégorie",
-        amount: "Montant (FCFA)",
+        amount: "Montant (XOF)",
         date: "Date",
         note: "Note (optionnel)",
         notePlaceholder: "Ex : facture fournisseur",

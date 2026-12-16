@@ -6,7 +6,7 @@ export type LedgerEntry = {
   date: Date;
   label: string;
   category: LedgerCategory;
-  /** Positif = entrée, négatif = sortie. FCFA entiers. */
+  /** Positif = entrée, négatif = sortie. XOF entiers. */
   amountCents: number;
   note: string | null;
 };
@@ -80,7 +80,7 @@ export function ledgerCsv(entries: LedgerEntry[], categoryLabel: (c: LedgerCateg
     return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [
-    ["Date", "Catégorie", "Détail", "Montant FCFA", "Note"].join(";"),
+    ["Date", "Catégorie", "Détail", "Montant XOF", "Note"].join(";"),
     ...entries.map((e) =>
       [e.date.toISOString(), categoryLabel(e.category), e.label, e.amountCents, e.note ?? ""].map(cell).join(";"),
     ),

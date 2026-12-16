@@ -30,7 +30,7 @@ describe("débit du portefeuille à l'activation", () => {
     /* Le séparateur de milliers de `fr-FR` est une espace fine INSÉCABLE
        (U+202F), pas une espace ordinaire — un motif qui l'ignore casse sans
        que rien ne soit faux côté produit. */
-    assert.match(m, /7\s000 FCFA/u);
+    assert.match(m, /7\s000 XOF/u);
     assert.match(m, /[Rr]echargez/);
     assert.match(m, /en ligne/);
   });
@@ -60,7 +60,7 @@ describe("aucun accès ouvert sans paiement", () => {
   });
 
   it("les deux voies de paiement traitent l'échec pareil", async () => {
-    /* Safecoin annulait déjà ; le portefeuille FCFA ne le faisait pas. Deux
+    /* Safecoin annulait déjà ; le portefeuille XOF ne le faisait pas. Deux
        comportements opposés pour un même geste selon l'ancienneté de
        l'organisation, c'est la vraie anomalie. */
     const s = await source();

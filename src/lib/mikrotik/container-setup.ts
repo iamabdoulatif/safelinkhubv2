@@ -1,12 +1,13 @@
 "use server";
 
-
-
+import { mikhmonModel, type MikhmonModel } from "./mikhmon-models";
 import { and, asc, eq, isNull, notInArray, or } from "drizzle-orm";
 import type { AutoSetupHooks, AutoSetupStep } from "./autosetup-steps";
 import { getDb } from "@/lib/db";
 import { routers, organizations, captiveTemplates, packages, bridges } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
+import { denyRouterForSession } from "@/lib/org/member-sites";
+import { devicesForProfile, type RouterDevices } from "@/lib/org/devices-rules";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
 import { connectToRouter } from "./router-sync";
 import { RouterOSClient } from "./client";
@@ -14,7 +15,7 @@ import { decryptSecret } from "./crypto";
 import { openRouterTunnelWithRetry } from "./relay";
 import { computeSubnetInfo, poolRangeExcludingGateway } from "@/lib/net/subnet";
 import { getAppUrl } from "@/lib/net/app-url";
-import { VOUCHER_PROFILES, type VoucherProfile } from "./voucher-profiles";
+import { VOUCHER_PROFILES, clampDevicesPerVoucher, type VoucherProfile } from "./voucher-profiles";
 import { reserveRouterSerial } from "./router-serial-lock";
 import {
   REMOTE_ACCESS_PORT,
@@ -26,6 +27,7 @@ import {
 import { ROUTER_SETUP_PROFILE } from "./router-setup-profile";
 import { scenarioLabel, type DeploymentScenario } from "./device-catalog";
 import { writeMikhmonSession } from "./mikhmon-session";
+import { SESSION_A_REPOSER } from "./mikhmon-session-repost";
 import { getOrCreateMikhmonAdminPassword } from "./mikhmon-admin-password";
 import { uploadCaptiveTemplatePackage } from "./captive-template-upload";
 import { ensureWalledGarden } from "./walled-garden";
@@ -91,18 +93,8 @@ const VETH_NAME = "MIKHMON";
 const VETH_ADDRESS = "11.11.11.11/28";
 const VETH_GATEWAY = "11.11.11.1";
 const DOCKER_NETWORK = "11.11.11.0/28";
-// Image MikHmon installée par l'auto-setup. Repassée à mikhmon-sf-v1 (choix
-// explicite de l'opérateur) : image multi-arch (arm/v6+v7, arm64, amd64), ~12 Mo,
-// qui tient dans le tmpfs des petits boards (hAP ax lite/ax²). L'ancienne v3
-// devient legacy → nettoyée au provisioning.
+// Nom RouterOS stable, indépendant de l’interface choisie.
 const CONTAINER_NAME = "mikhmon-sf-v1:latest";
-const LEGACY_CONTAINER_NAMES = ["mikhmonv3-safelinkhub:latest"];
-/* Notre couche mince sur l'image de l'exploitant : même contenu, avec le prix
-   des tickets corrigé (deploy/mikhmon-v7). Publiée en arm/v7 + arm64 + amd64,
-   sans quoi elle ne démarrerait sur aucun MikroTik du parc — vérifié en lisant
-   les modèles dans la variante arm64 avant cette bascule, et le paquet GHCR
-   répond bien en anonyme, seul mode dont disposent les routeurs. */
-const REMOTE_IMAGE = "ghcr.io/iamabdoulatif/mikhmon-v7:prix-corrige";
 const NTP_SERVERS = ["196.200.131.160", "196.10.52.57"]; // Côte d'Ivoire NTP
 
 function rosBoolean(value: string | undefined) {
@@ -225,6 +217,7 @@ async function provisionDockerStack(
   run: RunFn,
   opts: {
     supportsContainers: boolean;
+    mikhmonModel?: MikhmonModel;
     hasUsbStorage: boolean;
     hasLargeOnboardStorage?: boolean;
     // eMMC enterprise (CCR/CRS) : disque interne, jamais tmpfs (scénario 3).
@@ -279,6 +272,14 @@ async function provisionDockerStack(
   }
 
   if (containerPackageReady) {
+    // Ne pas réécrire la session ou le stockage d'une installation v3.
+    const installed = await client.talk(["/container/print", "detail"]).catch(() => null);
+    if (!installed) return { status: "failed", message: "Inventaire des conteneurs indisponible." };
+    if (installed.some(c => /mikhmonv3/i.test(c.name ?? "") || /mikhmonv3/i.test(c["remote-image"] ?? ""))) {
+      log.push("SKIP: installation MikHmon v3 existante conservée");
+      return { status: "skipped", message: "MikHmon v3 déjà installé, interface conservée." };
+    }
+
     // DOCKERS bridge + veth pair: gives the MikHmon container its own
     // subnet, isolated from the hotspot LAN, router as gateway.
     await migrateLegacyDockerBridge(client, log);
@@ -418,7 +419,13 @@ async function provisionDockerStack(
       // auto-setup on an already-formatted stick must not reformat it —
       // that would wipe whatever's already pulled/cached — so this only
       // formats when the slot isn't already ext4.
-      if (usbDisk && usbDisk["file-system"] !== "ext4") {
+      // RouterOS expose le système de fichiers tantôt en `file-system`, tantôt
+      // en `fs` (7.19 : `/disk/print` ne renvoie QUE `fs=ext4`). Lire les deux —
+      // sinon une clé DÉJÀ en ext4 est vue comme non formatée et on relance un
+      // `/disk/format-drive` inutile qui EFFACERAIT son contenu. Le verify
+      // post-format plus bas lit déjà `?? fs` : on aligne le garde dessus.
+      const usbFsBefore = usbDisk?.["file-system"] ?? usbDisk?.fs;
+      if (usbDisk && usbFsBefore !== "ext4") {
         // Target the disk by its .id via =numbers=, like every other
         // action-on-an-item in this file (/container/start, /ip/service/set…).
         // format-drive does NOT take =slot= as a selector (that is only a
@@ -542,10 +549,6 @@ async function provisionDockerStack(
     }
     log.push(`OK: Scénario ${scenario} sélectionné (${scenarioLabel(scenario)})`);
 
-    for (const name of LEGACY_CONTAINER_NAMES) {
-      await client.talk(["/container/remove", `=numbers=${name}`]).catch(() => {});
-    }
-
     // Session MikHmon auto-configurée : on pose un envlist "mikhmon" que l'image
     // lit au démarrage pour écrire sa « Paramètres de session » (nom, IP MikroTik
     // = passerelle du veth, user/pass API, nom hotspot, DNS, devise) — l'admin
@@ -598,7 +601,7 @@ async function provisionDockerStack(
       if (added > 0 && !envFailed) mikhmonEnvlist = MIKHMON_ENVLIST;
     }
 
-    let containers = await client.talk(["/container/print"]).catch(() => [] as Sentence[]);
+    let containers = installed;
 
     // MIGRATION tmpfs → flash (scénario 2, routeurs DÉJÀ installés). Un conteneur
     // MikHmon posé sur le tmpfs RAM (root-dir « tmp/… », l'ancien comportement)
@@ -681,11 +684,13 @@ async function provisionDockerStack(
       if (!containerUpdated.ok) return { status: "failed", message: containerUpdated.error };
       log.push("OK: existing MikHmon container download preserved");
     } else {
+      const selected = mikhmonModel(opts.mikhmonModel);
+      log.push("MikHmon : " + selected.label);
       const containerAddCommand = [
         "/container/add",
         `=interface=${VETH_NAME}`,
         `=name=${CONTAINER_NAME}`,
-        `=remote-image=${REMOTE_IMAGE}`,
+        `=remote-image=${selected.image}`,
         `=root-dir=${containerRootDir}`,
         "=start-on-boot=yes",
         ...(mikhmonEnvlist ? [`=envlist=${mikhmonEnvlist}`] : []),
@@ -722,31 +727,41 @@ async function provisionDockerStack(
     const containerResult = await waitForImageAndStart(client, log);
     if (containerResult.status === "failed") return containerResult;
 
-    // Filet anti-« conteneur stopped après reboot ». Sur RouterOS, le
-    // start-on-boot=yes du conteneur se déclenche TÔT au boot — souvent AVANT
-    // que le disque (USB/flash) et l'interface veth soient prêts → RouterOS
-    // tente une fois, échoue, puis abandonne → MikHmon reste "stopped" jusqu'à
-    // un redémarrage manuel. On pose un scheduler "startup" qui, 45 s après le
-    // boot puis toutes les 30 s pendant ~3 min, (re)démarre le conteneur tant
-    // qu'il n'est pas lancé — idempotent : démarrer un conteneur déjà lancé est
-    // avalé par le on-error. Remove par nom d'abord (pas de doublon aux
-    // re-runs / à la « Réparation »). Depuis que le scénario 2 (ax lite/ax²)
-    // place le conteneur sur la flash NAND persistante, le conteneur SURVIT au
-    // reboot dans tous les scénarios — ce scheduler garantit juste qu'il est
-    // (re)démarré au boot (mêmes rôle que le mikhmon-watchdog du board de
-    // référence). Ce correctif s'applique aussi aux routeurs DÉJÀ installés dès
-    // leur prochaine passe d'auto-setup / réparation.
+    // Watchdog MikHmon : (re)démarrage au boot ET surveillance périodique du
+    // service HTTP. Deux pannes à couvrir :
+    //   1. Au boot, le start-on-boot du conteneur peut se déclencher AVANT que
+    //      le disque (USB/flash) et la veth soient prêts → conteneur "stopped".
+    //   2. En régime établi, le httpd DANS le conteneur peut mourir alors que le
+    //      conteneur reste "running" (constaté sur un Chateau Pro ax 7.19.1,
+    //      1 Go RAM) : MikHmon devient injoignable sans que RouterOS ne voie
+    //      rien. L'ancien scheduler "MIKHMON_BOOT" ne couvrait que le cas 1, et
+    //      uniquement au boot.
+    // Ce scheduler tourne au démarrage puis toutes les 2 min : il SONDE le httpd
+    // (GET /admin.php?id=login sur la veth — une page qui renvoie 200 ; la
+    // racine "/" fait un 302 que /tool/fetch traite en ERREUR, d'où le chemin
+    // explicite) et ne (re)démarre le conteneur QUE si la sonde échoue —
+    // conteneur arrêté OU httpd mort. Idempotent : chaque action est enveloppée
+    // d'un on-error.
+    // Le (re)démarrage utilise `number=` (SINGULIER) : RouterOS 7.19.x rejette
+    // `/container/start` positionnel/`numbers` (« unknown parameter numbers »),
+    // tandis que les firmwares ≤7.18 l'acceptent positionnel — d'où le repli sur
+    // la forme positionnelle `$mk`. Remove des deux noms d'abord (migration de
+    // l'ancien MIKHMON_BOOT + pas de doublon aux re-runs / « Réparation »).
+    // S'applique aux routeurs DÉJÀ installés dès leur prochaine passe d'auto-
+    // setup / réparation.
     await client.talk(["/system/scheduler/remove", "=numbers=MIKHMON_BOOT"]).catch(() => {});
+    await client.talk(["/system/scheduler/remove", "=numbers=MIKHMON_WATCHDOG"]).catch(() => {});
     await run(
       [
         "/system/scheduler/add",
-        "=name=MIKHMON_BOOT",
+        "=name=MIKHMON_WATCHDOG",
         "=start-time=startup",
-        `=on-event=:delay 45s; :local n 0; :while ($n < 6) do={ :do { /container/start [/container/find where name="${CONTAINER_NAME}"] } on-error={}; :delay 30s; :set n ($n + 1); }`,
+        "=interval=00:02:00",
+        `=on-event=:local mk [/container/find where name="${CONTAINER_NAME}"]; :if ([:len $mk]>0) do={ :do { /tool/fetch url="http://${VETH_ADDRESS.split("/")[0]}/admin.php?id=login" output=user as-value } on-error={ :do { /container/stop number=$mk } on-error={}; :delay 15s; :do { /container/start number=$mk } on-error={ :do { /container/start $mk } on-error={} }; :log warning "MIKHMON_WATCHDOG: MikHmon injoignable, conteneur redemarre" } }`,
         "=policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon",
-        "=comment=Redemarre MikHmon au boot (anti start-on-boot race)",
+        "=comment=Surveille MikHmon (HTTP) et le redemarre s'il ne repond plus",
       ],
-      "MikHmon boot auto-start scheduler",
+      "MikHmon watchdog scheduler (boot + sonde HTTP toutes les 2 min)",
     );
 
     // Pré-configuration AUTOMATIQUE de la session MikHmon : on écrit directement
@@ -899,6 +914,7 @@ export type HotspotStackOptions = {
   // falls back to "HSPT-<first word of hotspotName>" as before, so existing
   // callers that never set this keep their previous behavior.
   identity?: string;
+  mikhmonModel?: MikhmonModel;
   hasUsbStorage: boolean; // ax2 / hAP ax lite have none; some boards take a USB stick
   // True on boards with enough onboard flash (RB4011, etc.) to skip both
   // USB and tmpfs and use a plain "disk1" Files directory instead. Ignored
@@ -923,6 +939,13 @@ export type HotspotStackOptions = {
   // means "create the bundled presets" (matches prior behavior for callers
   // that don't pass this field yet).
   voucherProfiles?: VoucherProfile[];
+  // « Appareils par code » (organizations.devicesPerVoucher) : connexions
+  // simultanées par ticket, posé en `shared-users` sur chaque profil VENDABLE.
+  // Omis/≤1 → 1 (anti-partage, comportement historique). Un profil qui porte
+  // déjà son propre sharedUsers (forfait premium) l'emporte.
+  devicesPerVoucher?: number;
+  // Réglage propre à ce routeur (routers.devicesPerProfile) : passe avant tout.
+  routerDevices?: RouterDevices | null;
   // WiFi network name broadcast on both radios (2.4GHz + 5GHz). Optional —
   // boards with no WiFi radio at all (CCR routers, plain switches) just
   // skip this step instead of failing.
@@ -1006,7 +1029,7 @@ export async function getAutoSetupBillingStatus(routerId: string, supportsContai
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Router not found." };
   }
 
@@ -1104,7 +1127,7 @@ export async function provisionHotspotStack(
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Router not found." };
   }
 
@@ -1178,9 +1201,9 @@ export async function provisionHotspotStack(
     : 0;
 
   // Source du débit quand l'auto-setup n'a PAS été payé d'avance : portefeuille
-  // FCFA en priorité, sinon Safecoins — même règle que payAutoSetupFromBalance
+  // XOF en priorité, sinon Safecoins — même règle que payAutoSetupFromBalance
   // et que l'accès distant. Avant, la simple EXISTENCE d'un compte Safecoin
-  // rendait le portefeuille inaccessible : une org avec de quoi payer en FCFA
+  // rendait le portefeuille inaccessible : une org avec de quoi payer en XOF
   // mais 0 SC était bloquée alors que son solde suffisait.
   let balanceSource: "wallet" | "safecoin" | null = null;
 
@@ -1195,7 +1218,7 @@ export async function provisionHotspotStack(
     });
     if (!balanceSource && safecoinAccount) {
       return {
-        error: `Solde insuffisant : il faut ${billableCents.toLocaleString("fr-FR")} FCFA au portefeuille ou ${(safecoinRequiredScCents / 100).toLocaleString("fr-FR")} SC pour configurer ce routeur supplémentaire (portefeuille : ${walletBalanceCents.toLocaleString("fr-FR")} FCFA, Safecoins : ${(safecoinAccount.balanceScCents / 100).toLocaleString("fr-FR")} SC).`,
+        error: `Solde insuffisant : il faut ${billableCents.toLocaleString("fr-FR")} XOF au portefeuille ou ${(safecoinRequiredScCents / 100).toLocaleString("fr-FR")} SC pour configurer ce routeur supplémentaire (portefeuille : ${walletBalanceCents.toLocaleString("fr-FR")} XOF, Safecoins : ${(safecoinAccount.balanceScCents / 100).toLocaleString("fr-FR")} SC).`,
         paywall: true as const,
         requiredScCents: safecoinRequiredScCents,
         requiredCents: billableCents,
@@ -1204,7 +1227,7 @@ export async function provisionHotspotStack(
     }
     if (!balanceSource) {
       return {
-        error: `Solde du portefeuille insuffisant : il faut ${billableCents.toLocaleString("fr-FR")} FCFA pour configurer ce routeur supplémentaire (solde actuel : ${walletBalanceCents.toLocaleString("fr-FR")} FCFA).`,
+        error: `Solde du portefeuille insuffisant : il faut ${billableCents.toLocaleString("fr-FR")} XOF pour configurer ce routeur supplémentaire (solde actuel : ${walletBalanceCents.toLocaleString("fr-FR")} XOF).`,
         paywall: true as const,
         requiredCents: billableCents,
         walletBalanceCents,
@@ -1384,30 +1407,40 @@ export async function provisionHotspotStack(
         const use5ghz = radio
           ? (radio.bands ?? "").includes("5ghz")
           : (wifi["default-name"] === "wifi1" || wifi.name === "wifi1") && wifiInterfaces.length > 1;
-        await run(
-          [
-            "/interface/wifi/set",
-            `=numbers=${wifi.name}`,
-            `=channel.band=${use5ghz ? "5ghz-ax" : "2ghz-ax"}`,
-            // No explicit channel.frequency: RouterOS auto-selects a valid
-            // channel within whatever band/country is set above. An
-            // earlier version hardcoded "2300-75000" here, which isn't a
-            // valid frequency range for either band (2.4GHz tops out
-            // around 2484 MHz, 5GHz around 5825 MHz) — RouterOS rejected
-            // the whole /interface/wifi/set command because of it, so
-            // band/width/country/ssid/disabled=no silently never applied
-            // either (it's one atomic command), leaving the radio in
-            // whatever state it was already in. That's almost certainly
-            // why WiFi looked dead even though the script reported success.
-            "=channel.skip-dfs-channels=all",
-            `=channel.width=${use5ghz ? "20/40/80mhz" : "20/40mhz"}`,
-            `=configuration.country=${country}`,
-            "=configuration.mode=ap",
-            `=configuration.ssid=${opts.ssid.trim()}`,
-            "=disabled=no",
-          ],
-          `WiFi SSID on ${wifi.name}`,
-        );
+        // Pays réglementaire : d'abord celui de l'org (opts.wifiCountry), repli
+        // « United States » si RouterOS refuse le nom. Le /interface/wifi/set
+        // est ATOMIQUE — un pays inconnu ferait échouer bande/largeur/ssid/
+        // disabled=no en silence (radio morte), donc on réessaie avec le défaut
+        // permissif plutôt que de laisser la radio inactive.
+        const countryCandidates =
+          country === "United States" ? ["United States"] : [country, "United States"];
+        for (const candidate of countryCandidates) {
+          const res = await run(
+            [
+              "/interface/wifi/set",
+              `=numbers=${wifi.name}`,
+              `=channel.band=${use5ghz ? "5ghz-ax" : "2ghz-ax"}`,
+              // No explicit channel.frequency: RouterOS auto-selects a valid
+              // channel within whatever band/country is set above. An
+              // earlier version hardcoded "2300-75000" here, which isn't a
+              // valid frequency range for either band (2.4GHz tops out
+              // around 2484 MHz, 5GHz around 5825 MHz) — RouterOS rejected
+              // the whole /interface/wifi/set command because of it, so
+              // band/width/country/ssid/disabled=no silently never applied
+              // either (it's one atomic command), leaving the radio in
+              // whatever state it was already in. That's almost certainly
+              // why WiFi looked dead even though the script reported success.
+              "=channel.skip-dfs-channels=all",
+              `=channel.width=${use5ghz ? "20/40/80mhz" : "20/40mhz"}`,
+              `=configuration.country=${candidate}`,
+              "=configuration.mode=ap",
+              `=configuration.ssid=${opts.ssid.trim()}`,
+              "=disabled=no",
+            ],
+            `WiFi SSID on ${wifi.name}${candidate === country ? "" : ` (repli ${candidate})`}`,
+          );
+          if (res.ok) break;
+        }
       }
 
       /* PILOTE HÉRITÉ — RB951, hEX, wAP, hAP ac…
@@ -1727,12 +1760,13 @@ export async function provisionHotspotStack(
       `=html-directory-override=${htmlDirectory}`,
       "=http-cookie-lifetime=52w1d",
       "=install-hotspot-queue=yes",
-      // Login par code (http-chap/http-pap) + cookie navigateur et MAC cookie.
-      // `mac-cookie` ne donne pas accès avec la seule MAC : il mémorise les
-      // identifiants après un premier login valide, afin que l'appareil se
-      // reconnecte automatiquement pendant la durée de son ticket. On n'ajoute
-      // volontairement PAS `mac`, qui authentifierait une MAC sans ticket.
-      "=login-by=cookie,http-chap,http-pap,mac-cookie",
+      // Toutes les méthodes de login SAUF https et trial : login par code
+      // (http-chap/http-pap), cookie navigateur, mac-cookie ET mac. `mac` aligne
+      // le profil sur le routeur de référence (RUE-NICOLAS) et permet l'auto-
+      // login par MAC du roaming. Il n'authentifie une MAC sans ticket que s'il
+      // existe un utilisateur hotspot nommé par cette MAC (posé par le roaming) ;
+      // sans un tel utilisateur, un client inconnu voit quand même le portail.
+      "=login-by=mac,cookie,http-chap,http-pap,mac-cookie",
     ];
     if (matchingProfile?.[".id"]) {
       await run(
@@ -2147,6 +2181,7 @@ export async function provisionHotspotStack(
     await step("mikhmon");
     const containerSetup = await provisionDockerStack(client, log, run, {
       supportsContainers: opts.supportsContainers,
+      mikhmonModel: opts.mikhmonModel,
       hasUsbStorage: opts.hasUsbStorage,
       hasLargeOnboardStorage: opts.hasLargeOnboardStorage,
       hasEmmcStorage: opts.hasEmmcStorage,
@@ -2325,6 +2360,21 @@ export async function provisionHotspotStack(
         // sinon la valeur vide efface une ancienne limite et rétablit le
         // débit du lien, comme la création initiale sans rate-limit.
         `=rate-limit=${profile.rateLimit ?? ""}`,
+        // « Appareils par code » : écrit À CHAQUE FOIS (comme rate-limit) pour
+        // que re-lancer l'auto-setup aligne les profils existants sur la valeur
+        // de l'org, à la hausse comme à la baisse. Profil illimité
+        // (admin/technicien) ou valeur du profil lui-même → prioritaires.
+        `=shared-users=${
+          profile.unlimited
+            ? 1
+            : clampDevicesPerVoucher(
+                devicesForProfile(
+                  opts.routerDevices,
+                  profile.name,
+                  profile.sharedUsers ?? opts.devicesPerVoucher ?? 1,
+                ),
+              )
+        }`,
       ];
       const existingId = existingVoucherProfilesByName.get(profile.name);
       await run(
@@ -2499,15 +2549,30 @@ export async function provisionHotspotStack(
     // never actually received any files. The FTP *server* is disabled
     // outright below instead, closing the door this was originally meant
     // to close without breaking /tool fetch.
-    await client.talk(["/user/group/remove", "=numbers=safelinkhub-group"]).catch(() => {});
-    await run(
-      [
-        "/user/group/add",
-        "=name=safelinkhub-group",
-        "=policy=read,write,test,sensitive,api,ssh,ftp,!local,!telnet,!reboot,!policy,!winbox,!password,!web,!sniff,!romon,!rest-api",
-      ],
-      "SafeLinkHub API user group",
-    );
+    // Idempotent : on MET À JOUR le groupe s'il existe déjà, sinon on le crée.
+    // L'ancienne approche (remove puis add) échouait en « group with the same
+    // name already exists » : `/user group remove =numbers=<nom>` ne résout pas
+    // un groupe par son NOM (numbers attend un .id), donc le remove ne faisait
+    // rien et l'add retombait sur le groupe existant. On lit son .id et on /set
+    // la policy — ce qui réapplique le bon jeu de droits dans tous les cas.
+    const apiGroupPolicy =
+      "read,write,test,sensitive,api,ssh,ftp,!local,!telnet,!reboot,!policy,!winbox,!password,!web,!sniff,!romon,!rest-api";
+    const existingApiGroup = (
+      await client
+        .talk(["/user/group/print", "?name=safelinkhub-group"])
+        .catch(() => [] as Record<string, string>[])
+    )[0];
+    if (existingApiGroup?.[".id"]) {
+      await run(
+        ["/user/group/set", `=numbers=${existingApiGroup[".id"]}`, `=policy=${apiGroupPolicy}`],
+        "SafeLinkHub API user group",
+      );
+    } else {
+      await run(
+        ["/user/group/add", "=name=safelinkhub-group", `=policy=${apiGroupPolicy}`],
+        "SafeLinkHub API user group",
+      );
+    }
 
     // Manual backup helper: exports the full config plus hotspot/NAT/filter
     // sections separately, timestamped, for whenever an admin wants a
@@ -2605,7 +2670,7 @@ export async function provisionHotspotStack(
           );
         } else {
           log.push(
-            `OK: ${billableCents.toLocaleString("fr-FR")} FCFA débités du portefeuille pour cette configuration.`,
+            `OK: ${billableCents.toLocaleString("fr-FR")} XOF débités du portefeuille pour cette configuration.`,
           );
         }
       }
@@ -2648,12 +2713,12 @@ export async function provisionHotspotStack(
  * router unless the admin explicitly re-runs the full wizard.
  */
 export async function reinstallMikhmonContainer(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!router || (router.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!router || (await denyRouterForSession(router, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -2700,6 +2765,7 @@ export async function reinstallMikhmonContainer(routerId: string) {
       };
       const installed = await provisionDockerStack(client, log, run, {
         supportsContainers: true,
+        mikhmonModel: mikhmonModel((router.lastAutoSetupConfig as HotspotStackOptions | null)?.mikhmonModel).id,
         hasUsbStorage: false, // redétecté en direct sur l'appareil
       });
       if (installed.status === "failed") {
@@ -2728,6 +2794,7 @@ export async function reinstallMikhmonContainer(routerId: string) {
             `Disques vus : ${inventory}. ${hint}`,
         };
       }
+      await db.update(routers).set({ mikhmonSessionAt: SESSION_A_REPOSER }).where(eq(routers.id, routerId));
       return {
         success: true,
         summary:
@@ -2738,6 +2805,8 @@ export async function reinstallMikhmonContainer(routerId: string) {
     }
 
     if (result.status === "failed") return { error: result.message };
+    // Un conteneur neuf n'a plus de session : reposée dès qu'il tourne.
+    await db.update(routers).set({ mikhmonSessionAt: SESSION_A_REPOSER }).where(eq(routers.id, routerId));
     return { success: true, summary: result.message };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Le routeur a refusé l'opération." };

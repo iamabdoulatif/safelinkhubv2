@@ -109,6 +109,33 @@ test("public contact and testimonial submissions enforce IP rate limits", async 
   assert.match(limiter, /publicSubmissionAttempts/);
 });
 
+test("global responses include baseline browser security headers", async () => {
+  const config = await readFile(new URL("../next.config.ts", import.meta.url), "utf8");
+
+  assert.match(config, /Strict-Transport-Security/);
+  assert.match(config, /Content-Security-Policy/);
+  assert.match(config, /X-Frame-Options/);
+  assert.match(config, /X-Content-Type-Options/);
+});
+
+test("public portal actions apply abuse limits before costly work", async () => {
+  const limiter = await readFile(new URL("../src/lib/public-rate-limit.ts", import.meta.url), "utf8");
+  const routes = await Promise.all([
+    "initiate",
+    "pay",
+    "otp/send",
+    "ticket-sms",
+    "rebuy",
+    "wave-prepare",
+    "lane",
+  ].map((route) => readFile(new URL(`../src/app/api/portal/[slug]/${route}/route.ts`, import.meta.url), "utf8")));
+
+  assert.match(limiter, /portal_order/);
+  assert.match(limiter, /portal_payment/);
+  assert.match(limiter, /portal_sms/);
+  for (const source of routes) assert.match(source, /enforcePublicSubmissionRateLimit/);
+});
+
 test("Next build does not depend on fetching Google Fonts at build time", async () => {
   const layout = await readFile(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
   const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
@@ -132,4 +159,53 @@ test("public testimonials fall back safely when DATABASE_URL is absent during lo
   const source = await readFile(new URL("../src/lib/testimonials/queries.ts", import.meta.url), "utf8");
 
   assert.match(source, /if \(!process\.env\.DATABASE_URL\) return \[\]/);
+});
+
+/** Corps d'une fonction exportée (jusqu'à l'export suivant). */
+async function actionBody(path, name) {
+  const source = await readFile(new URL(`../src/lib/${path}`, import.meta.url), "utf8");
+  const start = source.indexOf(`export async function ${name}(`);
+  assert.ok(start >= 0, `${name} introuvable dans ${path}`);
+  const end = source.indexOf("\nexport ", start + 1);
+  return source.slice(start, end === -1 ? undefined : end);
+}
+
+test("un client ne peut pas créditer son propre solde sans payer", async () => {
+  for (const [path, name] of [
+    ["wallet/actions.ts", "addWalletFunds"],
+    ["wallet/actions.ts", "updateWalletTransaction"],
+    ["safecoin/actions.ts", "addSafecoinFundsManually"],
+    ["safecoin/actions.ts", "updateSafecoinEntry"],
+  ]) {
+    const body = await actionBody(path, name);
+    const guard = body.indexOf("if (!isSuperAdmin(session.role))");
+    assert.ok(guard > 0, `${name} doit être réservée au superadmin`);
+    assert.ok(guard < body.indexOf("getDb()") || !body.includes("getDb()"), `${name} : la garde précède l'écriture`);
+  }
+});
+
+test("les actions destructrices exigent la capacité, pas seulement une session", async () => {
+  for (const [path, name, capability] of [
+    ["organizations/actions.ts", "deleteOrganization", "members"],
+    ["agents/actions.ts", "createAgent", "members"],
+    ["mikrotik/actions.ts", "deleteRouter", "routers"],
+    ["mikrotik/actions.ts", "resetRouterConfiguration", "routers"],
+    ["mikrotik/actions.ts", "getMikhmonAdminCredentials", "routers"],
+    ["mikrotik/backup-actions.ts", "deleteBackup", "routers"],
+    ["sms/actions.ts", "saveSmsGateway", "settings"],
+  ]) {
+    assert.match(await actionBody(path, name), new RegExp(`requireCapability\\("${capability}"\\)`), name);
+  }
+});
+
+test("changer de mot de passe ou poser la MFA déconnecte les autres appareils", async () => {
+  for (const name of ["resetPassword", "changePassword", "confirmMfaEnrollment"]) {
+    assert.match(await actionBody("auth/actions.ts", name), /sessionsValidFrom: new Date\(\)/, name);
+  }
+  // Les e-mails envoyables sans être connecté sont limités par IP et par compte.
+  for (const name of ["requestPasswordReset", "resendActivation"]) {
+    const body = await actionBody("auth/actions.ts", name);
+    assert.match(body, /enforcePublicSubmissionRateLimit\("auth_email"\)/, name);
+    assert.match(body, /canResendEmail\(/, name);
+  }
 });

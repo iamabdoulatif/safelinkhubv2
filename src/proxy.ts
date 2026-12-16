@@ -13,16 +13,12 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (
-    (pathname === "/auth/login" || pathname === "/auth/register") &&
-    hasSession
-  ) {
-    return NextResponse.redirect(new URL("/admin", request.url));
-  }
-
+  // Pas de renvoi /auth/login → /admin ici : le cookie peut porter une session
+  // révoquée, /admin la refuserait et renverrait à la connexion, en boucle. Les
+  // pages de connexion et d'inscription vérifient elles-mêmes la vraie session.
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/auth/login", "/auth/register"],
+  matcher: ["/admin/:path*"],
 };

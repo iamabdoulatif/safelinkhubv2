@@ -73,7 +73,7 @@ export type AutoSetupPrices = Pick<
 >;
 
 /**
- * Tarif applicable en FCFA : la capacité container donne le socle, l'option
+ * Tarif applicable en XOF : la capacité container donne le socle, l'option
  * dual WAN s'y ajoute. UN SEUL montant, donc un seul paiement pour toute
  * l'installation — et c'est ce montant, enregistré sur l'autorisation, qui
  * prouve ensuite que l'option a bien été payée (voir dualWanPaidFor).
@@ -104,7 +104,7 @@ export function dualWanPaidFor(
 }
 
 export function formatFcfa(amount: number): string {
-  return `${amount.toLocaleString("fr-FR")} FCFA`;
+  return `${amount.toLocaleString("fr-FR")} XOF`;
 }
 
 export function mikrotikKindLabel(supportsContainers: boolean): string {

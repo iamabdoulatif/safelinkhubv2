@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { expenses } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
+import { requireCapability } from "@/lib/auth/session";
 
 export async function createExpense(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Not authenticated." };
 
   const category = String(formData.get("category") ?? "").trim();
@@ -42,7 +42,7 @@ export async function createExpense(_prevState: unknown, formData: FormData) {
 }
 
 export async function deleteExpense(expenseId: string) {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return;
 
   const db = getDb();

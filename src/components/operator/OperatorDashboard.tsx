@@ -138,9 +138,13 @@ function SectionHeading({ title, action, icon }: { title: string; action: string
 
 function NavItem({ label, active, children }: { label: string; active?: boolean; children: React.ReactNode }) {
   return (
-    <a href="#" className={`flex flex-col items-center gap-1 text-[9px] ${active ? "text-[#1f9d72]" : "text-[#9ca9a3]"}`}>
+    <button
+      type="button"
+      aria-current={active ? "page" : undefined}
+      className={`flex flex-col items-center gap-1 text-[9px] ${active ? "text-[#1f9d72]" : "text-[#9ca9a3]"}`}
+    >
       {children}
       <span>{label}</span>
-    </a>
+    </button>
   );
 }

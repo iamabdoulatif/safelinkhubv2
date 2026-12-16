@@ -1,6 +1,6 @@
 "use server";
 
-import { getSession } from "@/lib/auth/session";
+import { getSession, requireCapability } from "@/lib/auth/session";
 import { runOnRelay } from "./relay";
 import {
   MNDP_CONFIG_DIR as CONFIG_DIR,
@@ -145,7 +145,7 @@ WantedBy=multi-user.target
  * already runs (no extra runtime install needed, unlike Node.js).
  */
 export async function deployMndpRelay() {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   try {

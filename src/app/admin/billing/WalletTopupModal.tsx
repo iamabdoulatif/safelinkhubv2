@@ -10,8 +10,9 @@ import {
 } from "@/lib/wallet/payment-options";
 import { countryFlag } from "@/lib/intl/countries";
 import { RESELLER_PACK_FCFA, RESELLER_QUOTA, RESELLER_SETUP_FEE_CENTS } from "@/lib/billing/reseller";
+import { useDismiss } from "@/components/ui/useDismiss";
 
-const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n)} FCFA`;
+const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n)} XOF`;
 
 type TopupMode = "online" | "manual";
 
@@ -22,11 +23,14 @@ type TopupMode = "online" | "manual";
  * recharge, à montant fixe. */
 export default function WalletTopupModal({
   geniusPayEnabled,
+  canAdjust,
   defaultCountry,
   purpose = "topup",
   trigger,
 }: {
   geniusPayEnabled: boolean;
+  /** Dépôt manuel : réservé au superadmin, l'action serveur le refuse aux autres. */
+  canAdjust: boolean;
   defaultCountry: string;
   purpose?: "topup" | "reseller_pack";
   trigger?: React.ReactNode;
@@ -58,6 +62,7 @@ export default function WalletTopupModal({
     if (!onlinePending && !manualPending) setOpen(false);
   }
 
+  useDismiss(open, close);
   return (
     <>
       <button onClick={() => setOpen(true)} className="contents">
@@ -69,7 +74,7 @@ export default function WalletTopupModal({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-xl bg-paper p-5 shadow-modal sm:p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -82,7 +87,7 @@ export default function WalletTopupModal({
               </button>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-2 rounded-lg bg-clay p-1" role="tablist" aria-label="Mode de recharge">
+            {canAdjust && <div className="mt-5 grid grid-cols-2 gap-2 rounded-lg bg-clay p-1" role="tablist" aria-label="Mode de recharge">
               <button
                 type="button"
                 role="tab"
@@ -102,12 +107,12 @@ export default function WalletTopupModal({
               >
                 Dépôt manuel
               </button>
-            </div>
+            </div>}
 
             {!geniusPayEnabled && (
               <div className="mt-4 flex items-start gap-2 rounded-lg border border-warn bg-warn-soft px-3 py-2.5 text-xs text-warn">
                 <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <p>Le paiement en ligne n&apos;est pas encore configuré. Utilisez le dépôt manuel après confirmation avec SafeLinkHub.</p>
+                <p>Le paiement en ligne n&apos;est pas encore configuré. Contactez SafeLinkHub pour créditer votre portefeuille.</p>
               </div>
             )}
 
@@ -139,9 +144,9 @@ export default function WalletTopupModal({
                   </div>
                 ) : (
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-ink">Montant à ajouter (FCFA)</label>
+                    <label className="mb-1 block text-sm font-medium text-ink">Montant à ajouter (XOF)</label>
                     <input name="amount" type="number" min={200} max={5000000} step={100} required placeholder="15000" className="field w-full" />
-                    <p className="mt-1 text-xs text-ink-soft">Minimum 200 FCFA · maximum 5 000 000 FCFA</p>
+                    <p className="mt-1 text-xs text-ink-soft">Minimum 200 XOF · maximum 5 000 000 XOF</p>
                   </div>
                 )}
 
@@ -204,14 +209,14 @@ export default function WalletTopupModal({
                   {onlinePending ? "Ouverture du paiement…" : "Continuer vers Genius Pay"}
                 </button>
               </form>
-            ) : (
+            ) : canAdjust ? (
               <form action={manualAction} className="mt-5 space-y-4">
                 <div className="flex items-start gap-2 rounded-lg border border-line-soft bg-clay px-3 py-2.5 text-xs leading-5 text-ink-soft">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-ok" aria-hidden="true" />
                   Le dépôt manuel est réservé aux montants déjà confirmés avec l&apos;équipe SafeLinkHub (virement, mobile money ou autre accord).
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-ink">Montant confirmé (FCFA)</label>
+                  <label className="mb-1 block text-sm font-medium text-ink">Montant confirmé (XOF)</label>
                   <input name="amount" type="number" min={1} required placeholder="5000" className="field w-full" />
                 </div>
                 <div>
@@ -223,7 +228,7 @@ export default function WalletTopupModal({
                   {manualPending ? "Enregistrement…" : "Enregistrer le dépôt confirmé"}
                 </button>
               </form>
-            )}
+            ) : null}
 
             <div className="mt-5 border-t border-line-soft pt-4">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-soft">Passerelles</p>

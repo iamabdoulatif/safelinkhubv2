@@ -31,7 +31,7 @@ export default function AdminTopbar({
   );
 
   return (
-    <header className="hidden h-14 shrink-0 items-center justify-between gap-6 border-b border-line bg-paper px-8 lg:flex">
+    <header className="sticky top-0 z-20 hidden h-14 shrink-0 items-center justify-between gap-6 border-b border-line bg-paper px-8 lg:flex">
       <nav aria-label={nav.breadcrumb} className="min-w-0">
         <ol className="flex min-w-0 items-center gap-2 text-[13px] text-ink-soft">
           <li className="min-w-0 truncate">

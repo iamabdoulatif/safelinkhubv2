@@ -22,11 +22,11 @@ const posts = [
 
 ## Le modèle économique en bref
 
-Le principe est simple : vous partagez une connexion fibre ou 4G de qualité via un routeur MikroTik équipé d'un portail captif. Chaque client achète un voucher — un code à usage unique — qui lui ouvre l'accès pour une durée et un débit définis. Avec un forfait fibre à 30 000 FCFA par mois et une cinquantaine de clients réguliers, le point d'équilibre est atteint dès les premières semaines.
+Le principe est simple : vous partagez une connexion fibre ou 4G de qualité via un routeur MikroTik équipé d'un portail captif. Chaque client achète un voucher — un code à usage unique — qui lui ouvre l'accès pour une durée et un débit définis. Avec un forfait fibre à 30 000 XOF par mois et une cinquantaine de clients réguliers, le point d'équilibre est atteint dès les premières semaines.
 
 ## Fixer les bons tarifs
 
-La règle d'or : des tickets d'entrée très accessibles. Un forfait « 1 heure » à 100 FCFA attire les curieux, le forfait « 24 heures » à 500 FCFA devient vite le best-seller, et un forfait hebdomadaire fidélise les habitués. Évitez de multiplier les options : trois à cinq forfaits bien choisis convertissent mieux qu'une grille de quinze lignes.
+La règle d'or : des tickets d'entrée très accessibles. Un forfait « 1 heure » à 100 XOF attire les curieux, le forfait « 24 heures » à 500 XOF devient vite le best-seller, et un forfait hebdomadaire fidélise les habitués. Évitez de multiplier les options : trois à cinq forfaits bien choisis convertissent mieux qu'une grille de quinze lignes.
 
 ## Le paiement mobile money change tout
 

@@ -1,7 +1,7 @@
 -- Marqueur d'intention sur un dépôt portefeuille.
 --
--- Nécessaire pour distinguer les 40 000 FCFA du pack revendeur d'une recharge
--- ordinaire du même montant : sans lui, un client qui recharge 40 000 FCFA
+-- Nécessaire pour distinguer les 40 000 XOF du pack revendeur d'une recharge
+-- ordinaire du même montant : sans lui, un client qui recharge 40 000 XOF
 -- deviendrait revendeur par accident.
 --
 -- À passer AVANT le déploiement. Idempotent, additif.

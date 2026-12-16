@@ -1,4 +1,4 @@
-/** Bouton d'action d'une carte de solde. Les deux portefeuilles (FCFA et
+/** Bouton d'action d'une carte de solde. Les deux portefeuilles (XOF et
  *  Safecoin) vivent dans des fichiers différents : sans constante partagée,
  *  leurs boutons divergeaient à la première retouche — et deux boutons qui
  *  font la même chose doivent se ressembler. */

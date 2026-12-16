@@ -220,7 +220,7 @@ export async function approveRemoteAccessPaymentByReference(
 
 /**
  * Crée une autorisation DÉJÀ APPROUVÉE — utilisée par le paiement « depuis le
- * solde » (portefeuille FCFA ou Safecoins), débité côté serveur. `paymentMethod`
+ * solde » (portefeuille XOF ou Safecoins), débité côté serveur. `paymentMethod`
  * = "wallet" | "safecoin" (colonne texte libre, comme "geniuspay").
  */
 export async function createApprovedRemoteAccessAuthorization(input: {

@@ -78,7 +78,7 @@ export async function reconcilePortalOrders(): Promise<PortalReconcileResult> {
       if (payment.status === "failed") {
         await db
           .update(portalOrders)
-          .set({ status: "failed", failureReason: "Paiement échoué ou annulé." })
+          .set({ status: "failed", failureReason: payment.failureReason || "Paiement échoué ou annulé." })
           .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "pending")));
         result.paymentsFailed += 1;
         continue;

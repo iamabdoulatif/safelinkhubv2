@@ -8,7 +8,7 @@ import { sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { completeSafecoinTopupByReference } from "./topup-confirmation";
 import { safecoinLedger, safecoinSettings } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import {
   createPlatformV3Payment,
   getPlatformV3PaymentStatus,
@@ -51,7 +51,7 @@ function paymentOrigin(host: string | null, proto: string | null) {
 export async function startSafecoinTopupPayment(_prevState: unknown, formData: FormData): Promise<
   { paymentUrl: string; pendingAmountScCents: number; status: "pending" } | { error: string }
 > {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
   if (!isGeniusPayCheckoutEnabled()) {
     return { error: "Le paiement Safecoin en ligne n'est pas encore activé." };
@@ -67,8 +67,8 @@ export async function startSafecoinTopupPayment(_prevState: unknown, formData: F
   }
   if (!isWalletPaymentMethod(paymentMethod)) return { error: "Moyen de paiement invalide." };
   if (!isWalletEligibleCountry(countryIso2)) return { error: "Pays non éligible pour ce paiement." };
-  // Minimum GeniusPay v3 = 200 FCFA (l'API rejette 422 en dessous).
-  if (amountFcfa < 200) return { error: "Le montant minimum est de 200 FCFA." };
+  // Minimum GeniusPay v3 = 200 XOF (l'API rejette 422 en dessous).
+  if (amountFcfa < 200) return { error: "Le montant minimum est de 200 XOF." };
   // Numéro requis pour Orange/MTN (PawaPay).
   const phone = toIntlPhone(String(formData.get("phone") ?? ""), countryIso2);
   if (MOBILE_MONEY_METHODS.has(paymentMethod) && phone.replace(/[^0-9]/g, "").length < 8) {
@@ -105,7 +105,7 @@ export async function startSafecoinTopupPayment(_prevState: unknown, formData: F
 
   const payment = await createPlatformV3Payment({
     amountFcfa,
-    description: `Recharge Safecoin — ${amountFcfa.toLocaleString("fr-FR")} FCFA`,
+    description: `Recharge Safecoin — ${amountFcfa.toLocaleString("fr-FR")} XOF`,
     customer: {
       name: session.name,
       email: session.email,
@@ -142,6 +142,9 @@ export async function startSafecoinTopupPayment(_prevState: unknown, formData: F
 export async function addSafecoinFundsManually(_prevState: unknown, formData: FormData) {
   const session = await getSession();
   if (!session) return { error: "Non authentifié." };
+  if (!isSuperAdmin(session.role)) {
+    return { error: "Réservé à l'équipe SafeLinkHub." };
+  }
   let amountFcfa: number;
   try {
     amountFcfa = parseSafecoinTopupAmount(String(formData.get("amount") ?? ""));
@@ -232,7 +235,7 @@ async function recomputeSafecoinBalance(orgId: string) {
  * confirmées (recharges/débits) sont protégées pour ne pas fausser le solde.
  */
 export async function deleteSafecoinEntry(_prevState: unknown, formData: FormData) {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return { error: "Écriture manquante." };
@@ -256,7 +259,7 @@ export async function deleteSafecoinEntry(_prevState: unknown, formData: FormDat
 
 /** Nettoie en lot toutes les écritures en attente/échouées de l'org. */
 export async function cleanupSafecoinEntries() {
-  const session = await getSession();
+  const session = await requireCapability("billing");
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
   const rows = await db
@@ -280,6 +283,9 @@ export async function cleanupSafecoinEntries() {
 export async function updateSafecoinEntry(_prevState: unknown, formData: FormData) {
   const session = await getSession();
   if (!session) return { error: "Non authentifié." };
+  if (!isSuperAdmin(session.role)) {
+    return { error: "Réservé à l'équipe SafeLinkHub." };
+  }
   const id = String(formData.get("id") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
   const amountSc = Number(formData.get("amountSc") ?? NaN); // en SC (peut être négatif)

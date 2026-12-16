@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LangPillLinks } from "@/components/LangPill";
 import Link from "next/link";
 import { LayoutDashboard, Menu, Search, X } from "lucide-react";
 import ServicesMenu from "./ServicesMenu";
@@ -10,7 +11,6 @@ import { usePathname } from "next/navigation";
 import type { Dictionary } from "@/lib/i18n/fr";
 import {
   type Locale,
-  LOCALES,
   localeHref,
   switchLocalePath,
 } from "@/lib/i18n/config";
@@ -58,7 +58,6 @@ export default function LandingNav({
 }) {
   const links = navLinks(nav);
   const pathname = usePathname();
-  const autre = LOCALES.find((l) => l !== locale) ?? locale;
   const [open, setOpen] = useState(false);
   // Le cookie de session est httpOnly : on interroge /api/session côté
   // client plutôt que de lire cookies() dans les pages, ce qui rendrait
@@ -114,17 +113,20 @@ export default function LandingNav({
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-paper">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-        <Link href={localeHref("/", locale)} aria-label={nav.home}>
+        <Link href={localeHref("/", locale)} aria-label={nav.home} className="xl:mr-10">
           <Logo />
         </Link>
 
         {/* lg (1024) et non md (768) : à 768 px la barre complète réclamait
             1055 px — les liens chevauchaient le logo, « Connexion » et « English »
             sortaient de l'écran, et TOUTE la page défilait latéralement sur iPad
-            portrait. Mesuré à 1024 px avec les seules entrées gardées ici : 884 px. */}
+            portrait. Mesuré à 1024 px avec les seules entrées gardées ici : 884 px.
+            Les 40 px après le logo (xl) sont pris sur l'écart entre les liens
+            (28 → 20 px) : visiteur non connecté, la barre est pleine dès 1280 px,
+            et à 1024 px il ne reste même pas ces 40 px. */}
         <nav
           aria-label={nav.mainNav}
-          className="hidden min-w-0 items-center gap-5 text-sm font-semibold text-ink lg:flex xl:gap-7"
+          className="hidden min-w-0 items-center gap-5 text-sm font-semibold text-ink lg:flex"
         >
           <ServicesMenu menu={nav.servicesMenu} locale={locale} />
           {links.map((l) =>
@@ -157,9 +159,12 @@ export default function LandingNav({
             <Search aria-hidden="true" className="h-4 w-4" />
           </Link>
           {authenticated ? (
-            <Link href="/admin" className="inline-flex items-center justify-center gap-2 slate-btn slate-btn-dark px-4 py-2 text-sm">
-              <LayoutDashboard className="h-4 w-4" />
-              {nav.dashboard}
+            /* Sous 400 px, le libellé ne tient pas à côté du logo et du menu :
+               la page entière défilait de 86 px en largeur. L'icône reste, le
+               nom passe aux lecteurs d'écran. */
+            <Link href="/admin" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 slate-btn slate-btn-dark px-3 py-2 text-sm min-[400px]:px-4">
+              <LayoutDashboard aria-hidden="true" className="h-4 w-4" />
+              <span className="sr-only min-[400px]:not-sr-only">{nav.dashboard}</span>
             </Link>
           ) : (
             <>
@@ -171,18 +176,18 @@ export default function LandingNav({
               </Link>
             </>
           )}
-          {/* Un LIEN, pas un bouton : la bascule doit fonctionner sans
-              JavaScript, s'ouvrir dans un nouvel onglet et rester partageable.
-              switchLocalePath renvoie l'ÉQUIVALENT de la page courante — depuis
-              /contact on veut /en/contact, pas l'accueil. */}
-          <Link
-            href={switchLocalePath(pathname, autre)}
-            hrefLang={autre}
-            aria-label={nav.switchLabel}
-            className="hidden min-h-11 items-center justify-center gap-1.5 rounded-full border border-line px-3 text-xs font-semibold text-ink-soft hover:bg-clay hover:text-ink xl:inline-flex"
-          >
-            {nav.switchTo}
-          </Link>
+          {/* Des LIENS : la bascule marche sans JavaScript et renvoie
+              l'ÉQUIVALENT de la page courante (/contact → /en/contact).
+              `max-sm:hidden` et non `hidden sm:inline-flex` : le `inline-flex`
+              de la pastille l'emportait sur `hidden`, et ses 122 px
+              poussaient le bouton menu hors de l'écran sous 640 px. Le menu
+              mobile reprend la bascule. */}
+          <LangPillLinks
+            locale={locale}
+            label={nav.switchLabel}
+            hrefFor={(to) => switchLocalePath(pathname, to)}
+            className="max-sm:hidden"
+          />
 
           <button
             type="button"
@@ -198,7 +203,12 @@ export default function LandingNav({
       </div>
 
       {open && (
-        <nav id="mobile-menu" aria-label={nav.mobileNav} className="max-h-[calc(100dvh-4.5rem)] overflow-y-auto border-t border-line bg-paper lg:hidden">
+        <nav
+          id="mobile-menu"
+          aria-label={nav.mobileNav}
+          className="max-h-[calc(100dvh-4.5rem)] overflow-y-auto border-t border-line bg-paper lg:hidden"
+          style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
+        >
           <ul role="list" className="divide-y divide-line-soft">
             {/* Sur mobile il n'y a pas de survol : les services sont dépliés
                 d'emblée plutôt que cachés derrière un geste impossible. Le
@@ -247,15 +257,13 @@ export default function LandingNav({
                 {nav.search}
               </Link>
             </li>
-            <li>
-              <Link
-                href={switchLocalePath(pathname, autre)}
-                hrefLang={autre}
-                onClick={() => setOpen(false)}
-                className={mobileLinkClass}
-              >
-                {nav.switchTo}
-              </Link>
+            <li className="px-6 py-3 sm:hidden">
+              <LangPillLinks
+                locale={locale}
+                label={nav.switchLabel}
+                hrefFor={(to) => switchLocalePath(pathname, to)}
+                onNavigate={() => setOpen(false)}
+              />
             </li>
             <li>
               <Link

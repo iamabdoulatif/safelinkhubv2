@@ -1,5 +1,9 @@
+import { cache } from "react";
+import { eq } from "drizzle-orm";
 import { SignJWT, jwtVerify } from "jose";
-import { can, type Capability } from "./roles";
+import { getDb } from "@/lib/db";
+import { users } from "@/lib/db/schema";
+import { can, isMemberRole, type Capability } from "./roles";
 import { cookies, headers } from "next/headers";
 
 const COOKIE_NAME = "safelinkhub_session";
@@ -67,7 +71,49 @@ export async function getSession(): Promise<SessionPayload | null> {
   // les mêmes droits partout.
   const token = cookieStore.get(COOKIE_NAME)?.value ?? (await bearerToken());
   if (!token) return null;
-  return verifySessionToken(token);
+  const read = await readSessionToken(token);
+  if (!read) return null;
+
+  /* Un jeton signé reste valable 7 jours : seul, il survivrait au changement
+     de mot de passe, au retrait d'un membre et à la perte d'un rôle. Le compte
+     est donc relu à chaque requête, et c'est LUI qui dit l'organisation et le
+     rôle — jamais le jeton. */
+  const account = await loadAccount(read.session.userId);
+  if (!account || isSessionRevoked(read.issuedAt, account.sessionsValidFrom)) return null;
+  // Les revendeurs (role « agent ») n'ont pas accès à l'espace client.
+  if (!isMemberRole(account.role)) return null;
+  return {
+    userId: read.session.userId,
+    orgId: account.orgId,
+    email: account.email,
+    name: account.name,
+    role: account.role,
+  };
+}
+
+/** Une seule lecture par rendu, quel que soit le nombre d'appels à getSession. */
+const loadAccount = cache(async (userId: string) => {
+  const [row] = await getDb()
+    .select({
+      orgId: users.orgId,
+      email: users.email,
+      name: users.name,
+      role: users.role,
+      sessionsValidFrom: users.sessionsValidFrom,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return row ?? null;
+});
+
+/**
+ * Jeton émis AVANT la coupure (mot de passe changé, double authentification
+ * activée) ? `iat` est en secondes pleines : on compare à la seconde, sinon la
+ * session rouverte juste après la coupure se révoquerait elle-même.
+ */
+export function isSessionRevoked(issuedAt: number, validFrom: Date | null): boolean {
+  return validFrom !== null && issuedAt < Math.floor(validFrom.getTime() / 1000);
 }
 
 async function bearerToken(): Promise<string | null> {
@@ -84,15 +130,27 @@ async function bearerToken(): Promise<string | null> {
  * émis), et ne passe plus ici.
  */
 export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
+  return (await readSessionToken(token))?.session ?? null;
+}
+
+async function readSessionToken(
+  token: string,
+): Promise<{ session: SessionPayload; issuedAt: number } | null> {
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
     if (payload.aud === MFA_AUDIENCE || "callback" in payload) return null;
+    // D'autres jetons sont signés avec la même clé (aperçus de portail…) : sans
+    // identifiant de compte, ce n'est pas une session.
+    if (typeof payload.userId !== "string") return null;
     return {
-      userId: String(payload.userId),
-      orgId: String(payload.orgId),
-      email: String(payload.email),
-      name: String(payload.name),
-      role: String(payload.role),
+      session: {
+        userId: payload.userId,
+        orgId: String(payload.orgId),
+        email: String(payload.email),
+        name: String(payload.name),
+        role: String(payload.role),
+      },
+      issuedAt: payload.iat ?? 0,
     };
   } catch {
     return null;

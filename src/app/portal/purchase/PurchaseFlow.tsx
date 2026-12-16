@@ -10,7 +10,7 @@ type BusyState = "send" | "verify" | "initiate" | null;
 type ApiReply = { status?: string; verified?: boolean; to?: string; payUrl?: string; error?: string };
 
 function fcfa(amount: number): string {
-  return `${amount.toLocaleString("fr-FR")} FCFA`;
+  return `${amount.toLocaleString("fr-FR")} XOF`;
 }
 
 function themeStyle(theme: PortalTheme): CSSProperties {

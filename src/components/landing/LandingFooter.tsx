@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, MapPin, Phone } from "lucide-react";
 import Logo from "./Logo";
+import CookieSettingsButton from "@/components/consent/CookieSettingsButton";
 import type { Dictionary } from "@/lib/i18n/fr";
 import { type Locale, localeHref } from "@/lib/i18n/config";
 import {
@@ -18,7 +19,7 @@ import {
    production). Un lien mort dans un pied de page ne casse rien visiblement :
    il coûte la confiance du visiteur qui le suit. Ils sont retirés jusqu'à ce
    que les pages soient écrites ; les libellés restent dans les dictionnaires,
-   prêts à revenir. */
+   prêts à revenir. (Les pages légales sont revenues dans la barre du bas.) */
 const footerColumns = (dict: Dictionary) =>
   [
     {
@@ -169,9 +170,27 @@ export default function LandingFooter({
         </div>
 
         <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-slate-deep-line pt-6 sm:flex-row sm:items-center">
-          <p className={`text-xs ${muted}`}>
-            {dict.footer.rights(new Date().getFullYear())}
-          </p>
+          <div className="flex flex-col gap-1">
+            <p className={`text-xs ${muted}`}>
+              {dict.footer.rights(new Date().getFullYear())}
+            </p>
+            {/* Pages légales : FR seulement (localeHref garde l'URL française). */}
+            <nav aria-label={dict.footer.legal} className="-mx-2 flex flex-wrap items-center">
+              {[
+                { href: "/legal/terms", label: dict.footer.links.terms },
+                { href: "/legal/privacy", label: dict.footer.links.privacy },
+                { href: "/legal/cookies", label: dict.footer.links.cookies },
+              ].map((l) => (
+                <a key={l.href} href={l.href} className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs text-slate-deep-soft hover:bg-white/5 hover:text-brand">
+                  {l.label}
+                </a>
+              ))}
+              <CookieSettingsButton
+                label={dict.footer.links.cookieSettings}
+                className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs text-slate-deep-soft hover:bg-white/5 hover:text-brand"
+              />
+            </nav>
+          </div>
           {/* 12 px de texte sur 16 px de haut : impossible à viser au doigt.
               Chaque réseau devient une pastille de 44 px, YouTube compris. */}
           <nav aria-label={dict.footer.socials} className="-mx-2 flex flex-wrap items-center">

@@ -3,7 +3,7 @@
  * (constat `eth-100m` de l'audit) : un switch gigabit évite qu'un vieux switch
  * 100M bride le segment. Data-driven pour rester éditable sans toucher au JSX.
  *
- * Devise paramétrable : passer `currency`/`locale` en FCFA (XOF) et remplacer
+ * Devise paramétrable : passer `currency`/`locale` en XOF (franc CFA) et remplacer
  * les fourchettes `priceMin`/`priceMax` suffit — le formatage suit.
  */
 
@@ -23,7 +23,7 @@ export type NetworkSwitch = {
 };
 
 export type SwitchCatalog = {
-  /** Code ISO 4217 : "EUR", "XOF" (FCFA), "USD"… */
+  /** Code ISO 4217 : "EUR", "XOF" (franc CFA), "USD"… */
   currency: string;
   /** Locale de formatage des nombres, ex. "fr-FR". */
   locale: string;
@@ -31,7 +31,7 @@ export type SwitchCatalog = {
 };
 
 export const SWITCH_CATALOG: SwitchCatalog = {
-  // Devise locale FCFA. Prix indicatifs marché Afrique de l'Ouest — à ajuster
+  // Devise locale XOF. Prix indicatifs marché Afrique de l'Ouest — à ajuster
   // aux tarifs réels des revendeurs (import + marge locale).
   currency: "XOF",
   locale: "fr-FR",
@@ -69,6 +69,7 @@ export function formatPriceRange(sw: NetworkSwitch, catalog: SwitchCatalog = SWI
   const number = new Intl.NumberFormat(catalog.locale, { maximumFractionDigits: 0 });
   const currency = new Intl.NumberFormat(catalog.locale, {
     style: "currency",
+    currencyDisplay: "code",
     currency: catalog.currency,
     maximumFractionDigits: 0,
   });

@@ -176,7 +176,7 @@ export function buildPlatformSalesCsv(rows: PlatformSaleRow[]) {
     "Organisation",
     "Service",
     "Période",
-    "Montant FCFA",
+    "Montant XOF",
     "Moyen de paiement",
     "État",
     "Créé le",

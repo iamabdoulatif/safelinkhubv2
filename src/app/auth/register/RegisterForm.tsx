@@ -22,12 +22,13 @@ import {
   RESELLER_SETUP_FEE_CENTS,
 } from "@/lib/billing/reseller";
 import { generateStrongPasswordExample } from "@/lib/auth/password-strength";
+import Turnstile from "@/components/auth/Turnstile";
 import PasswordStrengthMeter from "@/components/PasswordStrengthMeter";
 import { fieldClass, labelClass, buttonClass, errorClass } from "@/components/auth/form-classes";
 import type { Locale } from "@/lib/i18n/config";
 import type { AuthDictionary } from "@/lib/i18n/auth";
 
-const fmtFcfa = (cents: number) => `${new Intl.NumberFormat("fr-FR").format(cents)} FCFA`;
+const fmtFcfa = (cents: number) => `${new Intl.NumberFormat("fr-FR").format(cents)} XOF`;
 
 const iconClass = "absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft";
 
@@ -39,6 +40,7 @@ export default function RegisterForm({
   t,
   referralCode = "",
   referrerName = null,
+  siteKey,
 }: {
   locale: Locale;
   t: AuthDictionary["register"];
@@ -46,8 +48,11 @@ export default function RegisterForm({
   referralCode?: string;
   /** Nom du parrain si le code correspond à une org, sinon null. */
   referrerName?: string | null;
+  /** Clé publique Turnstile, null = contrôle anti-robot inactif. */
+  siteKey: string | null;
 }) {
   const [state, formAction, pending] = useActionState(register, undefined);
+  const [verified, setVerified] = useState(false);
   const [dialCode, setDialCode] = useState(COUNTRIES[0].dialCode);
   const [whatsappSame, setWhatsappSame] = useState(true);
   const [telegramSame, setTelegramSame] = useState(true);
@@ -226,7 +231,7 @@ export default function RegisterForm({
               <span className="mt-1 block text-xs leading-5 text-ink-soft">
                 {/* Un SEUL nœud texte par montant : ce Next avale l'espace
                     entre {expr} et le texte adjacent au rendu serveur — d'où
-                    « 40 000FCFA » sinon. Même contournement que Pricing.tsx. */}
+                    « 40 000XOF » sinon. Même contournement que Pricing.tsx. */}
                 {`${t.resellerDetail} Pack ${fmtFcfa(RESELLER_PACK_FCFA)} / an: ${RESELLER_QUOTA} installations at ${fmtFcfa(RESELLER_SETUP_FEE_CENTS)} instead of ${fmtFcfa(10000)}.`}
               </span>
               <span className="mt-1.5 block text-xs font-semibold text-brand-deep">
@@ -341,13 +346,23 @@ export default function RegisterForm({
         )}
       </div>
 
+      {siteKey && (
+        <Turnstile siteKey={siteKey} action="signup" locale={locale} attempt={state} onVerified={setVerified} />
+      )}
+
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || (siteKey !== null && !verified)}
         className={buttonClass}
       >
         {pending ? t.pending : t.submit}
       </button>
+      <p className="text-center text-xs leading-5 text-ink-soft">
+        {t.legalStart}{" "}
+        <a href="/legal/terms" target="_blank" className="underline underline-offset-2">{t.legalTerms}</a>{" "}
+        {t.legalAnd}{" "}
+        <a href="/legal/privacy" target="_blank" className="underline underline-offset-2">{t.legalPrivacy}</a>.
+      </p>
     </form>
   );
 }

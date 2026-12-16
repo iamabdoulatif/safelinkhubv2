@@ -193,6 +193,19 @@ function buildScript(opts: {
 # alors ses connexions : voir buildMikhmonResyncRos.
 ${buildMikhmonResyncRos("SafeLinkHub", "safelinkhub-api", opts.apiPassword)}
 
+# Configuration d'usine MikroTik : son pare-feu jette tout ce qui n'arrive pas
+# par la liste LAN, donc l'API appelee par le tunnel et MikHmon (DOCKERS) : le
+# routeur ne passerait jamais en ligne. Sans regle defconf, rien a faire.
+:do {
+  :if ([:len [/ip firewall filter find where chain=input and comment~"defconf"]] > 0) do={
+    :foreach i in={"safelinkhub-wg0";"DOCKERS"} do={
+      :if (([:len [/interface find where name=$i]] > 0) && ([:len [/interface list member find where list="LAN" and interface=$i]] = 0)) do={
+        /interface list member add list=LAN interface=$i comment="SafeLinkHub"
+      }
+    }
+  }
+} on-error={ :log warning "SafeLinkHub could not open the factory firewall to the tunnel" }
+
 :log info "SafeLinkHub VPN tunnel installed successfully"
 
 :delay 2s

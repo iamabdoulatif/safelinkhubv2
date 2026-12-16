@@ -30,11 +30,11 @@ function niceMax(max: number) {
    serveur/client. Un discriminant suffit — c'est déjà le choix de LineChart,
    qui porte le même `unit`. */
 function formatValue(value: number, unit: "fcfa" | "count") {
-  if (unit === "fcfa") return `${value.toLocaleString("fr-FR")} FCFA`;
+  if (unit === "fcfa") return `${value.toLocaleString("fr-FR")} XOF`;
   return value.toLocaleString("fr-FR");
 }
 
-/* L'AXE est écrit en abrégé — « 500 k » et non « 500 000 FCFA ». Sur une carte
+/* L'AXE est écrit en abrégé — « 500 k » et non « 500 000 XOF ». Sur une carte
    large d'un tiers d'écran, la forme longue repliait chaque graduation sur deux
    lignes et mangeait la moitié de la place des barres. L'infobulle, elle, garde
    le montant exact : l'abrégé sert à situer, pas à lire une valeur. */

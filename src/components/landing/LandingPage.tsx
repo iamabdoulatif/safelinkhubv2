@@ -5,6 +5,7 @@ import LandingNav from "./LandingNav";
 import Hero from "./Hero";
 import { AutopilotSection, CockpitSection, SitesSection } from "./ControlRoomSections";
 import ProductDemo from "./ProductDemo";
+import PaymentsSection from "./PaymentsSection";
 import ResellerSection from "./ResellerSection";
 import SafecoinSection from "./SafecoinSection";
 import Testimonials from "./Testimonials";
@@ -49,6 +50,7 @@ export default function LandingPage({
         <AutopilotSection dict={dict} />
         <SitesSection dict={dict} />
         <ProductDemo dict={dict} locale={locale} />
+        <PaymentsSection dict={dict} />
         <ResellerSection dict={dict} locale={locale} />
         <SafecoinSection dict={dict} locale={locale} />
         <Testimonials dict={dict} locale={locale} />

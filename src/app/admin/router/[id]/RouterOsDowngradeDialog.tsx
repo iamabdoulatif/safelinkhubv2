@@ -8,6 +8,7 @@ import {
   JOB_LOST_MESSAGE,
   JOB_STALE_MESSAGE,
 } from "@/app/admin/settings/router-setup/follow-job";
+import { useDismiss } from "@/components/ui/useDismiss";
 
 type Result = { error?: string; rebooting?: boolean; from?: string; to?: string; arch?: string };
 
@@ -90,6 +91,9 @@ export default function RouterOsDowngradeDialog({
     );
   }
 
+  useDismiss(true, () => {
+    if (!busy) onClose();
+  });
   return (
     <div
       className="fixed inset-0 z-50 overflow-y-auto bg-[#12301D]/55 p-3 sm:p-6"

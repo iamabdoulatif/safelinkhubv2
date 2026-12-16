@@ -63,8 +63,30 @@ export default function ScrollFilm({
     // doigt (iPad compris) il saccade, et en portrait la mise en page empile.
     const wide = window.matchMedia("(min-width: 1024px) and (orientation: landscape) and (pointer: fine)").matches;
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- dépend de l'appareil, inconnu au rendu serveur
-    setMode(reduced ? "poster" : wide && !saveData ? "scrub" : "video");
+    const nextMode: Mode = reduced ? "poster" : wide && !saveData ? "scrub" : "video";
+
+    // Le menu mobile doit pouvoir s'afficher avant que le navigateur ne
+    // commence à télécharger le film. Sur iOS et les Android d'entrée de
+    // gamme, le téléchargement vidéo monopolise assez longtemps le réseau
+    // pour rendre le premier tap visiblement lent. L'affiche est déjà rendue
+    // côté serveur ; on démarre la vidéo au premier moment creux.
+    if (nextMode !== "video") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- dépend de l'appareil, inconnu au rendu serveur
+      setMode(nextMode);
+      return;
+    }
+
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    const activateVideo = () => setMode("video");
+    if (idleWindow.requestIdleCallback) {
+      const handle = idleWindow.requestIdleCallback(activateVideo, { timeout: 1200 });
+      return () => idleWindow.cancelIdleCallback?.(handle);
+    }
+    const handle = window.setTimeout(activateVideo, 300);
+    return () => window.clearTimeout(handle);
   }, []);
 
   useEffect(() => {
@@ -187,6 +209,7 @@ export default function ScrollFilm({
               muted
               loop
               playsInline
+              preload="metadata"
               poster={poster}
               aria-hidden="true"
             >

@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ajouter Safecoin (SC), crédit interne à taux fixe 1 SC = 100 FCFA/XOF, avec débit des services, recharge, frais, rapports et interfaces client/superadmin.
+**Goal:** Ajouter Safecoin (SC), crédit interne à taux fixe 1 SC = 100 XOF/XOF, avec débit des services, recharge, frais, rapports et interfaces client/superadmin.
 
-**Architecture:** Un ledger Safecoin append-only et séparé de `wallet_transactions` devient la source de vérité du nouveau crédit. Les règles de prix restent exprimées en FCFA, puis converties côté serveur en centièmes de SC ; les opérations métier utilisent des références idempotentes et des écritures inverses pour les corrections. L’interface réutilise les composants et tokens visuels SafeLinkHub, avec une carte client `/admin/billing`, une tuile dashboard et une station superadmin `/admin/safecoin`.
+**Architecture:** Un ledger Safecoin append-only et séparé de `wallet_transactions` devient la source de vérité du nouveau crédit. Les règles de prix restent exprimées en XOF, puis converties côté serveur en centièmes de SC ; les opérations métier utilisent des références idempotentes et des écritures inverses pour les corrections. L’interface réutilise les composants et tokens visuels SafeLinkHub, avec une carte client `/admin/billing`, une tuile dashboard et une station superadmin `/admin/safecoin`.
 
 **Tech Stack:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, Server Actions, Drizzle ORM/Neon, `node:test` via `tsx`, SQL de migration idempotente.
 
@@ -13,7 +13,7 @@
 ## Cartographie des fichiers
 
 - Create: `src/lib/safecoin/constants.ts` — taux, unités et types d’écriture.
-- Create: `src/lib/safecoin/pricing.ts` — conversion FCFA ↔ SC et tarifs dérivés.
+- Create: `src/lib/safecoin/pricing.ts` — conversion XOF ↔ SC et tarifs dérivés.
 - Create: `src/lib/safecoin/pricing.test.ts` — tests de conversion et arrondis.
 - Create: `src/lib/safecoin/ledger.ts` — lecture du solde, idempotence et écritures.
 - Create: `src/lib/safecoin/ledger.test.ts` — règles de ledger pures avec faux dépôt minimal.
@@ -28,8 +28,8 @@
 - Create: `src/app/admin/safecoin/SafecoinActions.tsx` — formulaires recharge/correction/règles.
 - Modify: `src/lib/db/schema.ts` — tables `safecoin_settings`, `safecoin_accounts`, `safecoin_fee_rules`, `safecoin_ledger`.
 - Create: `scripts/add-safecoin.sql` — migration SQL idempotente et paramètres par défaut.
-- Modify: `src/lib/billing/actions.ts` — administration du quota sans casser la compatibilité FCFA.
-- Modify: `src/lib/mikrotik/port-forward.ts` — débit Safecoin prioritaire puis repli FCFA explicite.
+- Modify: `src/lib/billing/actions.ts` — administration du quota sans casser la compatibilité XOF.
+- Modify: `src/lib/mikrotik/port-forward.ts` — débit Safecoin prioritaire puis repli XOF explicite.
 - Modify: `src/app/admin/billing/page.tsx` — carte Safecoin et historique SC.
 - Create: `src/app/admin/billing/SafecoinWalletCard.tsx` — présentation client et rechargement.
 - Modify: `src/app/admin/page.tsx` — tuile Safecoin pour le dashboard superadmin.
@@ -56,7 +56,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fcfaToScCents, scCentsToFcfa, priceScInCents } from "./pricing";
 
-test("convertit 500 FCFA en 5 SC sans perte", () => {
+test("convertit 500 XOF en 5 SC sans perte", () => {
   assert.equal(fcfaToScCents(500), 500);
   assert.equal(scCentsToFcfa(500), 500);
 });
@@ -95,8 +95,8 @@ export type SafecoinEntryType =
 import { DEFAULT_SC_RATE_FCFA, SC_SCALE } from "./constants";
 
 export function fcfaToScCents(fcfa: number, rate = DEFAULT_SC_RATE_FCFA) {
-  if (!Number.isInteger(fcfa)) throw new Error("Le montant FCFA doit être entier.");
-  if (fcfa < 0) throw new Error("Le montant FCFA doit être positif.");
+  if (!Number.isInteger(fcfa)) throw new Error("Le montant XOF doit être entier.");
+  if (fcfa < 0) throw new Error("Le montant XOF doit être positif.");
   if (!Number.isInteger(rate) || rate <= 0) throw new Error("Le taux Safecoin est invalide.");
   return Math.ceil((fcfa * SC_SCALE) / rate);
 }
@@ -408,7 +408,7 @@ Expected: FAIL because the actions are absent.
 - [ ] **Step 3: Write minimal implementation**
 
 Créer `startSafecoinTopupPayment`, `completeSafecoinTopupByReference` et
-`addSafecoinFundsManually`. Le montant envoyé au checkout reste en FCFA ; le
+`addSafecoinFundsManually`. Le montant envoyé au checkout reste en XOF ; le
 montant SC est calculé depuis le taux stocké, puis conservé dans l’écriture.
 Le webhook appelle la fonction SC selon `metadata.kind = "safecoin_topup"`.
 
@@ -434,7 +434,7 @@ git commit -m "feat: recharger Safecoin via GeniusPay"
 - [ ] **Step 1: Write the failing UI contract test**
 
 Créer un test de rendu minimal qui vérifie la présence de « Solde Safecoin »,
-« 1 SC = 100 FCFA », « Ajouter des SC », l’équivalent FCFA et la mention
+« 1 SC = 100 XOF », « Ajouter des SC », l’équivalent XOF et la mention
 « crédit interne, non retirable ».
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -445,10 +445,10 @@ Expected: FAIL because the component is absent.
 
 - [ ] **Step 3: Write minimal implementation**
 
-Construire une carte à contraste élevé : solde SC en grand, équivalent FCFA
+Construire une carte à contraste élevé : solde SC en grand, équivalent XOF
 en secondaire, mini-statuts de consommation VPN/Auto-Setup, bouton de recharge
 et liste des dernières écritures. Réutiliser `WalletTopupModal` visuellement,
-mais appeler les actions SC et garder l’ancien portefeuille FCFA dans une
+mais appeler les actions SC et garder l’ancien portefeuille XOF dans une
 section « Historique historique » séparée.
 
 - [ ] **Step 4: Run test to verify it passes**

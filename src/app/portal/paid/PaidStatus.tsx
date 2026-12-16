@@ -11,6 +11,9 @@ import styles from "../PortalExperience.module.css";
 import { Stepper } from "../Stepper";
 import { isCaptiveBrowser, waveAppHref, waveQrHref } from "@/lib/portal/browser-href";
 
+/** Secondes avant l'auto-connexion du téléphone avec son code. */
+const AUTO_CONNECT_DELAY_S = 5;
+
 type Phase = "loading" | "processing" | "fulfilled" | "failed";
 
 // Charte safelinkhub.io (peau « Slate », globals.css) : lime + encre, blanc,
@@ -111,20 +114,38 @@ export default function PaidStatus({
   // (même numéro déjà vérifié). idle | loading | error.
   const [rebuyState, setRebuyState] = useState<"idle" | "loading" | "error">("idle");
   const [rebuyError, setRebuyError] = useState("");
+  // Échec : retour au CHOIX du moyen, si on vient de la page de paiement d'une
+  // AUTRE commande (copie préparée) — l'originale y est encore payable. Sinon
+  // (même commande, désormais échouée), ce lien bouclerait sur cet écran.
+  const [retryUrl, setRetryUrl] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const r = new URL(document.referrer);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (r.origin === window.location.origin && r.pathname === "/portal/pay" && r.searchParams.get("orderId") !== orderId) setRetryUrl(r.href);
+    } catch {
+      /* pas de provenance exploitable */
+    }
+  }, [orderId]);
 
   useEffect(() => {
     if (!canPoll) return;
     let active = true;
     let tries = 0;
-    const max = 150;
+    // ~25 min de suivi (au-delà de 40 sondages : un toutes les 4 s). Avant :
+    // 150 sondages (~8 min) puis la page se figeait sans jamais afficher le
+    // code d'un paiement confirmé tard.
+    const max = 400;
     // Cadence ADAPTATIVE : le client vient de payer, on sonde vite pour afficher
     // le code au plus tôt (1,2 s au début), puis on ralentit si l'attente se
     // prolonge (économie serveur). Avant : 4 s fixes → le code « tardait ».
     const delayFor = (n: number) => (n < 20 ? 1200 : n < 40 ? 2500 : 4000);
 
+    let inFlight = false;
     async function tick() {
-      if (!active) return;
+      if (!active || inFlight) return;
       tries += 1;
+      inFlight = true;
       try {
         const res = await fetch(
           `/api/portal/${encodeURIComponent(slug)}/status?orderId=${encodeURIComponent(orderId)}`,
@@ -162,6 +183,8 @@ export default function PaidStatus({
         if (tries >= (lane ? 50 : 14) && active) setSlowWait(true);
       } catch {
         // Erreur transitoire : on continue de sonder.
+      } finally {
+        inFlight = false;
       }
       if (active && tries < max) {
         timer = setTimeout(tick, delayFor(tries));
@@ -169,9 +192,20 @@ export default function PaidStatus({
     }
 
     let timer = setTimeout(tick, 400);
+    // Retour depuis l'app Wave / Orange / MTN : le navigateur était en pause,
+    // on sonde TOUT DE SUITE au lieu d'attendre le prochain tour (jusqu'à 4 s).
+    const resume = () => {
+      if (document.visibilityState !== "visible" || !active) return;
+      clearTimeout(timer);
+      timer = setTimeout(tick, 0);
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", resume);
     return () => {
       active = false;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("pageshow", resume);
     };
   }, [canPoll, orderId, slug, lane]);
 
@@ -262,8 +296,9 @@ export default function PaidStatus({
   }
 
   // Déclenchement AUTOMATIQUE dès l'affichage du code : compte à rebours de
-  // 30 s (le temps que le client NOTE son code quelque part avant que le SaaS
-  // ne connecte le téléphone — il part aussi par SMS) puis navigation vers le
+  // 5 s (30 s avant : le client attendait). Le code reste lisible ensuite sur
+  // la page d'état du hotspot (nom d'utilisateur) et part par SMS. Puis
+  // navigation vers le
   // login du hotspot. Une seule fois (autoTriedRef) : si la connexion échoue et
   // que le client revient ici (retour navigateur / bfcache), on ne le repiège
   // pas en boucle — le bouton manuel reste.
@@ -272,7 +307,7 @@ export default function PaidStatus({
   useEffect(() => {
     if (phase !== "fulfilled" || !code || !loginUrl || autoTriedRef.current) return;
 
-    setCountdown(30);
+    setCountdown(AUTO_CONNECT_DELAY_S);
     const timer = setInterval(() => {
       setCountdown((prev) => {
         if (prev === null) return null;
@@ -517,9 +552,33 @@ export default function PaidStatus({
             <h1 style={{ fontSize: "1.25rem", fontWeight: 800, margin: "0 0 8px" }}>
               Paiement non abouti
             </h1>
-            <p style={{ color: INK_SOFT, fontSize: ".95rem", margin: 0 }}>
-              {error || "Le paiement n’a pas pu être finalisé. Revenez à l’onglet WiFi pour réessayer."}
+            <p style={{ color: INK, fontSize: ".98rem", fontWeight: 700, margin: "0 0 14px" }}>
+              {error || "Le paiement n’a pas pu être finalisé."}
             </p>
+            <div style={{ textAlign: "left", margin: "0 0 16px", padding: "12px 14px", border: `1px solid ${INK}`, borderRadius: 12, background: PAPER }}>
+              <p style={{ margin: "0 0 6px", fontSize: ".8rem", fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase" }}>
+                Avant de réessayer
+              </p>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: ".9rem", lineHeight: 1.55, color: INK_SOFT }}>
+                <li>Votre solde couvre le forfait <b>et les frais</b> de l’opérateur.</li>
+                <li>
+                  Le numéro est bien celui du compte choisi (<b>01</b> Moov, <b>05</b> MTN, <b>07</b> Orange).
+                </li>
+                <li>Validez la demande dès qu’elle s’affiche sur le téléphone.</li>
+              </ul>
+            </div>
+            {retryUrl ? (
+              <a
+                href={retryUrl}
+                style={{ display: "block", padding: "14px 16px", border: `2px solid ${INK}`, borderRadius: 12, background: BRAND, color: INK, fontSize: "1rem", fontWeight: 800, textAlign: "center", textDecoration: "none", boxShadow: `4px 4px 0 ${INK}` }}
+              >
+                Réessayer ou choisir un autre moyen
+              </a>
+            ) : (
+              <p style={{ color: INK_SOFT, fontSize: ".9rem", margin: 0 }}>
+                Revenez à l’onglet Wi-Fi pour réessayer avec un autre moyen.
+              </p>
+            )}
             <RecoverLink slug={slug} />
           </>
         ) : (

@@ -51,13 +51,17 @@ export async function getWhatsappRecipients(): Promise<WhatsappRecipient[]> {
   });
 }
 
-export type WhatsappSendResult = { ok: boolean; error?: string; configured: boolean };
+export type WhatsappSendResult = { ok: boolean; error?: string; configured: boolean; messageId?: string };
 
 /** Envoi via l'API WhatsApp Cloud (Meta). Modèle approuvé requis pour un envoi à froid. */
-export async function sendWhatsappCloud(digits: string, message: string): Promise<WhatsappSendResult> {
+export async function sendWhatsappCloud(
+  digits: string,
+  message: string | string[], // tableau = un paramètre {{n}} du modèle par case
+  opts: { template?: string } = {},
+): Promise<WhatsappSendResult> {
   const token = process.env.WHATSAPP_TOKEN;
   const phoneId = process.env.WHATSAPP_PHONE_ID;
-  const template = process.env.WHATSAPP_TEMPLATE_NAME;
+  const template = opts.template ?? process.env.WHATSAPP_TEMPLATE_NAME;
   const lang = process.env.WHATSAPP_TEMPLATE_LANG || "fr";
   if (!token || !phoneId) {
     return { ok: false, configured: false, error: "WHATSAPP_TOKEN / WHATSAPP_PHONE_ID absents." };
@@ -71,10 +75,10 @@ export async function sendWhatsappCloud(digits: string, message: string): Promis
         template: {
           name: template,
           language: { code: lang },
-          components: [{ type: "body", parameters: [{ type: "text", text: message }] }],
+          components: [{ type: "body", parameters: [message].flat().map((text) => ({ type: "text", text })) }],
         },
       }
-    : { messaging_product: "whatsapp", to: digits, type: "text", text: { body: message } };
+    : { messaging_product: "whatsapp", to: digits, type: "text", text: { body: [message].flat().join(" ") } };
   try {
     const res = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, {
       method: "POST",
@@ -85,7 +89,8 @@ export async function sendWhatsappCloud(digits: string, message: string): Promis
       const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       return { ok: false, configured: true, error: data.error?.message ?? `HTTP ${res.status}` };
     }
-    return { ok: true, configured: true };
+    const data = (await res.json().catch(() => ({}))) as { messages?: { id?: string }[] };
+    return { ok: true, configured: true, messageId: data.messages?.[0]?.id };
   } catch (err) {
     return { ok: false, configured: true, error: err instanceof Error ? err.message : "Envoi impossible." };
   }
