@@ -1088,6 +1088,22 @@ const PORTAL_PAY_SCRIPT = `(function(){
   // formulaire apres coup ne doit pas reintroduire le defaut.
   slhReady(loginEnClair);
   document.addEventListener("submit", loginEnClair, true);
+
+  // ===== Code de ticket COLLE : le mot de passe cache = le code =====
+  // Les portails type MikHmon ne recopient le code dans le mot de passe cache
+  // qu a la frappe (onkeyup) : un code colle (bouton "Copier le code") partait
+  // sans mot de passe -> "invalid username or password" (BROUNON, 16/12).
+  // Phase de capture : passe AVANT le onsubmit du portail qui hache en CHAP.
+  // Mot de passe visible (mode "Compte") ou formulaire tout cache (sendin) :
+  // on ne touche a rien.
+  function codeColle(e){
+    var f = e && e.target, u = f && f.username, p = f && f.password;
+    if(!u || !p || u.type === "hidden" || p.type !== "hidden") return;
+    u.value = String(u.value || "").trim();
+    try { if(typeof u.onkeyup === "function"){ u.onkeyup(); return; } } catch(err){}
+    if(!p.value) p.value = u.value;
+  }
+  document.addEventListener("submit", codeColle, true);
   // 1) affiche les vrais prix du SaaS dans le conteneur du portail (renderInlinePlans),
   // 2) sinon (aucun conteneur) monte le bouton flottant. Un 2e passage differe
   // rattrape un portail qui remplit ses forfaits tardivement (rendu async).

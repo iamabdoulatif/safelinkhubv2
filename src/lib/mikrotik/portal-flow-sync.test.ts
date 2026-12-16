@@ -9,7 +9,7 @@ import { PORTAL_FLOW_VERSION } from "./portal-flow-sync";
  * doit tenir pour ne pas abîmer le parc en service :
  *   • idempotent (une passe par routeur et par version) ;
  *   • marqué SEULEMENT si la re-pose a réussi (sinon reprise auto) ;
- *   • borné par process (pas de pic de connexions au relais) ;
+ *   • borné par fenêtre de 10 min (pas de pic de connexions au relais) ;
  *   • réutilise l'installation éprouvée, sans second chemin d'écriture ;
  *   • branché dans la synchro, en non-fatal.
  */
@@ -31,10 +31,10 @@ describe("self-heal du flux de paiement du portail", () => {
     assert.match(src, /if \(!\("error" in res\) \|\| !res\.error\) await stamp\(\)/);
   });
 
-  it("est borné par process (anti-tempête de handshakes)", async () => {
+  it("est borné par fenêtre (anti-tempête de handshakes)", async () => {
     const src = await lire("./portal-flow-sync.ts");
-    assert.match(src, /healedThisProcess >= MAX_HEALS_PER_PROCESS\) return/);
-    assert.match(src, /healedThisProcess\+\+/);
+    assert.match(src, /recentHeals\.length >= MAX_HEALS_PER_WINDOW\) return/);
+    assert.match(src, /recentHeals\.push\(now\)/);
   });
 
   it("réutilise l'installation éprouvée, en import DYNAMIQUE (pas de cycle)", async () => {
