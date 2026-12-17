@@ -205,6 +205,7 @@ describe("renderPackageFile", () => {
       flow.includes('addEventListener("submit", loginEnClair, true)'),
       "rejoué avant chaque envoi",
     );
+    assert.ok(flow.includes('addEventListener("submit", codeColle, true)'), "code collé : mot de passe recopié à l'envoi");
     assert.doesNotThrow(() => new Function(flow), "script toujours syntaxiquement valide");
   });
 

@@ -56,6 +56,7 @@ export default async function PortalPayPage({
     accent?: string;
     surface?: string;
     text?: string;
+    menu?: string;
   }>;
 }) {
   const params = await searchParams;
@@ -161,6 +162,7 @@ export default async function PortalPayPage({
         prefetch={prefetch}
         djamo={hasV4}
         card={card}
+        menuOpen={params.menu === "1"}
       />
     </Shell>
   );

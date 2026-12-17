@@ -122,3 +122,15 @@ test("bascule automatique d'agrégateur ; Djamo = lien d'app en un tap", async (
   // Préparé après le tap : ouverture auto (Chrome Android).
   assert.match(src, /window\.location\.href = appPayHref\(app, prep\.checkoutUrl, prep\.checkoutUrl\);/);
 });
+
+// 17/12/2026 : le menu « Choisir un moyen de paiement » tardait à s'ouvrir — un
+// <button> React ne répond qu'après le chargement du JavaScript. <details>
+// natif : ouvert au 1er tap, et toujours ouvert après le rechargement de la voie.
+test("menu des moyens : ouverture native, sans attendre le JavaScript", async () => {
+  const src = await read("src/app/portal/pay/PayMethods.tsx");
+  assert.match(src, /<details\s+ref=\{menuRef\}[\s\S]*?<summary\s+className=\{styles\.selectTrigger\}/);
+  assert.doesNotMatch(src, /setMenuOpen\(\(o\) => !o\)/);
+  assert.match(src, /if \(menuRef\.current\?\.open\) next\.searchParams\.set\("menu", "1"\);/);
+  const page = await read("src/app/portal/pay/page.tsx");
+  assert.match(page, /menuOpen=\{params\.menu === "1"\}/);
+});
