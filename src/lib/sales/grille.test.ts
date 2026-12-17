@@ -11,7 +11,7 @@ const decembre = { from: at(12, 1, 0), to: fin(12, 11) };
 const vente = (d: number, h: number, routerId: string, prix: number, gateway = "SasPay"): PaidSale => ({
   id: `${d}-${h}`, username: "12345", phone: "2250700000000", paymentReference: null, gateway,
   packageName: "05-JOURS", priceCents: prix, commissionCents: 0, status: "fulfilled",
-  createdAt: at(12, d, h), routerId, routerName: routerId,
+  createdAt: at(12, d, h), routerId, routerName: routerId, customerName: null, customerEmail: null,
 });
 const zone = (id: string, lastSale: Date | null, status = "online"): SalesZone => ({ id, name: id, status, lastSale });
 
