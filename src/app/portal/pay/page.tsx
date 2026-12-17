@@ -56,6 +56,7 @@ export default async function PortalPayPage({
     accent?: string;
     surface?: string;
     text?: string;
+    menu?: string;
   }>;
 }) {
   const params = await searchParams;
@@ -142,6 +143,7 @@ export default async function PortalPayPage({
         // sauf Djamo qui reste chez Genius Pay.
         prefetch={gateway === "sebpay" ? prefetch.filter((m) => m === "djamo") : prefetch}
         djamo={hasV4}
+        menuOpen={params.menu === "1"}
         card={(gateway !== "saspay" && gateway !== "sebpay") || available.has("genius_pay")}
         operatorsV4={Boolean(
           order.orgId &&
