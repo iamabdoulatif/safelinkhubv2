@@ -621,7 +621,15 @@ a.ctaButton {
   outline-offset: 2px;
 }
 
-.selectTrigger:disabled {
+.selectBox > .selectTrigger {
+  list-style: none;
+}
+
+.selectBox > .selectTrigger::-webkit-details-marker {
+  display: none;
+}
+
+.selectTrigger[aria-disabled="true"] {
   cursor: wait;
 }
 
@@ -635,7 +643,7 @@ a.ctaButton {
   transform: rotate(180deg);
 }
 
-.selectTrigger:active:not(:disabled) {
+.selectTrigger:active:not([aria-disabled="true"]) {
   transform: translate(2px, 2px);
   box-shadow: 2px 2px 0 var(--portal-accent);
 }
