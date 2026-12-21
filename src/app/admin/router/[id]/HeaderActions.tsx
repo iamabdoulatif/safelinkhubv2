@@ -54,7 +54,7 @@ import RouterResetDialog from "./RouterResetDialog";
  *      dialogue de conséquences du parc (RouterDangerDialog).
  */
 const BTN =
-  "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-bold transition-colors duration-150 disabled:opacity-60 disabled:cursor-not-allowed";
+  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full sm:min-h-0 border px-3.5 py-2 text-sm font-bold transition-colors duration-150 disabled:opacity-60 disabled:cursor-not-allowed";
 const PRIMARY = `${BTN} border-brand bg-brand text-slate-deep hover:bg-ink hover:border-ink hover:text-paper`;
 const SECONDARY = `${BTN} border-line bg-paper text-ink hover:bg-clay`;
 const GHOST = `${BTN} border-transparent bg-transparent text-ink-soft hover:bg-clay hover:text-ink`;
@@ -195,7 +195,7 @@ export default function HeaderActions({
 
   return (
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         {/* Passif et discret : la fraîcheur d'abord, le bouton qui la rafraîchit à côté. */}
         <span
           className={`hidden text-xs sm:inline ${stale ? "font-semibold text-warn" : "text-ink-soft"}`}
@@ -211,7 +211,7 @@ export default function HeaderActions({
           className={GHOST}
         >
           <RefreshCw aria-hidden="true" className={`h-4 w-4 ${running === "refresh" ? "animate-spin" : ""}`} />
-          <span className="sr-only sm:not-sr-only">Actualiser</span>
+          <span >Actualiser</span>
         </button>
 
         <Link href="/admin/settings/router-setup" className={SECONDARY}>
@@ -254,7 +254,7 @@ export default function HeaderActions({
             setDialogError(null);
             setConfirming("delete");
           }}
-          className={`${DANGER} sm:ml-0 ml-auto`}
+          className={`${DANGER} col-span-2 ml-auto sm:ml-0`}
         >
           <Trash2 aria-hidden="true" className="h-4 w-4" />
           Supprimer
@@ -488,7 +488,7 @@ function ActionRow({
 }) {
   const text = cta ?? (danger ? "Continuer" : result?.kind === "ok" ? "Relancer" : "Lancer");
   return (
-    <div className={`flex items-center gap-3 px-3 py-3 sm:px-4 ${danger ? "text-err" : "text-ink"}`}>
+    <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-4 sm:flex sm:items-center sm:gap-3 sm:px-4 sm:py-3 ${danger ? "text-err" : "text-ink"}`}>
       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${danger ? "bg-err-soft" : "bg-clay text-brand-deep"}`}><Icon aria-hidden="true" className="h-4 w-4" /></span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{label}</p>
@@ -506,7 +506,7 @@ function ActionRow({
         type="button"
         onClick={onClick}
         aria-label={`${text} : ${label}`}
-        className={`${danger ? DANGER : SECONDARY} min-h-11 shrink-0 justify-center px-4`}
+        className={`${danger ? DANGER : SECONDARY} col-start-2 w-full min-h-11 shrink-0 justify-center px-4 sm:w-auto`}
       >
         {running ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : text}
       </button>

@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import LandingPreloader from "@/components/landing/LandingPreloader";
 import type { Metadata } from "next";
 import LandingPage from "@/components/landing/LandingPage";
 import { getDictionary } from "@/lib/i18n/dictionaries";
@@ -18,10 +20,12 @@ export const metadata: Metadata = {
 /* Version ANGLAISE. Deux pages statiques plutôt qu'une page dynamique lisant un
  * cookie : la landing reste prérendue et mise en cache au bord par Cloudflare,
  * dans les deux langues. */
-export default async function HomeEn() {
+async function LandingContent() {
   const [dict, stats] = await Promise.all([
     getDictionary("en"),
     getPlatformStats(),
   ]);
   return <LandingPage dict={dict} locale="en" stats={stats} />;
 }
+
+export default function HomeEn() { return <Suspense fallback={<LandingPreloader locale="en" />}><LandingContent /></Suspense>; }

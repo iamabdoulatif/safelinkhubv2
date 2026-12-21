@@ -266,7 +266,7 @@ export default async function RouterDetailPage({
               <Icon aria-hidden="true" className="h-4 w-4 text-ink-soft" />
             </div>
             <p className={`mt-2 font-display text-2xl font-extrabold ${staleSync ? "text-ink-soft" : "text-ink"}`}>{value}</p>
-            <p className="mt-1 truncate text-xs text-ink-soft">{hint}</p>
+            <p className="mt-1 text-xs leading-4 text-ink-soft">{hint}</p>
           </div>
         ))}
       </div>
