@@ -58,6 +58,7 @@ export default async function TransactionsPage({
       entries={entries}
       summary={summarizeLedger(entries)}
       picker={{ from: range.fromParam, to: range.toParam, activePreset: range.activePreset }}
+      datePickerLabels={dict.dashboard.datePicker}
       category={category}
       page={Number(params.page) || 1}
       csvHref={csvHref}

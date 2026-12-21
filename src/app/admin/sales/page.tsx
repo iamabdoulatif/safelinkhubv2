@@ -60,6 +60,7 @@ export default async function SalesPage({
         })}
         t={dict.finance.sales.grid}
         locale={locale}
+      datePickerLabels={dict.dashboard.datePicker}
         picker={{ from: range.fromParam, to: range.toParam, activePreset: range.activePreset }}
         gateways={gateways}
         gateway={gateway?.slug ?? null}

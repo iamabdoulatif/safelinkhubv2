@@ -31,3 +31,20 @@ export const SETTINGS_SECTIONS = [
   { href: "/admin/billing", label: "Abonnement", icon: Wallet },
   { href: "/admin/settings/advanced", label: "Avancé", icon: Settings2 },
 ] as const;
+
+const SETTINGS_LABELS_EN: Record<string, string> = {
+  "/admin/settings/general": "General",
+  "/admin/settings/router-setup": "Router setup",
+  "/admin/settings/payment-gateways": "Payment gateways",
+  "/admin/settings/captive-templates": "Captive portal",
+  "/admin/settings/walled-garden": "Walled garden",
+  "/admin/settings/autopilot": "SafeLink Auto-Pilot",
+  "/admin/settings/notifications": "Notifications",
+  "/admin/settings/sms": "SMS",
+  "/admin/billing": "Subscription",
+  "/admin/settings/advanced": "Advanced",
+  };
+
+  export function settingsLabel(href: string, label: string, locale: "fr" | "en") {
+    return locale === "en" ? SETTINGS_LABELS_EN[href] ?? label : label;
+    }

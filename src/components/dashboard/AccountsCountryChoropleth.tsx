@@ -113,7 +113,7 @@ export default function AccountsCountryChoropleth({ countries, labels }: Props) 
         </div>
         <span className="text-xs text-ink-soft">{interpolate(labels.total, { n: total })}</span>
       </div>
-      <div className="mt-4 overflow-hidden rounded-lg border border-line bg-slate-deep">
+      <div className="mt-4 isolate overflow-hidden rounded-lg border border-line bg-slate-deep">
         <div ref={mapNode} className={`sfl-account-map ${state === "loading" ? "sfl-account-map-loading" : ""}`} aria-label={labels.mapLabel} />
         {state === "loading" && <p className="px-4 py-2 text-center text-xs text-paper/80">{labels.loading}</p>}
         {state === "error" && <p role="alert" className="border-t border-err bg-err-soft px-4 py-2 text-xs text-err">{labels.error}</p>}

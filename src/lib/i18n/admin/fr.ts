@@ -63,6 +63,8 @@ export const adminFr = {
   },
   dashboard: {
     title: "Tableau de bord",
+    agentLocal: { title: "Télécharger l'agent local", description: "Préparez et dépannez un MikroTik depuis votre ordinateur — macOS et Windows. Idéal pour un routeur neuf, sans Internet ni tunnel.", cta: "Voir les téléchargements" },
+    datePicker: { "7d": "7 jours", "30d": "30 jours", month: "Ce mois", from: "Du", to: "au", group: "Période" },
     offline: {
       count: (n: number) => `${n} routeur${n > 1 ? "s" : ""} hors ligne`,
       cta: "Diagnostiquer →",
@@ -439,6 +441,8 @@ export const adminFr = {
       exportCsv: "Exporter en CSV",
       emptyPeriod: "Aucun mouvement sur cette période.",
       emptyPeriodHint: "Élargissez la période, ou enregistrez un dépôt ou une dépense.",
+      emptyCategory: "Aucun mouvement dans cette catégorie.",
+      emptyCategoryHint: "Choisissez une autre catégorie pour voir ses mouvements.",
       salesSource: "Les ventes sont les paiements réellement encaissés au portail captif, comme sur la page Ventes.",
       pageInfo: (a: number, b: number, total: number) => `${a}–${b} sur ${total}`,
       previous: "Précédents",

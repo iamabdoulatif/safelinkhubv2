@@ -1,10 +1,12 @@
+import { getLocale } from "@/lib/i18n/server";
 import SettingsTabs from "./SettingsTabs";
 
-export default function SettingsLayout({ children }: { children: React.ReactNode }) {
+export default async function SettingsLayout({ children }: { children: React.ReactNode }) {
+  const locale = await getLocale();
   return (
     <div>
-      <SettingsTabs />
+      <SettingsTabs locale={locale} />
       {children}
-    </div>
+      </div>
   );
 }

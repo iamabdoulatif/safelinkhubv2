@@ -49,6 +49,7 @@ export default function SalesView({
   t,
   locale,
   picker,
+  datePickerLabels,
   gateways,
   gateway,
 }: {
@@ -56,6 +57,7 @@ export default function SalesView({
   t: AdminDictionary["finance"]["sales"]["grid"];
   locale: string;
   picker: { from: string; to: string; activePreset: string | null };
+  datePickerLabels: AdminDictionary["dashboard"]["datePicker"];
   /** Passerelles présentes sur la période (filtre « caisse »). */
   gateways: { label: string; slug: string; count: number }[];
   /** Passerelle filtrée (?gw=), ou null = toutes. */
@@ -134,7 +136,7 @@ export default function SalesView({
         <p className="mt-3 max-w-2xl text-[17px] leading-snug text-[#d5e0d8]">{vue.text}</p>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-          <DateRangePicker from={picker.from} to={picker.to} activePreset={picker.activePreset} />
+          <DateRangePicker from={picker.from} to={picker.to} activePreset={picker.activePreset} labels={datePickerLabels} />
           {gateways.length > 1 || gateway ? (
             <nav aria-label={t.gatewayFilter} className="flex flex-wrap gap-x-5">
               {[{ label: t.allGateways, slug: null as string | null, count: 0 }, ...gateways].map((g) => (

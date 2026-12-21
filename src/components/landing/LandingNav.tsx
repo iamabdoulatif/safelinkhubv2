@@ -45,7 +45,7 @@ const navLinks = (nav: Nav) =>
     { href: "/contact", label: nav.contact },
   ] as const;
 
-const mobileLinkClass = "block px-6 py-4 font-display text-lg font-bold text-ink hover:bg-clay";
+const mobileLinkClass = "flex min-h-12 items-center px-4 py-3 font-display text-base font-bold text-ink transition-colors hover:bg-clay focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-deep focus-visible:outline-offset-[-2px]";
 
 export default function LandingNav({
   anchorPrefix = "",
@@ -66,20 +66,15 @@ export default function LandingNav({
   // des le premier rendu client, sans flash Connexion. /api/session confirme.
   const [authenticated, setAuthenticated] = useState(readAuthHint);
 
-  /* Le panneau ouvert doit se fermer à Échap, et la page derrière lui ne doit
-     pas continuer à défiler sous le doigt : sans le premier, le clavier restait
-     piégé dans un menu qu'aucune touche ne refermait. */
+  // Échap ferme le menu sans modifier le défilement de la page.
   useEffect(() => {
     if (!open) return;
     const surTouche = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
     document.addEventListener("keydown", surTouche);
-    const overflowInitial = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", surTouche);
-      document.body.style.overflow = overflowInitial;
     };
   }, [open]);
 
@@ -111,7 +106,7 @@ export default function LandingNav({
     href.startsWith("#") ? `${anchorPrefix}${href}` : localeHref(href, locale);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-paper">
+    <header className={`sticky top-0 ${open ? "z-[60]" : "z-30"} border-b border-line bg-paper`}>
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
         <Link href={localeHref("/", locale)} aria-label={nav.home} className="xl:mr-10">
           <Logo />
@@ -206,15 +201,15 @@ export default function LandingNav({
         <nav
           id="mobile-menu"
           aria-label={nav.mobileNav}
-          className="max-h-[calc(100dvh-4.5rem)] overflow-y-auto border-t border-line bg-paper lg:hidden"
+          className="absolute inset-x-0 top-full max-h-[calc(100dvh-10rem)] overflow-y-auto overscroll-contain border-t border-line bg-clay px-4 pt-4 shadow-xl lg:hidden"
           style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
         >
-          <ul role="list" className="divide-y divide-line-soft">
+          <ul role="list" className="overflow-hidden rounded-lg border border-line-soft bg-paper divide-y divide-line-soft">
             {/* Sur mobile il n'y a pas de survol : les services sont dépliés
                 d'emblée plutôt que cachés derrière un geste impossible. Le
                 menu déroulant, lui, reste réservé au desktop. */}
-            <li className="px-6 pt-4">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-soft">
+            <li className="bg-ink px-4 py-3">
+              <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-widest text-white before:block before:h-2 before:w-2 before:rounded-full before:bg-[#D6F344] before:content-['']">
                 {nav.servicesMenu.label}
               </span>
             </li>
@@ -229,12 +224,13 @@ export default function LandingNav({
                 <Link
                   href={localeHref(service.href, locale)}
                   onClick={() => setOpen(false)}
-                  className="block px-6 py-3 pl-8 text-base font-semibold text-ink hover:bg-clay"
+                  className="flex min-h-11 items-center px-4 py-2 pl-6 text-sm font-semibold text-ink transition-colors hover:bg-clay focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-deep focus-visible:outline-offset-[-2px]"
                 >
                   {service.label}
                 </Link>
               </li>
             ))}
+            <li className="bg-clay px-4 py-2 font-mono text-xs font-semibold uppercase tracking-widest text-ink-soft">{nav.explore}</li>
             {links.map((l) => (
               <li key={l.href}>
                 {l.href.startsWith("#") ? (
@@ -269,7 +265,7 @@ export default function LandingNav({
               <Link
                 href={authenticated ? "/admin" : localeHref("/auth/login", locale)}
                 onClick={() => setOpen(false)}
-                className="block px-6 py-4 font-display text-lg font-bold text-brand-deep hover:bg-clay"
+                className="flex min-h-12 items-center bg-ink px-4 py-3 font-display text-base font-bold text-white transition-colors hover:bg-brand-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-[-3px]"
               >
                 {authenticated ? nav.dashboard : nav.signIn}
               </Link>

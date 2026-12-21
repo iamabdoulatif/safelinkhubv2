@@ -39,6 +39,7 @@ export const fr = {
     closeMenu: "Fermer le menu",
     mainNav: "Navigation principale",
     mobileNav: "Navigation mobile",
+    explore: "Découvrir",
     home: "SafeLinkHub — accueil",
     switchTo: "English",
     switchLabel: "Changer de langue",
