@@ -42,3 +42,9 @@ test("MoMo et Moov : serveurs nommés autorisés, lien d'app MoMo compris", () =
   // onelink.me n'est couvert par aucun joker → sa propre entrée DNS FWD.
   assert.ok(addressListDnsEntries().some((e) => e.name === "mtnmymomo.onelink.me" && !e.matchSubdomain));
 });
+
+test("FeexPay : son site et les pages opérateur où il envoie le client passent avant connexion", () => {
+  assert.ok(walledGardenHosts("safelinkhub.io").includes("feexpay.me"));
+  // pay.wave.com, mpayment.orange-money.com, pay.djamo.com, sous-domaines FeexPay.
+  for (const d of ["feexpay.me", "wave.com", "orange-money.com", "djamo.com"]) assert.ok(wildcardDomains().includes(d), d);
+});

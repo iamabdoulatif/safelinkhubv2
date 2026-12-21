@@ -3,7 +3,7 @@
 //
 //   demande ─ MFA + KYC + score → awaiting_approval ─ superadmin (TOUS) → scheduled
 //   scheduled ─ réserve (1 h ou 24 h selon le score, release_at, annulable) ─ cron → submitting → fournisseur
-//   (GeniusPay, PawaPay, SasPay ou Paystack — payout-providers.ts)
+//   (GeniusPay, PawaPay, SasPay, Paystack ou FeexPay — payout-providers.ts)
 //   → pending | processing ─ cron (relecture) → succeeded | failed | …
 //
 // Chaque transition écrit une ligne dans payout_events et, quand quelqu'un

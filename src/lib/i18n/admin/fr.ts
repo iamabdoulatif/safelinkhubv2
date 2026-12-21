@@ -145,6 +145,12 @@ export const adminFr = {
       colDate: "Date",
     },
     period: (range: string) => `Période : ${range}`,
+    gateways: {
+      title: "Passerelles de paiement",
+      manage: "Configurer",
+      active: "Active",
+      inactive: "À activer",
+    },
     quick: {
       title: "Actions rapides",
       router: "Lier un MikroTik",

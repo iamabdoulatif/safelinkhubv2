@@ -5,23 +5,7 @@ import { flushSync } from "react-dom";
 import Image from "next/image";
 import { Check, ChevronDown, Eye, EyeOff, HelpCircle } from "lucide-react";
 import { savePaymentGateway } from "@/lib/payment-gateways/actions";
-import type { Provider } from "@/lib/payment-gateways/providers";
-
-const LOGOS: Record<Provider, { src: string; width: number; height: number }> = {
-  paystack: { src: "/Paystack.png", width: 1354, height: 626 },
-  genius_pay: { src: "/geniuspay.svg", width: 712, height: 205 },
-  pawapay: { src: "/pawapay.svg", width: 714, height: 153 },
-  saspay: { src: "/saspay.jpeg", width: 409, height: 123 },
-  sebpay: { src: "/sebpay.svg", width: 784, height: 272 },
-};
-
-const LABELS: Record<Provider, string> = {
-  genius_pay: "Genius Pay",
-  paystack: "Paystack",
-  pawapay: "PawaPay",
-  saspay: "SasPay",
-  sebpay: "SebPay",
-};
+import { PROVIDER_LABELS as LABELS, PROVIDER_LOGOS as LOGOS, type Provider } from "@/lib/payment-gateways/providers";
 
 /** Ce que fait vraiment chaque passerelle (Paystack et PawaPay n'ont pas
  *  d'encaissement au portail : retraits seulement). */
@@ -40,6 +24,11 @@ const ROLE: Record<Provider, { portal: boolean; payouts: boolean; text: string }
     portal: true,
     payouts: false,
     text: "Encaisse au portail : Wave, Orange Money, MTN et Moov. Demandez « l'API directe » dans app.sebpay.africa → API ; sans elle, le client passe par la page de paiement SebPay. Vos gains se retirent depuis app.sebpay.africa.",
+  },
+  feexpay: {
+    portal: true,
+    payouts: true,
+    text: "Encaisse au portail : Wave, Orange Money et Djamo (page de l'opérateur), MTN et Moov (PIN sur le téléphone). Montant minimum : 100 XOF. Wave s'active d'abord dans app-v2.feexpay.me → Configuration. Sert aussi aux retraits (CI, BJ, SN, TG, BF, Congo).",
   },
   paystack: {
     portal: false,
@@ -84,6 +73,10 @@ const PAYOUT_KEY_COPY: Record<Exclude<Provider, "sebpay">, { placeholder: string
     placeholder: "sk_live_… (facultatif)",
     hint: "Clé secrète Paystack. Paystack ne vire qu'en GHS et KES vers le mobile money (Ghana, Kenya), pas en XOF. Vide = la clé secrète.",
   },
+  feexpay: {
+    placeholder: "fp_… (facultatif)",
+    hint: "Vide = la clé API. FeexPay doit avoir activé les payouts de votre boutique, et l'IP du serveur SafeLinkHub doit être dans « IP List » (app-v2.feexpay.me).",
+  },
 };
 
 const FIELDS: Record<Provider, FieldCopy> = {
@@ -122,6 +115,15 @@ const FIELDS: Record<Provider, FieldCopy> = {
     keyLabel: "Clé secrète",
     keyPlaceholder: "sk_live_…",
     keyHint: "La clé secrète de app.sebpay.africa → API. Gardée chiffrée.",
+  },
+  feexpay: {
+    idLabel: "Identifiant de la boutique",
+    idPlaceholder: "Ayg9lkjk…",
+    idIsKey: false,
+    idHint: "L'ID de votre boutique : app-v2.feexpay.me → Développeur.",
+    keyLabel: "Clé API",
+    keyPlaceholder: "fp_…",
+    keyHint: "La clé API de production de app-v2.feexpay.me → Développeur. Gardée chiffrée.",
   },
   genius_pay: {
     idLabel: "API Key",
@@ -232,7 +234,7 @@ export default function GatewayCard({
   hasWebhookSecretV4 = false,
   hasPayoutKey = false,
   salesToPayoutWallet = false,
-  webhookV4Url,
+  webhookUrl,
 }: {
   provider: Provider;
   merchantId: string | null;
@@ -242,8 +244,8 @@ export default function GatewayCard({
   hasWebhookSecretV4?: boolean;
   hasPayoutKey?: boolean;
   salesToPayoutWallet?: boolean;
-  /** URL du webhook v4 de l'org, à coller dans dash.geniuspay.ci. */
-  webhookV4Url?: string;
+  /** URL du webhook de l'org, à coller chez Genius Pay (v4) ou FeexPay. */
+  webhookUrl?: string;
 }) {
   const [state, formAction, pending] = useActionState(savePaymentGateway, undefined);
   const [isEnabled, setIsEnabled] = useState(enabled);
@@ -256,7 +258,9 @@ export default function GatewayCard({
     ? [hasApiKey, hasApiKeyV4, hasWebhookSecretV4, hasPayoutKey]
     : provider === "sebpay"
       ? [Boolean(merchantId), hasApiKey]
-      : [hasApiKey, hasPayoutKey];
+      : provider === "feexpay"
+        ? [Boolean(merchantId), hasApiKey, hasWebhookSecretV4]
+        : [hasApiKey, hasPayoutKey];
   const keysSet = keys.filter(Boolean).length;
 
   // Lien « Réglages » (#passerelle-…) : ouvre la bonne ligne.
@@ -373,13 +377,36 @@ export default function GatewayCard({
                 >
                   <SecretInput name="webhookSecretV4" label="Secret webhook v4" placeholder={hasWebhookSecretV4 ? MASK : "whsec_… (facultatif)"} />
                 </Field>
-                {webhookV4Url ? (
+                {webhookUrl ? (
                   <Field label="URL du webhook v4" wide hint="À coller dans dash.geniuspay.ci → votre application → Intégration → Webhooks.">
                     <input
                       readOnly
-                      value={webhookV4Url}
+                      value={webhookUrl}
                       onFocus={(e) => e.currentTarget.select()}
                       aria-label="URL du webhook GeniusPay v4"
+                      className="field w-full font-mono text-xs"
+                    />
+                  </Field>
+                ) : null}
+              </>
+            ) : null}
+
+            {provider === "feexpay" ? (
+              <>
+                <Field
+                  label="Secret du webhook"
+                  saved={hasWebhookSecretV4}
+                  hint={`Affiché une seule fois par FeexPay à la création du webhook (mode « Signature HMAC »). Recommandé : il protège les confirmations et rattrape un paiement dont la réponse s'est perdue. ${KEEP}`}
+                >
+                  <SecretInput name="webhookSecretV4" label="Secret du webhook" placeholder={hasWebhookSecretV4 ? MASK : "fxp_whsec_…"} />
+                </Field>
+                {webhookUrl ? (
+                  <Field label="URL du webhook" hint="À coller dans app-v2.feexpay.me → Webhook. Sans elle, le paiement est confirmé par sondage.">
+                    <input
+                      readOnly
+                      value={webhookUrl}
+                      onFocus={(e) => e.currentTarget.select()}
+                      aria-label="URL du webhook FeexPay"
                       className="field w-full font-mono text-xs"
                     />
                   </Field>
