@@ -76,3 +76,18 @@ test("vue par moyen : ce que voit le client selon la zone", () => {
   assert.deepEqual(portalRoute("genius_pay", "djamo", set("genius_pay"), false), { via: "genius_pay", experience: "none" });
   assert.deepEqual(portalRoute(null, "wave", set(), false), { via: null, experience: "none" });
 });
+
+test("FeexPay : en dernier en automatique ; garde Djamo, laisse la carte à Genius Pay", () => {
+  assert.equal(pickPortalGateway("feexpay", set("saspay", "genius_pay", "sebpay", "feexpay")), "feexpay");
+  assert.equal(pickPortalGateway(null, set("sebpay", "feexpay")), "sebpay");
+  assert.equal(pickPortalGateway(null, set("feexpay")), "feexpay");
+  const all = set("saspay", "genius_pay", "sebpay", "feexpay");
+  for (const android of [false, true]) {
+    for (const m of ["wave", "orange_money", "mtn_money", "moov_money", "djamo"]) {
+      assert.equal(operatorGoesToGenius("feexpay", m, all, android), false, m);
+    }
+    assert.equal(operatorGoesToGenius("feexpay", "card", all, android), true);
+  }
+  assert.deepEqual(portalRoute("feexpay", "mtn_money", all, true), { via: "feexpay", experience: "push" });
+  assert.deepEqual(portalRoute("feexpay", "card", set("feexpay"), false), { via: "feexpay", experience: "none" });
+});

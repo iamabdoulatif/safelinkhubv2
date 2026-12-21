@@ -10,6 +10,7 @@ export const GATEWAY_LABEL: Record<PortalGateway, string> = {
   genius_pay: "Genius Pay",
   saspay: "SasPay",
   sebpay: "SebPay",
+  feexpay: "FeexPay",
 };
 
 const EXPERIENCE: Record<PortalExperience, { label: string; tone: string }> = {

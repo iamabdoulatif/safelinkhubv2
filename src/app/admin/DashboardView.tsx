@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -19,6 +20,7 @@ import {
   RESELLER_QUOTA,
   RESELLER_SETUP_FEE_CENTS,
 } from "@/lib/billing/reseller";
+import { PROVIDER_LABELS, PROVIDER_LOGOS, type Provider } from "@/lib/payment-gateways/providers";
 import { formatSc } from "@/lib/safecoin/pricing";
 import DateRangePicker from "./DateRangePicker";
 import LineChart from "@/components/charts/LineChart";
@@ -79,6 +81,8 @@ export type DashboardViewProps = {
      rendable par un banc d'essai sans session ni cookie. */
   /** Raccourcis autorisés pour ce rôle (filtrés par la page). */
   quickActions: QuickAction[];
+  /** Passerelles de paiement et leur état ; vide = rôle sans accès aux réglages. */
+  gateways: { provider: Provider; enabled: boolean }[];
   t: AdminDictionary["dashboard"];
   locale: Locale;
 };
@@ -215,7 +219,7 @@ function StatTile({
   );
 }
 
-export default function DashboardView({ kpis, monthly, daily, recentSales, safecoin, countries, reseller, rangeLabel, picker, quickActions, t, locale }: DashboardViewProps) {
+export default function DashboardView({ kpis, monthly, daily, recentSales, safecoin, countries, reseller, rangeLabel, picker, quickActions, gateways, t, locale }: DashboardViewProps) {
   const { formatFcfa, formatFcfaCompact, formatNumber, formatDay, formatDateTime } = formatters(locale);
   /* « 2026-08 » → « août ». Le libellé d'axe doit rester court : six barres
      partagent la largeur d'une carte de graphique. */
@@ -461,6 +465,41 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
           </Card>
         )}
       </div>
+
+      {gateways.length > 0 && (
+        <section>
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <h2 className="text-base font-semibold text-ink">{t.gateways.title}</h2>
+            <Link href="/admin/settings/payment-gateways" className="text-[13px] font-semibold text-brand-deep hover:underline">
+              {t.gateways.manage}
+            </Link>
+          </div>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" role="list">
+            {gateways.map(({ provider, enabled }) => {
+              const logo = PROVIDER_LOGOS[provider];
+              return (
+                <li key={provider}>
+                  <Link
+                    href={`/admin/settings/payment-gateways#passerelle-${provider}`}
+                    className="flex h-full flex-col gap-3 rounded-xl border border-line bg-paper p-4 transition-colors hover:border-line-strong"
+                  >
+                    <Image
+                      src={logo.src}
+                      alt={PROVIDER_LABELS[provider]}
+                      width={logo.width}
+                      height={logo.height}
+                      className="h-7 w-auto max-w-full object-contain object-left"
+                    />
+                    <span className={`text-xs font-semibold ${enabled ? "text-ok" : "text-ink-soft"}`}>
+                      {enabled ? t.gateways.active : t.gateways.inactive}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {superRail && countries.length > 0 && (
         <div className="lg:col-span-3">

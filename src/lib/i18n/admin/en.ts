@@ -136,6 +136,12 @@ export const adminEn: AdminDictionary = {
       colDate: "Date",
     },
     period: (range) => `Period: ${range}`,
+    gateways: {
+      title: "Payment gateways",
+      manage: "Set up",
+      active: "Active",
+      inactive: "Not active",
+    },
     quick: {
       title: "Quick actions",
       router: "Link a MikroTik",

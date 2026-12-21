@@ -9,6 +9,8 @@ import { getAccountsByCountry } from "@/lib/dashboard/geography";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations } from "@/lib/db/schema";
+import { listPaymentGateways } from "@/lib/payment-gateways/actions";
+import { MERCHANT_ORDER } from "@/lib/payment-gateways/providers";
 import { resellerState } from "@/lib/billing/reseller";
 import DashboardView, { type QuickAction } from "./DashboardView";
 import { getAdminDict } from "@/lib/i18n/admin";
@@ -82,6 +84,13 @@ export default async function DashboardPage({
     .filter(([, need]) => can(session?.role, need))
     .map(([key]) => key satisfies QuickAction);
 
+  // Les passerelles, dans toutes les organisations, même sans aucune clé : seuls
+  // les rôles qui peuvent les régler les voient (même garde que l'enregistrement).
+  const active = can(session?.role, "settings")
+    ? new Set((await listPaymentGateways()).filter((g) => g.enabled).map((g) => g.provider))
+    : null;
+  const gateways = active ? MERCHANT_ORDER.map((provider) => ({ provider, enabled: active.has(provider) })) : [];
+
   const [locale, adminDict] = await Promise.all([getLocale(), getAdminDict()]);
   const fmt = new Intl.DateTimeFormat(HTML_LANG[locale], { dateStyle: "medium" });
 
@@ -101,6 +110,7 @@ export default async function DashboardPage({
       rangeLabel={`${fmt.format(from)} – ${fmt.format(toEnd)}`}
       picker={{ from: fromParam, to: toParamStr, activePreset }}
       quickActions={quickActions}
+      gateways={gateways}
       t={adminDict.dashboard}
       locale={locale}
     />

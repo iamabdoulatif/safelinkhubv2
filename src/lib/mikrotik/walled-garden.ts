@@ -84,6 +84,12 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
     hosts: ["sebpay.africa", "*.sebpay.africa", "sebpay.bj", "*.sebpay.bj"],
   },
   {
+    group: "FeexPay (agrégateur)",
+    description:
+      "Agrégateur Bénin / Côte d'Ivoire (Wave, Orange, MTN, Moov, Djamo). Le client va sur la page de l'opérateur ; feexpay.me ne sert que de page de confirmation par défaut.",
+    hosts: ["feexpay.me", "*.feexpay.me"],
+  },
+  {
     group: "PaiementPro",
     description:
       "Passerelle GeniusPay pour Orange, MTN et Moov (Côte d'Ivoire) : page sur www.paiementpro.net. Son formulaire MTN/Moov tourne en jQuery chargé depuis ajax.googleapis.com, cdnjs et code.jquery.com — sans eux il ne réagit pas (MTN bloqué, 13/10/2026).",

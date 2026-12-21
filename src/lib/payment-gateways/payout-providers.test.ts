@@ -158,3 +158,44 @@ test("SasPay : solde lu dans available_amount, une page de 100, devises vides ma
   assert.deepEqual(r, { ok: true, balances: [{ currency: "XOF", amount: 500 }] });
   assert.deepEqual(nonZeroBalances([{ currency: "USD", amount: 0 }, { currency: "XOF", amount: 0 }]), [{ currency: "XOF", amount: 0 }]);
 });
+
+test("FeexPay : retrait Bénin (réseau partagé), refus net, coupure, solde par opérateur", async () => {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const reply = (status: number, body: unknown) =>
+    (async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), init: init ?? {} });
+      return new Response(JSON.stringify(body), { status });
+    }) as typeof fetch;
+  const bj = country("feexpay", "BJ");
+  const t: PayoutTarget = {
+    reference: "0b0e7a52-8d0a-4c56-9d3e-111111111111",
+    amount: 5000,
+    country: bj,
+    method: bj.methods.find((m) => m.id === "moov_money")!,
+    phone: "+2290100000000",
+    name: "Awa",
+  };
+  const sent = await sendPayout("feexpay", "shop1:fp_x", t, reply(200, { reference: "po-1", status: "PENDING" }));
+  assert.ok(sent.ok && sent.payout.id === "po-1" && sent.payout.status === "processing");
+  assert.ok(calls[0].url.endsWith("/payouts/public/transfer/global"));
+  const h = new Headers(calls[0].init.headers);
+  assert.equal(h.get("authorization"), "Bearer fp_x");
+  assert.equal(h.get("idempotency-key"), t.reference);
+  const body = JSON.parse(String(calls[0].init.body));
+  assert.deepEqual([body.shop, body.network, body.phoneNumber, body.amount], ["shop1", "MOOV", "2290100000000", 5000]);
+
+  const refused = await sendPayout("feexpay", "shop1:fp_x", t, reply(400, { message: "Low balance" }));
+  assert.ok(!refused.ok && !refused.ambiguous && /un solde par opérateur/.test(refused.error));
+  // Conflit d'idempotence : le retrait est peut-être parti, jamais « échoué ».
+  const unsure = await sendPayout("feexpay", "shop1:fp_x", t, reply(409, { code: "IDEMPOTENCY_IN_PROGRESS" }));
+  assert.ok(!unsure.ok && unsure.ambiguous);
+
+  const bal = { success: true, data: { success: true, data: { balances: { "WAVE CI": 1200, "MTN CG": 30, MOOV: 0 } } } };
+  assert.deepEqual(await readBalances("feexpay", "shop1:fp_x", reply(200, bal)), {
+    ok: true,
+    balances: [
+      { label: "WAVE CI", amount: 1200, currency: "XOF" },
+      { label: "MTN CG", amount: 30, currency: "XAF" },
+    ],
+  });
+});

@@ -407,7 +407,8 @@ export const routers = pgTable("routers", {
     updatedAt: string;
   }>(),
   // Passerelle de paiement du portail de CETTE zone : "genius_pay" | "saspay" |
-  // "sebpay", null = automatique (SasPay si activé, sinon GeniusPay, sinon SebPay). Voir
+  // "sebpay" | "feexpay", null = automatique (SasPay si activé, sinon GeniusPay,
+  // sinon SebPay, sinon FeexPay). Voir
   // lib/portal/router-gateway.ts.
   portalGateway: text("portal_gateway"),
   // « Appareils par code » propre à CE routeur : profil hotspot → nombre, « * » =
@@ -607,6 +608,7 @@ export const paymentGateways = pgTable("payment_gateways", {
   apiKeyV4Encrypted: text("api_key_v4_encrypted"),
   // Secret whsec_ du webhook de cette application v4 (dash.geniuspay.ci →
   // Intégration → Webhooks), saisi par l'org. Signe X-GeniusPay-Signature.
+  // Provider feexpay : même colonne pour son secret fxp_whsec_….
   webhookSecretV4Encrypted: text("webhook_secret_v4_encrypted"),
   // Clé pk_payout_… (dash.geniuspay.ci → Payout), saisie par l'org : retrait
   // de ses gains depuis SON wallet payout (lib/payment-gateways/geniuspay-payout.ts).

@@ -124,8 +124,11 @@ export default async function PortalPayPage({
   const available = order.orgId ? await availablePortalGateways(order.orgId) : new Set<never>();
   // Zone SasPay : MTN/Moov y restent (push direct) → préparés au tap, jamais
   // d'avance (sinon push pour un opérateur non choisi).
-  const operatorsV4 = Boolean(order.orgId && (hasV4 || gateway === "saspay" || gateway === "sebpay"));
-  const card = (gateway !== "saspay" && gateway !== "sebpay") || available.has("genius_pay");
+  const operatorsV4 = Boolean(
+    order.orgId && (hasV4 || gateway === "saspay" || gateway === "sebpay" || gateway === "feexpay"),
+  );
+  const card =
+    (gateway !== "saspay" && gateway !== "sebpay" && gateway !== "feexpay") || available.has("genius_pay");
   // Préparés dès le chargement : seulement les moyens qui donnent un LIEN, sans
   // demande envoyée au téléphone. v4 : MTN/Moov = push → jamais d'avance ;
   // Orange = page mpayment (lien d'app Max it, rien envoyé au téléphone) et
@@ -139,8 +142,14 @@ export default async function PortalPayPage({
       ? ["orange_money", "mtn_money", "moov_money"].filter((m) => operatorGoesToGenius(gateway, m, available))
       : ["orange_money", "mtn_money", "moov_money"];
   // SebPay : rien d'avance (ses collectes peuvent solliciter le téléphone),
-  // sauf Djamo qui reste chez Genius Pay.
-  const prefetch = gateway === "sebpay" ? prefetchBase.filter((m) => m === "djamo") : prefetchBase;
+  // sauf Djamo qui reste chez Genius Pay. FeexPay : Orange seulement (page
+  // mpayment, rien envoyé au téléphone).
+  const prefetch =
+    gateway === "sebpay"
+      ? prefetchBase.filter((m) => m === "djamo")
+      : gateway === "feexpay"
+        ? prefetchBase.filter((m) => m === "orange_money")
+        : prefetchBase;
 
   return (
     <Shell>
@@ -160,7 +169,7 @@ export default async function PortalPayPage({
         theme={theme}
         operatorsV4={operatorsV4}
         prefetch={prefetch}
-        djamo={hasV4}
+        djamo={hasV4 || gateway === "feexpay"}
         card={card}
         menuOpen={params.menu === "1"}
       />
