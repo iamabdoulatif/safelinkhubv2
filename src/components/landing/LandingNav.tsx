@@ -154,12 +154,12 @@ export default function LandingNav({
             <Search aria-hidden="true" className="h-4 w-4" />
           </Link>
           {authenticated ? (
-            /* Sous 400 px, le libellé ne tient pas à côté du logo et du menu :
-               la page entière défilait de 86 px en largeur. L'icône reste, le
+            /* Sous 448 px, le libellé ne tient pas à côté du logo et du menu :
+               la forme compacte évite le contact. L'icône reste, le
                nom passe aux lecteurs d'écran. */
-            <Link href="/admin" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 slate-btn slate-btn-dark px-3 py-2 text-sm min-[400px]:px-4">
+            <Link href="/admin" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 slate-btn slate-btn-dark px-3 py-2 text-sm min-[448px]:px-4">
               <LayoutDashboard aria-hidden="true" className="h-4 w-4" />
-              <span className="sr-only min-[400px]:not-sr-only">{nav.dashboard}</span>
+              <span className="sr-only min-[448px]:not-sr-only">{nav.dashboard}</span>
             </Link>
           ) : (
             <>
