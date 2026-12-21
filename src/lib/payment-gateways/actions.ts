@@ -54,6 +54,10 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
     if (apiKey && !/^sk_live_\S+$/.test(apiKey)) return { error: "Clé secrète invalide : elle commence par sk_live_." };
   }
 
+  if (provider === "feexpay" && apiKey.startsWith("test_key_")) {
+    return { error: "Clé de test FeexPay refusée : utilisez la clé de production (fp_…)." };
+  }
+
   const db = getDb();
   const [existing] = await db
     .select()
@@ -76,8 +80,11 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
   const apiKeyV4Encrypted =
     apiKeyV4 === "-" ? null : apiKeyV4 ? encryptSecret(apiKeyV4) : existing?.apiKeyV4Encrypted ?? null;
   // Secret du webhook v4 (whsec_…), même convention.
-  const webhookV4 = provider === "genius_pay" ? String(formData.get("webhookSecretV4") ?? "").trim() : "";
-  if (webhookV4 && webhookV4 !== "-" && !/^whsec_\S+$/.test(webhookV4)) {
+  const webhookV4 = provider === "genius_pay" || provider === "feexpay" ? String(formData.get("webhookSecretV4") ?? "").trim() : "";
+  if (provider === "feexpay" && webhookV4 && webhookV4 !== "-" && !/^fxp_whsec_\S+$/.test(webhookV4)) {
+    return { error: "Secret webhook invalide : il commence par fxp_whsec_." };
+  }
+  if (provider === "genius_pay" && webhookV4 && webhookV4 !== "-" && !/^whsec_\S+$/.test(webhookV4)) {
     return { error: "Secret webhook v4 invalide : il commence par whsec_." };
   }
   const webhookSecretV4Encrypted =

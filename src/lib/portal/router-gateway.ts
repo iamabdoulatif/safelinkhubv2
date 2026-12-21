@@ -1,7 +1,7 @@
 // Passerelle de paiement du portail captif, choisie PAR ZONE (routeur).
 // Une org avec plusieurs zones peut encaisser la zone A par GeniusPay et la
 // zone B par SasPay. `routers.portal_gateway` = null → automatique (SasPay
-// s'il est activé, sinon GeniusPay — comportement d'origine — sinon SebPay). Une passerelle
+// s'il est activé, sinon GeniusPay — comportement d'origine — sinon SebPay, sinon FeexPay). Une passerelle
 // choisie mais désactivée/non configurée retombe sur l'automatique : le client
 // doit toujours pouvoir payer.
 
@@ -12,15 +12,16 @@ import { getOrgGeniusCreds } from "@/lib/payment-gateways/geniuspay-org";
 import { getOrgGeniusV4Key } from "@/lib/payment-gateways/geniuspay-v4";
 import { getOrgSaspayCreds } from "@/lib/payment-gateways/saspay";
 import { getOrgSebpayCreds } from "@/lib/payment-gateways/sebpay";
+import { getOrgFeexpayCreds } from "@/lib/payment-gateways/feexpay";
 
-export const PORTAL_GATEWAYS = ["genius_pay", "saspay", "sebpay"] as const;
+export const PORTAL_GATEWAYS = ["genius_pay", "saspay", "sebpay", "feexpay"] as const;
 export type PortalGateway = (typeof PORTAL_GATEWAYS)[number];
 
 export function isPortalGateway(v: unknown): v is PortalGateway {
   return typeof v === "string" && (PORTAL_GATEWAYS as readonly string[]).includes(v);
 }
 
-/** Choix pur : préférence de la zone si disponible, sinon SasPay, GeniusPay puis SebPay. */
+/** Choix pur : préférence de la zone si disponible, sinon SasPay, GeniusPay, SebPay puis FeexPay. */
 export function pickPortalGateway(
   preferred: string | null | undefined,
   available: ReadonlySet<PortalGateway>,
@@ -28,8 +29,9 @@ export function pickPortalGateway(
   if (isPortalGateway(preferred) && available.has(preferred)) return preferred;
   if (available.has("saspay")) return "saspay";
   if (available.has("genius_pay")) return "genius_pay";
-  // En dernier : activer SebPay ne change rien aux zones déjà en service.
+  // En dernier : activer SebPay ou FeexPay ne change rien aux zones déjà en service.
   if (available.has("sebpay")) return "sebpay";
+  if (available.has("feexpay")) return "feexpay";
   return null;
 }
 
@@ -57,6 +59,8 @@ export function operatorGoesToGenius(
 ): boolean {
   // SebPay ne prend ni la carte ni Djamo ; ses quatre opérateurs restent chez lui.
   if (gateway === "sebpay") return (method === "djamo" || method === "card") && available.has("genius_pay");
+  // FeexPay prend Djamo mais pas la carte (vérification FeexPay à part + e-mail du client).
+  if (gateway === "feexpay") return method === "card" && available.has("genius_pay");
   if (android && method === "orange_money") return false;
   return (
     gateway === "saspay" &&
@@ -118,6 +122,16 @@ export function portalRoute(
     };
     return { via, experience: exp[method] ?? "none" };
   }
+  if (via === "feexpay") {
+    const exp: Record<string, PortalExperience> = {
+      wave: "app",
+      orange_money: "app", // page mpayment : ouvre Max it
+      mtn_money: "push",
+      moov_money: "push",
+      djamo: "web",
+    };
+    return { via, experience: exp[method] ?? "none" };
+  }
   const exp: Record<string, PortalExperience> = {
     wave: "app",
     orange_money: hasGeniusV4 ? "app" : "web",
@@ -132,16 +146,18 @@ export function portalRoute(
 
 /** Passerelles du portail activées ET configurées pour l'org. */
 export async function availablePortalGateways(orgId: string): Promise<Set<PortalGateway>> {
-  const [saspay, genius, geniusV4, sebpay] = await Promise.all([
+  const [saspay, genius, geniusV4, sebpay, feexpay] = await Promise.all([
     getOrgSaspayCreds(orgId),
     getOrgGeniusCreds(orgId),
     getOrgGeniusV4Key(orgId),
     getOrgSebpayCreds(orgId),
+    getOrgFeexpayCreds(orgId),
   ]);
   const out = new Set<PortalGateway>();
   if (saspay) out.add("saspay");
   if (genius || geniusV4) out.add("genius_pay");
   if (sebpay) out.add("sebpay");
+  if (feexpay) out.add("feexpay");
   return out;
 }
 

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CreditCard } from "lucide-react";
 import { listPaymentGateways } from "@/lib/payment-gateways/actions";
 import { getSession } from "@/lib/auth/session";
-import type { Provider } from "@/lib/payment-gateways/providers";
+import { MERCHANT_ORDER } from "@/lib/payment-gateways/providers";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers } from "@/lib/db/schema";
@@ -16,9 +16,6 @@ import GatewayCard from "./GatewayCard";
 import PaymentRoutes from "./PaymentRoutes";
 import ZoneGateways from "./ZoneGateways";
 
-/** Celles du portail d'abord, les retraits seulement ensuite. */
-const MERCHANT_ORDER: Provider[] = ["genius_pay", "saspay", "sebpay", "paystack", "pawapay"];
-
 export default async function PaymentGatewaysPage() {
   const gateways = await listPaymentGateways();
   const session = await getSession();
@@ -27,6 +24,8 @@ export default async function PaymentGatewaysPage() {
   const webhookV4Url = session
     ? `${appBase}/api/payments/geniuspay/v4/webhook?org=${session.orgId}`
     : undefined;
+  // Et celle de app-v2.feexpay.me → Webhook.
+  const feexpayWebhookUrl = session ? `${appBase}/api/payments/feexpay/webhook?org=${session.orgId}` : undefined;
   const byProvider = new Map(gateways.map((g) => [g.provider, g]));
 
   const [zoneRows, available, hasGeniusV4] = session
@@ -76,7 +75,7 @@ export default async function PaymentGatewaysPage() {
 
       <h2 className="mt-8 font-display text-lg font-bold text-ink">Passerelles marchandes</h2>
       <p className="mt-1 text-sm text-ink-soft">
-        Genius Pay, SasPay et SebPay encaissent au portail ; Paystack et PawaPay servent
+        Genius Pay, SasPay, SebPay et FeexPay encaissent au portail ; Paystack et PawaPay servent
         aux retraits seulement. Touchez une passerelle pour saisir ses clés.
       </p>
 
@@ -94,7 +93,7 @@ export default async function PaymentGatewaysPage() {
               hasWebhookSecretV4={g?.hasWebhookSecretV4 ?? false}
               hasPayoutKey={g?.hasPayoutKey ?? false}
               salesToPayoutWallet={g?.salesToPayoutWallet ?? false}
-              webhookV4Url={webhookV4Url}
+              webhookUrl={provider === "feexpay" ? feexpayWebhookUrl : webhookV4Url}
             />
           );
         })}
@@ -107,7 +106,7 @@ export default async function PaymentGatewaysPage() {
 
       <p className="mt-6 border border-line bg-clay px-4 py-3 text-xs leading-5 text-ink rounded-xl">
         Les clés sont chiffrées au repos. <strong>Genius Pay</strong>,{" "}
-        <strong>SasPay</strong> et <strong>SebPay</strong> sont branchés au portail captif : une fois activés
+        <strong>SasPay</strong>, <strong>SebPay</strong> et <strong>FeexPay</strong> sont branchés au portail captif : une fois activés
         avec vos clés, l&apos;achat d&apos;un forfait déclenche un vrai paiement,
         puis le code d&apos;accès est créé sur le routeur et envoyé par SMS.
         Paystack et PawaPay n&apos;encaissent pas au portail ; ils servent aux

@@ -14,7 +14,7 @@ import CancelPayoutButton from "./CancelPayoutButton";
 const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" });
 
 
-/** Section « Retrait des gains » (GeniusPay, PawaPay, SasPay, Paystack). Admins seulement. */
+/** Section « Retrait des gains » (GeniusPay, PawaPay, SasPay, Paystack, FeexPay). Admins seulement. */
 export default async function PayoutSection() {
   const panel = await getPayoutPanel();
   if (!panel) return null; // pas la capacité « billing »
@@ -77,7 +77,8 @@ export default async function PayoutSection() {
                   </p>
                   {p.balances.length ? (
                     p.balances.map((b) => (
-                      <p key={b.currency} className="mt-1 font-display text-xl font-extrabold text-ink">
+                      <p key={b.label ?? b.currency} className="mt-1 font-display text-xl font-extrabold text-ink">
+                        {b.label ? <span className="mr-2 text-xs font-bold text-ink-soft">{b.label}</span> : null}
                         {formatPayoutAmount(Math.round(b.amount), b.currency)}
                       </p>
                     ))
@@ -89,7 +90,11 @@ export default async function PayoutSection() {
                       <TriangleAlert aria-hidden="true" className="h-3.5 w-3.5" /> {p.error}
                     </p>
                   ) : (
-                    p.provider === "genius_pay" && (
+                    p.provider === "feexpay" ? (
+                      <p className="mt-1 text-xs text-ink-soft">
+                        Un solde par opérateur : un retrait Wave ne puise que dans vos ventes Wave, frais compris.
+                      </p>
+                    ) : p.provider === "genius_pay" && (
                       <p className="mt-1 text-xs text-ink-soft">
                         Wallet payout : alimenté depuis votre tableau de bord GeniusPay, ou par vos ventes si
                         l&apos;option « Verser mes ventes… » est cochée ci-dessus.
