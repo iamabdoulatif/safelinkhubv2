@@ -26,18 +26,6 @@ const DEVICE_MODE_UNLOCK_SCRIPT = `${DEVICE_MODE_UNLOCK_COMMAND}
 # Confirmez ensuite physiquement dans les 10 minutes : bouton reset/mode ou coupure d'alimentation froide.
 /system/device-mode/print`;
 
-// Commandes pour un MikroTik NEUF / scellé (jamais configuré). Après CHAQUE
-// commande, appui long ~15 s sur le bouton "reset" puis relâcher, pour
-// confirmer physiquement le changement de device-mode.
-const DEVICE_MODE_SEALED_STEPS = `# a. Mise à niveau du routerboard
-/system/device-mode/update routerboard=yes
-# b. Passage en mode avancé
-/system/device-mode/update mode=advanced
-# c. Activer le container + les fonctions requises par l'auto-setup
-/system/device-mode/update container=yes hotspot=yes scheduler=yes fetch=yes
-# d. Vérifier les fonctionnalités activées
-/system/device-mode/print`;
-
 export default function MethodTabs({ serverIp = null }: { serverIp?: string | null }) {
   const apiScript = enableApiScript(serverIp);
   const [method, setMethod] = useState<"vpn" | "direct">("vpn");
@@ -121,12 +109,11 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
               <li className="flex gap-3">
                 <StepNumber n={4} />
                 <div className="min-w-0 flex-1">
-                  Ouvrez <strong className="font-semibold text-ink">New Terminal</strong> et tapez les commandes une par une.{" "}
-                  <strong className="font-semibold text-ink">Après chaque commande</strong>, appuyez environ{" "}
-                  <strong className="font-semibold text-ink">15 secondes</strong> sur le bouton{" "}
-                  <strong className="font-semibold text-ink">reset</strong>{" "}puis relâchez : c&apos;est la confirmation physique
-                  exigée par RouterOS.
-                  <CopyCommand command={DEVICE_MODE_SEALED_STEPS} />
+                  Ouvrez <strong className="font-semibold text-ink">New Terminal</strong>, collez cette commande et validez.
+                  Puis <strong className="font-semibold text-ink">débranchez l&apos;alimentation du routeur et rebranchez-la</strong>{" "}
+                  dans les 10 minutes : c&apos;est la confirmation physique exigée par RouterOS, une seule fois pour
+                  toutes les fonctions.
+                  <CopyCommand command={DEVICE_MODE_UNLOCK_SCRIPT} />
                 </div>
               </li>
             </ol>
