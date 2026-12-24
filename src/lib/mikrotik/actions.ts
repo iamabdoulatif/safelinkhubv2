@@ -51,6 +51,7 @@ import { getOrgWalledGardenDisabledHosts } from "./walled-garden-config";
 import { resolveMikhmonContainerAddress } from "./mikhmon-tunnel-access";
 import { createVpnInstall } from "./vpn-install";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
+import { removeExpiredTickets } from "./expired-tickets";
 import { writeMikhmonSession } from "./mikhmon-session";
 import { repostMikhmonSession } from "./mikhmon-session-repost";
 import { getOrCreateMikhmonAdminPassword } from "./mikhmon-admin-password";
@@ -1105,6 +1106,68 @@ export async function fixRouterTicketExpiryFormat(routerId: string) {
         (res.failed > 0 ? `, ${res.failed} en échec` : "") +
         `. Le balayage du routeur retirera les tickets périmés à son prochain passage (~2 min 30).`,
     };
+  } finally {
+    client.close();
+  }
+}
+
+/**
+ * Supprime les tickets dont la date est passée (voir expired-tickets.ts). La
+ * date est relue sur le routeur au moment du clic : ce que l'agent a compté
+ * une minute plus tôt ne fait pas foi.
+ */
+export async function purgeRouterExpiredTickets(routerId: string) {
+  const session = await requireCapability("routers");
+  if (!session) return { error: "Non authentifié." };
+
+  const db = getDb();
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) return { error: "Routeur introuvable." };
+
+  const client = await connectToRouter(router).catch(() => null);
+  if (!client) return { error: "Routeur injoignable : il doit être en ligne pour supprimer ses tickets." };
+  try {
+    const res = await removeExpiredTickets(client);
+    if (!res) return { error: "L'horloge du routeur est fausse : rien n'a été supprimé, des tickets valides auraient pu partir. Remettez-le à l'heure, puis recommencez." };
+    revalidatePath(`/admin/router/${routerId}`);
+    if (res.found === 0) return { success: true, summary: "Aucun ticket expiré sur ce routeur : rien à supprimer." };
+    return {
+      success: true,
+      summary:
+        `${res.removed} ticket(s) expiré(s) supprimé(s)` +
+        (res.removed < res.found ? `, ${res.found - res.removed} refusé(s) par le routeur` : "") +
+        `. Mémoire libre : ${res.freeBefore} Mo avant, ${res.freeAfter} Mo après.`,
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? `Suppression interrompue : ${err.message}` : "Suppression interrompue." };
+  } finally {
+    client.close();
+  }
+}
+
+/** Redémarre le routeur, seul geste qui vide vraiment sa mémoire vive. */
+export async function rebootRouterNow(routerId: string) {
+  const session = await requireCapability("routers");
+  if (!session) return { error: "Non authentifié." };
+
+  const db = getDb();
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) return { error: "Routeur introuvable." };
+
+  const client = await connectToRouter(router).catch(() => null);
+  if (!client) return { error: "Routeur injoignable : il doit être en ligne pour redémarrer." };
+  try {
+    const containers = await client.talk(["/container/print", "=.proplist=root-dir"], 20_000).catch(() => []);
+    if (containers.some((c) => /^\/?tmp\//.test(c["root-dir"] ?? ""))) {
+      return { error: "MikHmon est installé en mémoire vive : un redémarrage l'effacerait. Appliquez d'abord « Déplacer sur la flash »." };
+    }
+    // Un refus arrive tout de suite ; accepté, le routeur coupe la liaison sans répondre.
+    const refusal = await client.talk(["/system/reboot"], 8_000).then(
+      () => null,
+      (err: unknown) => (err instanceof Error && /permission|policy|not allowed|failure/i.test(err.message) ? err.message : null),
+    );
+    if (refusal) return { error: `Redémarrage refusé par le routeur (${refusal}). Lancez-le depuis WinBox : System, Reboot.` };
+    return { success: true, summary: "Redémarrage lancé. Le Wi-Fi revient dans 2 à 5 minutes ; demandez ensuite une nouvelle lecture de la mémoire." };
   } finally {
     client.close();
   }

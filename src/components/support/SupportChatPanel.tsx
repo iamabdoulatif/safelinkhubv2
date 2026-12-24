@@ -10,7 +10,7 @@ import type { AgentCard } from "@/lib/ai/agent-card";
 import { AGENT_MAX_CHARS, MAX_CHARS } from "@/lib/ai/chat-request";
 import { etapeAgent, VOIX_UI } from "./agent-ui";
 import { reduirePhoto } from "./photo";
-import { AGENT_UI, UI, type AssistantUiLocale } from "./support-chat-ui";
+import { AGENT_UI, NOURA, UI, type AssistantUiLocale } from "./support-chat-ui";
 import { useLecture, useMicro } from "./use-voix";
 
 /** Accès et correctifs : espace client seulement, jamais chargés sur le site public. */
@@ -94,6 +94,7 @@ export default function SupportChatPanel({
   const v = VOIX_UI[locale];
   const maxChars = agent ? AGENT_MAX_CHARS : MAX_CHARS;
   const lecture = useLecture(locale);
+  const { taire } = lecture;
   const micro = useMicro(locale, (texte) => ask(texte, { vocal: true }), setError);
   const photoRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -148,10 +149,10 @@ export default function SupportChatPanel({
       visible?.removeEventListener("resize", suivre);
       visible?.removeEventListener("scroll", suivre);
       racine.style.overflow = defilement;
-      if ("speechSynthesis" in window) speechSynthesis.cancel();
+      taire();
       dialog.close();
     };
-  }, [open]);
+  }, [open, taire]);
 
   /* La dernière question en haut du fil : une longue réponse se lit depuis son
      début. On fait défiler le fil lui-même ; scrollIntoView bougeait la page. */
@@ -250,7 +251,7 @@ export default function SupportChatPanel({
         const { reply, cartes } = fin;
         if (!reply) throw new Error(fin.error ?? t.error);
         setMessages([...historique, { role: "assistant", content: reply, cartes }]);
-        if (vocal) lecture.lire(reply, historique.length);
+        if (vocal) void lecture.lire(reply, historique.length);
         return;
       }
 
@@ -306,6 +307,8 @@ export default function SupportChatPanel({
       className="chat-panel flex-col overflow-hidden bg-paper text-ink open:flex"
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-line py-1.5 pl-4 pr-1.5">
+        {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
+        {agent && <img src={NOURA} alt="" width={40} height={40} className="h-10 w-10 shrink-0 rounded-full" />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-semibold leading-5 text-ink">{t.title}</p>
           <p className="chat-extra truncate text-[13px] leading-5 text-ink-soft">{t.subtitle}</p>
@@ -326,7 +329,15 @@ export default function SupportChatPanel({
         aria-live="polite"
         aria-label={t.transcript}
       >
-        <p className="text-ink-soft">{t.intro}</p>
+        {agent ? (
+          <div className="flex items-start gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
+            <img src={NOURA} alt={AGENT_UI[locale].portrait} width={72} height={72} className="h-18 w-18 shrink-0 rounded-full" />
+            <p className="min-w-0 rounded-2xl rounded-tl-md bg-clay px-4 py-3 text-ink">{t.intro}</p>
+          </div>
+        ) : (
+          <p className="text-ink-soft">{t.intro}</p>
+        )}
 
         {messages.length === 0 && (
           <ul className="space-y-2">
@@ -365,10 +376,10 @@ export default function SupportChatPanel({
                 {streaming && i === messages.length - 1 && (
                   <span aria-hidden="true" className="inline-block h-3.5 w-1.5 animate-pulse bg-ink-soft align-middle" />
                 )}
-                {agent && lecture.disponible && (
+                {agent && (
                   <button
                     type="button"
-                    onClick={() => (lecture.cle === i ? lecture.taire() : lecture.lire(m.content, i))}
+                    onClick={() => (lecture.cle === i ? taire() : void lecture.lire(m.content, i, true))}
                     aria-label={lecture.cle === i ? v.taire : v.lire}
                     className="-mb-2 -ml-2.5 -mt-1 grid h-10 w-10 place-items-center rounded-full text-ink-soft hover:text-ink"
                   >

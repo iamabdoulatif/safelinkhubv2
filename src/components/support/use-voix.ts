@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { phrases, VOIX_UI } from "./agent-ui";
+import { blocs, phrases, VOIX_UI } from "./agent-ui";
 import type { AssistantUiLocale } from "./support-chat-ui";
 
 /** Une question parlée tient en une minute ; au-delà, elle part d'elle-même. */
@@ -104,38 +104,107 @@ export function useMicro(locale: AssistantUiLocale, onTexte: (texte: string) => 
   };
 }
 
-/** La voix de l'appareil lit les réponses : gratuit, immédiat, sans envoi. */
+/** Un dixième de seconde de silence : 45 octets d'en-tête WAV, puis des 0x80. */
+const SILENCE = `data:audio/wav;base64,UklGRkMDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YR8DAACA${"gICA".repeat(266)}`;
+
+/* Voix de secours : la première française d'un Mac ou d'un iPhone est Thomas. */
+const FEMININES = /am[ée]lie|audrey|aur[ée]lie|marie|hortense|julie|denise|[ée]lo[ïi]se|vivienne|c[ée]line|google fran|samantha|karen|ava|jenny|aria|zira|hazel|female|google us/i;
+
+/**
+ * Noura lit ses réponses, morceau par morceau : le suivant se prépare pendant
+ * que l'on écoute. Voix en panne ou quota atteint : la voix de l'appareil prend
+ * le relais à l'endroit où l'on en est.
+ */
 export function useLecture(locale: AssistantUiLocale) {
-  const disponible = typeof window !== "undefined" && "speechSynthesis" in window;
   const [cle, setCle] = useState<number | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  /** Numéro de la lecture en cours : en lancer une autre, ou se taire, périme la précédente. */
+  const tour = useRef(0);
 
   const taire = useCallback(() => {
-    if (disponible) speechSynthesis.cancel();
+    tour.current++;
+    audio.current?.pause();
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
     setCle(null);
-  }, [disponible]);
+  }, []);
+  useEffect(() => taire, [taire]);
 
-  useEffect(() => () => {
-    if (disponible) speechSynthesis.cancel();
-  }, [disponible]);
-
-  function lire(texte: string, nouvelleCle: number) {
-    if (!disponible) return;
-    speechSynthesis.cancel();
-    const morceaux = phrases(texte, VOIX_UI[locale].laPage).map((phrase) => {
-      const dire = new SpeechSynthesisUtterance(phrase);
-      dire.lang = locale === "en" ? "en-US" : "fr-FR";
-      return dire;
-    });
-    if (morceaux.length === 0) return;
-    morceaux[morceaux.length - 1].onend = () => setCle((c) => (c === nouvelleCle ? null : c));
-    setCle(nouvelleCle);
-    morceaux.forEach((m) => speechSynthesis.speak(m));
-  }
-
-  /** iOS ne laisse parler une page qu'après une parole lancée PAR un geste. */
+  /** iOS ne laisse parler une page qu'après un son lancé PAR un geste, sur ce même lecteur. */
   const deverrouiller = () => {
-    if (disponible) speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+    audio.current ??= new Audio();
+    audio.current.src = SILENCE;
+    audio.current.play().catch(() => {});
+    if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance(""));
   };
 
-  return { disponible, cle, lire, taire, deverrouiller };
+  async function charger(texte: string): Promise<string> {
+    const reponse = await fetch("/api/admin/agent/parole", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texte, langue: locale }),
+    });
+    if (!reponse.ok) throw new Error(String(reponse.status));
+    return URL.createObjectURL(await reponse.blob());
+  }
+
+  async function jouer(url: string) {
+    const lecteur = (audio.current ??= new Audio());
+    try {
+      await new Promise<void>((fini, rate) => {
+        // « pause » arrive aussi quand on fait taire Noura : la promesse se termine toujours.
+        lecteur.onended = lecteur.onpause = () => fini();
+        lecteur.onerror = () => rate(new Error("lecture"));
+        lecteur.src = url;
+        lecteur.play().catch(rate);
+      });
+    } finally {
+      lecteur.onended = lecteur.onpause = lecteur.onerror = null;
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function lireAppareil(morceaux: string[]): Promise<void> {
+    if (!("speechSynthesis" in window)) return Promise.resolve();
+    const voix = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(locale) && FEMININES.test(v.name));
+    return new Promise((fini) => {
+      morceaux.forEach((m, i) => {
+        const dire = new SpeechSynthesisUtterance(m);
+        dire.lang = voix?.lang ?? (locale === "en" ? "en-US" : "fr-FR");
+        if (voix) dire.voice = voix;
+        if (i === morceaux.length - 1) dire.onend = dire.onerror = () => fini();
+        speechSynthesis.speak(dire);
+      });
+    });
+  }
+
+  /** `geste` : lancé par un appui sur le haut-parleur (sinon, l'envoi du vocal a déjà déverrouillé). */
+  async function lire(texte: string, nouvelleCle: number, geste = false) {
+    taire();
+    const moi = tour.current;
+    const lues = phrases(texte, VOIX_UI[locale].laPage);
+    const morceaux = blocs(lues);
+    if (morceaux.length === 0) return;
+    if (geste) deverrouiller();
+    setCle(nouvelleCle);
+    let i = 0;
+    try {
+      let suivant = charger(morceaux[0]);
+      for (; i < morceaux.length; i++) {
+        const url = await suivant;
+        if (tour.current !== moi) return URL.revokeObjectURL(url);
+        if (i + 1 < morceaux.length) {
+          suivant = charger(morceaux[i + 1]);
+          suivant.catch(() => {}); // l'échec est traité au tour suivant
+        }
+        await jouer(url);
+        if (tour.current !== moi) return;
+      }
+    } catch {
+      // Phrase par phrase : Chrome s'arrête au bout de 15 s d'une même lecture.
+      if (tour.current === moi) await lireAppareil(i === 0 ? lues : morceaux.slice(i));
+    }
+    if (tour.current === moi) setCle(null);
+  }
+
+  return { cle, lire, taire, deverrouiller };
 }

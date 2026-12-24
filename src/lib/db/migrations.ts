@@ -551,4 +551,18 @@ alter table routers add column if not exists factory_password_encrypted text;
 alter table routers add column if not exists admin_password_encrypted text;
 alter table routers add column if not exists admin_password_changed_at timestamp;
 `.trim() },
+  // Ventes du journal MikHmon par zone et par jour, pour le point des revenus.
+  // Miroir : scripts/create-mikhmon-daily-sales.sql.
+  { id: "0050_mikhmon_daily_sales", sql: `
+create table if not exists mikhmon_daily_sales (
+  router_id uuid not null references routers(id) on delete cascade,
+  day date not null,
+  sales integer not null,
+  amount integer not null,
+  online_sales integer not null,
+  online_amount integer not null,
+  primary key (router_id, day)
+);
+alter table routers add column if not exists mikhmon_sales_read_at timestamp;
+`.trim() },
 ];

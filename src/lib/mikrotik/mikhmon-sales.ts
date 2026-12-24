@@ -35,6 +35,35 @@ export function legacyMikhmonDate(value: string): string | null {
   return /^[a-z]{3}\/\d{2}\/\d{4}$/.test(value) && MONTHS.includes(value.slice(0, 3)) ? value : null;
 }
 
+export type DailySales = { day: string; sales: number; amount: number; onlineSales: number; onlineAmount: number };
+
+/**
+ * Le journal des ventes d'un routeur, additionné par jour.
+ *
+ * MikHmon inscrit une vente à la PREMIÈRE CONNEXION d'un ticket, y compris
+ * celui que le client a payé en ligne : l'argent est alors déjà compté par la
+ * passerelle. Ces ventes sont donc mises à part (`online…`), sinon le total
+ * « MikHmon + SaaS » les compterait deux fois.
+ */
+export function dailySales(names: readonly (string | undefined)[], onlineCodes: ReadonlySet<string>): DailySales[] {
+  const days = new Map<string, DailySales>();
+  for (const name of names) {
+    const [date = "", , code = "", price = ""] = (name ?? "").split(SEP);
+    const legacy = legacyMikhmonDate(date);
+    if (!legacy || !code || !/^\d{1,9}$/.test(price)) continue;
+    const day = `${legacy.slice(7)}-${String(MONTHS.indexOf(legacy.slice(0, 3)) + 1).padStart(2, "0")}-${legacy.slice(4, 6)}`;
+    const total = days.get(day) ?? { day, sales: 0, amount: 0, onlineSales: 0, onlineAmount: 0 };
+    total.sales++;
+    total.amount += Number(price);
+    if (onlineCodes.has(code)) {
+      total.onlineSales++;
+      total.onlineAmount += Number(price);
+    }
+    days.set(day, total);
+  }
+  return [...days.values()];
+}
+
 type SaleRow = { name?: string; owner?: string; source?: string };
 
 /** Valeurs attendues par les rapports MikHmon, ou null si la vente est déjà lisible (ou non reconnue). */

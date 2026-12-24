@@ -14,6 +14,8 @@ import { ACCES, isAcces } from "@/lib/mikrotik/router-access";
 import { isRouterFix, ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 import { masquerObjet, observerRouteur, SUJETS, type Sujet } from "@/lib/mikrotik/router-observe";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
+import { resolveRange } from "@/lib/dashboard/range";
+import { getZoneRevenue, readMikhmonSales } from "@/lib/sales/zone-revenue";
 import type { ToolExecutor, ToolOutput } from "./saas-agent";
 import { filtrerRouteurs, keywords, readHours, readText, trouverRouteur } from "./saas-agent-args";
 
@@ -117,6 +119,45 @@ export function agentTools(session: SessionPayload): ToolExecutor {
         resultat: { routeur: routeur.name, bouton: label, effet, etat: "PROPOSÉ, pas appliqué : l'utilisateur doit appuyer sur le bouton sous ta réponse." },
       };
     }),
+
+    async revenus_zones(args) {
+      const nom = readText(args.nom, 60);
+      const periode = resolveRange({ from: readText(args.du, 10), to: readText(args.au, 10) });
+      const perimetre = await scopeRoutersClause(session);
+      const lire = (filtre?: SQL) => db.select().from(routers).where(filtre).orderBy(routers.name);
+      const duCompte = await lire(and(eq(routers.orgId, session.orgId), perimetre));
+      let zones = filtrerRouteurs(duCompte, nom);
+      if (zones.length === 0 && nom && isSuperAdmin(session.role)) zones = filtrerRouteurs(await lire(), nom);
+      if (zones.length === 0) return { resultat: nom ? { note: `Aucune zone nommée « ${nom} ».`, noms: duCompte.map((r) => r.name) } : { note: "Aucune zone dans ce compte." } };
+
+      // Une seule zone : son journal est relu maintenant. Trop long ou hors ligne : le dernier relevé répond.
+      const [seule] = zones;
+      if (zones.length === 1 && seule.status === "online" && Date.now() - (seule.mikhmonSalesReadAt?.getTime() ?? 0) > 300_000) {
+        const relu = readMikhmonSales(seule).then(() => true, () => false);
+        if (await Promise.race([relu, new Promise<boolean>((r) => setTimeout(r, 30_000, false))])) zones = [{ ...seule, mikhmonSalesReadAt: new Date() }];
+      }
+      // Les zones retirées ne se rattachent à aucun site : réservées à qui voit tout le compte.
+      const revenus = await getZoneRevenue(zones, periode, nom || perimetre ? undefined : session.orgId);
+      const somme = (cle: "online" | "mikhmon" | "onlineSales" | "mikhmonSales") => revenus.reduce((t, z) => t + z[cle], 0);
+      const actives = revenus.filter((z) => z.online + z.mikhmon > 0);
+      // Relevé chaque heure quand la zone est en ligne : au-delà de trois, ou avant la fin de la période, il manque des ventes.
+      const aJour = Math.min(Date.now() - 3 * 3_600_000, periode.to.getTime());
+      const incompletes = revenus.filter((z) => !z.removed && !(z.readAt && Date.parse(z.readAt) >= aJour)).map((z) => z.zone);
+      return {
+        carte: { type: "revenus", du: periode.fromParam, au: periode.toParam, zones: revenus, incompletes },
+        resultat: {
+          periode: { du: periode.fromParam, au: periode.toParam },
+          total_fcfa: somme("online") + somme("mikhmon"),
+          mikhmon: { fcfa: somme("mikhmon"), ventes: somme("mikhmonSales") },
+          saas_en_ligne: { fcfa: somme("online"), ventes: somme("onlineSales") },
+          zones: actives.slice(0, 60).map((z) => ({ zone: z.zone, total: z.online + z.mikhmon, mikhmon: z.mikhmon, en_ligne: z.online })),
+          zones_sans_vente: revenus.length - actives.length,
+          mikhmon_pas_a_jour: { nombre: incompletes.length, zones: incompletes.slice(0, 15), raison: "zone hors ligne ou pas encore relevée : le total est sous-estimé" },
+          carte: "affichée sous ta réponse, avec le détail par zone",
+          lexique: "mikhmon = tickets vendus sur place, comptés à leur première connexion, sans ceux payés en ligne ; saas_en_ligne = encaissé par le portail. Journal relevé chaque heure ; une zone nommée seule est relue tout de suite.",
+        },
+      };
+    },
   };
 
   const tools: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {

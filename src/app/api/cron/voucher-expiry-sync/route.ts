@@ -1,8 +1,9 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { reconcileVoucherExpiries } from "@/lib/vouchers/reconcile";
 import { reconcilePortalOrders } from "@/lib/portal/reconcile";
 import { retryAllPendingRoamingBindings } from "@/lib/roaming/pending-binding-retry";
 import { bearerMatches } from "@/lib/auth/bearer";
+import { readStalestMikhmonSales } from "@/lib/sales/zone-revenue";
 import { closeExpiredRemoteAccess, remindExpiringRemoteAccess } from "@/lib/remote-access/expiry";
 
 export const maxDuration = 300;
@@ -23,6 +24,10 @@ export async function GET(request: NextRequest) {
   if (!bearerMatches(request, process.env.CRON_SECRET)) {
     return new Response("Unauthorized", { status: 401 });
   }
+
+  // Journal des ventes MikHmon, deux routeurs par passage : après la réponse, pour
+  // qu'une lecture lente ne retarde ni les tickets ni les paiements.
+  after(() => readStalestMikhmonSales().catch((e) => console.warn("[ventes mikhmon]", e instanceof Error ? e.message : e)));
 
   try {
     const [vouchers, portalOrders, roamingBindings, remoteAccess, remoteAccessReminders] = await Promise.all([
