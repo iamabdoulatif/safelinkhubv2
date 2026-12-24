@@ -9,6 +9,7 @@ import type { FeatureAccessId } from "@/lib/billing/feature-access-config";
 import LabelScanButton from "./LabelScanButton";
 import type { MikrotikLabel } from "@/lib/mikrotik/label-parse";
 import RouterLocationPicker from "@/components/mikrotik/RouterLocationPicker";
+import { champDom, useFormulaireNoura } from "@/components/support/noura-ecran";
 
 type ConnectState =
   | { success?: boolean; error?: string; needsAuthorization?: FeatureAccessId }
@@ -33,6 +34,20 @@ export default function ConnectRouterForm() {
     if (label.password) setPassword(label.password);
     setScanned(true);
   }
+
+  useFormulaireNoura({
+    etape: "Étape 1 sur 4 : connexion directe",
+    bienvenue: "En connexion directe, il me faut le nom du routeur et son adresse IP. Quel nom voulez-vous lui donner ?",
+    champs: [
+      champDom("name", "nom_routeur", "Nom du routeur", "obligatoire"),
+      champDom("host", "adresse_ip", "Hôte / adresse IP", "obligatoire ; adresse joignable depuis internet"),
+      champDom("apiPort", "port_api", "Port API", "8728 d'ordinaire"),
+      champDom("username", "identifiant", "Nom d'utilisateur", "admin d'ordinaire ; le mot de passe se tape à l'écran"),
+      champDom("locationNeighbourhood", "quartier", "Quartier", "facultatif, ex. derrière rails, Angré 8e tranche"),
+      champDom("locationCommune", "commune", "Commune ou ville", "facultatif, ex. Abobo, Cocody, Bouaké"),
+      champDom("locationStreet", "rue", "Rue", "facultatif"),
+    ],
+  });
 
   if (state?.success) {
     return (

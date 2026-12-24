@@ -19,10 +19,11 @@ const PUBLIC_SUBMISSION_MAX_ATTEMPTS: Record<PublicSubmissionBucket, number> = {
   testimonial: 5,
   recover: 30,
   chat: 30,
-  agent: 60,
-  agent_voix: 60,
-  // Une réponse lue compte trois à cinq morceaux.
-  agent_parole: 200,
+  // Conversation à voix haute : un tour toutes les 20 à 30 secondes.
+  agent: 150,
+  agent_voix: 200,
+  // Une réponse lue compte deux à cinq morceaux.
+  agent_parole: 500,
   portal_order: 150,
   portal_payment: 400,
   portal_sms: 30,

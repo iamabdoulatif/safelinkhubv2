@@ -1,5 +1,7 @@
 /** Lecture des arguments écrits par le modèle : jamais supposés bien formés. */
 
+import type { Formulaire } from "./chat-request";
+
 export function readText(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
@@ -33,4 +35,26 @@ export function filtrerRouteurs<T extends { name: string }>(routeurs: readonly T
 export function trouverRouteur<T extends { name: string }>(routeurs: readonly T[], demande: string): T | null {
   const proches = filtrerRouteurs(routeurs, demande);
   return proches.length === 1 ? proches[0] : null;
+}
+
+/**
+ * Les cases que le modèle veut remplir, vérifiées contre le formulaire ouvert :
+ * case inconnue ou choix hors liste, il reçoit l'erreur et se corrige. « bamba
+ * wifi » dicté vaut le choix « BAMBA-WIFI ».
+ */
+export function lireRemplissage(formulaire: Formulaire, valeurs: unknown) {
+  const remplies: { champ: string; valeur: string }[] = [];
+  const refus: string[] = [];
+  for (const v of (Array.isArray(valeurs) ? valeurs : []).slice(0, 30) as Record<string, unknown>[]) {
+    const champ = formulaire.champs.find((c) => c.id === v?.champ);
+    const valeur = typeof v?.valeur === "number" ? String(v.valeur) : readText(v?.valeur, 200);
+    if (!champ) refus.push(`Case inconnue : ${readText(v?.champ, 40) || "?"}.`);
+    else if (champ.options.length === 0) remplies.push({ champ: champ.id, valeur });
+    else {
+      const choix = champ.options.find((o) => o === valeur) ?? champ.options.find((o) => nu(o) === nu(valeur));
+      if (choix) remplies.push({ champ: champ.id, valeur: choix });
+      else refus.push(`« ${valeur} » n'est pas un choix de « ${champ.libelle} » : ${champ.options.join(", ")}.`);
+    }
+  }
+  return { remplies, refus };
 }

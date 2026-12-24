@@ -1,9 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MessageCircle } from "lucide-react";
+import { deverrouiller, useOuvertureNoura } from "./noura-ecran";
 import { AGENT_UI, NOURA, UI, type AssistantUiLocale } from "./support-chat-ui";
 
 /* Le panneau n'est TÉLÉCHARGÉ qu'à la première ouverture.
@@ -40,6 +41,11 @@ export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
      la conversation en cours. */
   const [monte, setMonte] = useState(false);
   const bouton = useRef<HTMLButtonElement>(null);
+  const ouvrir = useCallback(() => {
+    setMonte(true);
+    setOpen(true);
+  }, []);
+  useOuvertureNoura(Boolean(agent), ouvrir);
 
   if (hidden) return null;
   const t = agent ? AGENT_UI[locale] : UI[locale];
@@ -56,8 +62,9 @@ export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
         type="button"
         hidden={open}
         onClick={() => {
-          setMonte(true);
-          setOpen(true);
+          // Noura parle la première : le son se débloque dans ce geste, avant même que la conversation soit chargée.
+          if (agent) deverrouiller();
+          ouvrir();
         }}
         aria-label={t.open}
         aria-expanded={open}

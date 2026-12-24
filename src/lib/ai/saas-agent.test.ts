@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { AGENT_TOOLS, buildAgentInstructions, parseArgs, runAgentTurn } from "./saas-agent";
-import { keywords, readHours, readText, trouverRouteur } from "./saas-agent-args";
+import { keywords, lireRemplissage, readHours, readText, trouverRouteur } from "./saas-agent-args";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 
-type Sent = { messages: { role: string; content: string; tool_call_id?: string }[]; tool_choice: string };
+type Sent = { messages: { role: string; content: string; tool_call_id?: string }[]; tool_choice: string; tools: { function: { name: string } }[] };
 const realFetch = globalThis.fetch;
 let sent: Sent[] = [];
 
@@ -121,4 +121,34 @@ test("aucune fonction ne reçoit d'identifiant de compte : le périmètre vient 
   for (const { function: f } of AGENT_TOOLS) {
     for (const key of Object.keys(f.parameters.properties)) assert.doesNotMatch(key, /org|user|compte|id$/i, `${f.name}.${key}`);
   }
+});
+
+const ecran = {
+  etape: "Étape 3 sur 4",
+  etat: "",
+  champs: [
+    { id: "nom_hotspot", libelle: "Nom du hotspot", valeur: "", aide: "", options: [] },
+    { id: "modele", libelle: "Modèle", valeur: "", aide: "", options: ["BAMBA-WIFI", "GARE"] },
+  ],
+};
+
+test("cases dictées : un choix approchant est reconnu, une case ou un choix inconnu est refusé", () => {
+  assert.deepEqual(
+    lireRemplissage(ecran, [{ champ: "nom_hotspot", valeur: " MIRADOR " }, { champ: "modele", valeur: "bamba wifi" }]),
+    { remplies: [{ champ: "nom_hotspot", valeur: "MIRADOR" }, { champ: "modele", valeur: "BAMBA-WIFI" }], refus: [] },
+  );
+  const { remplies, refus } = lireRemplissage(ecran, [{ champ: "mot_de_passe", valeur: "x" }, { champ: "modele", valeur: "lune" }, null, 3]);
+  assert.deepEqual(remplies, []);
+  assert.equal(refus.length, 4);
+  assert.deepEqual(lireRemplissage(ecran, "n'importe quoi"), { remplies: [], refus: [] });
+});
+
+test("le formulaire ouvert donne l'outil, remplit par une carte, et n'atteint jamais les fonctions du compte", async () => {
+  fakeMistral(ask("remplir_formulaire", JSON.stringify({ valeurs: [{ champ: "nom_hotspot", valeur: "MIRADOR" }] })), { content: "C'est écrit." });
+  const { cartes } = await runAgentTurn(buildAgentInstructions([], new Date(), { formulaire: ecran, vocal: true }), question, async () => assert.fail("fonction du compte appelée"), undefined, ecran);
+  assert.deepEqual(cartes, [{ type: "remplissage", valeurs: [{ champ: "nom_hotspot", valeur: "MIRADOR" }] }]);
+  assert.ok(sent[0].tools.some((t) => t.function.name === "remplir_formulaire"));
+  assert.match(sent[0].messages[0].content, /nom_hotspot — Nom du hotspot : vide/);
+  // Sans formulaire à l'écran, l'outil n'existe pas.
+  assert.ok(!AGENT_TOOLS.some((t) => t.function.name === "remplir_formulaire"));
 });

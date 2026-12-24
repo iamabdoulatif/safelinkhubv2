@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowUp, ImagePlus, Loader2, Mic, Square, Volume2, X } from "lucide-react";
+import { ArrowUp, AudioLines, ImagePlus, Loader2, Mic, Square, Volume2, X } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
 import { parseAssistantBlocks, tokenizeAssistantInline } from "@/lib/ai/assistant-links";
 import type { AgentCard } from "@/lib/ai/agent-card";
 import { AGENT_MAX_CHARS, MAX_CHARS } from "@/lib/ai/chat-request";
-import { etapeAgent, VOIX_UI } from "./agent-ui";
+import { etapeAgent, LENTES, VOIX_UI } from "./agent-ui";
+import { choisirMainsLibres, decrireFormulaire, deverrouiller, formulaireOuvert, remplirCases, useEtapeOuverte, useMainsLibres } from "./noura-ecran";
 import { reduirePhoto } from "./photo";
 import { AGENT_UI, NOURA, UI, type AssistantUiLocale } from "./support-chat-ui";
 import { useLecture, useMicro } from "./use-voix";
@@ -32,6 +33,8 @@ type Message = {
   vocal?: boolean;
   /** Réponse de l'agent : accès à afficher, correctif à appliquer. */
   cartes?: AgentCard[];
+  /** Noura prend la parole d'elle-même : à l'ouverture, ou quand l'étape change. */
+  annonce?: boolean;
 };
 type LigneAgent = { etape?: string; routeur?: string; reply?: string; cartes?: AgentCard[]; error?: string };
 
@@ -66,6 +69,17 @@ function AssistantText({ text, onNavigate }: { text: string; onNavigate: () => v
   });
 }
 
+/** Trois points : elle réfléchit, ou elle écrit. Le texte à côté le dit aux lecteurs d'écran. */
+function Points() {
+  return (
+    <span aria-hidden="true" className="chat-points">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+
 const BOUTON_CHAMP = "grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-clay hover:text-ink disabled:opacity-40";
 
 /* Même condition que .chat-panel (globals.css) : téléphone, debout ou couché. */
@@ -95,12 +109,94 @@ export default function SupportChatPanel({
   const maxChars = agent ? AGENT_MAX_CHARS : MAX_CHARS;
   const lecture = useLecture(locale);
   const { taire } = lecture;
-  const micro = useMicro(locale, (texte) => ask(texte, { vocal: true }), setError);
+  const mainsLibres = useMainsLibres();
+  const etapeOuverte = useEtapeOuverte();
+  /** Enregistrements vides de suite : après deux, on se met en pause au lieu d'insister. */
+  const vides = useRef(0);
+  const micro = useMicro(
+    locale,
+    (texte) => {
+      vides.current = 0;
+      void ask(texte, { vocal: true });
+    },
+    (raison, message) => {
+      if (raison === "personne") return;
+      if (raison === "vide" && libre && vides.current++ < 1) return ecouter();
+      if (raison === "refus") choisirMainsLibres(false);
+      setError(message);
+    },
+    (niveau) => dialogRef.current?.style.setProperty("--niveau", String(Math.min(1, niveau * 8))),
+  );
+  const { finir } = micro;
+  /** Conversation à voix haute : Noura parle, puis le micro se rouvre tout seul. */
+  const libre = agent && mainsLibres && micro.disponible;
   const photoRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const filRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  /* Lu au bout d'une lecture ou d'une réponse, bien après le rendu qui les a lancées. */
+  const actuel = useRef({ open, libre, streaming, draft, tours: 0 });
+  useEffect(() => {
+    actuel.current = { open, libre, streaming, draft, tours: messages.length };
+  });
+
+  function ecouter() {
+    const a = actuel.current;
+    if (a.open && a.libre && !a.streaming && !a.draft && !document.hidden) void micro.demarrer(true);
+  }
+  async function dire(texte: string, cle: number) {
+    if (actuel.current.open && (await lecture.lire(texte, cle))) ecouter();
+  }
+
+  /* Noura engage la conversation : à l'ouverture, puis à chaque nouvelle étape
+     de la page. Sans rien de neuf à dire, elle écoute. */
+  const etapeDite = useRef<string | null>(null);
+  const engager = useRef<(perime: () => boolean, ouverture: boolean) => Promise<void>>(async () => {});
+  const dejaOuverte = useRef(false);
+  useEffect(() => {
+    engager.current = async (perime, ouverture) => {
+      const premiere = actuel.current.tours === 0;
+      const ecran = formulaireOuvert();
+      let texte = "";
+      if (ecran && etapeDite.current !== ecran.etape) {
+        etapeDite.current = ecran.etape;
+        texte = premiere ? `${v.salut} ${ecran.bienvenue}` : ecran.bienvenue;
+      } else if (premiere) {
+        texte = await fetch(`/api/admin/agent?langue=${locale}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((r) => r?.texte || t.intro)
+          .catch(() => t.intro);
+      }
+      // Fermée, ou l'utilisateur a parlé le premier.
+      if (perime() || (premiere && actuel.current.tours > 0)) return;
+      // Entre deux étapes, la page n'a un instant plus de formulaire : rien à dire, rien à couper.
+      if (!texte) return ouverture ? ecouter() : undefined;
+      const cle = actuel.current.tours;
+      setMessages((prev) => [...prev, { role: "assistant", content: texte, annonce: true }]);
+      if (actuel.current.streaming || !actuel.current.libre) return;
+      finir(false);
+      await dire(texte, cle);
+    };
+  });
+  useEffect(() => {
+    const ouverture = open && !dejaOuverte.current;
+    dejaOuverte.current = open;
+    if (!open || !agent) return;
+    let perime = false;
+    void engager.current(() => perime, ouverture);
+    return () => {
+      perime = true;
+    };
+  }, [open, agent, etapeOuverte]);
+
+  // Onglet quitté : le micro ne reste pas ouvert derrière.
+  useEffect(() => {
+    const quitter = () => document.hidden && finir(false);
+    document.addEventListener("visibilitychange", quitter);
+    return () => document.removeEventListener("visibilitychange", quitter);
+  }, [finir]);
 
   // L'appelant recrée onClose à chaque rendu : par une ref, l'ouverture ne se rejoue pas.
   const closeRef = useRef(onClose);
@@ -150,18 +246,20 @@ export default function SupportChatPanel({
       visible?.removeEventListener("scroll", suivre);
       racine.style.overflow = defilement;
       taire();
+      finir(false);
       dialog.close();
     };
-  }, [open, taire]);
+  }, [open, taire, finir]);
 
   /* La dernière question en haut du fil : une longue réponse se lit depuis son
      début. On fait défiler le fil lui-même ; scrollIntoView bougeait la page. */
-  useEffect(() => {
+  const caler = useCallback(() => {
     const fil = filRef.current;
-    const questions = fil?.querySelectorAll<HTMLElement>("[data-question]");
+    const questions = fil?.querySelectorAll<HTMLElement>("[data-question], [data-annonce]");
     const derniere = questions?.[questions.length - 1];
     if (fil && derniere) fil.scrollTop = derniere.offsetTop - 16;
-  }, [messages, streaming, error]);
+  }, []);
+  useEffect(caler, [caler, messages, streaming, error]);
 
   // Le champ grandit avec le texte (field-sizing manque aux iPhone d'avant 2025).
   useEffect(() => {
@@ -201,7 +299,9 @@ export default function SupportChatPanel({
     setError(null);
     setEtape(etapeAgent(locale));
     setStreaming(true);
-    lecture.taire();
+    taire();
+    finir(false);
+    const voix = vocal || libre;
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -220,6 +320,7 @@ export default function SupportChatPanel({
         ...(m === avecPhoto ? { image: m.image } : {}),
       })),
       locale,
+      ...(agent ? { vocal: voix, formulaire: decrireFormulaire() } : {}),
     });
 
     try {
@@ -237,6 +338,7 @@ export default function SupportChatPanel({
         const decoder = new TextDecoder();
         let tampon = "";
         let fin: LigneAgent = {};
+        let annonce: Promise<boolean> | undefined;
         for (;;) {
           const { done, value } = await reader.read();
           tampon += decoder.decode(value, { stream: !done });
@@ -244,14 +346,30 @@ export default function SupportChatPanel({
           tampon = lignes.pop() ?? "";
           for (const ligne of lignes) {
             fin = JSON.parse(ligne) as LigneAgent;
-            if (fin.etape) setEtape(etapeAgent(locale, fin.etape, fin.routeur));
+            if (!fin.etape) continue;
+            const encours = etapeAgent(locale, fin.etape, fin.routeur);
+            setEtape(encours);
+            if (voix && !annonce && LENTES.has(fin.etape) && actuel.current.open) annonce = lecture.lire(`${encours.replace(" · ", ", ")}.`, -1);
           }
           if (done) break;
         }
-        const { reply, cartes } = fin;
-        if (!reply) throw new Error(fin.error ?? t.error);
-        setMessages([...historique, { role: "assistant", content: reply, cartes }]);
-        if (vocal) void lecture.lire(reply, historique.length);
+        if (!fin.reply) throw new Error(fin.error ?? t.error);
+        const refus: string[] = [];
+        const cartes = fin.cartes?.map((c) => {
+          if (c.type !== "remplissage") return c;
+          const bilan = remplirCases(c.valeurs);
+          refus.push(...(bilan.length ? bilan.flatMap((b) => b.erreur ?? []) : [v.plusLa]));
+          return { ...c, bilan };
+        });
+        // Refusé par la page : dit et écrit à la suite, pour que Noura le sache au tour suivant.
+        const reply = [fin.reply, ...refus].join("\n\n");
+        const cle = actuel.current.tours;
+        setMessages((prev) => [...prev, { role: "assistant", content: reply, cartes }]);
+        // L'annonce de lecture va à son terme ; coupée par l'utilisateur, la réponse reste écrite.
+        if (voix)
+          void (async () => {
+            if (await (annonce ?? true)) await dire(reply, cle);
+          })();
         return;
       }
 
@@ -294,7 +412,18 @@ export default function SupportChatPanel({
     }
   }
 
-  const dicter = agent && micro.disponible && micro.etat === "repos" && !draft.trim() && !photo;
+  const vide = !draft.trim() && !photo;
+  const dicter = agent && micro.disponible && micro.etat === "repos" && vide;
+  const parle = lecture.cle !== null;
+  const attend = streaming || micro.etat === "transcription";
+  // Avant sa première phrase, elle la prépare.
+  const scene = attend || messages.length === 0 ? "pense" : micro.etat === "ecoute" ? "ecoute" : parle ? "parle" : "pause";
+  const SCENES = {
+    pense: [micro.etat === "transcription" ? v.transcription : v.reflechit, ""],
+    ecoute: [v.ecoute, v.ecouteAide],
+    parle: [v.parle, ""],
+    pause: [v.pause, v.pauseAide],
+  } as const;
 
   return (
     <dialog
@@ -313,6 +442,28 @@ export default function SupportChatPanel({
           <p className="truncate text-[15px] font-semibold leading-5 text-ink">{t.title}</p>
           <p className="chat-extra truncate text-[13px] leading-5 text-ink-soft">{t.subtitle}</p>
         </div>
+        {agent && micro.disponible && (
+          <button
+            type="button"
+            aria-pressed={mainsLibres}
+            onClick={() => {
+              choisirMainsLibres(!mainsLibres);
+              setError(null);
+              if (mainsLibres) {
+                taire();
+                finir(false);
+              } else if (!streaming) {
+                deverrouiller();
+                void micro.demarrer(true);
+              }
+            }}
+            aria-label={mainsLibres ? v.mainsLibresOff : v.mainsLibresOn}
+            title={mainsLibres ? v.mainsLibresOff : v.mainsLibresOn}
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink ${mainsLibres ? "bg-brand" : "hover:bg-clay"}`}
+          >
+            <AudioLines aria-hidden="true" className="h-5 w-5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -330,29 +481,18 @@ export default function SupportChatPanel({
         aria-label={t.transcript}
       >
         {agent ? (
-          <div className="flex items-start gap-3">
+          <div className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
-            <img src={NOURA} alt={AGENT_UI[locale].portrait} width={72} height={72} className="h-18 w-18 shrink-0 rounded-full" />
-            <p className="min-w-0 rounded-2xl rounded-tl-md bg-clay px-4 py-3 text-ink">{t.intro}</p>
+            {!libre && <img src={NOURA} alt={AGENT_UI[locale].portrait} width={72} height={72} className="h-18 w-18 shrink-0 rounded-full" />}
+            {messages.length === 0 && (
+              <p className="rounded-2xl rounded-tl-md bg-clay px-4 py-3">
+                <Points />
+                <span className="sr-only">{v.reflechit}</span>
+              </p>
+            )}
           </div>
         ) : (
           <p className="text-ink-soft">{t.intro}</p>
-        )}
-
-        {messages.length === 0 && (
-          <ul className="space-y-2">
-            {t.suggestions.map((s) => (
-              <li key={s}>
-                <button
-                  type="button"
-                  onClick={() => ask(s)}
-                  className="min-h-12 w-full rounded-xl border border-line bg-paper px-4 py-2.5 text-left font-medium text-ink hover:bg-clay"
-                >
-                  {s}
-                </button>
-              </li>
-            ))}
-          </ul>
         )}
 
         {messages.map((m, i) =>
@@ -369,17 +509,20 @@ export default function SupportChatPanel({
               {m.content}
             </p>
           ) : (
-            <div key={i} className="space-y-2">
+            <div key={i} data-annonce={(m.annonce && i > 0) || undefined} className="space-y-2">
               <div className="w-fit max-w-full space-y-3 whitespace-pre-line rounded-2xl rounded-bl-md bg-clay px-4 py-3 text-ink">
                 <AssistantText text={m.content} onNavigate={naviguer} />
-                {/* Le curseur ne s'affiche que sur la bulle en cours d'écriture. */}
-                {streaming && i === messages.length - 1 && (
-                  <span aria-hidden="true" className="inline-block h-3.5 w-1.5 animate-pulse bg-ink-soft align-middle" />
-                )}
+                {/* Seulement sur la bulle en cours d'écriture. */}
+                {!agent && streaming && i === messages.length - 1 && <Points />}
                 {agent && (
                   <button
                     type="button"
-                    onClick={() => (lecture.cle === i ? taire() : void lecture.lire(m.content, i, true))}
+                    onClick={() => {
+                      if (lecture.cle === i) return taire();
+                      deverrouiller();
+                      finir(false);
+                      void dire(m.content, i);
+                    }}
                     aria-label={lecture.cle === i ? v.taire : v.lire}
                     className="-mb-2 -ml-2.5 -mt-1 grid h-10 w-10 place-items-center rounded-full text-ink-soft hover:text-ink"
                   >
@@ -387,17 +530,34 @@ export default function SupportChatPanel({
                   </button>
                 )}
               </div>
-              {!!m.cartes?.length && <AgentCards cartes={m.cartes} onNavigate={naviguer} onAsk={ask} />}
+              {!!m.cartes?.length && <AgentCards cartes={m.cartes} onAffiche={caler} onNavigate={naviguer} onAsk={ask} />}
             </div>
           ),
         )}
 
-        {agent && streaming && (
-          <p className="flex w-fit items-center gap-2.5 rounded-2xl rounded-bl-md bg-clay px-4 py-2.5 text-ink-soft">
-            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+        {streaming && (agent || messages.at(-1)?.role === "user") && (
+          <p className="flex w-fit items-center gap-3 rounded-2xl rounded-bl-md bg-clay px-4 py-3 text-ink-soft">
             {etape}
+            <Points />
           </p>
         )}
+
+        {!streaming && !etapeOuverte && !messages.some((m) => m.role === "user") && (
+          <ul className="space-y-2">
+            {t.suggestions.map((s) => (
+              <li key={s}>
+                <button
+                  type="button"
+                  onClick={() => ask(s)}
+                  className="min-h-12 w-full rounded-xl border border-line bg-paper px-4 py-2.5 text-left font-medium text-ink hover:bg-clay"
+                >
+                  {s}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
 
         {error && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-err-soft py-1.5 pl-4 pr-1.5 text-ink">
@@ -422,6 +582,20 @@ export default function SupportChatPanel({
           </div>
         )}
       </div>
+
+      {libre && (
+        <div className="flex shrink-0 items-center gap-3 border-t border-line bg-clay px-4 py-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
+          <img src={NOURA} alt="" width={44} height={44} data-scene={scene} className="chat-orbe h-11 w-11 shrink-0 rounded-full" />
+          <p role="status" className="min-w-0 flex-1 leading-5 text-ink">
+            <span className="flex items-center gap-2.5 font-semibold">
+              {SCENES[scene][0]}
+              {scene === "pense" && <Points />}
+            </span>
+            {SCENES[scene][1] && <span className="chat-extra block text-[13px] text-ink-soft">{SCENES[scene][1]}</span>}
+          </p>
+        </div>
+      )}
 
       <form
         onSubmit={(e) => {
@@ -449,7 +623,7 @@ export default function SupportChatPanel({
         {/* L'anneau de focus entoure la zone entière ; sur le champ seul, il
             touchait le bouton et la mention. */}
         <div className="flex items-end gap-1 rounded-[1.75rem] border border-line-strong bg-paper p-1 focus-within:border-ink focus-within:outline-1 focus-within:outline-ink">
-          {agent && micro.etat === "repos" && (
+          {agent && (libre || micro.etat === "repos") && (
             <>
               <button type="button" onClick={() => photoRef.current?.click()} aria-label={v.photo} className={BOUTON_CHAMP}>
                 <ImagePlus aria-hidden="true" className="h-5 w-5" />
@@ -467,13 +641,17 @@ export default function SupportChatPanel({
               />
             </>
           )}
-          {micro.etat === "repos" ? (
+          {libre || micro.etat === "repos" ? (
             /* 16 px partout : en dessous, iOS zoome sur la page à la saisie. */
             <textarea
               ref={inputRef}
               rows={1}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                // On écrit : le micro se retire, il se rouvrira après la réponse.
+                if (e.target.value) finir(false);
+              }}
               onPaste={(e) => {
                 const image = agent && [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
                 if (!image) return;
@@ -497,7 +675,7 @@ export default function SupportChatPanel({
             <>
               <button
                 type="button"
-                onClick={micro.annuler}
+                onClick={() => finir(false)}
                 disabled={micro.etat === "transcription"}
                 aria-label={v.annuler}
                 className={BOUTON_CHAMP}
@@ -520,17 +698,17 @@ export default function SupportChatPanel({
           <button
             type="button"
             onClick={() => {
-              if (micro.etat === "ecoute") {
-                lecture.deverrouiller();
-                micro.envoyer();
-              } else if (dicter) {
-                lecture.taire();
+              if (agent) deverrouiller();
+              if (micro.etat === "ecoute") finir(true);
+              else if (dicter) {
+                taire();
                 setError(null);
-                void micro.demarrer();
+                vides.current = 0;
+                void micro.demarrer(libre);
               } else void ask(draft);
             }}
-            disabled={streaming || micro.etat === "transcription" || (micro.etat === "repos" && !dicter && !draft.trim() && !photo)}
-            aria-label={micro.etat === "ecoute" ? v.envoyerVoix : dicter ? v.parler : t.send}
+            disabled={attend || (micro.etat === "repos" && !dicter && vide)}
+            aria-label={micro.etat === "ecoute" ? v.envoyerVoix : !dicter ? t.send : !libre ? v.parler : parle ? v.interrompre : v.reprendre}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-ink disabled:bg-line disabled:text-ink-soft"
           >
             {micro.etat === "transcription" ? (

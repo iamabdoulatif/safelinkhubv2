@@ -7,6 +7,7 @@ import {
   clampDevicesPerVoucher,
   profileTakesDevicesPerVoucher,
   buildVoucherProfile,
+  lireForfaits,
 } from "./voucher-profiles";
 
 test("voucherCodePrefix : préfixe lisible par durée (portail)", () => {
@@ -86,4 +87,15 @@ test("buildVoucherProfile : sharedUsers posé si >1, omis sinon (profil par déf
   assert.equal(solo.sharedUsers, undefined);
   const none = buildVoucherProfile({ name: "01-JOUR", label: "1 jour", durationCode: "1d", price: 200 });
   assert.equal(none.sharedUsers, undefined);
+});
+
+test("lireForfaits : les forfaits dictés à Noura, ou rien si l'un d'eux est illisible", () => {
+  assert.deepEqual(lireForfaits("1h=100; 1 jour = 500 F;2w=2 000;1mo=5000;30min=50"), [
+    { duree: 1, unite: "h", prix: 100 },
+    { duree: 1, unite: "d", prix: 500 },
+    { duree: 2, unite: "w", prix: 2000 },
+    { duree: 1, unite: "mo", prix: 5000 },
+    { duree: 30, unite: "m", prix: 50 },
+  ]);
+  for (const faux of ["", "1h", "1h=100;demain=200", "1x=100", "-1h=100"]) assert.equal(lireForfaits(faux), null, faux);
 });

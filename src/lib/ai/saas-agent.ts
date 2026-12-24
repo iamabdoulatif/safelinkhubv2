@@ -13,6 +13,8 @@
  */
 
 import { MistralError, type ChatMessage } from "./mistral";
+import type { Formulaire } from "./chat-request";
+import { lireRemplissage } from "./saas-agent-args";
 import type { AssistantFaq } from "./assistant-prompt";
 import type { AgentCard } from "./agent-card";
 import { DEPANNAGE } from "./depannage";
@@ -78,6 +80,29 @@ export const AGENT_TOOLS = [
   }, ["sujet", "description", "gravite"]),
 ];
 
+const outilFormulaire = (formulaire: Formulaire) =>
+  fn("remplir_formulaire", "Écrit des valeurs dans les cases du formulaire que l'utilisateur a sous les yeux. Rien n'est validé ni envoyé : il relit et appuie lui-même sur le bouton. À appeler dès qu'il donne une valeur, avec TOUTES celles qu'il vient de donner.", {
+    valeurs: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { champ: { type: "string", enum: formulaire.champs.map((c) => c.id) }, valeur: { type: "string" } },
+        required: ["champ", "valeur"],
+      },
+    },
+  }, ["valeurs"]);
+
+/** Ce que l'écran montre en ce moment, et comment accompagner l'utilisateur. */
+function consignesFormulaire({ etape, etat, champs }: Formulaire): string {
+  return `## Formulaire ouvert à l'écran : ${etape}
+L'utilisateur installe un MikroTik. Il peut écrire, cliquer ou te parler ; tu l'accompagnes case après case.${etat ? `\nEn ce moment à l'écran : ${etat}` : ""}
+${champs.map((c) => `- ${c.id} — ${c.libelle} : ${c.valeur ? `« ${c.valeur} »` : "vide"}${c.options.length ? ` ; choix : ${c.options.join(", ")}` : ""}${c.aide ? ` ; ${c.aide}` : ""}`).join("\n") || "(aucune case à remplir à cette étape)"}
+Conduite : 1) il donne une ou plusieurs valeurs : appelle remplir_formulaire, puis dis en une phrase ce que tu as écrit et demande LA case utile suivante encore vide ; 2) une seule question à la fois ; 3) n'invente aucune valeur, et propose les réglages conseillés seulement s'il hésite ; 4) il parle, la transcription se trompe sur les noms propres : redis le nom écrit pour qu'il corrige ; 5) les mots de passe ne passent jamais par toi : ils se tapent à l'écran ; 6) les boutons « Enregistrer », « Générer » et « Lancer » sont à lui : dis lequel appuyer quand tout est prêt, ne dis jamais que c'est enregistré ou lancé ; 7) une question sur autre chose : réponds-y, puis reviens à l'étape.`;
+}
+
+const A_VOIX_HAUTE =
+  "## Conversation à voix haute\nL'utilisateur parle et ta réponse est lue : une à trois phrases courtes, comme au téléphone. Ni liste, ni étapes numérotées, ni chemin de page, ni sigle épelé, sauf s'il les demande. Dis les valeurs comme on les dit (« une heure à 100 francs »), jamais dans le format des cases (« 1h=100 »). Pas de formule d'accueil. Termine par une question seulement si tu attends une réponse.";
+
 /** Carte de l'espace client — seules pages que l'agent peut citer. */
 const PAGES = `/admin — tableau de bord
 /admin/router — parc de routeurs ; la fiche d'un routeur a un onglet Santé (bilan, points à traiter, mise à niveau du firmware puis « Redémarrer maintenant ») et un bouton Maintenance en haut (mise à jour RouterOS et firmware, portail, Wi-Fi, réinstallation)
@@ -114,12 +139,19 @@ const REGLES = [
   "N'invente jamais un tarif, un délai, une fonctionnalité ou une compatibilité. Ne promets ni remboursement, ni remise, ni arrangement.",
 ].map((r, i) => `${i + 1}. ${r}`).join("\n");
 
-export function buildAgentInstructions(faqs: readonly AssistantFaq[], now = new Date()): string {
+export function buildAgentInstructions(
+  faqs: readonly AssistantFaq[],
+  now = new Date(),
+  { formulaire = null, vocal = false }: { formulaire?: Formulaire | null; vocal?: boolean } = {},
+): string {
   return [
     "## Règles", REGLES, "",
     `## Date du jour\n${now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Abidjan" })} (${now.toISOString().slice(0, 10)})`, "", "## Pages de l'espace client", PAGES, "",
     "## Base de dépannage (symptôme : cause ; remède. Entre crochets : le correctif de proposer_correctif)", DEPANNAGE, "",
     "## Ce que dit le site", faqs.map((f) => `Q: ${f.q}\nR: ${f.a}`).join("\n\n"),
+    // En dernier : c'est ce que le modèle suit le mieux, et le reste du cadrage ne bouge pas.
+    ...(formulaire ? ["", consignesFormulaire(formulaire)] : []),
+    ...(vocal ? ["", A_VOIX_HAUTE] : []),
   ].join("\n");
 }
 
@@ -153,7 +185,7 @@ const TENIR: AgentMessage = {
 export type ToolOutput = { resultat: unknown; carte?: AgentCard };
 export type ToolExecutor = (name: string, args: Record<string, unknown>) => Promise<ToolOutput>;
 
-async function complete(messages: AgentMessage[], tools: boolean) {
+async function complete(messages: AgentMessage[], tools: boolean, formulaire: Formulaire | null) {
   const key = process.env.MISTRAL_API_KEY;
   if (!key) throw new MistralError("MISTRAL_API_KEY manquante.", 503);
   const response = await fetch(ENDPOINT, {
@@ -163,7 +195,7 @@ async function complete(messages: AgentMessage[], tools: boolean) {
     body: JSON.stringify({
       model: process.env.MISTRAL_AGENT_MODEL || "mistral-large-latest",
       messages,
-      tools: AGENT_TOOLS,
+      tools: formulaire?.champs.length ? [...AGENT_TOOLS, outilFormulaire(formulaire)] : AGENT_TOOLS,
       tool_choice: tools ? "auto" : "none",
       temperature: 0.2,
       /* La réflexion du modèle compte dans max_tokens : à 1200 sans consigne
@@ -216,6 +248,7 @@ export async function runAgentTurn(
   history: AgentQuestion[],
   execute: ToolExecutor,
   onStep: (name: string, args: Record<string, unknown>) => void = () => {},
+  formulaire: Formulaire | null = null,
 ): Promise<{ reply: string; cartes: AgentCard[] }> {
   const messages: AgentMessage[] = [{ role: "system", content: instructions }, ...history];
   const cartes = new Map<string, AgentCard>();
@@ -224,7 +257,7 @@ export async function runAgentTurn(
 
   for (let round = 0; ; round++) {
     const outils = round < MAX_ROUNDS && Date.now() < fin;
-    const { text, calls } = await complete(outils ? messages : [...messages, CONCLURE], outils);
+    const { text, calls } = await complete(outils ? messages : [...messages, CONCLURE], outils, formulaire);
     if (calls.length === 0 && outils && !relance && cartes.size === 0 && PROMESSE.test(text)) {
       relance = true;
       messages.push({ role: "assistant", content: text }, TENIR);
@@ -244,6 +277,13 @@ export async function runAgentTurn(
         const args = parseArgs(call.function.arguments);
         onStep(call.function.name, args);
         try {
+          if (call.function.name === "remplir_formulaire" && formulaire) {
+            const { remplies, refus } = lireRemplissage(formulaire, args.valeurs);
+            return {
+              resultat: { ecrit_a_l_ecran: remplies, ...(refus.length ? { refus } : {}), rappel: "Rien n'est enregistré : l'utilisateur relit et valide." },
+              ...(remplies.length ? { carte: { type: "remplissage", valeurs: remplies } } : {}),
+            };
+          }
           return await borner(execute(call.function.name, args));
         } catch (err) {
           console.error("[agent] fonction %s", call.function.name, err instanceof Error ? err.message : err);
