@@ -355,8 +355,9 @@ body {
    « plein écran » s'ouvraient alors en haut d'une longue page, et le téléphone
    ne montrait qu'un grand vide blanc (Accès distant, déc. 2026). */
 /* Conversation d'assistance. Plein écran sur téléphone, debout ou couché ;
-   volet en bas à droite ensuite. --vv-top et --vv-h suivent la zone VISIBLE
-   (SupportChatPanel) : clavier sorti, le champ de saisie reste au-dessus. */
+   sinon une fenêtre flottante, [data-volet], que l'on déplace (SupportChatPanel
+   en décide à l'ouverture). --vv-top et --vv-h suivent la zone VISIBLE :
+   clavier sorti, le champ de saisie reste au-dessus. */
 .chat-panel {
   position: fixed;
   z-index: 50;
@@ -372,26 +373,49 @@ body {
   border: 0;
   container: chat / size;
 }
-@media (min-width: 640px) and (min-height: 500px) {
-  .chat-panel {
-    --chat-h: min(42rem, var(--vv-h, 100dvh) - 3rem);
-    top: calc(var(--vv-top, 0px) + var(--vv-h, 100dvh) - var(--chat-h) - 1.5rem);
-    left: auto;
-    right: 1.5rem;
-    width: 26rem;
-    height: var(--chat-h);
-    border: 1px solid var(--line);
-    border-radius: 1rem;
-    box-shadow: var(--shadow-modal);
-  }
+/* --chat-x et --chat-y : la place voulue (deplacer.ts), jamais hors de l'écran. */
+.chat-panel[data-volet] {
+  --chat-l: 26rem;
+  --chat-h: min(42rem, var(--vv-h, 100dvh) - 3rem);
+  --chat-bord: 1.5rem;
+  left: clamp(0.5rem, var(--chat-x, 100% - var(--chat-l) - var(--chat-bord)), 100% - var(--chat-l) - 0.5rem);
+  top: calc(var(--vv-top, 0px) + clamp(0.5rem, var(--chat-y, var(--vv-h, 100dvh) - var(--chat-h) - var(--chat-bord)), var(--vv-h, 100dvh) - var(--chat-h) - 0.5rem));
+  width: var(--chat-l);
+  height: var(--chat-h);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-modal);
 }
-/* Pages remplies avec Noura : son volet ne doit couvrir ni les cases ni leurs
-   boutons. Écran large, elles se poussent ; sinon, on peut les faire remonter. */
-@media (min-width: 640px) and (max-width: 1279.98px) and (min-height: 500px) {
-  :root:has(.chat-panel[open]) .avec-noura { padding-bottom: 44rem; }
+.chat-panel[data-volet] .chat-tete {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.chat-panel[data-volet] .chat-tete:active { cursor: grabbing; }
+.chat-poignee { display: none; }
+.chat-panel[data-volet] .chat-poignee { display: grid; cursor: inherit; }
+/* Auto-setup sur téléphone : une demi-hauteur, pour voir les cases se remplir. */
+@media (max-width: 639.98px), (max-height: 499.98px) {
+  .chat-panel[data-volet] {
+    --chat-l: min(26rem, 100% - 1rem);
+    --chat-h: min(clamp(20rem, var(--vv-h, 100dvh) * 0.5, 24rem), var(--vv-h, 100dvh) - 1rem);
+    --chat-bord: 0.5rem;
+  }
+  /* On tape dans la page : le clavier prend déjà la moitié, Noura se réduit à sa tête. */
+  :root:has(.avec-noura :is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"])):focus) .chat-panel[data-volet] { --chat-h: 3.625rem; }
+}
+/* Pages remplies avec Noura : sa fenêtre ne doit couvrir ni les cases ni leurs
+   boutons. Écran large, elles se poussent tant qu'on ne l'a pas déplacée ;
+   sinon, on peut les faire remonter au-dessus d'elle. */
+@media (max-width: 1279.98px), (max-height: 499.98px) {
+  :root:has(.chat-panel[data-volet][open]) .avec-noura { padding-bottom: 44rem; }
+}
+@media (max-width: 639.98px), (max-height: 499.98px) {
+  :root:has(.chat-panel[data-volet][open]) .avec-noura { padding-bottom: 26rem; }
 }
 @media (min-width: 1280px) and (min-height: 500px) {
-  :root:has(.chat-panel[open]) .avec-noura { margin-right: 27.5rem; }
+  :root:has(.chat-panel[data-volet][open]:not([data-deplace])) .avec-noura { margin-right: 27.5rem; }
 }
 /* Noura réfléchit ou écrit. Sans animation, les trois points restent lisibles. */
 .chat-points {

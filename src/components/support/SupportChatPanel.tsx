@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowUp, AudioLines, ImagePlus, Loader2, Mic, Square, Volume2, X } from "lucide-react";
+import { ArrowUp, AudioLines, GripVertical, ImagePlus, Loader2, Mic, Square, Volume2, X } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
 import { parseAssistantBlocks, tokenizeAssistantInline } from "@/lib/ai/assistant-links";
 import type { AgentCard } from "@/lib/ai/agent-card";
 import { AGENT_MAX_CHARS, MAX_CHARS } from "@/lib/ai/chat-request";
 import { etapeAgent, LENTES, VOIX_UI } from "./agent-ui";
+import { autreCote, pousser, tirer } from "./deplacer";
 import { choisirMainsLibres, decrireFormulaire, deverrouiller, formulaireOuvert, remplirCases, useEtapeOuverte, useMainsLibres } from "./noura-ecran";
 import { reduirePhoto } from "./photo";
 import { AGENT_UI, NOURA, UI, type AssistantUiLocale } from "./support-chat-ui";
@@ -82,7 +83,8 @@ function Points() {
 
 const BOUTON_CHAMP = "grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-clay hover:text-ink disabled:opacity-40";
 
-/* Même condition que .chat-panel (globals.css) : téléphone, debout ou couché. */
+/* Téléphone, debout ou couché : la conversation prend tout l'écran, sauf pendant
+   l'auto-setup (.avec-noura), où il faut voir les cases se remplir. */
 const PLEIN_ECRAN = "(max-width: 639px), (max-height: 499px)";
 
 export default function SupportChatPanel({
@@ -205,12 +207,14 @@ export default function SupportChatPanel({
   }, [onClose]);
 
   /* Plein écran, la conversation est MODALE : fond inerte, focus tenu, et le
-     geste « retour » d'Android la ferme. En volet (tablette, ordinateur), elle
-     ne l'est pas : on suit une étape dans la page tout en lisant la réponse. */
+     geste « retour » d'Android la ferme. En volet flottant (tablette,
+     ordinateur, auto-setup partout), elle ne l'est pas : on suit une étape dans
+     la page tout en lisant la réponse. */
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!open || !dialog) return;
-    const plein = window.matchMedia(PLEIN_ECRAN).matches;
+    const plein = window.matchMedia(PLEIN_ECRAN).matches && !(agent && document.querySelector(".avec-noura"));
+    dialog.toggleAttribute("data-volet", !plein);
     const racine = document.documentElement;
     const defilement = racine.style.overflow;
     if (plein) {
@@ -249,7 +253,7 @@ export default function SupportChatPanel({
       finir(false);
       dialog.close();
     };
-  }, [open, taire, finir]);
+  }, [open, agent, taire, finir]);
 
   /* La dernière question en haut du fil : une longue réponse se lit depuis son
      début. On fait défiler le fil lui-même ; scrollIntoView bougeait la page. */
@@ -435,9 +439,25 @@ export default function SupportChatPanel({
       }}
       className="chat-panel flex-col overflow-hidden bg-paper text-ink open:flex"
     >
-      <header className="flex shrink-0 items-center gap-3 border-b border-line py-1.5 pl-4 pr-1.5">
+      <header
+        onPointerDown={agent ? tirer : undefined}
+        className={`flex shrink-0 items-center gap-3 border-b border-line py-1.5 pl-4 pr-1.5 ${agent ? "chat-tete" : ""}`}
+      >
+        {agent && (
+          <button
+            type="button"
+            data-poignee
+            onClick={autreCote}
+            onKeyDown={pousser}
+            aria-label={v.deplacer}
+            title={v.deplacer}
+            className="chat-poignee -ml-3 -mr-3 h-11 w-9 shrink-0 place-items-center rounded-full text-ink-soft hover:text-ink"
+          >
+            <GripVertical aria-hidden="true" className="h-5 w-5" />
+          </button>
+        )}
         {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
-        {agent && <img src={NOURA} alt="" width={40} height={40} className="h-10 w-10 shrink-0 rounded-full" />}
+        {agent && <img src={NOURA} alt="" width={40} height={40} draggable={false} className="h-10 w-10 shrink-0 rounded-full" />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-semibold leading-5 text-ink">{t.title}</p>
           <p className="chat-extra truncate text-[13px] leading-5 text-ink-soft">{t.subtitle}</p>
