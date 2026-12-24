@@ -48,3 +48,37 @@ export const UI = {
 
 export type AssistantUiLocale = keyof typeof UI;
 
+/** L'agent de l'espace client : mêmes clés, autre rôle (il lit le compte et transmet les bugs). */
+export const AGENT_UI = {
+  fr: {
+    ...UI.fr,
+    title: "Agent SafeLinkHub",
+    subtitle: "Vos routeurs, vos ventes, vos difficultés.",
+    intro:
+      "Bonjour ! Je regarde l'état de vos routeurs et de vos ventes, je vous guide dans la plateforme et je transmets les bugs à l'équipe. Je ne modifie rien.",
+    suggestions: [
+      "Mes routeurs sont-ils en ligne ?",
+      "Un client a payé sans recevoir son code",
+      "Comment ajouter un MikroTik ?",
+      "Signaler un bug",
+    ],
+    disclaimer: "Ne donnez jamais de mot de passe ici. Vos demandes :",
+    human: "support",
+  },
+  en: {
+    ...UI.en,
+    title: "SafeLinkHub agent",
+    subtitle: "Your routers, your sales, your issues.",
+    intro:
+      "Hi! I check your routers and sales, guide you through the platform and pass bugs on to the team. I never change anything.",
+    suggestions: [
+      "Are my routers online?",
+      "A customer paid but got no code",
+      "How do I add a MikroTik?",
+      "Report a bug",
+    ],
+    disclaimer: "Never share a password here. Your requests:",
+    human: "support",
+  },
+} as const;
+

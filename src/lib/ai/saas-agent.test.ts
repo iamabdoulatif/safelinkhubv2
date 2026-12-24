@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import { AGENT_TOOLS, buildAgentInstructions, parseArgs, runAgentTurn } from "./saas-agent";
+import { keywords, readHours, readText } from "./saas-agent-args";
+
+type Sent = { messages: { role: string; content: string; tool_call_id?: string }[]; tool_choice: string };
+const realFetch = globalThis.fetch;
+let sent: Sent[] = [];
+
+/** Faux Mistral : répond aux requêtes dans l'ordre donné. */
+function fakeMistral(...answers: unknown[]) {
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify({ choices: [{ message: answers.shift() }] }), { status: 200 });
+  }) as typeof fetch;
+}
+const ask = (name: string, args: string) => ({ content: "", tool_calls: [{ id: "t1", function: { name, arguments: args } }] });
+const question = [{ role: "user" as const, content: "PBT est-il en ligne ?" }];
+
+beforeEach(() => {
+  sent = [];
+  process.env.MISTRAL_API_KEY = "test";
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  delete process.env.MISTRAL_API_KEY;
+});
+
+test("fonction demandée, exécutée ici, résultat renvoyé, réponse en texte", async () => {
+  fakeMistral(ask("etat_routeurs", '{"nom":"PBT"}'), { content: [{ type: "text", text: "PBT est " }, { type: "text", text: "en ligne." }] });
+  const seen: unknown[] = [];
+  const reply = await runAgentTurn(buildAgentInstructions([{ q: "Q ?", a: "R." }]), question, async (n, a) => (seen.push([n, a]), { ok: 1 }));
+  assert.deepEqual(seen, [["etat_routeurs", { nom: "PBT" }]]);
+  assert.equal(reply, "PBT est en ligne.");
+  assert.deepEqual(sent[1].messages.map((m) => m.role), ["system", "user", "assistant", "tool"]);
+  assert.deepEqual(sent[1].messages[3], { role: "tool", name: "etat_routeurs", tool_call_id: "t1", content: '{"ok":1}' });
+});
+
+test("une fonction qui échoue ne casse pas la conversation, et la boucle est bornée", async () => {
+  fakeMistral(...Array.from({ length: 9 }, () => ask("etat_routeurs", "pas du json")));
+  const reply = await runAgentTurn("x", question, async () => { throw new Error("base injoignable"); });
+  assert.equal(sent.length, 5);
+  assert.equal(sent[4].tool_choice, "none");
+  assert.match(reply, /\/admin\/support/);
+  assert.doesNotMatch(JSON.stringify(sent), /base injoignable/);
+});
+
+test("les arguments du modèle ne sont jamais supposés bien formés", () => {
+  assert.deepEqual(parseArgs("{"), {});
+  assert.deepEqual(parseArgs("12"), {});
+  assert.deepEqual(parseArgs({ a: 1 }), { a: 1 });
+  assert.equal(readHours("abc"), 24);
+  assert.equal(readHours(-3), 24);
+  assert.equal(readHours(9999), 168);
+  assert.equal(readText({ toString: () => "x" }, 5), "");
+  assert.deepEqual(keywords("Comment faire une sauvegarde MikroTik ?"), ["sauvegarde", "mikrotik"]);
+});
+
+test("aucune fonction ne reçoit d'identifiant de compte : le périmètre vient de la session", () => {
+  for (const { function: f } of AGENT_TOOLS) {
+    for (const key of Object.keys(f.parameters.properties)) assert.doesNotMatch(key, /org|user|compte|id$/i, `${f.name}.${key}`);
+  }
+});

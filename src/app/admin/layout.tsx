@@ -11,6 +11,8 @@ import { countPendingFeatureAccess } from "@/lib/billing/feature-access-service"
 import { listAuthorizations } from "@/lib/billing/auto-setup-authorization-service";
 import { listRemoteAccessAuthorizations } from "@/lib/billing/remote-access-authorization-service";
 import Reveal from "@/components/motion/Reveal";
+import SupportChat from "@/components/support/SupportChat";
+import { isMistralConfigured } from "@/lib/ai/mistral";
 import { getAdminDict } from "@/lib/i18n/admin";
 import { getLocale } from "@/lib/i18n/server";
 
@@ -89,6 +91,8 @@ export default async function AdminLayout({
           <Reveal />
         </main>
       </div>
+      {/* L'agent : même bouton que le site public, mais relié au compte. */}
+      {isMistralConfigured() && <SupportChat agent={locale === "en" ? "en" : "fr"} />}
     </div>
   );
 }
