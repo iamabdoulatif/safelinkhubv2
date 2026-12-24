@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readUpdateState, runRouterUpdate, type Transport } from "./router-update";
 
-function fixture(o: { confirm?: boolean; changeIdentity?: boolean; reject?: boolean; searchFails?: boolean; installed?: string; autoUpgrade?: string; firmware?: string } = {}) {
+function fixture(o: { confirm?: boolean; changeIdentity?: boolean; reject?: boolean; searchFails?: boolean; installed?: string; autoUpgrade?: string; firmware?: string; statuses?: string[] } = {}) {
   let now = 0;
   let version = o.installed ?? "7.19";
   let firmware = o.firmware ?? version;
@@ -13,12 +13,13 @@ function fixture(o: { confirm?: boolean; changeIdentity?: boolean; reject?: bool
     { ".id": "*2", name: "container", available: "true", disabled: "true" },
   ];
   const commands: string[][] = [];
+  const statuses = [...(o.statuses ?? [])];
   let pending: string[] | undefined;
   const t: Transport = {
     async read(path) {
       if (path === "/system/routerboard/print") return [{ "serial-number": o.changeIdentity && commands.length ? "OTHER" : "SERIAL", "current-firmware": firmware, "upgrade-firmware": version }];
       if (path === "/system/resource/print") return [{ version }];
-      if (path === "/system/package/update/print") return [{ "latest-version": "7.20", status: o.searchFails ? "ERROR: connection failed" : "New version is available" }];
+      if (path === "/system/package/update/print") return [{ "latest-version": "7.20", status: o.searchFails ? "ERROR: connection failed" : (statuses.length > 1 ? statuses.shift() : statuses[0]) ?? "New version is available" }];
       if (path === "/system/package/print") return pkgs;
       if (path === "/system/routerboard/settings/print" && o.autoUpgrade) return [{ "auto-upgrade": o.autoUpgrade }];
       return [];
@@ -163,4 +164,19 @@ test("firmware seul (bouton « Redémarrer maintenant ») : posé, redémarré, 
   }
   const v6 = fixture({ installed: "6.49.19" });
   await assert.rejects(runRouterUpdate(v6.t, () => {}, { routeros: true }, v6.clock), /exige RouterOS 7/);
+});
+
+test("« getting changelog... » est une étape de la recherche, pas une panne", async () => {
+  const suite = ["finding out latest version...", "getting changelog...", "New version is available"];
+  const f = fixture({ statuses: suite });
+  assert.deepEqual((await runRouterUpdate(f.t, () => {}, { routeros: true }, f.clock)).changes[0], "RouterOS 7.19 → 7.20");
+
+  // Changelog qui n'arrive jamais : la version cible est connue, on continue.
+  const bloque = fixture({ statuses: ["getting changelog..."] });
+  assert.equal((await runRouterUpdate(bloque.t, () => {}, { routeros: true }, bloque.clock)).changes[0], "RouterOS 7.19 → 7.20");
+
+  // Version cible jamais trouvée : on s'arrête sans rien installer.
+  const perdu = fixture({ statuses: ["finding out latest version..."] });
+  await assert.rejects(runRouterUpdate(perdu.t, () => {}, { routeros: true }, perdu.clock), /non terminée/);
+  assert.equal(perdu.at("/system/package/update/install"), -1);
 });
