@@ -1,20 +1,12 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { createExpense } from "@/lib/expenses/actions";
 import type { AdminDictionary } from "@/lib/i18n/admin";
-import { useDismiss } from "@/components/ui/useDismiss";
-
-const CATEGORIES = [
-  { value: "Internet / Bande passante", key: "bandwidth" },
-  { value: "Électricité", key: "electricity" },
-  { value: "Équipement", key: "equipment" },
-  { value: "Loyer", key: "rent" },
-  { value: "Salaires", key: "salaries" },
-  { value: "Maintenance", key: "maintenance" },
-  { value: "Autre", key: "other" },
-] as const;
+import { Field, Input, Select } from "@/components/ui/Field";
+import Sheet from "@/components/ui/Sheet";
+import { EXPENSE_CATEGORIES } from "./ExpenseRow";
 
 type ExpenseCopy = AdminDictionary["finance"]["expenses"];
 
@@ -31,111 +23,53 @@ export default function AddExpenseModal({ t }: { t: ExpenseCopy["modal"] & Pick<
     if (state?.success) setOpen(false);
   }
 
-  useDismiss(open, () => setOpen(false));
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-slate-deep-line"
-      >
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className="btn btn-md btn-primary">
+        <Plus aria-hidden="true" className="h-4 w-4" />
         {t.open}
       </button>
 
       {open && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form
-            action={formAction}
-            className="max-h-[90dvh] overflow-y-auto w-full max-w-sm rounded-xl bg-paper p-6"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-ink">
-                {t.title}
-              </h2>
-              <button type="button" onClick={() => setOpen(false)}>
-                <X className="h-5 w-5 text-ink-soft" />
-              </button>
-            </div>
-
+        <Sheet
+          label={t.title}
+          onClose={() => setOpen(false)}
+          header={<h2 className="text-base font-semibold text-ink">{t.title}</h2>}
+        >
+          <form action={formAction} className="space-y-5">
             {state?.error && (
-              <p className="mt-4 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">
+              <p role="alert" className="rounded-lg bg-err-soft px-3 py-2 text-sm text-ink">
                 {state.error}
               </p>
             )}
-
-            <div className="mt-5 space-y-4">
-              <div>
-                <label className="mb-1 block text-sm font-medium text-ink">
-                  {t.category}
-                </label>
-                <select
-                  name="category"
-                  required
-                  className="field w-full"
-                >
-                  {CATEGORIES.map((c) => (
-                    <option key={c.key} value={c.value}>
-                      {t.categories[c.key]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-sm font-medium text-ink">
-                  {t.amount}
-                </label>
-                <input
-                  name="amount"
-                  type="number"
-                  min={1}
-                  required
-                  placeholder="10000"
-                  className="field w-full"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-sm font-medium text-ink">
-                  {t.date}
-                </label>
-                <input
-                  name="expenseDate"
-                  type="date"
-                  defaultValue={new Date().toISOString().slice(0, 10)}
-                  className="field w-full"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-sm font-medium text-ink">
-                  {t.note}
-                </label>
-                <input
-                  name="note"
-                  placeholder={t.notePlaceholder}
-                  className="field w-full"
-                />
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="rounded-lg border border-line-soft px-4 py-2 text-sm font-medium text-ink-soft hover:bg-clay"
-              >
+            <Field id="expense-amount" label={t.amount}>
+              <Input name="amount" type="number" inputMode="numeric" min={1} required placeholder="10000" />
+            </Field>
+            <Field id="expense-category" label={t.category}>
+              <Select name="category" required>
+                {EXPENSE_CATEGORIES.map((c) => (
+                  <option key={c.key} value={c.value}>
+                    {t.categories[c.key]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field id="expense-date" label={t.date}>
+              <Input name="expenseDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
+            </Field>
+            <Field id="expense-note" label={t.note}>
+              <Input name="note" placeholder={t.notePlaceholder} />
+            </Field>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button type="button" onClick={() => setOpen(false)} className="btn btn-md btn-outline">
                 {t.cancel}
               </button>
-              <button
-                type="submit"
-                disabled={pending}
-                className="btn btn-md btn-secondary"
-              >
+              <button type="submit" disabled={pending} className="btn btn-md btn-primary">
                 {pending ? t.pending : t.submit}
               </button>
             </div>
           </form>
-        </div>
+        </Sheet>
       )}
     </>
   );
