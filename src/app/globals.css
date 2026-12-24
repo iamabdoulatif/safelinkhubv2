@@ -354,6 +354,42 @@ body {
    conteneur la référence de tout `position: fixed` descendant — les fiches
    « plein écran » s'ouvraient alors en haut d'une longue page, et le téléphone
    ne montrait qu'un grand vide blanc (Accès distant, déc. 2026). */
+/* Conversation d'assistance. Plein écran sur téléphone, debout ou couché ;
+   volet en bas à droite ensuite. --vv-top et --vv-h suivent la zone VISIBLE
+   (SupportChatPanel) : clavier sorti, le champ de saisie reste au-dessus. */
+.chat-panel {
+  position: fixed;
+  z-index: 50;
+  inset: auto;
+  top: var(--vv-top, 0px);
+  left: 0;
+  width: 100%;
+  height: var(--vv-h, 100dvh);
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  container: chat / size;
+}
+@media (min-width: 640px) and (min-height: 500px) {
+  .chat-panel {
+    --chat-h: min(42rem, var(--vv-h, 100dvh) - 3rem);
+    top: calc(var(--vv-top, 0px) + var(--vv-h, 100dvh) - var(--chat-h) - 1.5rem);
+    left: auto;
+    right: 1.5rem;
+    width: 26rem;
+    height: var(--chat-h);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    box-shadow: var(--shadow-modal);
+  }
+}
+/* Clavier sorti ou téléphone couché : la place va à la conversation. */
+@container chat (max-height: 26rem) {
+  .chat-extra { display: none; }
+}
+
 .animate-fade-in-up {
   animation: fade-in-up 0.5s ease-out backwards;
 }
