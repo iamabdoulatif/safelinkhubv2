@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { AGENT_TOOLS, buildAgentInstructions, parseArgs, runAgentTurn } from "./saas-agent";
-import { ilYa, keywords, lireRemplissage, readHours, readText, trouverRouteur } from "./saas-agent-args";
+import { ilYa, keywords, lireRemplissage, readHours, readText, trouverRouteur, tunnelMuet } from "./saas-agent-args";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 
 type Sent = { messages: { role: string; content: string; tool_call_id?: string }[]; tool_choice: string; tools: { function: { name: string } }[] };
@@ -157,4 +157,9 @@ test("ilYa : minutes, heures, puis jours", () => {
   const t = Date.UTC(2026, 11, 24, 12);
   assert.deepEqual([17, 180, 13 * 1440].map((min) => ilYa(new Date(t - min * 60_000), t)), ["17 min", "3 h", "13 jours"]);
   assert.equal(ilYa(null), "inconnu");
+});
+
+test("tunnelMuet : silence prolongé ou jamais vu ; relais illisible, on essaie quand même", () => {
+  const t = Date.UTC(2026, 11, 24, 12);
+  assert.deepEqual([t - 3 * 60_000, t - 11 * 60_000, null, undefined].map((vu) => tunnelMuet(vu, t)), [false, true, true, false]);
 });
