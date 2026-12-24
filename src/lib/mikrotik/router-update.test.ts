@@ -1,0 +1,119 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runRouterUpdate, type Transport } from "./router-update";
+
+function fixture(o: { confirm?: boolean; changeIdentity?: boolean; reject?: boolean; searchFails?: boolean; installed?: string } = {}) {
+  let now = 0;
+  let version = o.installed ?? "7.19";
+  let firmware = version;
+  let flashed = false;
+  const pkgs: Record<string, string>[] = [
+    { ".id": "*0", name: "routeros" },
+    { ".id": "*1", name: "wifi-qcom" },
+    { ".id": "*2", name: "container", available: "true", disabled: "true" },
+  ];
+  const commands: string[][] = [];
+  let pending: string[] | undefined;
+  const t: Transport = {
+    async read(path) {
+      if (path === "/system/routerboard/print") return [{ "serial-number": o.changeIdentity && commands.length ? "OTHER" : "SERIAL", "current-firmware": firmware, "upgrade-firmware": version }];
+      if (path === "/system/resource/print") return [{ version }];
+      if (path === "/system/package/update/print") return [{ "latest-version": "7.20", status: o.searchFails ? "ERROR: connection failed" : "New version is available" }];
+      if (path === "/system/package/print") return pkgs;
+      return [];
+    },
+    async command(words) {
+      commands.push(words);
+      if (words[0] === "/system/routerboard/upgrade") flashed = true;
+    },
+    async begin(words) {
+      commands.push(words);
+      pending = words;
+      return { error: () => (o.reject ? new Error("not enough permissions") : undefined), close() {} };
+    },
+  };
+  const ids = (cmd: string) => commands.find((c) => c[0] === cmd)?.[1].split("=")[2].split(",") ?? [];
+  const clock = {
+    now: () => now,
+    async sleep(ms: number) {
+      now += ms;
+      if (!pending || o.confirm === false) return;
+      if (pending[0].endsWith("/install")) version = "7.20";
+      else {
+        if (flashed) firmware = version;
+        for (const p of pkgs) if (ids("/system/package/enable").includes(p[".id"])) { delete p.available; delete p.disabled; }
+        for (const p of pkgs) if (ids("/system/package/uninstall").includes(p[".id"])) { p.available = "true"; p.disabled = "true"; }
+      }
+      pending = undefined;
+    },
+  };
+  return { t, commands, clock, at: (cmd: string) => commands.findIndex((c) => c[0] === cmd) };
+}
+
+test("RouterOS puis firmware : chaque redémarrage vérifié, dans l'ordre", async () => {
+  const f = fixture();
+  const res = await runRouterUpdate(f.t, () => {}, { routeros: true }, f.clock);
+  assert.equal(res.version, "7.20");
+  assert.ok(f.at("/system/package/update/install") < f.at("/system/routerboard/upgrade"));
+  assert.ok(f.at("/system/routerboard/upgrade") < f.at("/system/reboot"));
+  assert.deepEqual(res.changes, ["RouterOS 7.19 → 7.20", "firmware 7.19 → 7.20"]);
+});
+
+test("sans redémarrage confirmé : délai dépassé, rien n'est renvoyé", async () => {
+  const f = fixture({ confirm: false });
+  await assert.rejects(runRouterUpdate(f.t, () => {}, { routeros: true }, f.clock), /délai/i);
+  assert.equal(f.commands.filter((c) => c[0].endsWith("/install")).length, 1);
+  assert.equal(f.at("/system/routerboard/upgrade"), -1);
+});
+
+test("refus API explicite : arrêt immédiat", async () => {
+  const f = fixture({ reject: true });
+  await assert.rejects(runRouterUpdate(f.t, () => {}, { routeros: true }, f.clock), /permissions/);
+});
+
+test("ne reprend jamais sur un routeur différent", async () => {
+  const f = fixture({ changeIdentity: true });
+  await assert.rejects(runRouterUpdate(f.t, () => {}, { routeros: true }, f.clock), /Identité/);
+});
+
+test("recherche de mise à jour en échec : aucune installation", async () => {
+  const f = fixture({ searchFails: true });
+  await assert.rejects(runRouterUpdate(f.t, () => {}, { routeros: true }, f.clock), /ERROR/);
+  assert.equal(f.at("/system/package/update/install"), -1);
+});
+
+test("version installée plus récente que le canal : pas de rétrogradation", async () => {
+  const f = fixture({ installed: "7.21" });
+  await assert.rejects(runRouterUpdate(f.t, () => {}, { routeros: true }, f.clock), /plus ancienne/);
+});
+
+test("paquets : activés puis UN seul apply-changes qui applique aussi le firmware", async () => {
+  const f = fixture({ installed: "7.20" });
+  const res = await runRouterUpdate(f.t, () => {}, { routeros: false, packages: ["routeros", "wifi-qcom", "container"] }, f.clock);
+  assert.deepEqual(f.commands.find((c) => c[0] === "/system/package/enable"), ["/system/package/enable", "=numbers=*2"]);
+  assert.equal(f.commands.filter((c) => c[0] === "/system/package/apply-changes").length, 1);
+  assert.equal(f.at("/system/reboot"), -1);
+  assert.equal(f.at("/system/package/update/install"), -1);
+  assert.ok(res.changes.some((c) => c.includes("container")));
+});
+
+test("décoché = désinstallé, routeros jamais retiré", async () => {
+  const f = fixture({ installed: "7.20" });
+  await runRouterUpdate(f.t, () => {}, { routeros: false, packages: [] }, f.clock);
+  assert.deepEqual(f.commands.find((c) => c[0] === "/system/package/uninstall"), ["/system/package/uninstall", "=numbers=*1"]);
+});
+
+test("nom de paquet invalide ou inconnu : refus avant toute écriture", async () => {
+  for (const bad of ["x;/system/reset", "zerotier"]) {
+    const f = fixture({ installed: "7.20" });
+    await assert.rejects(runRouterUpdate(f.t, () => {}, { routeros: false, packages: [bad] }, f.clock), /Paquet introuvable|invalide/);
+    assert.equal(f.commands.length, 0);
+  }
+});
+
+test("liste absente : aucun paquet touché, déjà à jour", async () => {
+  const f = fixture({ installed: "7.20" });
+  const res = await runRouterUpdate(f.t, () => {}, { routeros: false }, f.clock);
+  assert.equal(f.commands.length, 0);
+  assert.deepEqual(res.changes, []);
+});

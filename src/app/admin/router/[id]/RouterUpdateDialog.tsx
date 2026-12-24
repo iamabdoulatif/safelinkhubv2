@@ -1,0 +1,243 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2, Loader2, RefreshCw, X } from "lucide-react";
+import { getRouterUpdateState, startRouterUpdateJob } from "@/lib/mikrotik/update-job-actions";
+import { followAutoSetupJob, JOB_LOST_MESSAGE, JOB_STALE_MESSAGE } from "@/app/admin/settings/router-setup/follow-job";
+import { useDismiss } from "@/components/ui/useDismiss";
+
+type State = Extract<Awaited<ReturnType<typeof getRouterUpdateState>>, { success: true }>;
+type Result = { error?: string; version?: string; changes?: string[] };
+
+const STEP_LABEL: Record<string, string> = {
+  check: "Recherche de la dernière version…",
+  routeros: "Installation de RouterOS puis redémarrage (jusqu'à 15 min)…",
+  apply: "Firmware et paquets, puis redémarrage (jusqu'à 15 min)…",
+};
+
+export default function RouterUpdateDialog({
+  routerId,
+  routerName,
+  onClose,
+}: {
+  routerId: string;
+  routerName: string;
+  onClose: () => void;
+}) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const cancelled = useRef(false);
+  const [state, setState] = useState<State | null>(null);
+  const [routeros, setRouteros] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [phase, setPhase] = useState<"loading" | "form" | "running" | "done" | "error">("loading");
+  const [step, setStep] = useState("check");
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    closeButton.current?.focus();
+    getRouterUpdateState(routerId).then((res) => {
+      if (cancelled.current) return;
+      if (!res || "error" in res) {
+        setPhase("error");
+        setMessage(res?.error ?? "Lecture du routeur impossible.");
+        return;
+      }
+      setState(res);
+      setRouteros(!!res.latest && !res.version.startsWith(res.latest));
+      setSelected(new Set(res.packages.filter((p) => p.installed).map((p) => p.name)));
+      setPhase("form");
+    });
+    return () => {
+      cancelled.current = true;
+    };
+  }, [routerId]);
+
+  const busy = phase === "running" || phase === "loading";
+  const installed = state?.packages.filter((p) => p.installed).map((p) => p.name) ?? [];
+  const packagesChanged = installed.length !== selected.size || installed.some((name) => !selected.has(name));
+
+  async function submit() {
+    setPhase("running");
+    setStep("check");
+    setMessage(null);
+    const started = await startRouterUpdateJob(routerId, {
+      routeros,
+      packages: packagesChanged ? [...selected] : undefined,
+    });
+    if (!started || "error" in started) {
+      setPhase("error");
+      setMessage(started?.error ?? "Impossible de lancer la mise à jour.");
+      return;
+    }
+    const outcome = await followAutoSetupJob<Result>(started.jobId, {
+      onStep: setStep,
+      isCancelled: () => cancelled.current,
+    });
+    if (cancelled.current || outcome.kind === "cancelled") return;
+    if (outcome.kind !== "done") {
+      setPhase("error");
+      setMessage(outcome.kind === "lost" ? JOB_LOST_MESSAGE : JOB_STALE_MESSAGE);
+      return;
+    }
+    if (outcome.result?.error) {
+      setPhase("error");
+      setMessage(outcome.result.error);
+      return;
+    }
+    setPhase("done");
+    const changes = outcome.result?.changes ?? [];
+    setMessage(changes.length ? `Confirmé sur le routeur : ${changes.join(", ")}.` : "Le routeur était déjà à jour : rien à changer.");
+  }
+
+  useDismiss(true, () => {
+    if (!busy) onClose();
+  });
+  const fwPending = !!state?.firmwareTarget && state.firmware !== state.firmwareTarget;
+  return (
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-[#12301D]/55 p-3 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ros-update-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
+      <div className="mx-auto my-6 w-full max-w-lg overflow-hidden rounded-xl border border-line bg-paper shadow-modal">
+        <header className="flex items-start gap-3 border-b border-line-soft px-5 py-4 sm:px-6">
+          <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand/20 text-brand-deep">
+            <RefreshCw className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="ros-update-title" className="text-base font-bold leading-snug text-ink">
+              Mettre à jour RouterOS, firmware et paquets
+            </h2>
+            <p className="mt-1 text-sm leading-6 text-ink-soft">Routeur : {routerName}</p>
+          </div>
+          <button
+            ref={closeButton}
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            aria-label="Fermer"
+            className="rounded-full p-1.5 text-ink-soft transition hover:bg-clay hover:text-ink disabled:opacity-50"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="space-y-4 px-5 py-5 sm:px-6">
+          {phase === "loading" && (
+            <p role="status" className="flex items-center gap-2 rounded-lg bg-clay px-3 py-2 text-sm font-medium text-ink">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              Recherche des mises à jour sur le routeur…
+            </p>
+          )}
+
+          {state && (
+            <>
+              <p className="text-sm leading-6 text-ink-soft">
+                Le routeur télécharge par son WAN puis redémarre seul, une ou deux fois : le Wi-Fi est
+                coupé quelques minutes. Chaque étape est vérifiée sur le routeur avant la suivante.
+              </p>
+              <label className="flex items-start gap-3 rounded-lg border border-line p-3">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={routeros}
+                  onChange={(e) => setRouteros(e.target.checked)}
+                  disabled={busy || phase === "done"}
+                />
+                <span className="text-sm text-ink">
+                  <strong className="font-semibold">RouterOS {state.version}</strong>
+                  {state.latest && !state.version.startsWith(state.latest) ? (
+                    <> → {state.latest} disponible{state.channel ? ` (canal ${state.channel})` : ""}</>
+                  ) : (
+                    <> : à jour</>
+                  )}
+                  {state.note && <span className="mt-1 block text-xs text-warn">{state.note}</span>}
+                </span>
+              </label>
+              <p className="text-sm text-ink-soft">
+                Firmware RouterBOARD :{" "}
+                {state.firmware ? (
+                  fwPending ? (
+                    <>
+                      {state.firmware} → {state.firmwareTarget}, appliqué automatiquement.
+                    </>
+                  ) : (
+                    <>{state.firmware}, à jour (il suit RouterOS après sa mise à jour).</>
+                  )
+                ) : (
+                  "aucun (CHR ou x86)."
+                )}
+              </p>
+              <fieldset disabled={busy || phase === "done"}>
+                <legend className="text-xs font-bold uppercase tracking-[0.13em] text-ink-soft">Paquets</legend>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {state.packages.map((p) => (
+                    <label key={p.name} className="flex items-center gap-2 text-sm text-ink">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(p.name)}
+                        disabled={p.name === "routeros"}
+                        onChange={(e) => {
+                          const next = new Set(selected);
+                          if (e.target.checked) next.add(p.name);
+                          else next.delete(p.name);
+                          setSelected(next);
+                        }}
+                      />
+                      {p.name}
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-ink-soft">Coché = installé ; décoché = désinstallé.</p>
+              </fieldset>
+            </>
+          )}
+
+          {phase === "running" && (
+            <p role="status" className="flex items-center gap-2 rounded-lg bg-clay px-3 py-2 text-sm font-medium text-ink">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              {STEP_LABEL[step] ?? "Opération en cours…"}
+            </p>
+          )}
+          {phase === "done" && message && (
+            <p role="status" className="flex items-start gap-2 rounded-lg bg-clay px-3 py-2 text-sm font-medium text-ok">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {message}
+            </p>
+          )}
+          {phase === "error" && message && (
+            <p role="alert" className="rounded-lg bg-err-soft px-3 py-2 text-sm text-err">
+              {message}
+            </p>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={busy}
+              className="rounded-full border border-line px-4 py-2 text-sm font-bold text-ink-soft transition hover:bg-clay disabled:opacity-60"
+            >
+              {phase === "done" ? "Fermer" : "Annuler"}
+            </button>
+            {state && phase !== "done" && (
+              <button
+                type="button"
+                onClick={submit}
+                disabled={busy}
+                className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-sm font-bold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {phase === "running" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {phase === "running" ? "Mise à jour…" : "Lancer la mise à jour"}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
