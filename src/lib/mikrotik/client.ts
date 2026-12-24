@@ -306,7 +306,26 @@ export class RouterOSClient {
     }
   }
 
-  async talk(words: string[], timeoutMs = 8000, includeDoneAttributes = false): Promise<Sentence[]> {
+  /**
+   * UNE commande à la fois par connexion. Les réponses de talk() ne sont pas
+   * taguées : deux lectures lancées ensemble (Promise.all) se partageaient les
+   * lignes, une sur deux chacune. Le diagnostic lisait ainsi le walled-garden
+   * et sa table IP mélangés, et annonçait 24 hôtes manquants sur un routeur
+   * complet (HSPT-GBEMA, 24/12/2026 ; reproduit 8 fois sur 8 sur 7.21 et 7.23).
+   * La file est ici, pas chez les appelants : aucun n'a à s'en souvenir.
+   */
+  private file: Promise<unknown> = Promise.resolve();
+  private chacunSonTour<T>(commande: () => Promise<T>): Promise<T> {
+    const resultat = this.file.then(commande);
+    this.file = resultat.catch(() => {});
+    return resultat;
+  }
+
+  talk(words: string[], timeoutMs = 8000, includeDoneAttributes = false): Promise<Sentence[]> {
+    return this.chacunSonTour(() => this.talkNow(words, timeoutMs, includeDoneAttributes));
+  }
+
+  private async talkNow(words: string[], timeoutMs: number, includeDoneAttributes: boolean): Promise<Sentence[]> {
     if (!this.conn) throw new Error("Not connected");
     if (this.desynced) throw new Error(ROUTEROS_DESYNC_MESSAGE);
     this.conn.write(words);
@@ -363,7 +382,7 @@ export class RouterOSClient {
       /unknown parameter/i.test(trapMessage) &&
       words.some((w) => w.startsWith("=numbers="))
     ) {
-      return this.talk(
+      return this.talkNow(
         words.map((w) =>
           w.startsWith("=numbers=") ? `=number=${w.slice("=numbers=".length)}` : w,
         ),
@@ -387,7 +406,11 @@ export class RouterOSClient {
    * résultat est rendu à sa place, réussi ou rejeté. Les timeouts et !fatal
    * restent globaux (connexion poisonnée, comme pour talk()).
    */
-  async talkBatch(commands: string[][], timeoutMs = 30000): Promise<PromiseSettledResult<Sentence[]>[]> {
+  talkBatch(commands: string[][], timeoutMs = 30000): Promise<PromiseSettledResult<Sentence[]>[]> {
+    return this.chacunSonTour(() => this.talkBatchNow(commands, timeoutMs));
+  }
+
+  private async talkBatchNow(commands: string[][], timeoutMs: number): Promise<PromiseSettledResult<Sentence[]>[]> {
     if (!this.conn) throw new Error("Not connected");
     if (this.desynced) throw new Error(ROUTEROS_DESYNC_MESSAGE);
     if (commands.length === 0) return [];

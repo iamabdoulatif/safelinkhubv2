@@ -9,6 +9,7 @@ import { inspectPortalTls, portalTlsBroken, portalTlsDetail } from "./portal-tls
 import {
   inspectWalledGarden,
   walledGardenBloquant,
+  walledGardenANettoyer,
   walledGardenDetail,
   walledGardenIncomplet,
 } from "./walled-garden-inspect";
@@ -251,16 +252,19 @@ export async function auditRouter(
      affiche « Connexion à safelinkhub.io impossible depuis ce WiFi » et
      PERSONNE ne peut acheter — quel que soit l'état du SMS ou du paiement. */
   if (opts.walledGarden) {
-    const [l7Rows, ipRows] = await Promise.all([
-      client.talk(["/ip/hotspot/walled-garden/print"], t).catch(() => []),
-      client.talk(["/ip/hotspot/walled-garden/ip/print"], t).catch(() => []),
-    ]);
-    const wg = inspectWalledGarden(
-      l7Rows as Record<string, string>[],
-      ipRows as Record<string, string>[],
-      opts.walledGarden,
-    );
-    if (walledGardenBloquant(wg))
+    const l7Rows = await client.talk(["/ip/hotspot/walled-garden/print"], t).catch(() => null);
+    const ipRows = await client.talk(["/ip/hotspot/walled-garden/ip/print"], t).catch(() => null);
+    // Une lecture ratée n'est PAS une table vide : ne rien accuser sans avoir lu.
+    const wg = l7Rows && ipRows && inspectWalledGarden(l7Rows, ipRows, opts.walledGarden);
+    if (!wg)
+      add(
+        "warn",
+        "Portail",
+        "walled-garden",
+        "Walled-garden non vérifié",
+        "Le routeur n'a pas répondu à la lecture de cette liste. Relancez le diagnostic.",
+      );
+    else if (walledGardenBloquant(wg))
       add(
         "error",
         "Portail",
@@ -269,12 +273,12 @@ export async function auditRouter(
         walledGardenDetail(wg, opts.walledGarden.appHost),
         "walled-garden",
       );
-    else if (walledGardenIncomplet(wg))
+    else if (walledGardenIncomplet(wg) || walledGardenANettoyer(wg))
       add(
         "warn",
         "Portail",
         "walled-garden",
-        "Walled-garden incomplet",
+        walledGardenIncomplet(wg) ? "Walled-garden incomplet" : "Walled-garden à nettoyer",
         walledGardenDetail(wg, opts.walledGarden.appHost),
         "walled-garden",
       );

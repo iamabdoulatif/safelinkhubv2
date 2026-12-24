@@ -25,7 +25,10 @@ export async function resolveAppAddresses(host: string): Promise<string[]> {
 
   if (cache && cache.host === cible && Date.now() - cache.at < TTL_MS) return cache.addresses;
   try {
-    const addresses = sanitizeAppAddresses(await dns.resolve4(cible));
+    // Triées : Cloudflare rend les mêmes adresses dans un ordre qui change, et
+    // la réconciliation du walled-garden prenait ce changement d'ordre pour un
+    // changement d'adresse (liste vidée et reposée toutes les ~15 min).
+    const addresses = sanitizeAppAddresses((await dns.resolve4(cible)).sort());
     if (addresses.length > 0) cache = { host: cible, at: Date.now(), addresses };
     return addresses.length > 0 ? addresses : (cache?.host === cible ? cache.addresses : []);
   } catch {
