@@ -23,7 +23,6 @@ export const adminFr = {
       remoteAccess: "Accès distant",
       roaming: "Roaming",
       mikhmon: "MikHmon Online",
-      localAgent: "Agent local",
       supervision: "Supervision",
       packages: "Forfaits",
       tickets: "Tickets",
@@ -63,7 +62,6 @@ export const adminFr = {
   },
   dashboard: {
     title: "Tableau de bord",
-    agentLocal: { title: "Télécharger l'agent local", description: "Préparez et dépannez un MikroTik depuis votre ordinateur — macOS et Windows. Idéal pour un routeur neuf, sans Internet ni tunnel.", cta: "Voir les téléchargements" },
     datePicker: { "7d": "7 jours", "30d": "30 jours", month: "Ce mois", from: "Du", to: "au", group: "Période" },
     offline: {
       count: (n: number) => `${n} routeur${n > 1 ? "s" : ""} hors ligne`,

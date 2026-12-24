@@ -18,7 +18,6 @@ export const adminEn: AdminDictionary = {
       remoteAccess: "Remote access",
       roaming: "Roaming",
       mikhmon: "MikHmon Online",
-      localAgent: "Local agent",
       supervision: "Monitoring",
       packages: "Plans",
       tickets: "Tickets",
@@ -57,7 +56,6 @@ export const adminEn: AdminDictionary = {
   },
   dashboard: {
     title: "Dashboard",
-    agentLocal: { title: "Download the local agent", description: "Set up and troubleshoot a MikroTik from your computer — macOS and Windows. Ideal for a new router without internet or a tunnel.", cta: "View downloads" },
     datePicker: { "7d": "7 days", "30d": "30 days", month: "This month", from: "From", to: "to", group: "Date range" },
     offline: {
       count: (n) => `${n} router${n > 1 ? "s" : ""} offline`,
