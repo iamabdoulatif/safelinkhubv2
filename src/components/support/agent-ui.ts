@@ -36,6 +36,12 @@ export const VOIX_UI = {
     photoSeule: "Regardez cette photo et dites-moi ce qui ne va pas.",
     photoIllisible: "Cette image ne s'ouvre pas. Essayez une photo JPEG ou PNG.",
     laPage: "la page indiquée",
+    autreLangue: "Reprendre en anglais",
+    demandeAutreLangue: "Reprends ta dernière réponse en anglais.",
+    oublier: "Effacer sa mémoire",
+    oublierSur: "Noura garde vos échanges 90 jours pour pouvoir y revenir. Tout effacer ? C'est définitif.",
+    oubliee: "C'est effacé : j'ai oublié tous nos échanges.",
+    oublierRate: "La mémoire n'a pas pu être effacée. Réessayez.",
     reduire: "Réduire Noura",
     agrandir: "Agrandir la conversation",
     taille: "Changer la taille : tirez ce coin ou utilisez les flèches, double-clic pour revenir à la taille d'office",
@@ -84,6 +90,12 @@ export const VOIX_UI = {
     photoSeule: "Look at this photo and tell me what is wrong.",
     photoIllisible: "This image cannot be opened. Try a JPEG or PNG photo.",
     laPage: "the page shown",
+    autreLangue: "Repeat in French",
+    demandeAutreLangue: "Repeat your last answer in French.",
+    oublier: "Clear her memory",
+    oublierSur: "Noura keeps your chats for 90 days so she can come back to them. Clear everything? This cannot be undone.",
+    oubliee: "Done: I have forgotten all our chats.",
+    oublierRate: "The memory could not be cleared. Please try again.",
     reduire: "Minimise Noura",
     agrandir: "Expand the conversation",
     taille: "Resize: drag this corner or use the arrow keys, double-click for the default size",
@@ -114,6 +126,7 @@ const ETAPES: Record<string, Record<AssistantUiLocale, string>> = {
   ventes_portail: { fr: "Je regarde les commandes du portail", en: "Checking the portal orders" },
   revenus_zones: { fr: "Je fais le point des revenus", en: "Adding up the revenue" },
   mes_demandes: { fr: "Je regarde vos demandes", en: "Checking your requests" },
+  relire_memoire: { fr: "Je relis nos échanges", en: "Looking back at our chats" },
   chercher_internet: { fr: "Je cherche sur internet", en: "Searching the web" },
   rechercher_aide: { fr: "Je cherche dans les cours", en: "Searching the guides" },
   signaler_probleme: { fr: "Je transmets à l'équipe", en: "Passing it on to the team" },
@@ -269,3 +282,13 @@ export function guetteurGestes(tenue = 900) {
 
 /** « Bonjour ! Vos 3 routeurs… » → la présentation se glisse après le salut, qui peut porter un prénom. */
 export const sePresenter = (accueil: string, presentation: string) => accueil.replace(/^([^!.?]*!) */, (salut) => `${salut.trim()} ${presentation} `).trim();
+
+const MOTS = {
+  fr: /(?<!\p{L})(le|les|des|est|une|vous|votre|dans|pour|avec|sur|pas|et|du)(?!\p{L})/giu,
+  en: /(?<!\p{L})(the|is|are|your|you|and|of|to|with|for|in|not|it|this)(?!\p{L})/giu,
+};
+/** La langue d'une réponse, pour la lire avec la bonne voix ; dans le doute, celle de la page. */
+export function langueDe(texte: string, page: AssistantUiLocale): AssistantUiLocale {
+  const [fr, en] = [texte.match(MOTS.fr)?.length ?? 0, texte.match(MOTS.en)?.length ?? 0];
+  return fr === en ? page : en > fr ? "en" : "fr";
+}

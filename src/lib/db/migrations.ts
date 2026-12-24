@@ -570,4 +570,17 @@ alter table routers add column if not exists mikhmon_sales_read_at timestamp;
   { id: "0051_router_serial_blocked", sql: `
 alter table routers add column if not exists serial_blocked text;
 `.trim() },
+  // Mémoire de Noura, par utilisateur, 90 jours.
+  // Miroir : scripts/create-agent-exchanges.sql.
+  { id: "0052_agent_exchanges", sql: `
+create table if not exists agent_exchanges (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organizations(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  question text not null,
+  answer text not null,
+  created_at timestamp not null default now()
+);
+create index if not exists agent_exchanges_user_created_at_idx on agent_exchanges (user_id, org_id, created_at);
+`.trim() },
 ];

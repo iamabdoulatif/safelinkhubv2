@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { blocs, guetteur, phrases, VOIX_UI } from "./agent-ui";
+import { blocs, guetteur, langueDe, phrases, VOIX_UI } from "./agent-ui";
 import { lecteur } from "./noura-ecran";
 import type { AssistantUiLocale } from "./support-chat-ui";
 
@@ -183,11 +183,11 @@ export function useLecture(locale: AssistantUiLocale) {
   }, []);
   useEffect(() => taire, [taire]);
 
-  async function charger(texte: string): Promise<string> {
+  async function charger(texte: string, langue: AssistantUiLocale): Promise<string> {
     const reponse = await fetch("/api/admin/agent/parole", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ texte, langue: locale }),
+      body: JSON.stringify({ texte, langue }),
     });
     if (!reponse.ok) throw new Error(String(reponse.status));
     return URL.createObjectURL(await reponse.blob());
@@ -209,13 +209,13 @@ export function useLecture(locale: AssistantUiLocale) {
     }
   }
 
-  function lireAppareil(morceaux: string[]): Promise<void> {
+  function lireAppareil(morceaux: string[], langue: AssistantUiLocale): Promise<void> {
     if (!("speechSynthesis" in window)) return Promise.resolve();
-    const voix = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(locale) && FEMININES.test(v.name));
+    const voix = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(langue) && FEMININES.test(v.name));
     return new Promise((fini) => {
       morceaux.forEach((m, i) => {
         const dire = new SpeechSynthesisUtterance(m);
-        dire.lang = voix?.lang ?? (locale === "en" ? "en-US" : "fr-FR");
+        dire.lang = voix?.lang ?? (langue === "en" ? "en-US" : "fr-FR");
         if (voix) dire.voice = voix;
         if (i === morceaux.length - 1) dire.onend = dire.onerror = () => fini();
         speechSynthesis.speak(dire);
@@ -227,13 +227,14 @@ export function useLecture(locale: AssistantUiLocale) {
   async function lire(texte: string, nouvelleCle: number): Promise<boolean> {
     taire();
     const moi = tour.current;
-    const lues = phrases(texte, VOIX_UI[locale].laPage);
+    const langue = langueDe(texte, locale);
+    const lues = phrases(texte, VOIX_UI[langue].laPage);
     const morceaux = blocs(lues);
     if (morceaux.length === 0) return true;
     setCle(nouvelleCle);
     let i = 0;
     try {
-      let suivant = charger(morceaux[0]);
+      let suivant = charger(morceaux[0], langue);
       for (; i < morceaux.length; i++) {
         const url = await suivant;
         if (tour.current !== moi) {
@@ -241,7 +242,7 @@ export function useLecture(locale: AssistantUiLocale) {
           return false;
         }
         if (i + 1 < morceaux.length) {
-          suivant = charger(morceaux[i + 1]);
+          suivant = charger(morceaux[i + 1], langue);
           suivant.catch(() => {}); // l'échec est traité au tour suivant
         }
         await jouer(url);
@@ -249,7 +250,7 @@ export function useLecture(locale: AssistantUiLocale) {
       }
     } catch {
       // Phrase par phrase : Chrome s'arrête au bout de 15 s d'une même lecture.
-      if (tour.current === moi) await lireAppareil(i === 0 ? lues : morceaux.slice(i));
+      if (tour.current === moi) await lireAppareil(i === 0 ? lues : morceaux.slice(i), langue);
     }
     if (tour.current !== moi) return false;
     setCle(null);

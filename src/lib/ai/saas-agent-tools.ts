@@ -20,6 +20,8 @@ import { resolveRange } from "@/lib/dashboard/range";
 import { getZoneRevenue, readMikhmonSales } from "@/lib/sales/zone-revenue";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { chercherInternet, epurer } from "./internet";
+import { lireEchanges } from "./memoire";
+import { dateHeure } from "./memoire-texte";
 import type { ToolExecutor, ToolOutput } from "./saas-agent";
 import { filtrerRouteurs, ilYa, keywords, tunnelMuet, readHours, readText, trouverRouteur } from "./saas-agent-args";
 
@@ -251,6 +253,12 @@ export function agentTools(session: SessionPayload): ToolExecutor {
         for (const hit of await searchSite(mot, "fr", dict)) found.set(hit.href, hit);
       }
       return [...found.values()].slice(0, 6).map((h) => ({ titre: h.title, resume: h.excerpt, lien: h.href }));
+    },
+
+    async relire_memoire(args) {
+      const echanges = await lireEchanges(session, 6, keywords(readText(args.mots, 200)));
+      if (echanges.length === 0) return { note: "Aucun échange retrouvé avec ces mots. Mémoire de 90 jours, effaçable par l'utilisateur." };
+      return echanges.map((e) => ({ le: dateHeure(e.le), question: e.question.slice(0, 600), ta_reponse: e.reponse.slice(0, 1200) }));
     },
 
     async signaler_probleme(args) {

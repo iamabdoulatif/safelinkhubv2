@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowUp, AudioLines, GripVertical, Hand, ImagePlus, Loader2, Maximize2, Mic, Minus, Square, Volume2, X } from "lucide-react";
+import { ArrowUp, AudioLines, GripVertical, Hand, ImagePlus, Languages, Loader2, Maximize2, Mic, Minus, Square, Volume2, X } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
 import { parseAssistantBlocks, tokenizeAssistantInline } from "@/lib/ai/assistant-links";
 import type { AgentCard } from "@/lib/ai/agent-card";
@@ -296,7 +296,7 @@ export default function SupportChatPanel({
     const fil = filRef.current;
     const questions = fil?.querySelectorAll<HTMLElement>("[data-question], [data-annonce]");
     const derniere = questions?.[questions.length - 1];
-    if (fil && derniere) fil.scrollTop = derniere.offsetTop - 16;
+    if (fil) fil.scrollTop = derniere ? derniere.offsetTop - 16 : 0;
   }, []);
   useEffect(caler, [caler, messages, streaming, error, mini]);
 
@@ -544,6 +544,15 @@ export default function SupportChatPanel({
 
   const dernier = messages.at(-1);
   const attendAccord = !streaming && dernier?.role === "assistant" && contient(dernier.content, phraseAccord(locale, "applique"));
+  async function oublier() {
+    if (!window.confirm(v.oublierSur)) return;
+    taire();
+    setError(null);
+    const fait = await fetch("/api/admin/agent", { method: "DELETE" }).then((r) => r.ok, () => false);
+    if (!fait) return setError(v.oublierRate);
+    // Le fil part aussi : renvoyé avec la question suivante, il lui rendrait la mémoire.
+    setMessages([{ role: "assistant", content: v.oubliee, annonce: true }]);
+  }
   /** Micro : la conversation à voix haute commence, ou reprend. */
   function parler() {
     deverrouiller();
@@ -719,6 +728,16 @@ export default function SupportChatPanel({
                 <AssistantText text={m.content} onNavigate={naviguer} />
                 {/* Seulement sur la bulle en cours d'écriture. */}
                 {!agent && streaming && i === messages.length - 1 && <Points />}
+                {agent && !m.annonce && !streaming && i === messages.length - 1 && (
+                  <button
+                    type="button"
+                    onClick={() => void ask(v.demandeAutreLangue)}
+                    className="float-right -mb-2 -mr-2 -mt-1 flex h-10 items-center gap-1.5 rounded-full px-2 text-[13px] font-medium text-ink-soft hover:text-ink"
+                  >
+                    <Languages aria-hidden="true" className="h-4 w-4" />
+                    {v.autreLangue}
+                  </button>
+                )}
                 {agent && (
                   <button
                     type="button"
@@ -959,6 +978,14 @@ export default function SupportChatPanel({
           >
             {t.human}
           </Link>
+          {agent && (
+            <>
+              {" · "}
+              <button type="button" onClick={() => void oublier()} disabled={streaming} className="whitespace-nowrap font-medium text-ink underline underline-offset-2">
+                {v.oublier}
+              </button>
+            </>
+          )}
         </p>
       </form>
     </dialog>
