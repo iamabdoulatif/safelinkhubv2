@@ -63,7 +63,7 @@ export default function PrivacyPage() {
           <li>hébergement des serveurs et de la base de données (Hostinger) ; DNS et protection contre les attaques (Cloudflare) ;</li>
           <li>envoi des e-mails (Resend) ; envoi des SMS (Wassoya, via votre passerelle) ; WhatsApp (Meta), lorsque ce canal est activé ;</li>
           <li>passerelles de paiement et de retrait choisies par l&apos;opérateur (par exemple GeniusPay, SasPay/PayDunya, SebPay, FeexPay, PawaPay, Paystack, CinetPay) et opérateurs Mobile Money ;</li>
-          <li>assistant de discussion (Mistral AI) pour les messages que vous lui adressez ;</li>
+          <li>assistant de discussion et lecture des étiquettes de routeur photographiées (Mistral AI) : messages que vous lui adressez, photo envoyée pour lecture, non conservée par SafeLinkHub ;</li>
           <li>Google, Meta et TikTok, uniquement si vous acceptez les cookies correspondants.</li>
         </ul>
         <p>

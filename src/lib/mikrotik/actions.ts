@@ -1788,15 +1788,22 @@ export async function generateInstallScript(
     .limit(1);
   if (!org) return { error: "Organization not found." };
 
+  // Mot de passe de l'étiquette : facultatif, borné, sans caractère de contrôle.
+  const factoryPassword = String(formData.get("factoryPassword") ?? "").trim();
+  if (factoryPassword && (factoryPassword.length > 64 || /[\x00-\x1f]/.test(factoryPassword))) {
+    return { error: "Mot de passe d'usine invalide." };
+  }
+
   const { routerId, command } = await createVpnInstall({
     orgId: session.orgId,
     orgSlug: org.slug,
     name,
     location: readLocation(formData),
+    factoryPassword: factoryPassword || undefined,
   });
 
   revalidatePath("/admin/settings/router-setup");
-  return { success: true, routerId, command };
+  return { success: true, routerId, command, name };
 }
 
 /**
