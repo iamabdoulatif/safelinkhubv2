@@ -24,6 +24,8 @@ const PUBLIC_SUBMISSION_MAX_ATTEMPTS: Record<PublicSubmissionBucket, number> = {
   agent_voix: 200,
   // Une réponse lue compte deux à cinq morceaux.
   agent_parole: 500,
+  // Recherche sur internet : facturée à l'appel, en plus du modèle.
+  agent_internet: 20,
   portal_order: 150,
   portal_payment: 400,
   portal_sms: 30,
@@ -39,6 +41,7 @@ export type PublicSubmissionBucket =
   | "agent"
   | "agent_voix"
   | "agent_parole"
+  | "agent_internet"
   | "portal_order"
   | "portal_payment"
   | "portal_sms"
