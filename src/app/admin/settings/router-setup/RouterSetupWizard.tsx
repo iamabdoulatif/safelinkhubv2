@@ -65,6 +65,9 @@ export default function RouterSetupWizard({
     transitionTimer.current = window.setTimeout(() => {
       setStep(next);
       setTransitioning(false);
+      // L'adresse suit l'étape : recharger la page (ou le routeur qui redémarre)
+      // ramène au même endroit, pas au début de l'assistant.
+      window.history.replaceState(null, "", `?router=${routerId}&etape=${next}`);
     }, STEP_TRANSITION_MS);
   }
 
