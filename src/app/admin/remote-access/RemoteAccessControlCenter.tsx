@@ -27,6 +27,7 @@ import {
   type RemoteAccessControlForward,
   type RemoteAccessControlRouter,
 } from "@/lib/remote-access/control-center";
+import { SearchField, Segments, type Segment } from "@/components/ui/Filters";
 import RemoteAccessTunnelDialog from "./RemoteAccessTunnelDialog";
 
 type Props = {
@@ -314,10 +315,10 @@ export default function RemoteAccessControlCenter({
     }
   }
 
-  const segments: { value: Status; label: string; count: number }[] = [
+  const segments: Segment<Status>[] = [
     { value: "all", label: "Tous", count: metrics.routerCount },
     { value: "online", label: "En ligne", count: metrics.onlineCount },
-    { value: "attention", label: "À vérifier", count: attentionCount },
+    { value: "attention", label: "À vérifier", count: attentionCount, tone: "warn" },
   ];
 
   return (
@@ -348,34 +349,14 @@ export default function RemoteAccessControlCenter({
 
       <section className="mt-6" aria-label="Vos routeurs">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
-          <label className="relative block min-w-0 md:flex-1">
-            <span className="sr-only">Rechercher un routeur, un accès ou un endpoint</span>
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" aria-hidden="true" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              type="search"
-              placeholder="Routeur, accès ou adresse IP"
-              className="field h-11 pl-10"
-            />
-          </label>
-          <div role="group" aria-label="Filtrer par état" className="seg max-md:flex">
-            {segments.map((segment) => (
-              <button
-                key={segment.value}
-                type="button"
-                aria-pressed={status === segment.value}
-                onClick={() => setStatus(segment.value)}
-                className="seg-item max-md:flex-1 max-md:justify-center"
-              >
-                {segment.value === "attention" && segment.count > 0 && (
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-warn" />
-                )}
-                {segment.label}
-                <span className="seg-count">{segment.count}</span>
-              </button>
-            ))}
-          </div>
+          <SearchField
+            label="Rechercher un routeur, un accès ou un endpoint"
+            value={query}
+            onChange={setQuery}
+            placeholder="Routeur, accès ou adresse IP"
+            className="md:flex-1"
+          />
+          <Segments label="Filtrer par état" value={status} onChange={setStatus} options={segments} fill />
           {/* Sur téléphone, taper « openvpn » dans la recherche fait le même
               tri : la liste déroulante n'y vaut pas une ligne entière. */}
           {mixedTunnels && (
