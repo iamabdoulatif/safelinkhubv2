@@ -133,10 +133,15 @@ export async function launchRouterUpdateJob(
     try {
       const transport = tunnelTransport(router);
       if (options.afterInstall) await waitUntilReachable(transport);
-      await grantReboot(router);
-      result = await runRouterUpdate(transport, (p) => {
-        touch({ phase: "update", step: p.step, message: p.message }).catch(() => {});
-      }, { routeros: options.routeros, packages: options.packages });
+      // Relié alors qu'il sert déjà des clients : pas de redémarrage surprise.
+      if (options.afterInstall && (await transport.read("/ip/hotspot/print").catch(() => [])).length > 0) {
+        result = { changes: [] };
+      } else {
+        await grantReboot(router);
+        result = await runRouterUpdate(transport, (p) => {
+          touch({ phase: "update", step: p.step, message: p.message }).catch(() => {});
+        }, { routeros: options.routeros, packages: options.packages });
+      }
     } catch (err) {
       result = {
         error: isRightsRefusal(err)

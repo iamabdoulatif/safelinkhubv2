@@ -9,7 +9,7 @@ import type { RouterDictionary } from "./router-row";
  * capitales dans l'autre. L'état ne repose jamais sur la seule couleur : le
  * mot est écrit à côté du point.
  */
-export function StatusBadge({ status, t }: { status: string; t: RouterDictionary["table"] }) {
+export function StatusBadge({ status, blocked, t }: { status: string; blocked?: boolean; t: RouterDictionary["table"] }) {
   const online = status === "online";
   const config = isConfiguringRouter(status);
   // En ligne et hors ligne « scintillent » (globals.css .live-dot) ; une
@@ -18,7 +18,7 @@ export function StatusBadge({ status, t }: { status: string; t: RouterDictionary
   return (
     <Badge tone={online ? "ok" : config ? "warn" : "err"}>
       <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full bg-current ${dot}`} />
-      {online ? t.online : config ? t.configuring : t.offline}
+      {online ? t.online : blocked ? t.otherAccount : config ? t.configuring : t.offline}
     </Badge>
   );
 }

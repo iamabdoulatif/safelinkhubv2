@@ -17,7 +17,7 @@ import { organizations, routers, routerSerialLocks, vpnAccessAuditEvents } from 
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { denyRouterForSession } from "@/lib/org/member-sites";
 import type { RouterOSClient } from "./client";
-import { connectToRouter } from "./router-sync";
+import { connectToRouter, syncRouterStats } from "./router-sync";
 import { readRouterSerial, transferRouterSerialLock } from "./router-serial-lock";
 
 export type SerialLockInspection =
@@ -162,6 +162,9 @@ export async function transferRouterSerialToThisRouter(
     })
     .catch(() => {});
 
+  // En ligne tout de suite : le routeur répond, seul le verrou le retenait.
+  const synchro = await syncRouterStats(routerId, { timeoutMs: 20000, markOfflineOnFailure: false });
+
   revalidatePath(`/admin/router/${routerId}`);
   revalidatePath("/admin/router");
 
@@ -170,7 +173,7 @@ export async function transferRouterSerialToThisRouter(
     summary:
       `Boîtier ${inspection.serial} rattaché à ${router.name}, retiré de ` +
       `${inspection.holder?.routerName} (${inspection.holder?.orgName}). ` +
-      `Il repassera en ligne à la prochaine synchronisation ; l'ancien routeur, lui, sera désormais gardé hors ligne.`,
+      `${synchro.success ? "Il est en ligne" : "Il repassera en ligne à la prochaine synchronisation"} ; l'ancienne fiche, elle, reste hors ligne.`,
   };
 }
 

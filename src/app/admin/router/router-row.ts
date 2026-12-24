@@ -23,6 +23,8 @@ export type RouterRow = {
   connectionMethod: string;
   /** Routeur « paralysé » : ports + WiFi coupés sauf ether1 (kill-switch). */
   locked?: boolean;
+  /** Joignable, mais son numéro de série appartient à un autre compte. */
+  blocked?: boolean;
   /** Adresse déjà composée (rue · quartier · commune · pays), "" si inconnue. */
   location?: string;
 };

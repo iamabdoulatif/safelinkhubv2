@@ -47,7 +47,7 @@ export function RouterCard({
           {/* L'état ne repose pas sur la seule pastille : le mot est écrit à
               côté, pour qui ne distingue pas le vert du rouge. */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge status={r.status} t={table} />
+            <StatusBadge status={r.status} blocked={r.blocked} t={table} />
             {r.locked && <LockedBadge t={table} />}
           </div>
           <div className="mt-2 flex items-center gap-3">

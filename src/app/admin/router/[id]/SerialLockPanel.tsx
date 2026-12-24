@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowRightLeft, Check, Loader2, ScanLine } from "lucide-react";
 import {
@@ -23,7 +23,7 @@ type Holder = { routerName: string; orgName: string; lockedAt: string };
  * ensuite. Un transfert retire l'appareil du compte d'un tiers — ça se décide
  * en connaissant le nom de celui qui le détient, pas à l'aveugle.
  */
-export default function SerialLockPanel({ routerId }: { routerId: string }) {
+export default function SerialLockPanel({ routerId, blocked = false }: { routerId: string; blocked?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +32,27 @@ export default function SerialLockPanel({ routerId }: { routerId: string }) {
     null,
   );
   const [confirming, setConfirming] = useState(false);
+
+  function verifier() {
+    startTransition(async () => {
+      setError(null);
+      setDone(null);
+      setConfirming(false);
+      const result = await inspectRouterSerialLock(routerId);
+      if ("error" in result) {
+        setError(result.error);
+        setScan(null);
+        return;
+      }
+      setScan({ serial: result.serial, blocked: result.blocked, holder: result.holder });
+    });
+  }
+
+  // Blocage déjà constaté par la synchro : on montre le détenteur sans attendre un clic.
+  useEffect(() => {
+    if (blocked) verifier();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule lecture, à l'ouverture
+  }, []);
 
   return (
     <section className="mt-6 border border-line bg-paper p-5 rounded-xl">
@@ -52,20 +73,7 @@ export default function SerialLockPanel({ routerId }: { routerId: string }) {
         <button
           type="button"
           disabled={pending}
-          onClick={() =>
-            startTransition(async () => {
-              setError(null);
-              setDone(null);
-              setConfirming(false);
-              const result = await inspectRouterSerialLock(routerId);
-              if ("error" in result) {
-                setError(result.error);
-                setScan(null);
-                return;
-              }
-              setScan({ serial: result.serial, blocked: result.blocked, holder: result.holder });
-            })
-          }
+          onClick={verifier}
           className="flex items-center gap-2 border border-line bg-paper px-4 py-2 text-sm font-bold text-ink hover:bg-clay disabled:cursor-not-allowed disabled:opacity-60 rounded-xl"
         >
           {pending ? (

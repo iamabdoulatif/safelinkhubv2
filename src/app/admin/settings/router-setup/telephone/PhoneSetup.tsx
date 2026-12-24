@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, Copy, ExternalLink, Loader2 } from "lucide-react";
 import RouterLocationPicker from "@/components/mikrotik/RouterLocationPicker";
 import { checkRouterConnection, generateInstallScript } from "@/lib/mikrotik/actions";
+import SerialBlockedNotice from "@/components/mikrotik/SerialBlockedNotice";
 import type { MikrotikLabel } from "@/lib/mikrotik/label-parse";
 import { phoneInstallScript, removableMediaNotice } from "@/lib/mikrotik/provisioning-commands";
 import LabelScanButton from "../LabelScanButton";
@@ -40,6 +41,7 @@ function readSaved(): Install | null {
 export default function PhoneSetup() {
   const [install, setInstall] = useState<Install | null>(null);
   const [online, setOnline] = useState(false);
+  const [blocked, setBlocked] = useState<{ serial: string; superadmin: boolean } | null>(null);
   const [name, setName] = useState("");
   const [label, setLabel] = useState<MikrotikLabel | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +79,10 @@ export default function PhoneSetup() {
         } catch {
           /* sans conséquence */
         }
-      } else timer = window.setTimeout(check, 5000);
+      } else {
+        setBlocked((result && "blocked" in result && result.blocked) || null);
+        timer = window.setTimeout(check, 5000);
+      }
     };
     timer = window.setTimeout(check, 5000);
     return () => {
@@ -224,13 +229,19 @@ export default function PhoneSetup() {
                 rebranchez-le. S&apos;il a déjà servi avec SafeLinkHub, laissez-le branché.
               </Item>
             </ol>
-            <p
-              role="status"
-              className="mt-6 flex items-center gap-2 rounded-lg bg-clay px-3 py-2.5 text-sm text-ink"
-            >
-              <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-              En attente du MikroTik… Il finit seul, en 5 minutes environ.
-            </p>
+            {blocked && install ? (
+              <div className="mt-6">
+                <SerialBlockedNotice routerId={install.routerId} {...blocked} />
+              </div>
+            ) : (
+              <p
+                role="status"
+                className="mt-6 flex items-center gap-2 rounded-lg bg-clay px-3 py-2.5 text-sm text-ink"
+              >
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                En attente du MikroTik… Il finit seul, en 5 minutes environ.
+              </p>
+            )}
             <Help title="Le champ Source n'apparaît pas ?">
               Sur la page du MikroTik, touchez <B>☰</B> en haut à gauche, puis <B>Advanced</B>,{" "}
               <B>System</B>, <B>Scripts</B> et <B>New</B>.

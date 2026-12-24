@@ -11,6 +11,7 @@
  */
 export const DEPANNAGE = `### Liaison et routeur hors ligne
 - Routeur « hors ligne » : alimentation, internet de la box, câble du port 1 (WAN). Il revient seul en 5 minutes environ. Si le Wi-Fi des clients marche mais que le routeur reste hors ligne, la liaison est coupée : le débrancher 10 secondes, puis recoller la commande d'installation (/admin/settings/router-setup) dans New Terminal.
+- Routeur « BLOQUÉ », ou script d'installation réussi mais routeur jamais en ligne : le tunnel marche, le numéro de série appartient à un autre compte (revente, boîtier déjà lié ailleurs). Réinstaller n'y change rien. Client : « Demander le déblocage » sur la page du routeur. Superadmin : « Transférer le boîtier vers ce routeur », sur la même page.
 - « Connexion refusée » ou « mauvais port API » : le port API a été changé sur le routeur ; l'onglet Santé propose « Corriger le port API ».
 - « invalid user name or password » venant de SafeLinkHub : le compte safelinkhub-api a été supprimé ou modifié sur le routeur ; recoller la commande d'installation le recrée.
 - En ligne mais données figées depuis des heures, lectures longues qui n'aboutissent pas : le fournisseur d'accès perd les gros paquets ; transmettre à l'équipe.
