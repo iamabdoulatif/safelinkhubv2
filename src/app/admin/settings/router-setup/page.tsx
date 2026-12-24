@@ -10,6 +10,7 @@ import MethodTabs from "./MethodTabs";
 import { getRelayPublicHost } from "@/lib/mikrotik/relay";
 import { relayConnectTo } from "@/lib/mikrotik/openvpn-install-script";
 import StepIndicator from "./StepIndicator";
+import NouraGuide from "@/components/support/NouraGuide";
 import RouterSetupWizard from "./RouterSetupWizard";
 import RouterResetButton from "./RouterResetButton";
 
@@ -66,7 +67,7 @@ export default async function RouterSetupPage({
     : [];
 
   return (
-    <div className={`mx-auto ${isOnline ? "max-w-6xl" : "max-w-3xl"}`}>
+    <div className={`avec-noura mx-auto ${isOnline ? "max-w-6xl" : "max-w-3xl"}`}>
       <div className="text-center">
         <h1 className="text-ink text-2xl font-semibold tracking-tight">
           Configuration automatique du routeur
@@ -81,6 +82,7 @@ export default async function RouterSetupPage({
       {!isOnline ? (
         <>
           <StepIndicator steps={[1, 2, 3, 4]} currentStep={1} />
+          <NouraGuide />
 
           {forceNew && onlineRouter && (
             <div className="mt-4 rounded-lg border border-line-soft bg-clay px-4 py-2.5 text-sm text-ink-soft">

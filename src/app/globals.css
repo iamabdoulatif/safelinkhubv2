@@ -385,6 +385,50 @@ body {
     box-shadow: var(--shadow-modal);
   }
 }
+/* Pages remplies avec Noura : son volet ne doit couvrir ni les cases ni leurs
+   boutons. Écran large, elles se poussent ; sinon, on peut les faire remonter. */
+@media (min-width: 640px) and (max-width: 1279.98px) and (min-height: 500px) {
+  :root:has(.chat-panel[open]) .avec-noura { padding-bottom: 44rem; }
+}
+@media (min-width: 1280px) and (min-height: 500px) {
+  :root:has(.chat-panel[open]) .avec-noura { margin-right: 27.5rem; }
+}
+/* Noura réfléchit ou écrit. Sans animation, les trois points restent lisibles. */
+.chat-points {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  vertical-align: middle;
+}
+.chat-points > span {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 9999px;
+  background: var(--ink-soft);
+}
+/* L'anneau de Noura : il suit la voix qu'elle entend, bat quand elle parle, s'efface en pause. */
+.chat-orbe {
+  box-shadow: 0 0 0 2px var(--line-strong);
+}
+.chat-orbe[data-scene="ecoute"] {
+  box-shadow: 0 0 0 calc(3px + var(--niveau, 0) * 8px) var(--brand);
+  transition: box-shadow 80ms linear;
+}
+.chat-orbe[data-scene="parle"] { box-shadow: 0 0 0 4px var(--brand); }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-points > span { animation: chat-point 1.2s ease-in-out infinite; }
+  .chat-points > span:nth-child(2) { animation-delay: 0.15s; }
+  .chat-points > span:nth-child(3) { animation-delay: 0.3s; }
+  .chat-orbe[data-scene="parle"] { animation: chat-parle 0.9s ease-in-out infinite alternate; }
+}
+@keyframes chat-point {
+  0%, 60%, 100% { opacity: 0.35; transform: none; }
+  30% { opacity: 1; transform: translateY(-0.25rem); }
+}
+@keyframes chat-parle {
+  from { box-shadow: 0 0 0 3px var(--brand); }
+  to { box-shadow: 0 0 0 8px var(--brand); }
+}
 /* Clavier sorti ou téléphone couché : la place va à la conversation. */
 @container chat (max-height: 26rem) {
   .chat-extra { display: none; }

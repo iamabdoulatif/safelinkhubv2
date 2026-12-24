@@ -8,7 +8,18 @@ export const VOIX_UI = {
     envoyerVoix: "Envoyer le message vocal",
     annuler: "Annuler l'enregistrement",
     ecoute: "Je vous écoute…",
-    transcription: "J'écris ce que vous avez dit…",
+    ecouteAide: "Parlez. Je réponds dès que vous vous taisez.",
+    transcription: "J'écris ce que vous avez dit",
+    parle: "Noura vous répond",
+    pause: "Micro en pause",
+    pauseAide: "Touchez le micro pour reprendre.",
+    reprendre: "Reprendre la conversation",
+    interrompre: "Interrompre Noura et parler",
+    mainsLibresOn: "Passer en conversation vocale",
+    mainsLibresOff: "Couper la conversation vocale",
+    reflechit: "Noura réfléchit",
+    salut: "Akwaba !",
+    plusLa: "Ces cases ne sont plus à l'écran : rien n'a été rempli.",
     refuse: "Micro refusé. Autorisez-le pour safelinkhub.io dans les réglages du navigateur, ou écrivez.",
     absent: "Aucun micro trouvé sur cet appareil.",
     panne: "La voix est indisponible pour le moment. Écrivez votre question.",
@@ -26,7 +37,18 @@ export const VOIX_UI = {
     envoyerVoix: "Send the voice message",
     annuler: "Cancel recording",
     ecoute: "Listening…",
-    transcription: "Writing down what you said…",
+    ecouteAide: "Speak. I answer as soon as you stop.",
+    transcription: "Writing down what you said",
+    parle: "Noura is answering",
+    pause: "Microphone paused",
+    pauseAide: "Tap the microphone to resume.",
+    reprendre: "Resume the conversation",
+    interrompre: "Interrupt Noura and speak",
+    mainsLibresOn: "Switch to voice conversation",
+    mainsLibresOff: "Turn voice conversation off",
+    reflechit: "Noura is thinking",
+    salut: "Akwaba!",
+    plusLa: "This form is no longer on screen: nothing was filled in.",
     refuse: "Microphone blocked. Allow it for safelinkhub.io in your browser settings, or type.",
     absent: "No microphone found on this device.",
     panne: "Voice is unavailable right now. Type your question.",
@@ -53,12 +75,15 @@ const ETAPES: Record<string, Record<AssistantUiLocale, string>> = {
   mes_demandes: { fr: "Je regarde vos demandes", en: "Checking your requests" },
   rechercher_aide: { fr: "Je cherche dans les cours", en: "Searching the guides" },
   signaler_probleme: { fr: "Je transmets à l'équipe", en: "Passing it on to the team" },
+  remplir_formulaire: { fr: "Je remplis les cases", en: "Filling in the form" },
 };
+/** Lectures en direct, plusieurs secondes : Noura les annonce à voix haute, pour ne pas laisser un blanc. */
+export const LENTES = new Set(["diagnostic_routeur", "observer_routeur", "diagnostic_ticket", "revenus_zones"]);
 
 /** Ce que l'agent est en train de faire, dit en clair. */
 export function etapeAgent(locale: AssistantUiLocale, fonction?: string, routeur?: string): string {
   const texte = (fonction && ETAPES[fonction]?.[locale]) || (locale === "en" ? "Thinking" : "Je réfléchis");
-  return `${texte}${routeur ? ` · ${routeur}` : ""}…`;
+  return `${texte}${routeur ? ` · ${routeur}` : ""}`;
 }
 
 /** Une réponse écrite, rendue prononçable : une phrase par morceau. */
@@ -88,4 +113,31 @@ export function blocs(lues: string[], max = 280): string[] {
     else sortie.push(phrase.trim());
   }
   return sortie;
+}
+
+/**
+ * Fin de parole, d'après le niveau sonore lu toutes les `pas` millisecondes. Le
+ * seuil suit le bruit ambiant (le creux des trois dernières secondes) : un
+ * ventilateur n'est pas une voix, et une voix a toujours des creux.
+ */
+export function guetteur({ silence = 1500, attente = 12_000, pas = 50 } = {}) {
+  const recents: number[] = [];
+  let voix = 0;
+  let muet = 0;
+  let total = 0;
+  return (niveau: number): "attend" | "parle" | "fini" | "personne" => {
+    recents.push(niveau);
+    if (recents.length > 3000 / pas) recents.shift();
+    // Le dixième le plus bas, pas le minimum : un seul creux ne dit pas le bruit de la pièce.
+    const ambiant = [...recents].sort((a, b) => a - b)[Math.floor(recents.length / 10)];
+    const seuil = Math.min(Math.max(0.012, ambiant * 3), 0.06);
+    total += pas;
+    if (niveau > seuil) {
+      voix += pas;
+      muet = 0;
+    } else muet += pas;
+    if (voix >= 200) return muet >= silence ? "fini" : "parle";
+    if (muet >= 600) voix = 0; // un choc, une porte : pas une phrase
+    return total >= attente ? "personne" : "attend";
+  };
 }

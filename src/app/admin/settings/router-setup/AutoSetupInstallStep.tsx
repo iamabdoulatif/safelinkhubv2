@@ -28,6 +28,7 @@ import { mikhmonModel, type MikhmonModel } from "@/lib/mikrotik/mikhmon-models";
  */
 
 import { useEffect, useRef, useState } from "react";
+import { useFormulaireNoura } from "@/components/support/noura-ecran";
 import WinboxPasswordCard from "./WinboxPasswordCard";
 import Link from "next/link";
 import {
@@ -379,6 +380,28 @@ export default function AutoSetupInstallStep({
   const doneCount = plan.filter((p) => stateOf(p.key) === "ok").length;
   const routerLabel = detected?.boardName ?? "Routeur";
   const dualPair = snap?.wanMode === "dual" ? starlinkPair(snap.starlinkCas ?? "cas1") : null;
+
+  /* Rien à remplir ici : Noura annonce le départ, l'arrivée et l'échec. */
+  useFormulaireNoura({
+    etape: `Étape 4 sur 4 : installation (${succeeded ? "terminée" : failed ? "arrêtée" : phase === "running" ? "en cours" : phase === "checking" ? "en cours" : phase === "denied" ? "paiement attendu" : "rien à installer"})`,
+    bienvenue: succeeded
+      ? "C'est terminé, votre hotspot est installé. Le routeur redémarre : attendez deux minutes, puis testez le Wi-Fi avec un téléphone."
+      : failed
+        ? "L'installation s'est arrêtée avant la fin. Voulez-vous que je regarde pourquoi ?"
+        : phase === "denied"
+          ? "L'installation attend la confirmation du paiement. Elle partira toute seule."
+          : phase === "no-snapshot"
+            ? "Je ne retrouve pas vos réglages. Revenez à l'étape 3, vérifiez-les, puis relancez."
+            : "L'installation est lancée. Comptez quelques minutes, je vous préviens à la fin. Vous pouvez me poser vos questions en attendant.",
+    etat: result?.serialLocked
+      ? "Refusé : le numéro de série de ce routeur est verrouillé ; bouton de demande de déblocage à l'écran."
+      : result?.error
+        ? `Erreur : ${result.error}`
+        : activeIndex >= 0
+          ? `Étape ${activeIndex + 1} sur ${plan.length} : ${plan[activeIndex].title}`
+          : undefined,
+    champs: [],
+  });
 
   const backButton = (
     <button

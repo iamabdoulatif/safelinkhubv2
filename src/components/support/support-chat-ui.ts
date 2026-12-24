@@ -67,7 +67,7 @@ export const AGENT_UI = {
       "Donne-moi l'accès MikHmon d'un routeur",
       "Un client a payé sans recevoir son code",
     ],
-    disclaimer: "Ni mot de passe ni code dans vos messages.",
+    disclaimer: "Rien ne change sans votre accord. Ne dictez ni mot de passe ni code.",
     human: "Voir mes demandes",
   },
   en: {
@@ -87,7 +87,7 @@ export const AGENT_UI = {
       "Give me the MikHmon access of a router",
       "A customer paid but got no code",
     ],
-    disclaimer: "No passwords or codes in your messages.",
+    disclaimer: "Nothing changes without your approval. Never dictate passwords or codes.",
     human: "See my requests",
   },
 } as const;

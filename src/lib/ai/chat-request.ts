@@ -52,6 +52,27 @@ export function parseChatRequest(body: unknown, maxChars = MAX_CHARS): ChatReque
   return { ok: true, messages, locale: payload?.locale === "en" ? "en" : "fr" };
 }
 
+export type ChampFormulaire = { id: string; libelle: string; valeur: string; aide: string; options: string[] };
+export type Formulaire = { etape: string; etat: string; champs: ChampFormulaire[] };
+
+/**
+ * Le formulaire que l'utilisateur a sous les yeux (auto-setup), pour que Noura
+ * le remplisse à sa voix. Vient du navigateur : taille et forme bornées, et
+ * tout ce qui est mal formé est ignoré plutôt que refusé.
+ */
+export function parseFormulaire(body: unknown): Formulaire | null {
+  const brut = (body as { formulaire?: { etape?: unknown; etat?: unknown; champs?: unknown } } | null)?.formulaire;
+  if (!brut || typeof brut.etape !== "string" || !Array.isArray(brut.champs)) return null;
+  const court = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+  const champs = brut.champs.slice(0, 40).flatMap((c: Record<string, unknown> | null): ChampFormulaire[] => {
+    const id = c?.id;
+    if (typeof id !== "string" || !/^[a-z_]{2,40}$/.test(id)) return [];
+    const options = Array.isArray(c?.options) ? c.options.slice(0, 40).map((o) => court(o, 80)).filter(Boolean) : [];
+    return [{ id, libelle: court(c?.libelle, 80) || id, valeur: court(c?.valeur, 400), aide: court(c?.aide, 400), options }];
+  });
+  return { etape: court(brut.etape, 120), etat: court(brut.etat, 600), champs };
+}
+
 /**
  * La photo jointe à la DERNIÈRE question, ou à défaut la dernière envoyée : une
  * seule part au modèle, les précédentes ont déjà été décrites dans le fil.

@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Coins, Copy, ExternalLink, KeyRound, Loader2, Wrench } from "lucide-react";
+import { Check, Coins, Copy, ExternalLink, KeyRound, ListChecks, Loader2, Wrench } from "lucide-react";
 import RouterAdminForm from "@/app/admin/router/[id]/RouterAdminForm";
 import { applyRouterFix, type RouterFixResult } from "@/components/mikrotik/apply-router-fix";
 import { buttonClass } from "@/components/ui/Button";
-import type { AgentCard, RevenueCard, RouterCard } from "@/lib/ai/agent-card";
+import type { AgentCard, FormCard, RevenueCard, RouterCard } from "@/lib/ai/agent-card";
 import { ACCES } from "@/lib/mikrotik/router-access";
 import { revealRouterAccess } from "@/lib/mikrotik/router-access-actions";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
@@ -17,16 +17,22 @@ type Revele = Extract<Awaited<ReturnType<typeof revealRouterAccess>>, { success:
 
 export default function AgentCards({
   cartes,
+  onAffiche,
   onNavigate,
   onAsk,
 }: {
   cartes: AgentCard[];
+  /** Ce fichier arrive après le texte : le fil se recale une fois la carte là. */
+  onAffiche: () => void;
   onNavigate: () => void;
   /** Repose une question à l'agent, pour vérifier un correctif appliqué. */
   onAsk: (question: string) => void;
 }) {
-  return cartes.map((c) =>
-    c.type === "revenus" ? (
+  useEffect(onAffiche, [onAffiche]);
+  return cartes.map((c, i) =>
+    c.type === "remplissage" ? (
+      !!c.bilan?.length && <CarteRemplissage key={i} bilan={c.bilan} onNavigate={onNavigate} />
+    ) : c.type === "revenus" ? (
       <CarteRevenus key={`${c.du}${c.au}${c.zones.length}`} carte={c} />
     ) : c.type === "acces" ? (
       <CarteAcces key={`${c.routerId}${c.acces}`} carte={c} onNavigate={onNavigate} />
@@ -59,6 +65,28 @@ function LienRouteur({ carte, onNavigate }: { carte: RouterCard; onNavigate: () 
 }
 
 const CADRE = "space-y-3 rounded-2xl border border-line bg-paper p-4";
+
+function CarteRemplissage({ bilan, onNavigate }: { bilan: NonNullable<FormCard["bilan"]>; onNavigate: () => void }) {
+  return (
+    <section aria-label="Cases remplies" className={CADRE}>
+      <Entete icone={ListChecks} titre={bilan.every((b) => b.erreur) ? "Case refusée" : "C'est écrit dans la page"}>
+        <p className="text-[13px] leading-5 text-ink-soft">Relisez, corrigez si besoin, puis validez à l&apos;écran.</p>
+      </Entete>
+      <dl className="divide-y divide-line-soft border-y border-line-soft">
+        {bilan.map((b) => (
+          <div key={b.libelle} className="py-2.5">
+            <dt className="text-[13px] leading-5 text-ink-soft">{b.libelle}</dt>
+            <dd className={b.erreur ? "text-err" : "font-medium text-ink"}>{b.erreur ?? (b.valeur || "Vidée")}</dd>
+          </div>
+        ))}
+      </dl>
+      {/* Sur téléphone, la conversation couvre la page : ce bouton la referme. */}
+      <button type="button" onClick={onNavigate} className={buttonClass({ variant: "outline", className: "w-full sm:hidden" })}>
+        Voir les cases
+      </button>
+    </section>
+  );
+}
 
 function CarteAcces({ carte, onNavigate }: { carte: Acces; onNavigate: () => void }) {
   const acces = ACCES[carte.acces];

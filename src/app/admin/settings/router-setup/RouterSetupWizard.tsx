@@ -7,6 +7,7 @@ import AutoSetupStep from "./AutoSetupStep";
 import AutoSetupInstallStep from "./AutoSetupInstallStep";
 import RouterResetButton from "./RouterResetButton";
 import StepIndicator from "./StepIndicator";
+import NouraGuide from "@/components/support/NouraGuide";
 
 type SavedBridge = {
   id: string;
@@ -87,6 +88,7 @@ export default function RouterSetupWizard({
         }}
         clickableSteps={initialBridges.length > 0 ? [2, 3] : [2]}
       />
+      {step < 4 && <NouraGuide />}
 
       {transitioning ? (
         <div className="animate-fade-in mt-6 sm:mt-8 flex min-h-[200px] sm:min-h-[280px] flex-col items-center justify-center gap-4 border border-line bg-paper p-4 sm:p-6 rounded-xl">

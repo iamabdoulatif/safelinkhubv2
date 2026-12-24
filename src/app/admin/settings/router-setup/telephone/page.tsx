@@ -6,7 +6,7 @@ export const metadata = { title: "Installer depuis le téléphone" };
 
 export default function PhoneSetupPage() {
   return (
-    <div className="mx-auto max-w-lg pb-12">
+    <div className="avec-noura mx-auto max-w-lg pb-12">
       <Link
         href="/admin/settings/router-setup?new=1"
         className="inline-flex items-center gap-1.5 text-sm text-ink-soft hover:text-ink"

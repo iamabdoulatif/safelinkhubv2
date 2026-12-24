@@ -11,6 +11,7 @@ import type { FeatureAccessId } from "@/lib/billing/feature-access-config";
 import { removableMediaNotice, terminalInstallCommand } from "@/lib/mikrotik/provisioning-commands";
 import SerialBlockedNotice from "@/components/mikrotik/SerialBlockedNotice";
 import FactoryPasswordField from "./FactoryPasswordField";
+import { champDom, useFormulaireNoura } from "@/components/support/noura-ecran";
 
 type ConnectionState = "idle" | "waiting" | "connected" | "timeout";
 
@@ -72,6 +73,37 @@ export default function GenerateScriptForm() {
       clearInterval(interval);
     };
   }, [state]);
+
+  useFormulaireNoura(
+    connection === "connected"
+      ? {
+          etape: "Étape 1 sur 4 : routeur relié",
+          bienvenue: "Votre routeur est relié à SafeLinkHub. Ouvrez sa fiche pour continuer vers la topologie réseau.",
+          champs: [],
+        }
+      : command
+        ? {
+            etape: "Étape 1 sur 4 : commande à coller",
+            bienvenue:
+              "La commande est prête. Copiez-la, collez-la dans New Terminal, sur WinBox, puis validez. Si le MikroTik est neuf, débranchez son courant dix secondes quand il le demande. Je surveille sa connexion.",
+            etat: blocked
+              ? "Le MikroTik répond, mais son numéro de série appartient à un autre compte : il faut le transférer."
+              : connection === "timeout"
+                ? "Toujours pas de connexion après 10 minutes."
+                : "En attente de la connexion du routeur.",
+            champs: [],
+          }
+        : {
+            etape: "Étape 1 sur 4 : relier le MikroTik",
+            bienvenue: "On relie votre MikroTik ensemble. Quel nom voulez-vous lui donner ?",
+            champs: [
+              champDom("name", "nom_routeur", "Nom du routeur", "obligatoire ; souvent le nom de la zone. Ensuite, bouton « Générer le script d'installation »"),
+              champDom("locationNeighbourhood", "quartier", "Quartier", "facultatif, ex. derrière rails, Angré 8e tranche"),
+              champDom("locationCommune", "commune", "Commune ou ville", "facultatif, ex. Abobo, Cocody, Bouaké"),
+              champDom("locationStreet", "rue", "Rue", "facultatif"),
+            ],
+          },
+  );
 
   function copyCommand() {
     if (!command) return;
