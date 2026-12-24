@@ -397,14 +397,34 @@ export async function repairExpirySweeps(
 
 // ── Affichage des ventes (revenus) aveugle à l'horloge ISO ───────────────
 export type SalesDisplayResult = {
-  /** Planificateur qui rend leur owner aux ventes (7.24+) : posé, déjà là, ou non pertinent. */
-  ownerSweep: "added" | "present" | "skipped";
+  /** Planificateur qui rend leur owner aux ventes (7.24+) : posé, droit rendu, déjà là, ou non pertinent. */
+  ownerSweep: "added" | "repaired" | "present" | "skipped";
   /** Ventes au format ISO trouvées (nom/owner illisibles par les rapports). */
   found: number;
   /** Ventes réécrites au format MikHmon. */
   rewritten: number;
   failed: number;
 };
+
+/** La tâche qui rend leur mois aux ventes : posée ou remise en état, sur RouterOS 7.24+ seulement. Ne lève jamais. */
+export async function repairOwnerSweep(
+  client: RouterOSClient,
+  timeoutMs = 30000,
+): Promise<SalesDisplayResult["ownerSweep"]> {
+  try {
+    const res = (await client.talk(
+      ["/system/resource/print", "=.proplist=version"],
+      timeoutMs,
+    )) as Record<string, string>[];
+    // Le planificateur owner ne sert QUE là où RouterOS écrase le owner (7.24+).
+    // Version inconnue → on s'abstient de poser un planificateur inutile ;
+    // la réécriture des ventes existantes, elle, reste sans risque.
+    if (overwritesSaleOwner(res[0]?.version ?? "")) return await ensureOwnerSweep(client, timeoutMs);
+  } catch {
+    /* version illisible ou refus : le reste de la réparation continue. */
+  }
+  return "skipped";
+}
 
 /**
  * L'AUTRE symptôme de l'horloge ISO : les ventes (et donc revenus du jour/mois)
@@ -426,21 +446,7 @@ export async function repairSalesDisplay(
   client: RouterOSClient,
   timeoutMs = 60000,
 ): Promise<SalesDisplayResult> {
-  let ownerSweep: SalesDisplayResult["ownerSweep"] = "skipped";
-  try {
-    const res = (await client.talk(
-      ["/system/resource/print", "=.proplist=version"],
-      timeoutMs,
-    )) as Record<string, string>[];
-    // Le planificateur owner ne sert QUE là où RouterOS écrase le owner (7.24+).
-    // Version inconnue → on s'abstient de poser un planificateur inutile ;
-    // la réécriture des ventes existantes, elle, reste sans risque.
-    if (overwritesSaleOwner(res[0]?.version ?? "")) {
-      ownerSweep = await ensureOwnerSweep(client, timeoutMs);
-    }
-  } catch {
-    /* version illisible : on garde ownerSweep="skipped" et on réécrit quand même. */
-  }
+  const ownerSweep = await repairOwnerSweep(client, timeoutMs);
   const sales = await rewriteIsoSalesRecords(client, timeoutMs);
   return { ownerSweep, found: sales.found, rewritten: sales.rewritten, failed: sales.failed };
 }

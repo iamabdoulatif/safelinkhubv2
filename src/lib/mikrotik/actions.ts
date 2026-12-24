@@ -33,6 +33,7 @@ import {
   apiGroupPolicyCommand,
   rewriteIsoExpiryComments,
   repairExpirySweeps,
+  repairOwnerSweep,
   repairSalesDisplay,
   unbindMacBoundTickets,
   upgradeRouterboardFirmware,
@@ -528,6 +529,18 @@ export async function fixRouterApiGroupPolicy(
     if (!res.applied) {
       return { success: true, summary: "Droits API déjà complets." };
     }
+    /* La tâche des revenus garde les droits d'AVANT : on la remet en état, par
+       une connexion NEUVE du compte de service (les droits d'une session sont
+       figés à son ouverture). Les droits sont déjà rendus : un échec ici ne
+       doit pas faire croire le contraire. */
+    const service = await connectToRouter(router).catch(() => null);
+    if (service) {
+      try {
+        await repairOwnerSweep(service);
+      } finally {
+        service.close();
+      }
+    }
     revalidatePath(`/admin/router/${routerId}`);
     return {
       success: true,
@@ -1016,7 +1029,8 @@ export async function fixRouterExpirySweep(routerId: string) {
       res.stale === 0 &&
       res.onLoginRepaired === 0 &&
       disp.rewritten === 0 &&
-      disp.ownerSweep !== "added"
+      disp.ownerSweep !== "added" &&
+      disp.ownerSweep !== "repaired"
     ) {
       return { success: true, summary: `Les ${res.total} balayage(s) savent déjà lire l'horloge et les ventes sont lisibles — rien à corriger.` };
     }
@@ -1034,7 +1048,9 @@ export async function fixRouterExpirySweep(routerId: string) {
           : "") +
         (disp.ownerSweep === "added"
           ? `, planificateur de revenus posé (RouterOS 7.24+)`
-          : "") +
+          : disp.ownerSweep === "repaired"
+            ? `, planificateur de revenus remis en état : les ventes retrouvent leur mois sous 2 min`
+            : "") +
         (res.failed > 0 ? `, ${res.failed} en échec` : "") +
         `. Les tickets périmés partiront au prochain passage (~2 min 30).`,
     };
