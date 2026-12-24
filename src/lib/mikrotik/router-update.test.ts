@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runRouterUpdate, type Transport } from "./router-update";
 
-function fixture(o: { confirm?: boolean; changeIdentity?: boolean; reject?: boolean; searchFails?: boolean; installed?: string } = {}) {
+function fixture(o: { confirm?: boolean; changeIdentity?: boolean; reject?: boolean; searchFails?: boolean; installed?: string; autoUpgrade?: string } = {}) {
   let now = 0;
   let version = o.installed ?? "7.19";
   let firmware = version;
@@ -20,6 +20,7 @@ function fixture(o: { confirm?: boolean; changeIdentity?: boolean; reject?: bool
       if (path === "/system/resource/print") return [{ version }];
       if (path === "/system/package/update/print") return [{ "latest-version": "7.20", status: o.searchFails ? "ERROR: connection failed" : "New version is available" }];
       if (path === "/system/package/print") return pkgs;
+      if (path === "/system/routerboard/settings/print" && o.autoUpgrade) return [{ "auto-upgrade": o.autoUpgrade }];
       return [];
     },
     async command(words) {
@@ -116,4 +117,16 @@ test("liste absente : aucun paquet touché, déjà à jour", async () => {
   const res = await runRouterUpdate(f.t, () => {}, { routeros: false }, f.clock);
   assert.equal(f.commands.length, 0);
   assert.deepEqual(res.changes, []);
+});
+
+test("firmware forcé : auto-upgrade=yes posé une fois, avant le redémarrage RouterOS", async () => {
+  const f = fixture({ autoUpgrade: "false" });
+  await runRouterUpdate(f.t, () => {}, { routeros: true }, f.clock);
+  const sets = f.commands.filter((c) => c[0] === "/system/routerboard/settings/set");
+  assert.deepEqual(sets, [["/system/routerboard/settings/set", "=auto-upgrade=yes"]]);
+  assert.ok(f.at("/system/routerboard/settings/set") < f.at("/system/package/update/install"));
+
+  const already = fixture({ autoUpgrade: "true" });
+  await runRouterUpdate(already.t, () => {}, { routeros: true }, already.clock);
+  assert.equal(already.at("/system/routerboard/settings/set"), -1);
 });
