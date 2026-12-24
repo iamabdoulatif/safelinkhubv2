@@ -379,7 +379,8 @@ export async function upgradeRouterFirmware(routerId: string) {
     revalidatePath(`/admin/router/${routerId}`);
     return {
       success: true,
-      summary: `Firmware RouterBOARD ${res.current} → ${res.target} stagé. Il s'appliquera au PROCHAIN redémarrage du routeur (à planifier hors-pointe) — aucune coupure pour l'instant.`,
+      needsReboot: true as const,
+      summary: `Firmware RouterBOARD ${res.current} → ${res.target} prêt. Un redémarrage l'applique : le Wi-Fi est coupé 2 à 5 minutes. Lancez-le maintenant, ou plus tard aux heures creuses.`,
     };
   } catch (err) {
     return {

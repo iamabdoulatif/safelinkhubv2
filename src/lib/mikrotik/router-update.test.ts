@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readUpdateState, runRouterUpdate, type Transport } from "./router-update";
 
-function fixture(o: { confirm?: boolean; changeIdentity?: boolean; reject?: boolean; searchFails?: boolean; installed?: string; autoUpgrade?: string } = {}) {
+function fixture(o: { confirm?: boolean; changeIdentity?: boolean; reject?: boolean; searchFails?: boolean; installed?: string; autoUpgrade?: string; firmware?: string } = {}) {
   let now = 0;
   let version = o.installed ?? "7.19";
-  let firmware = version;
+  let firmware = o.firmware ?? version;
   let flashed = false;
   const pkgs: Record<string, string>[] = [
     { ".id": "*0", name: "routeros" },
@@ -151,4 +151,16 @@ test("CHR/x86 : sans menu RouterBOARD, la mise à jour lit et s'applique quand m
   assert.equal((await readUpdateState(chr, f.clock)).firmware, undefined);
   const res = await runRouterUpdate(chr, () => {}, { routeros: true, packages: ["wifi-qcom", "container"] }, f.clock);
   assert.deepEqual(res.changes, ["RouterOS 7.19 → 7.20", "installation de container"]);
+});
+
+test("firmware seul (bouton « Redémarrer maintenant ») : posé, redémarré, vérifié ; RouterOS 6 compris", async () => {
+  for (const [installed, firmware] of [["7.20", "7.19"], ["6.49.19 (long-term)", "6.48.6"]]) {
+    const f = fixture({ installed, firmware });
+    const res = await runRouterUpdate(f.t, () => {}, { routeros: false }, f.clock);
+    assert.ok(f.at("/system/routerboard/upgrade") >= 0 && f.at("/system/routerboard/upgrade") < f.at("/system/reboot"));
+    assert.equal(f.at("/system/package/update/install"), -1);
+    assert.deepEqual(res.changes, [`firmware ${firmware} → ${installed}`]);
+  }
+  const v6 = fixture({ installed: "6.49.19" });
+  await assert.rejects(runRouterUpdate(v6.t, () => {}, { routeros: true }, v6.clock), /exige RouterOS 7/);
 });
