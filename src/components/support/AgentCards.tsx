@@ -1,5 +1,6 @@
 "use client";
 
+import { choisirReduite } from "./noura-ecran";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Coins, Copy, ExternalLink, KeyRound, ListChecks, Loader2, Wrench } from "lucide-react";
@@ -13,6 +14,8 @@ import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 
 type Acces = Extract<RouterCard, { type: "acces" }>;
 type Correctif = Extract<RouterCard, { type: "correctif" }>;
+/** Correctif encore à appliquer : la conversation peut le lancer elle-même, sur « oui, applique ». `null` : plus rien à lancer. */
+export type PretVoix = (carte: Correctif, appliquer: (() => Promise<RouterFixResult>) | null) => void;
 type Revele = Extract<Awaited<ReturnType<typeof revealRouterAccess>>, { success: true }>;
 
 export default function AgentCards({
@@ -20,6 +23,7 @@ export default function AgentCards({
   onAffiche,
   onNavigate,
   onAsk,
+  onPret,
 }: {
   cartes: AgentCard[];
   /** Ce fichier arrive après le texte : le fil se recale une fois la carte là. */
@@ -27,6 +31,7 @@ export default function AgentCards({
   onNavigate: () => void;
   /** Repose une question à l'agent, pour vérifier un correctif appliqué. */
   onAsk: (question: string) => void;
+  onPret: PretVoix;
 }) {
   useEffect(onAffiche, [onAffiche]);
   return cartes.map((c, i) =>
@@ -37,7 +42,7 @@ export default function AgentCards({
     ) : c.type === "acces" ? (
       <CarteAcces key={`${c.routerId}${c.acces}`} carte={c} onNavigate={onNavigate} />
     ) : (
-      <CarteCorrectif key={`${c.routerId}${c.correctif}`} carte={c} onNavigate={onNavigate} onAsk={onAsk} />
+      <CarteCorrectif key={`${c.routerId}${c.correctif}`} carte={c} onNavigate={onNavigate} onAsk={onAsk} onPret={onPret} />
     ),
   );
 }
@@ -70,7 +75,7 @@ function CarteRemplissage({ bilan, onNavigate }: { bilan: NonNullable<FormCard["
   return (
     <section aria-label="Cases remplies" className={CADRE}>
       <Entete icone={ListChecks} titre={bilan.every((b) => b.erreur) ? "Case refusée" : "C'est écrit dans la page"}>
-        <p className="text-[13px] leading-5 text-ink-soft">Relisez, corrigez si besoin, puis validez à l&apos;écran.</p>
+        <p className="text-[13px] leading-5 text-ink-soft">Relisez, corrigez si besoin, puis validez.</p>
       </Entete>
       <dl className="divide-y divide-line-soft border-y border-line-soft">
         {bilan.map((b) => (
@@ -172,7 +177,17 @@ function Valeur({ nom, valeur }: { nom: string; valeur: string }) {
   );
 }
 
-function CarteCorrectif({ carte, onNavigate, onAsk }: { carte: Correctif; onNavigate: () => void; onAsk: (question: string) => void }) {
+function CarteCorrectif({
+  carte,
+  onNavigate,
+  onAsk,
+  onPret,
+}: {
+  carte: Correctif;
+  onNavigate: () => void;
+  onAsk: (question: string) => void;
+  onPret: PretVoix;
+}) {
   const { label, effet } = ROUTER_FIXES[carte.correctif];
   const [attente, setAttente] = useState(false);
   const [fait, setFait] = useState<RouterFixResult | null>(null);
@@ -182,10 +197,19 @@ function CarteCorrectif({ carte, onNavigate, onAsk }: { carte: Correctif; onNavi
     const res = await applyRouterFix(carte.routerId, carte.correctif, admin).catch(() => ({
       error: "Réponse perdue : le correctif a pu passer. Demandez une vérification avant de recommencer.",
     }));
+    const bilan: RouterFixResult = res ?? { summary: "Correctif appliqué." };
     setAttente(false);
-    setFait(res ?? { summary: "Correctif appliqué." });
+    setFait(bilan);
+    if (bilan.needsAdmin) choisirReduite(false); // réduite, elle cacherait le champ à remplir
+    return bilan;
   }
   const reussi = fait && !fait.error;
+  // Mot de passe demandé : il se tape, jamais à la voix.
+  const pret = !attente && !reussi && !fait?.needsAdmin;
+  useEffect(() => {
+    onPret(carte, pret ? () => appliquer() : null);
+    return () => onPret(carte, null);
+  });
 
   return (
     <section aria-label={`${label}, ${carte.routeur}`} className={CADRE}>

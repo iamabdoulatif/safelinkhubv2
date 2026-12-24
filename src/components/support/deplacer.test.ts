@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { autreCote, tirer } from "./deplacer";
+import { autreCote, borner, tirer } from "./deplacer";
 
 test("tirer la tête déplace la fenêtre ; un simple toucher de la poignée la change de côté", async () => {
   const page = Object.assign(new EventTarget(), { innerWidth: 1440, innerHeight: 900 });
@@ -35,4 +35,10 @@ test("tirer la tête déplace la fenêtre ; un simple toucher de la poignée la 
   poser({}); // la croix et les autres boutons ne tirent rien
   geste("pointermove", 800, 320);
   assert.equal(pose["--chat-x"], "0px");
+});
+
+test("taille : jamais trop petite pour ses boutons, ni assez grande pour cacher la page", () => {
+  assert.deepEqual(borner(10, 10), [288, 288]);
+  assert.deepEqual(borner(400.4, 500), [400, 500]);
+  assert.deepEqual(borner(5000, 5000), [640, 900]);
 });

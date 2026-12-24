@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PAROLE_MAX_CHARS } from "@/lib/ai/parole";
-import { blocs, etapeAgent, guetteur, phrases } from "./agent-ui";
+import { ROUTER_FIXES, type RouterFixKind } from "@/lib/mikrotik/router-fixes";
+import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, phraseAccord, phrases, type Verbe } from "./agent-ui";
 
 test("la réponse lue à voix haute ne contient ni Markdown ni adresse, et garde IP et versions entières", () => {
   assert.deepEqual(
@@ -52,4 +53,49 @@ test("mains libres : silence, ventilateur ou porte qui claque ne sont pas une qu
   assert.equal(ecouter([...pendant(2000, 0.003), ...pendant(100, 0.4), ...pendant(18_000, 0.003)]).vu, "personne");
   // Voix au-dessus d'un ventilateur : entendue, et sa fin aussi.
   assert.equal(ecouter([...pendant(1000, 0.018), ...voix(1500, 0.15, 0.018), ...pendant(3000, 0.018)]).vu, "fini");
+});
+
+test("accord parlé : la phrase demandée passe, avec ses politesses et le nom du routeur", () => {
+  for (const dit of ["Oui, applique.", "oui applique", "Oui, appliquez le correctif.", "Applique, oui !", "Oui, applique-le sur HSPT ADJA, merci.", "Yes, apply it."])
+    assert.ok(accord(dit, "applique", "HSPT-ADJA"), dit);
+  assert.ok(accord("Oui, lancez l'auto-setup maintenant.", "lance"));
+  for (const verbe of ["applique", "lance", "continue", "enregistre", "genere", "commence", "connecte"] as Verbe[])
+    for (const locale of ["fr", "en"] as const) assert.ok(accord(phraseAccord(locale, verbe), verbe), `${locale} ${verbe}`);
+});
+
+test("accord parlé : un « ok », un bruit, un refus, une question ou un autre routeur ne déclenchent rien", () => {
+  for (const dit of [
+    "", "Ok.", "Oui.", "D'accord.", "Applique.", "Ok applique", "Merci.", "Sous-titres réalisés par la communauté.",
+    "Oui, n'applique pas.", "Non, applique pas, oui.", "Oui, applique ?", "Oui, mais applique-le ce soir.", "Oui, attends avant d'appliquer.",
+    "Oui, applique sur GARE.", "Est-ce que oui, applique suffit", "Oui, lance.", "Oui, c'est appliqué.", "Yes, don't apply it.",
+  ])
+    assert.ok(!accord(dit, "applique", "HSPT-ADJA"), dit);
+});
+
+test("l'annonce nomme l'action, le routeur et la coupure, et ne finit jamais par la phrase d'accord", () => {
+  for (const locale of ["fr", "en"] as const)
+    for (const correctif of Object.keys(ROUTER_FIXES) as RouterFixKind[]) {
+      const annonce = annonceCorrectif(locale, { type: "correctif", routerId: "r1", routeur: "GARE", correctif });
+      for (const attendu of [ROUTER_FIXES[correctif].label, "GARE", ROUTER_FIXES[correctif].effet, phraseAccord(locale, "applique")]) assert.ok(annonce.includes(attendu));
+      // Un micro rouvert trop tôt n'entend que la fin de l'annonce : aucune fin n'est un accord.
+      const dits = annonce.split(" ");
+      for (let i = 0; i < dits.length; i++) assert.ok(!accord(dits.slice(i).join(" "), "applique", "GARE"), dits.slice(i).join(" "));
+    }
+  assert.ok(contient(annoncer("fr", "Lancer.", "lance"), "Oui lance"));
+  assert.ok(!contient("Oui, lancement prévu.", "oui, lance"));
+});
+
+test("gestes : tenu une seconde, une seule fois ; une main qui passe ou un doute ne valent rien", () => {
+  const jouer = (suite: [string | undefined, number, number][]) => {
+    const voir = guetteurGestes();
+    return suite.flatMap(([nom, score, ms]) => voir(nom, score, ms) ?? []);
+  };
+  const tenir = (nom: string, de: number, a: number, score = 0.9) => Array.from({ length: (a - de) / 100 }, (_, i) => [nom, score, de + i * 100] as [string, number, number]);
+  assert.deepEqual(jouer(tenir("Thumb_Up", 0, 5000)), ["pouce"]);
+  assert.deepEqual(jouer(tenir("Thumb_Up", 0, 800)), []);
+  assert.deepEqual(jouer(tenir("Thumb_Up", 0, 5000, 0.5)), []);
+  assert.deepEqual(jouer(tenir("Open_Palm", 0, 5000, 0.5)), ["main"]);
+  assert.deepEqual(jouer([...tenir("Thumb_Up", 0, 600), [undefined, 0, 600], ...tenir("Thumb_Up", 700, 1300)]), []);
+  assert.deepEqual(jouer(tenir("Thumb_Down", 0, 3000)), []);
+  assert.deepEqual(jouer([...tenir("Thumb_Up", 0, 1500), ...tenir("Open_Palm", 1500, 3000), ...tenir("Thumb_Up", 3000, 4500)]), ["pouce", "main", "pouce"]);
 });

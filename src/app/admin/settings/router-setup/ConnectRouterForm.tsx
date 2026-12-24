@@ -9,7 +9,7 @@ import type { FeatureAccessId } from "@/lib/billing/feature-access-config";
 import LabelScanButton from "./LabelScanButton";
 import type { MikrotikLabel } from "@/lib/mikrotik/label-parse";
 import RouterLocationPicker from "@/components/mikrotik/RouterLocationPicker";
-import { champDom, useFormulaireNoura } from "@/components/support/noura-ecran";
+import { champDom, envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
 
 type ConnectState =
   | { success?: boolean; error?: string; needsAuthorization?: FeatureAccessId }
@@ -36,8 +36,17 @@ export default function ConnectRouterForm() {
   }
 
   useFormulaireNoura({
-    etape: "Étape 1 sur 4 : connexion directe",
-    bienvenue: "En connexion directe, il me faut le nom du routeur et son adresse IP. Quel nom voulez-vous lui donner ?",
+    etape: `Étape 1 sur 4 : connexion directe${state?.success ? " (terminée)" : pending ? " (envoi)" : ""}`,
+    bienvenue: state?.success
+      ? "Votre routeur est connecté."
+      : pending
+        ? ""
+        : locked
+          ? "Cette fonction demande l'autorisation de l'administrateur. La demande se fait à l'écran."
+          : state?.error
+            ? `Refusé : ${state.error}`
+            : "En connexion directe, il me faut le nom du routeur et son adresse IP. Quel nom voulez-vous lui donner ?",
+    action: pending || state?.success ? undefined : { libelle: "Connecter le routeur", verbe: "connecte", faire: () => envoyerPage('input[name="host"]') },
     champs: [
       champDom("name", "nom_routeur", "Nom du routeur", "obligatoire"),
       champDom("host", "adresse_ip", "Hôte / adresse IP", "obligatoire ; adresse joignable depuis internet"),

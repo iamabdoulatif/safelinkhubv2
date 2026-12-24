@@ -138,7 +138,7 @@ export function agentTools(session: SessionPayload): ToolExecutor {
       const { label, effet } = ROUTER_FIXES[args.correctif];
       return {
         carte: { type: "correctif", routerId: routeur.id, routeur: routeur.name, correctif: args.correctif },
-        resultat: { routeur: routeur.name, bouton: label, effet, etat: "PROPOSÉ, pas appliqué : l'utilisateur doit appuyer sur le bouton sous ta réponse." },
+        resultat: { routeur: routeur.name, bouton: label, effet, etat: "PROPOSÉ, pas appliqué : l'utilisateur doit toucher le bouton sous ta réponse ou dire « oui, applique »." },
       };
     }),
 

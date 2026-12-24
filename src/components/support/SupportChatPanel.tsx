@@ -3,16 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowUp, AudioLines, GripVertical, ImagePlus, Loader2, Mic, Square, Volume2, X } from "lucide-react";
+import { ArrowUp, AudioLines, GripVertical, Hand, ImagePlus, Loader2, Maximize2, Mic, Minus, Square, Volume2, X } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
 import { parseAssistantBlocks, tokenizeAssistantInline } from "@/lib/ai/assistant-links";
 import type { AgentCard } from "@/lib/ai/agent-card";
+import type { PretVoix } from "./AgentCards";
 import { AGENT_MAX_CHARS, MAX_CHARS } from "@/lib/ai/chat-request";
-import { etapeAgent, LENTES, VOIX_UI } from "./agent-ui";
-import { autreCote, pousser, tirer } from "./deplacer";
-import { choisirMainsLibres, decrireFormulaire, deverrouiller, formulaireOuvert, remplirCases, useEtapeOuverte, useMainsLibres } from "./noura-ecran";
+import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, phraseAccord, VOIX_UI } from "./agent-ui";
+import { autreCote, etirer, etirerAuClavier, pousser, reprendreTaille, tailleDOffice, tirer } from "./deplacer";
+import { choisirMainsLibres, choisirReduite, decrireFormulaire, deverrouiller, formulaireOuvert, remplirCases, useEtapeOuverte, useEveillee, useMainsLibres, useReduite } from "./noura-ecran";
 import { reduirePhoto } from "./photo";
 import { AGENT_UI, NOURA, UI, type AssistantUiLocale } from "./support-chat-ui";
+import { useGestes } from "./use-gestes";
 import { useLecture, useMicro } from "./use-voix";
 
 /** Accès et correctifs : espace client seulement, jamais chargés sur le site public. */
@@ -91,12 +93,15 @@ export default function SupportChatPanel({
   open,
   locale,
   agent = false,
+  parcours = false,
   onClose,
 }: {
   open: boolean;
   locale: AssistantUiLocale;
   /** Espace client : l'agent connecté au compte, au lieu de l'assistant public. */
   agent?: boolean;
+  /** Auto-setup : elle accompagne la page, réduite tant qu'on ne l'agrandit pas. */
+  parcours?: boolean;
   onClose: () => void;
 }) {
   const t = agent ? AGENT_UI[locale] : UI[locale];
@@ -113,6 +118,9 @@ export default function SupportChatPanel({
   const { taire } = lecture;
   const mainsLibres = useMainsLibres();
   const etapeOuverte = useEtapeOuverte();
+  const mini = (useReduite() ?? parcours) && agent;
+  const eveillee = useEveillee();
+  const [gestes, setGestes] = useState(false);
   /** Enregistrements vides de suite : après deux, on se met en pause au lieu d'insister. */
   const vides = useRef(0);
   const micro = useMicro(
@@ -131,7 +139,7 @@ export default function SupportChatPanel({
   );
   const { finir } = micro;
   /** Conversation à voix haute : Noura parle, puis le micro se rouvre tout seul. */
-  const libre = agent && mainsLibres && micro.disponible;
+  const libre = agent && mainsLibres && eveillee && micro.disponible;
   const photoRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -213,7 +221,7 @@ export default function SupportChatPanel({
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!open || !dialog) return;
-    const plein = window.matchMedia(PLEIN_ECRAN).matches && !(agent && document.querySelector(".avec-noura"));
+    const plein = window.matchMedia(PLEIN_ECRAN).matches && !mini && !(agent && document.querySelector(".avec-noura"));
     dialog.toggleAttribute("data-volet", !plein);
     const racine = document.documentElement;
     const defilement = racine.style.overflow;
@@ -221,6 +229,12 @@ export default function SupportChatPanel({
       // Pas de focus dans le champ : le clavier masquerait les suggestions.
       dialog.showModal();
       racine.style.overflow = "hidden";
+    } else if (mini) {
+      // Elle s'installe à côté du travail en cours : le focus reste où il était.
+      const avant = document.activeElement;
+      dialog.show();
+      (document.activeElement as HTMLElement | null)?.blur();
+      if (avant instanceof HTMLElement && !dialog.contains(avant)) avant.focus({ preventScroll: true });
     } else {
       dialog.show();
       // Au doigt (iPad), même raison : c'est l'utilisateur qui appelle le clavier.
@@ -249,11 +263,21 @@ export default function SupportChatPanel({
       visible?.removeEventListener("resize", suivre);
       visible?.removeEventListener("scroll", suivre);
       racine.style.overflow = defilement;
-      taire();
-      finir(false);
       dialog.close();
     };
-  }, [open, agent, taire, finir]);
+  }, [open, agent, mini]);
+  // À part : agrandir ou réduire ne lui coupe pas la parole.
+  useEffect(() => {
+    if (!open) return;
+    return () => {
+      taire();
+      finir(false);
+      setGestes(false);
+    };
+  }, [open, taire, finir]);
+  useEffect(() => {
+    if (agent) reprendreTaille();
+  }, [agent]);
 
   /* La dernière question en haut du fil : une longue réponse se lit depuis son
      début. On fait défiler le fil lui-même ; scrollIntoView bougeait la page. */
@@ -263,7 +287,7 @@ export default function SupportChatPanel({
     const derniere = questions?.[questions.length - 1];
     if (fil && derniere) fil.scrollTop = derniere.offsetTop - 16;
   }, []);
-  useEffect(caler, [caler, messages, streaming, error]);
+  useEffect(caler, [caler, messages, streaming, error, mini]);
 
   // Le champ grandit avec le texte (field-sizing manque aux iPhone d'avant 2025).
   useEffect(() => {
@@ -292,16 +316,54 @@ export default function SupportChatPanel({
     }
   }
 
+  /* Correctifs affichés et pas encore appliqués, chacun avec ce que fait son bouton. */
+  const correctifs = useRef(new Map<AgentCard, NonNullable<Parameters<PretVoix>[1]>>());
+  const inscrire = useCallback<PretVoix>((carte, appliquer) => {
+    if (appliquer) correctifs.current.set(carte, appliquer);
+    else correctifs.current.delete(carte);
+  }, []);
+
+  /**
+   * « Oui, applique », « oui, lance » : le geste que cet accord déclenche, ou
+   * null si la phrase est une question ordinaire. L'accord ne vaut que pour ce
+   * que Noura vient d'annoncer, à l'instant ; sinon elle l'annonce d'abord.
+   */
+  function gesteDemande(texte: string, fil: Message[]): { encours?: string; arme?: boolean; faire: () => string | void | Promise<string> } | null {
+    const dernier = fil.at(-1);
+    const dit = dernier?.role === "assistant" ? dernier.content : "";
+    const carte = fil.flatMap((m) => m.cartes ?? []).findLast((c) => correctifs.current.has(c));
+    const appliquer = carte && correctifs.current.get(carte);
+    if (carte?.type === "correctif" && appliquer && accord(texte, "applique", carte.routeur)) {
+      const annonce = annonceCorrectif(locale, carte);
+      if (!dit.includes(annonce)) return { faire: () => annonce };
+      return {
+        arme: true,
+        encours: `${v.applique} · ${carte.routeur}`,
+        async faire() {
+          const { error, summary, needsReboot } = await appliquer();
+          return error ?? [summary ?? v.applique_fait, needsReboot && v.redemarrer, v.verifier].filter(Boolean).join(" ");
+        },
+      };
+    }
+    const action = formulaireOuvert()?.action;
+    if (!action || !accord(texte, action.verbe)) return null;
+    const { bloque, effet, libelle, verbe, faire } = action;
+    if (bloque) return { faire: () => bloque };
+    const annonce = contient(dit, phraseAccord(locale, verbe)) && (!effet || contient(dit, effet));
+    return { arme: annonce, faire: annonce ? faire : () => annoncer(locale, `${libelle}. ${effet ?? ""}`.trim(), verbe) };
+  }
+
   async function ask(question: string, { vocal, image = photo ?? undefined, fil = messages }: { vocal?: boolean; image?: string; fil?: Message[] } = {}) {
     const trimmed = question.trim() || (image ? v.photoSeule : "");
     if (!trimmed || streaming) return;
+    const geste = agent && !image ? gesteDemande(trimmed, fil) : null;
 
     const historique: Message[] = [...fil, { role: "user", content: trimmed, image, vocal }];
     setMessages(historique);
     setDraft("");
     setPhoto(null);
     setError(null);
-    setEtape(etapeAgent(locale));
+    setEtape(geste?.encours ?? etapeAgent(locale));
     setStreaming(true);
     taire();
     finir(false);
@@ -324,10 +386,23 @@ export default function SupportChatPanel({
         ...(m === avecPhoto ? { image: m.image } : {}),
       })),
       locale,
-      ...(agent ? { vocal: voix, formulaire: decrireFormulaire() } : {}),
+      ...(agent ? { vocal: voix, formulaire: decrireFormulaire((verbe) => phraseAccord(locale, verbe)) } : {}),
     });
 
     try {
+      if (geste) {
+        const annonce = voix && geste.encours ? lecture.lire(`${geste.encours.replace(" · ", ", ")}.`, -1) : true;
+        const reply = await geste.faire();
+        // Rien à dire : la page change d'étape, et Noura annonce la suivante.
+        if (!reply) return;
+        const cle = actuel.current.tours;
+        setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
+        if (voix)
+          void (async () => {
+            if (await annonce) await dire(reply, cle);
+          })();
+        return;
+      }
       if (agent) {
         const response = await fetch("/api/admin/agent", {
           method: "POST",
@@ -365,8 +440,13 @@ export default function SupportChatPanel({
           refus.push(...(bilan.length ? bilan.flatMap((b) => b.erreur ?? []) : [v.plusLa]));
           return { ...c, bilan };
         });
+        /* Ce que l'accord va couper est annoncé par la page, pas par le modèle : il
+           pourrait l'oublier ou se tromper. */
+        const propose = cartes?.findLast((c) => c.type === "correctif");
+        const action = formulaireOuvert()?.action;
+        const coupure = !propose && action?.effet && !action.bloque && contient(fin.reply, phraseAccord(locale, action.verbe)) ? [action.effet] : [];
         // Refusé par la page : dit et écrit à la suite, pour que Noura le sache au tour suivant.
-        const reply = [fin.reply, ...refus].join("\n\n");
+        const reply = [fin.reply, ...refus, ...(propose ? [annonceCorrectif(locale, propose)] : coupure)].join("\n\n");
         const cle = actuel.current.tours;
         setMessages((prev) => [...prev, { role: "assistant", content: reply, cartes }]);
         // L'annonce de lecture va à son terme ; coupée par l'utilisateur, la réponse reste écrite.
@@ -416,6 +496,28 @@ export default function SupportChatPanel({
     }
   }
 
+  /** Sans la voix (pouce levé, bouton de la fenêtre réduite) : vaut l'accord que Noura attend, s'il y en a un. */
+  const verbeAttendu = () => ["applique" as const, formulaireOuvert()?.action?.verbe].find((x) => x && gesteDemande(phraseAccord(locale, x), messages)?.arme);
+  function confirmer() {
+    const verbe = verbeAttendu();
+    if (verbe) void ask(phraseAccord(locale, verbe));
+  }
+  const camera = useGestes(
+    gestes && open && libre,
+    (geste) => {
+      if (streaming) return;
+      // Pendant l'annonce, le pouce ne compte pas : la coupure doit avoir été dite.
+      if (geste === "pouce") return lecture.cle === null ? confirmer() : undefined;
+      if (verbeAttendu()) setMessages((prev) => [...prev, { role: "assistant", content: v.arrete }]);
+      taire();
+      finir(false);
+    },
+    (raison) => {
+      setGestes(false);
+      setError(raison === "refus" ? v.gestesRefus : v.gestesPanne);
+    },
+  );
+
   const vide = !draft.trim() && !photo;
   const dicter = agent && micro.disponible && micro.etat === "repos" && vide;
   const parle = lecture.cle !== null;
@@ -429,16 +531,39 @@ export default function SupportChatPanel({
     pause: [v.pause, v.pauseAide],
   } as const;
 
+  const dernier = messages.at(-1);
+  const attendAccord = !streaming && dernier?.role === "assistant" && contient(dernier.content, phraseAccord(locale, "applique"));
+  /** Micro : la conversation à voix haute commence, ou reprend. */
+  function parler() {
+    deverrouiller();
+    taire();
+    setError(null);
+    vides.current = 0;
+    void micro.demarrer(agent && mainsLibres);
+  }
+
   return (
     <dialog
       ref={dialogRef}
+      data-mini={mini ? (attendAccord ? "accord" : "") : undefined}
       aria-label={t.title}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
-      className="chat-panel flex-col overflow-hidden bg-paper text-ink open:flex"
+      className={`chat-panel flex-col overflow-hidden bg-paper text-ink open:flex ${agent ? "chat-noura" : ""}`}
     >
+      {agent && (
+        <button
+          type="button"
+          className="chat-coin"
+          onPointerDown={etirer}
+          onKeyDown={etirerAuClavier}
+          onDoubleClick={tailleDOffice}
+          aria-label={v.taille}
+          title={v.taille}
+        />
+      )}
       <header
         onPointerDown={agent ? tirer : undefined}
         className={`flex shrink-0 items-center gap-3 border-b border-line py-1.5 pl-4 pr-1.5 ${agent ? "chat-tete" : ""}`}
@@ -460,16 +585,20 @@ export default function SupportChatPanel({
         {agent && <img src={NOURA} alt="" width={40} height={40} draggable={false} className="h-10 w-10 shrink-0 rounded-full" />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-semibold leading-5 text-ink">{t.title}</p>
-          <p className="chat-extra truncate text-[13px] leading-5 text-ink-soft">{t.subtitle}</p>
+          {mini ? (
+            <p className="truncate text-[13px] leading-5 text-ink-soft">{camera ? v.gestesMini : libre ? SCENES[scene][0] : t.subtitle}</p>
+          ) : (
+            <p className="chat-extra truncate text-[13px] leading-5 text-ink-soft">{t.subtitle}</p>
+          )}
         </div>
-        {agent && micro.disponible && (
+        {agent && !mini && micro.disponible && (
           <button
             type="button"
-            aria-pressed={mainsLibres}
+            aria-pressed={libre}
             onClick={() => {
-              choisirMainsLibres(!mainsLibres);
+              choisirMainsLibres(!libre);
               setError(null);
-              if (mainsLibres) {
+              if (libre) {
                 taire();
                 finir(false);
               } else if (!streaming) {
@@ -477,11 +606,22 @@ export default function SupportChatPanel({
                 void micro.demarrer(true);
               }
             }}
-            aria-label={mainsLibres ? v.mainsLibresOff : v.mainsLibresOn}
-            title={mainsLibres ? v.mainsLibresOff : v.mainsLibresOn}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink ${mainsLibres ? "bg-brand" : "hover:bg-clay"}`}
+            aria-label={libre ? v.mainsLibresOff : v.mainsLibresOn}
+            title={libre ? v.mainsLibresOff : v.mainsLibresOn}
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink ${libre ? "bg-brand" : "hover:bg-clay"}`}
           >
             <AudioLines aria-hidden="true" className="h-5 w-5" />
+          </button>
+        )}
+        {agent && (
+          <button
+            type="button"
+            onClick={() => choisirReduite(!mini)}
+            aria-label={mini ? v.agrandir : v.reduire}
+            title={mini ? v.agrandir : v.reduire}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-clay hover:text-ink"
+          >
+            {mini ? <Maximize2 aria-hidden="true" className="h-5 w-5" /> : <Minus aria-hidden="true" className="h-5 w-5" />}
           </button>
         )}
         <button
@@ -494,8 +634,42 @@ export default function SupportChatPanel({
         </button>
       </header>
 
+      {mini && (
+        <div className="flex min-h-0 flex-1 items-center gap-2 py-1 pl-4 pr-1.5">
+          <div className="flex max-h-full min-w-0 flex-1 flex-col gap-2">
+            <p role="status" className={`min-h-0 text-sm leading-5 text-ink ${attendAccord ? "overflow-y-auto" : "line-clamp-3"}`}>
+              {error ?? (streaming ? etape : dernier ? tokenizeAssistantInline(dernier.content).map((x) => x.value).join("") : v.touchez)}
+            </p>
+            {attendAccord && (
+              <button type="button" onClick={confirmer} className={buttonClass({ className: "shrink-0 self-start" })}>
+                {v.confirmer}
+              </button>
+            )}
+          </div>
+          {micro.disponible && (
+            <button
+              type="button"
+              onClick={() => (micro.etat === "ecoute" ? finir(true) : parler())}
+              disabled={attend}
+              aria-label={micro.etat === "ecoute" ? v.envoyerVoix : parle ? v.interrompre : v.reprendre}
+              className="grid h-11 w-11 shrink-0 place-items-center self-end rounded-full bg-brand text-ink disabled:bg-line disabled:text-ink-soft"
+            >
+              {attend ? (
+                <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />
+              ) : micro.etat === "ecoute" ? (
+                <ArrowUp aria-hidden="true" className="h-5 w-5" />
+              ) : (
+                <Mic aria-hidden="true" className="h-5 w-5" />
+              )}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Réduite, la conversation est cachée, pas retirée : ses cartes gardent leur état. */}
       <div
         ref={filRef}
+        hidden={mini}
         className="relative min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 text-[15px] leading-6 [overflow-wrap:anywhere]"
         aria-live="polite"
         aria-label={t.transcript}
@@ -550,7 +724,7 @@ export default function SupportChatPanel({
                   </button>
                 )}
               </div>
-              {!!m.cartes?.length && <AgentCards cartes={m.cartes} onAffiche={caler} onNavigate={naviguer} onAsk={ask} />}
+              {!!m.cartes?.length && <AgentCards cartes={m.cartes} onAffiche={caler} onNavigate={naviguer} onAsk={ask} onPret={inscrire} />}
             </div>
           ),
         )}
@@ -603,7 +777,7 @@ export default function SupportChatPanel({
         )}
       </div>
 
-      {libre && (
+      {libre && !mini && (
         <div className="flex shrink-0 items-center gap-3 border-t border-line bg-clay px-4 py-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
           <img src={NOURA} alt="" width={44} height={44} data-scene={scene} className="chat-orbe h-11 w-11 shrink-0 rounded-full" />
@@ -612,12 +786,42 @@ export default function SupportChatPanel({
               {SCENES[scene][0]}
               {scene === "pense" && <Points />}
             </span>
-            {SCENES[scene][1] && <span className="chat-extra block text-[13px] text-ink-soft">{SCENES[scene][1]}</span>}
+            {gestes ? (
+              <span className="block text-[13px] text-ink-soft">{camera ? v.gestesAide : v.gestesCharge}</span>
+            ) : (
+              SCENES[scene][1] && <span className="chat-extra block text-[13px] text-ink-soft">{SCENES[scene][1]}</span>
+            )}
           </p>
+          {camera && (
+            <video
+              ref={(video) => {
+                if (video && video.srcObject !== camera) video.srcObject = camera;
+              }}
+              autoPlay
+              muted
+              playsInline
+              aria-hidden="true"
+              className="h-11 w-14 shrink-0 -scale-x-100 rounded-lg object-cover"
+            />
+          )}
+          <button
+            type="button"
+            aria-pressed={gestes}
+            onClick={() => {
+              setError(null);
+              setGestes(!gestes);
+            }}
+            aria-label={gestes ? v.gestesOff : v.gestesOn}
+            title={gestes ? v.gestesOff : v.gestesOn}
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink ${gestes ? "bg-brand" : "hover:bg-paper"}`}
+          >
+            <Hand aria-hidden="true" className="h-5 w-5" />
+          </button>
         </div>
       )}
 
       <form
+        hidden={mini}
         onSubmit={(e) => {
           e.preventDefault();
           ask(draft);
@@ -718,14 +922,9 @@ export default function SupportChatPanel({
           <button
             type="button"
             onClick={() => {
-              if (agent) deverrouiller();
               if (micro.etat === "ecoute") finir(true);
-              else if (dicter) {
-                taire();
-                setError(null);
-                vides.current = 0;
-                void micro.demarrer(libre);
-              } else void ask(draft);
+              else if (dicter) parler();
+              else void ask(draft);
             }}
             disabled={attend || (micro.etat === "repos" && !dicter && vide)}
             aria-label={micro.etat === "ecoute" ? v.envoyerVoix : !dicter ? t.send : !libre ? v.parler : parle ? v.interrompre : v.reprendre}
