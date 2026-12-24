@@ -31,6 +31,8 @@ import { periodLabel, serviceLabel } from "@/lib/billing/remote-access-gate-conf
 
 const paymentMethodLabels: Record<string, string> = {
   geniuspay: "GeniusPay",
+  stripe: "Stripe",
+  binance: "Binance Pay",
 };
 
 function paymentMethodLabel(method: string) {
