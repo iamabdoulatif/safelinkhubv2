@@ -81,7 +81,8 @@ export default function GenerateScriptForm() {
         <Link href="/admin/router" className="font-semibold underline">
           tableau de bord du routeur
         </Link>
-        .
+        . SafeLinkHub met maintenant RouterOS et le firmware à jour : le routeur redémarre une ou
+        deux fois dans les minutes qui viennent.
       </div>
     );
   }

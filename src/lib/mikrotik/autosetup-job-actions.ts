@@ -137,6 +137,9 @@ async function enqueue(
     if ((running.progress as { phase?: string } | null)?.phase === "autosetup") {
       return { success: true as const, jobId: running.id, resumed: true };
     }
+    if ((running.progress as { phase?: string } | null)?.phase === "update") {
+      return { error: "Mise à jour RouterOS et firmware en cours (quelques minutes, le routeur redémarre) : relancez l'auto-setup ensuite." };
+    }
     return { error: "Une opération est déjà en cours sur ce routeur — attendez qu'elle finisse." };
   }
 
