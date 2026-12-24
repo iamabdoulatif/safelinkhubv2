@@ -10,6 +10,7 @@ import {
   type PlatformSaleRow,
 } from "@/lib/admin/platform-analytics";
 import DateRangePicker from "../DateRangePicker";
+import { getAdminDict } from "@/lib/i18n/admin";
 import PlatformAnalyticsView from "./PlatformAnalyticsView";
 
 function toParam(date: Date) {
@@ -61,6 +62,7 @@ export default async function PlatformAnalyticsPage({
 }) {
   const session = await getSession();
   if (!isSuperAdmin(session?.role)) redirect("/admin");
+  const dict = await getAdminDict();
 
   const params = await searchParams;
   const { from, to, toEnd } = parseRange(params);
@@ -178,7 +180,7 @@ export default async function PlatformAnalyticsPage({
   return (
     <>
       <div className="mb-5 flex justify-end">
-        <DateRangePicker from={fromParam} to={toParamValue} activePreset={activePreset(from, to, now)} />
+        <DateRangePicker from={fromParam} to={toParamValue} activePreset={activePreset(from, to, now)} labels={dict.dashboard.datePicker} />
       </div>
       <PlatformAnalyticsView
         report={report}

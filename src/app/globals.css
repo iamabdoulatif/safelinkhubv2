@@ -186,7 +186,7 @@ body {
    à la ligne au lieu de déborder horizontalement */
 .code-block {
   background: #1c1917;
-  color: #eab308;
+  color: var(--brand);
   font-family: var(--font-geist-mono), monospace;
   font-size: 0.75rem;
   line-height: 1.55;

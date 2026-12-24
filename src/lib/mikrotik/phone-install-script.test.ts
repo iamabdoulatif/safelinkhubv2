@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { DEVICE_MODE_UNLOCK_COMMAND, phoneInstallScript } from "./provisioning-commands";
+import {
+  DEVICE_MODE_UNLOCK_COMMAND,
+  diskLabelFor,
+  phoneInstallScript,
+  removableMediaNotice,
+  terminalInstallCommand,
+} from "./provisioning-commands";
 
 // Essayé sur RouterOS 7.25.1 (device-mode home → coupure → installé seul).
 it("le script du téléphone arme la reprise AVANT de demander le déblocage, puis installe", () => {
@@ -19,4 +25,47 @@ it("le script du téléphone arme la reprise AVANT de demander le déblocage, pu
   // La reprise est retirée avant d'installer, sinon chaque bail DHCP réinstalle.
   assert.ok(at(":if (!$locked)") < at('set [find] script=""'));
   assert.ok(at('set [find] script=""') < at(':put "INSTALL"'));
+  // Sans client DHCP (routeur sans config d'usine), on en pose un sur ether1 AVANT d'armer la reprise.
+  assert.ok(at('/ip/dhcp-client/add interface=') < at("set [find] script=\":if"));
+  assert.ok(script.includes('default-name="ether1"'));
+});
+
+it("la ligne New Terminal range le script du téléphone tel quel, puis le lance", () => {
+  const inner = ':local x "A"; :log info ("SLH $x ?"); /interface/ethernet/set [find name=ether1] name=E1-WAN-FAI';
+  const line = terminalInstallCommand(inner);
+  // Une seule ligne : le terminal exécute chaque retour à la ligne.
+  assert.ok(!line.includes("\n"));
+  const m = /source="((?:\\.|[^"\\])*)"; \/system\/script\/run /.exec(line);
+  assert.ok(m, "source entre guillemets, suivie du lancement");
+  // Le `?` nu ouvrirait l'aide du terminal.
+  assert.ok(!/(^|[^\\])\?/.test(m[1]));
+  const unescaped = m[1].replace(/\\r\\n/g, "\n").replace(/\\(.)/g, "$1");
+  assert.equal(unescaped, phoneInstallScript(inner));
+});
+
+// Essayé sur RouterOS 7.25.2 (CHR + disque vierge) : formaté en ext4 au nom
+// de la zone au 1er passage, laissé intact au 2e.
+it("clé USB / microSD : formatée en ext4 au nom de la zone, avant tout le reste, jamais si déjà ext4", () => {
+  const script = phoneInstallScript(':put "INSTALL"', "Zone Médina Wifi");
+  assert.ok(script.includes('/disk/format $d file-system=ext4 label="Zone-Medina-Wifi"'));
+  assert.ok(script.includes("/disk/format-drive $d")); // RouterOS < 7.25
+  assert.ok(script.indexOf("/disk/format ") < script.indexOf(DEVICE_MODE_UNLOCK_COMMAND));
+  assert.ok(script.indexOf(':if ($fs = "ext4")') < script.indexOf("/disk/format "));
+  assert.ok(script.indexOf(":delay 15s") < script.indexOf("/disk/format "));
+  // Les `$` RouterOS restent intacts : pas d'interpolation JavaScript parasite.
+  assert.ok(script.includes(':local s [/disk/get $d slot]'));
+});
+
+it("nom de volume : 16 caractères, sans accent ni espace, repli sans nom", () => {
+  assert.equal(diskLabelFor("Zone Médina Wifi"), "Zone-Medina-Wifi");
+  assert.equal(diskLabelFor("HSPT-QUARTIER-DU-PORT-2"), "HSPT-QUARTIER-DU");
+  assert.equal(diskLabelFor("  «  »  "), "SAFELINKHUB");
+  assert.equal(diskLabelFor(undefined), "SAFELINKHUB");
+});
+
+it("avertissement écrit selon le modèle détecté", () => {
+  assert.match(removableMediaNotice("hAP ax3"), /^hAP ax³ : une clé USB .* nécessaire/);
+  assert.match(removableMediaNotice("RB4011iGS+"), /aucune clé nécessaire/);
+  assert.match(removableMediaNotice(null), /^La commande FORMATE/);
+  for (const m of ["hAP ax3", "RB4011iGS+", null]) assert.match(removableMediaNotice(m), /contenu est effacé/);
 });

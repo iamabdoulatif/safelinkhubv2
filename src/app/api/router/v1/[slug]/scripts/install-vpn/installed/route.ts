@@ -5,6 +5,7 @@ import { organizations, routers } from "@/lib/db/schema";
 import { hashToken } from "@/lib/mikrotik/install-token";
 import { syncRouterStats } from "@/lib/mikrotik/router-sync";
 import { finalizeRouterReplacement } from "@/lib/mikrotik/router-recovery-service";
+import { launchRouterUpdateJob } from "@/lib/mikrotik/router-update-job";
 
 export async function GET(
   request: NextRequest,
@@ -65,6 +66,11 @@ export async function GET(
     .where(eq(routers.id, router.id));
 
   const replacement = await finalizeRouterReplacement(router.id);
+  // Routeur neuf (pas un remplacement en cours de reprise) : dès son
+  // redémarrage de fin d'installation, mise à jour RouterOS + firmware.
+  if (replacement.status === "none") {
+    await launchRouterUpdateJob(router, { routeros: true, afterInstall: true }).catch(() => {});
+  }
   if (replacement.status === "installing") {
     return new Response("Router connected; replacement finalization pending", {
       status: 202,

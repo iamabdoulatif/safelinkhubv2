@@ -9,6 +9,7 @@ import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session"
 import { denyRouterForSession } from "@/lib/org/member-sites";
 import { devicesForProfile, type RouterDevices } from "@/lib/org/devices-rules";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
+import { sweepFactoryFirewall, sweepFactoryNetwork } from "./factory-defaults";
 import { connectToRouter } from "./router-sync";
 import { RouterOSClient } from "./client";
 import { decryptSecret } from "./crypto";
@@ -432,11 +433,14 @@ async function provisionDockerStack(
         // creation property on /disk/add); passing =slot= made the format fail
         // and fall through to the WinBox manual step below. See the matching
         // fix in the install-vpn bootstrap script.
-        await run(
-          ["/disk/format-drive", `=numbers=${usbDisk[".id"]}`, "=file-system=ext4"],
-          `format USB stick (${usbSlot}, ext4)`,
-          60000,
-        );
+        // RouterOS 7.25 a renommé la commande en /disk/format (format-drive
+        // n'y existe plus) ; les versions antérieures n'ont que format-drive.
+        const formatArgs = [`=numbers=${usbDisk[".id"]}`, "=file-system=ext4"];
+        const formatted = await client
+          .talk(["/disk/format", ...formatArgs], 60000)
+          .then(() => true, () => false);
+        if (formatted) log.push(`OK: format USB stick (${usbSlot}, ext4)`);
+        else await run(["/disk/format-drive", ...formatArgs], `format USB stick (${usbSlot}, ext4)`, 60000);
       } else if (!usbDisk) {
         log.push(
           "SKIP (format USB stick): no USB disk detected (slot usb*) — plug the USB stick in and re-run auto-setup before MikHmon can use it.",
@@ -1576,6 +1580,11 @@ export async function provisionHotspotStack(
       await client.talk(["/interface/bridge/remove", `=numbers=${staleBridgeName}`]).catch(() => {});
     }
 
+    // Configuration d'usine (« defconf ») : 192.168.88.1, son DHCP, son bridge,
+    // ses membres de listes. Avant la lecture des listes ci-dessous, sinon le
+    // membre d'usine WAN=E1-WAN-FAI compterait comme déjà posé.
+    await sweepFactoryNetwork(client, bridgeName, log);
+
     // Interface lists (WAN / LAN) used for NAT/firewall scoping. RouterOS
     // keeps these entries between runs and refuses duplicate adds, so read
     // the full state first and create only what is missing. A single
@@ -2024,6 +2033,9 @@ export async function provisionHotspotStack(
     // ddns-enabled gives the router a reachable hostname even behind CGNAT;
     // dns-name on the hotspot profile is the captive-portal domain.
     await step("firewall");
+    // Règles d'usine (« defconf ») : juste avant la mascarade
+    // ci-dessous, pour ne jamais laisser le réseau sans NAT.
+    await sweepFactoryFirewall(client, log);
     await run(["/ip/cloud/set", "=ddns-enabled=yes"], "IP cloud DDNS");
     // Factory-default RouterOS config commonly already runs a DHCP client
     // on the WAN port for plug-and-play internet — RouterOS only allows one
@@ -2164,7 +2176,8 @@ export async function provisionHotspotStack(
       ["/ip/firewall/raw/add", "=chain=prerouting", "=in-interface-list=WAN", "=protocol=tcp", "=dst-port=8291", "=action=accept"],
       "raw: allow Winbox from WAN",
     );
-    const wanBlockedTcpPorts = [8728, 22, 21, 23, 80, 443, 8080, 8729, DOCKER_WEB_PORT, TUNNEL_ACCESS_PORT];
+    // 53 : sans le pare-feu d'usine, le DNS TCP serait ouvert au WAN.
+    const wanBlockedTcpPorts = [8728, 22, 21, 23, 53, 80, 443, 8080, 8729, DOCKER_WEB_PORT, TUNNEL_ACCESS_PORT];
     for (const port of wanBlockedTcpPorts) {
       await run(
         ["/ip/firewall/raw/add", "=chain=prerouting", "=in-interface-list=WAN", "=protocol=tcp", `=dst-port=${port}`, "=action=drop"],

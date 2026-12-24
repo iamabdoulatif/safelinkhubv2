@@ -543,9 +543,17 @@ where status = 'active' and expires_at < now();
   { id: "0048_remote_access_expiry_notice", sql: `
 alter table router_port_forwards add column if not exists expiry_notified_at timestamp;
 `.trim() },
+  // Identifiants WinBox du compte admin, chiffrés : mot de passe d'usine
+  // (étiquette) et celui posé à la fin de l'auto-setup.
+  // Miroir : scripts/add-router-winbox-credentials.sql.
+  { id: "0049_router_winbox_credentials", sql: `
+alter table routers add column if not exists factory_password_encrypted text;
+alter table routers add column if not exists admin_password_encrypted text;
+alter table routers add column if not exists admin_password_changed_at timestamp;
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0049_portal_customers", sql: `
+  { id: "0050_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

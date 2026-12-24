@@ -102,7 +102,7 @@ function sortedForwards(router: RemoteAccessControlRouter) {
 const opensInBrowser = (service: string) => service === "webfig" || service === "mikhmon";
 
 const chip =
-  "inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 text-xs font-semibold text-ink hover:bg-clay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
+  "inline-flex min-h-11 flex-1 basis-[calc(50%-0.25rem)] items-center justify-center gap-1.5 rounded-lg border border-line bg-paper px-3 text-sm font-semibold text-ink hover:bg-clay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-9 sm:flex-none sm:basis-auto sm:px-2.5 sm:text-xs";
 
 function AccessChip({
   forward,
@@ -415,7 +415,7 @@ export default function RemoteAccessControlCenter({
                                 <span className="block truncate text-xs text-ink-soft" title={dateLabel(router.lastSyncAt)}>{meta}</span>
                               </span>
                             </button>
-                            <div className="flex w-full flex-wrap gap-1.5 pl-[3.125rem] empty:hidden sm:w-auto sm:shrink-0 sm:justify-end sm:pl-0">
+                            <div className="flex w-full flex-wrap gap-2 pl-[3.125rem] empty:hidden sm:w-auto sm:shrink-0 sm:justify-end sm:gap-1.5 sm:pl-0">
                               <RowActions router={router} copiedId={copiedId} onCopy={copyEndpoint} />
                             </div>
                           </div>

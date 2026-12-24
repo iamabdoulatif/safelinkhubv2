@@ -6,7 +6,7 @@ import { Check, Copy, ExternalLink, Loader2 } from "lucide-react";
 import RouterLocationPicker from "@/components/mikrotik/RouterLocationPicker";
 import { checkRouterConnection, generateInstallScript } from "@/lib/mikrotik/actions";
 import type { MikrotikLabel } from "@/lib/mikrotik/label-parse";
-import { phoneInstallScript } from "@/lib/mikrotik/provisioning-commands";
+import { phoneInstallScript, removableMediaNotice } from "@/lib/mikrotik/provisioning-commands";
 import LabelScanButton from "../LabelScanButton";
 
 /* Parcours d'installation au téléphone : le port 1 du MikroTik est sur la box,
@@ -18,7 +18,7 @@ import LabelScanButton from "../LabelScanButton";
  * L'installation vit dans sessionStorage : on quitte cet onglet pour celui du
  * MikroTik, et un téléphone recharge volontiers l'onglet laissé derrière. Le
  * jeton de la commande n'existe qu'ici (la base n'en garde que l'empreinte). */
-type Install = { routerId: string; command: string; at: number };
+type Install = { routerId: string; command: string; at: number; name?: string };
 
 // Ouvre le formulaire « New Script » : WebFig demande d'abord la connexion,
 // puis y revient tout seul. Un WebFig plus ancien retombe sur sa liste.
@@ -95,7 +95,7 @@ export default function PhoneSetup() {
           setError(res.error ?? "Impossible de préparer l'installation.");
           return;
         }
-        save({ routerId: res.routerId, command: res.command, at: Date.now() });
+        save({ routerId: res.routerId, command: res.command, at: Date.now(), name: res.name });
       } catch {
         setError("Pas d'Internet sur ce téléphone. Vérifiez la connexion, puis réessayez.");
       }
@@ -140,6 +140,8 @@ export default function PhoneSetup() {
                   : "Facultatif : affiche ensuite le Wi-Fi et le mot de passe du routeur."}
               </p>
             </div>
+            {/* Mot de passe lu sur l'étiquette : gardé chiffré avec le routeur. */}
+            {label?.password && <input type="hidden" name="factoryPassword" value={label.password} />}
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-ink">Nom du routeur</span>
               <input
@@ -188,7 +190,10 @@ export default function PhoneSetup() {
                 .
               </Item>
               <Item n={2}>
-                <CopyCode text={phoneInstallScript(install.command)} />
+                <p role="note" className="mb-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-sm text-warn">
+                  <strong className="font-semibold">Clé USB / carte microSD :</strong> {removableMediaNotice(label?.model)}
+                </p>
+                <CopyCode text={phoneInstallScript(install.command, install.name)} />
               </Item>
               <Item n={3}>
                 <a
@@ -250,7 +255,8 @@ export default function PhoneSetup() {
             </p>
             <p className="mt-3 text-sm leading-6 text-ink-soft">
               <B>Coupez le Wi-Fi du téléphone et passez en 4G</B> avant de continuer : la suite change
-              le Wi-Fi du MikroTik et vous déconnecterait.
+              le Wi-Fi du MikroTik et vous déconnecterait. SafeLinkHub met aussi RouterOS et le
+              firmware à jour : le routeur redémarre une ou deux fois dans les minutes qui viennent.
             </p>
             <Link
               href={`/admin/settings/router-setup?router=${install.routerId}`}

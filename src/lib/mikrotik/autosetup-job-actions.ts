@@ -74,20 +74,6 @@ export async function startRepairJob(routerId: string) {
   );
 }
 
-/**
- * Lance l'auto-setup pour un routeur DÉJÀ autorisé par la voie agent
- * (architecture A) : le paiement est vérifié et consommé en amont (autorisation
- * par numéro de série), donc pas de pré-contrôle ici. Réutilise exactement le
- * même moteur asynchrone que le SaaS.
- */
-export async function enqueueAgentAutoSetupJob(
-  orgId: string,
-  routerId: string,
-  opts: HotspotStackOptions,
-) {
-  return enqueue(orgId, routerId, opts, { precheckGate: false });
-}
-
 async function ownedRouter(
   routerId: string,
   session: NonNullable<Awaited<ReturnType<typeof getSession>>>,
@@ -150,6 +136,9 @@ async function enqueue(
     // cours au lieu d'en lancer un second sur le même routeur.
     if ((running.progress as { phase?: string } | null)?.phase === "autosetup") {
       return { success: true as const, jobId: running.id, resumed: true };
+    }
+    if ((running.progress as { phase?: string } | null)?.phase === "update") {
+      return { error: "Mise à jour RouterOS et firmware en cours (quelques minutes, le routeur redémarre) : relancez l'auto-setup ensuite." };
     }
     return { error: "Une opération est déjà en cours sur ce routeur — attendez qu'elle finisse." };
   }

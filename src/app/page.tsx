@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import LandingPreloader from "@/components/landing/LandingPreloader";
 import type { Metadata } from "next";
 import LandingPage from "@/components/landing/LandingPage";
 import { getDictionary } from "@/lib/i18n/dictionaries";
@@ -23,10 +25,12 @@ export const metadata: Metadata = {
 /* Version FRANÇAISE, servie à la racine : aucune URL existante ne bouge.
  * La composition vit dans LandingPage, partagée avec /en — ajouter une section
  * ici seulement la ferait disparaître en silence de la version anglaise. */
-export default async function Home() {
+async function LandingContent() {
   const [dict, stats] = await Promise.all([
     getDictionary("fr"),
     getPlatformStats(),
   ]);
   return <LandingPage dict={dict} locale="fr" stats={stats} />;
 }
+
+export default function Home() { return <Suspense fallback={<LandingPreloader locale="fr" />}><LandingContent /></Suspense>; }

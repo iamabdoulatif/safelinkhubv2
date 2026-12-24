@@ -9,7 +9,6 @@ import {
   Link2,
   UserPlus,
   Ticket,
-  Download,
 } from "lucide-react";
 import { type DailyPoint } from "@/lib/dashboard/queries";
 import { type MonthlySeries } from "@/lib/dashboard/monthly";
@@ -260,7 +259,7 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
             {t.cashed.generateVouchers}
           </Link>
         </div>
-        <DateRangePicker from={picker.from} to={picker.to} activePreset={picker.activePreset} />
+        <DateRangePicker from={picker.from} to={picker.to} activePreset={picker.activePreset}  labels={t.datePicker}/>
       </div>
 
       {/* Ce qui exige une action passe AVANT les chiffres : les routeurs tombés
@@ -310,29 +309,6 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
           .
         </p>
       )}
-
-      {/* Agent local : application de bureau qui prépare un MikroTik depuis le
-          réseau local (routeur neuf, sans tunnel). Raccourci vers la page de
-          téléchargement, visible dès le tableau de bord. */}
-      <Link
-        href="/admin/agent-local"
-        className="flex flex-wrap items-center gap-4 rounded-xl border border-line bg-white px-4 py-4 transition-colors hover:border-ink-soft"
-      >
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink">
-          <Download aria-hidden="true" className="h-5 w-5 text-white" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-ink">Télécharger l&apos;agent local</p>
-          <p className="mt-1 text-xs leading-5 text-ink-soft">
-            Préparez et dépannez un MikroTik depuis votre ordinateur — macOS et Windows. Idéal pour
-            un routeur neuf, sans Internet ni tunnel.
-          </p>
-        </div>
-        <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-deep">
-          Voir les téléchargements
-          <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-        </span>
-      </Link>
 
       {/* 1. KPI : quatre chiffres majeurs, puis quatre compteurs compacts.
           Les huit restent cliquables vers leur écran. */}
@@ -422,7 +398,7 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
         className="stagger grid grid-cols-1 gap-4 lg:grid-cols-3"
         style={{ "--stagger-step": "45ms" } as React.CSSProperties}
       >
-        <Card className="reveal p-5 lg:col-span-2">
+        <Card className="p-5 lg:col-span-2">
           {/* LineChart rend déjà sa légende (qui bascule sur les valeurs du
               jour au survol) : en poser une seconde ferait doublon. */}
           <h2 className="text-base font-semibold text-ink">{t.chart.title}</h2>
@@ -437,7 +413,7 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
         </Card>
 
         {quickActions.length > 0 && (
-          <Card className="reveal p-5">
+          <Card className="p-5">
             <h2 className="text-base font-semibold text-ink">{t.quick.title}</h2>
             <ul className="mt-2 divide-y divide-line-soft" role="list">
               {quickActions.map((key) => {
@@ -449,10 +425,10 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
                         <Icon aria-hidden="true" className="h-4 w-4 text-ink" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-ink group-hover:text-brand-deep">
+                        <span className="block break-words text-sm leading-snug font-semibold text-ink group-hover:text-brand-deep">
                           {t.quick[key]}
                         </span>
-                        <span className="block truncate text-xs text-ink-soft">
+                        <span className="block break-words text-xs leading-snug text-ink-soft">
                           {t.quick[`${key}Hint`]}
                         </span>
                       </span>

@@ -39,6 +39,7 @@ export const en: Dictionary = {
     closeMenu: "Close menu",
     mainNav: "Main navigation",
     mobileNav: "Mobile navigation",
+    explore: "Explore",
     home: "SafeLinkHub — home",
     switchTo: "Français",
     switchLabel: "Change language",

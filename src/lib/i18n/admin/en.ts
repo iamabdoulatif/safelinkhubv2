@@ -18,7 +18,6 @@ export const adminEn: AdminDictionary = {
       remoteAccess: "Remote access",
       roaming: "Roaming",
       mikhmon: "MikHmon Online",
-      localAgent: "Local agent",
       supervision: "Monitoring",
       packages: "Plans",
       tickets: "Tickets",
@@ -57,6 +56,7 @@ export const adminEn: AdminDictionary = {
   },
   dashboard: {
     title: "Dashboard",
+    datePicker: { "7d": "7 days", "30d": "30 days", month: "This month", from: "From", to: "to", group: "Date range" },
     offline: {
       count: (n) => `${n} router${n > 1 ? "s" : ""} offline`,
       cta: "Diagnose →",
@@ -422,6 +422,8 @@ export const adminEn: AdminDictionary = {
       exportCsv: "Export CSV",
       emptyPeriod: "No movements in this period.",
       emptyPeriodHint: "Widen the period, or record a deposit or an expense.",
+      emptyCategory: "No movements in this category.",
+      emptyCategoryHint: "Choose another category to see its movements.",
       salesSource: "Sales are payments actually collected through the captive portal, as on the Sales page.",
       pageInfo: (a, b, total) => `${a}–${b} of ${total}`,
       previous: "Previous",

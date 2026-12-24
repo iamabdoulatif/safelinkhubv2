@@ -16,6 +16,7 @@ export default function TransactionsView({
   entries,
   summary,
   picker,
+  datePickerLabels,
   category,
   page,
   csvHref,
@@ -26,6 +27,7 @@ export default function TransactionsView({
   entries: LedgerEntry[];
   summary: ReturnType<typeof summarizeLedger>;
   picker: { from: string; to: string; activePreset: string | null };
+  datePickerLabels: AdminDictionary["dashboard"]["datePicker"];
   category: LedgerCategory | null;
   page: number;
   csvHref: string;
@@ -48,7 +50,7 @@ export default function TransactionsView({
           <p className="mt-1 max-w-xl text-sm text-ink-soft">{t.description}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <DateRangePicker from={picker.from} to={picker.to} activePreset={picker.activePreset} />
+          <DateRangePicker from={picker.from} to={picker.to} activePreset={picker.activePreset}  labels={datePickerLabels}/>
           {entries.length > 0 && (
             <a
               href={csvHref}
@@ -112,13 +114,11 @@ export default function TransactionsView({
 
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line px-6 py-14 text-center">
-          <p className="font-semibold text-ink">{t.emptyPeriod}</p>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-soft">{t.emptyPeriodHint}</p>
+          <p className="font-semibold text-ink">{category && entries.length > 0 ? t.emptyCategory : t.emptyPeriod}</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-soft">{category && entries.length > 0 ? t.emptyCategoryHint : t.emptyPeriodHint}</p>
         </div>
       ) : (
-        <section className="overflow-hidden rounded-2xl border border-line bg-paper">
-          {/* Cartes sous md : sur un téléphone, la table cachait le montant. */}
-          <ul role="list" className="divide-y divide-line-soft md:hidden">
+        <section aria-label={t.title} tabIndex={0} className="overflow-x-auto rounded-2xl border border-line bg-paper"> {/* Cartes sous md : sur un téléphone, la table cachait le montant. */} <ul role="list" className="divide-y divide-line-soft md:hidden">
             {slice.map((e) => (
               <li key={`m-${e.category}-${e.id}`} className="p-4">
                 <div className="flex items-baseline justify-between gap-3">
@@ -156,7 +156,7 @@ export default function TransactionsView({
                     </span>
                   </td>
                   <td className="px-5 py-3 text-ink">{e.label}</td>
-                  <td className="max-w-52 truncate px-5 py-3 text-ink-soft" title={e.note ?? undefined}>{e.note ?? "—"}</td>
+                  <td className="max-w-52 break-words px-5 py-3 text-ink-soft" title={e.note ?? undefined}>{e.note ?? "—"}</td>
                   <td className={`whitespace-nowrap px-5 py-3 text-right font-medium tabular-nums ${e.amountCents < 0 ? "text-err" : "text-ink"}`}>
                     {signed(e.amountCents)}
                   </td>

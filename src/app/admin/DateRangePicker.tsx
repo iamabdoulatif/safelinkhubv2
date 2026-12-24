@@ -2,6 +2,7 @@
 
 import { useRouter, usePathname } from "next/navigation";
 import { useTransition } from "react";
+import type { AdminDictionary } from "@/lib/i18n/admin/fr";
 
 function toParam(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
@@ -19,10 +20,12 @@ export default function DateRangePicker({
   from,
   to,
   activePreset,
+  labels,
 }: {
   from: string;
   to: string;
   activePreset: string | null;
+  labels: AdminDictionary["dashboard"]["datePicker"];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -52,7 +55,7 @@ export default function DateRangePicker({
     <div
       className={`flex flex-wrap items-center gap-x-3 gap-y-2 transition-opacity ${pending ? "opacity-60" : ""}`}
       role="group"
-      aria-label="Période du tableau de bord"
+      aria-label={labels.group}
     >
       {/* Même contrôle segmenté que les filtres du parc de routeurs. */}
       <div className="inline-flex gap-1 rounded-full bg-line-soft p-1">
@@ -68,12 +71,12 @@ export default function DateRangePicker({
                 : "border-transparent font-medium text-ink-soft hover:text-ink"
             }`}
           >
-            {p.label}
+            {labels[p.key]}
           </button>
         ))}
       </div>
       <label className="flex items-center gap-2 text-[13px] font-medium text-ink-soft">
-        Du
+        {labels.from}
         <input
           type="date"
           name="from"
@@ -84,7 +87,7 @@ export default function DateRangePicker({
         />
       </label>
       <label className="flex items-center gap-2 text-[13px] font-medium text-ink-soft">
-        au
+        {labels.to}
         <input
           type="date"
           name="to"

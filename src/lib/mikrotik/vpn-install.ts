@@ -47,6 +47,8 @@ export async function createVpnInstall(opts: {
   name: string;
   location?: VpnInstallLocation;
   guarded?: boolean;
+  /** Mot de passe admin imprimé sur l'étiquette (saisi ou scanné), gardé chiffré. */
+  factoryPassword?: string;
 }): Promise<{ routerId: string; command: string }> {
   const db = getDb();
   // Le pair VPN est alloué quand le routeur télécharge le script (route
@@ -67,6 +69,7 @@ export async function createVpnInstall(opts: {
       installTokenHash: hashToken(installToken),
       installTokenExpiresAt: new Date(Date.now() + INSTALL_TOKEN_TTL_MS),
       relayShard: shardForIndex(Number(n ?? 0)),
+      factoryPasswordEncrypted: opts.factoryPassword ? encryptSecret(opts.factoryPassword) : null,
       ...(opts.location ?? {}),
     })
     .returning({ id: routers.id });

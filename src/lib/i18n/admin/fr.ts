@@ -23,7 +23,6 @@ export const adminFr = {
       remoteAccess: "Accès distant",
       roaming: "Roaming",
       mikhmon: "MikHmon Online",
-      localAgent: "Agent local",
       supervision: "Supervision",
       packages: "Forfaits",
       tickets: "Tickets",
@@ -63,6 +62,7 @@ export const adminFr = {
   },
   dashboard: {
     title: "Tableau de bord",
+    datePicker: { "7d": "7 jours", "30d": "30 jours", month: "Ce mois", from: "Du", to: "au", group: "Période" },
     offline: {
       count: (n: number) => `${n} routeur${n > 1 ? "s" : ""} hors ligne`,
       cta: "Diagnostiquer →",
@@ -439,6 +439,8 @@ export const adminFr = {
       exportCsv: "Exporter en CSV",
       emptyPeriod: "Aucun mouvement sur cette période.",
       emptyPeriodHint: "Élargissez la période, ou enregistrez un dépôt ou une dépense.",
+      emptyCategory: "Aucun mouvement dans cette catégorie.",
+      emptyCategoryHint: "Choisissez une autre catégorie pour voir ses mouvements.",
       salesSource: "Les ventes sont les paiements réellement encaissés au portail captif, comme sur la page Ventes.",
       pageInfo: (a: number, b: number, total: number) => `${a}–${b} sur ${total}`,
       previous: "Précédents",

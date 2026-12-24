@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 
 /**
  * Courbe temporelle réutilisable — le seul graphique de séries dans le SaaS.
@@ -61,7 +61,6 @@ export default function LineChart({
   ariaLabel: string;
   emptyLabel?: string;
 }) {
-  const gradientId = useId();
   const [hover, setHover] = useState<number | null>(null);
 
   const points = labels.length;
@@ -99,12 +98,6 @@ export default function LineChart({
           setHover(Math.min(points - 1, Math.max(0, index)));
         }}
       >
-        <defs>
-          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={series[0].color} stopOpacity="0.18" />
-            <stop offset="100%" stopColor={series[0].color} stopOpacity="0" />
-          </linearGradient>
-        </defs>
 
         {/* Grille RÉCESSIVE : elle situe, elle ne se regarde pas. */}
         {[0, 0.5, 1].map((ratio) => (
@@ -128,7 +121,7 @@ export default function LineChart({
           d={`M ${x(0)} ${PAD_T + plotH} ${series[0].values
             .map((v, i) => `L ${x(i)} ${y(v)}`)
             .join(" ")} L ${x(points - 1)} ${PAD_T + plotH} Z`}
-          fill={`url(#${gradientId})`}
+          fill={series[0].color} fillOpacity={0.10}
         />
 
         {series.map((s, seriesIndex) => (
