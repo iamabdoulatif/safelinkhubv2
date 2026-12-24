@@ -65,3 +65,11 @@ export function ilYa(date: Date | null, maintenant = Date.now()): string {
   const min = Math.max(0, Math.round((maintenant - date.getTime()) / 60_000));
   return min < 60 ? `${min} min` : min < 48 * 60 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} jours`;
 }
+
+/**
+ * Tunnel WireGuard sans signe de vie depuis dix minutes (`null` : jamais). Vivant,
+ * il se manifeste toutes les deux à trois minutes. `undefined` : relais illisible,
+ * on ne conclut rien.
+ */
+export const tunnelMuet = (dernier: number | null | undefined, maintenant = Date.now()) =>
+  dernier !== undefined && (dernier === null || maintenant - dernier > 10 * 60_000);

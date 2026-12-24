@@ -14,11 +14,12 @@ import { ACCES, isAcces } from "@/lib/mikrotik/router-access";
 import { isRouterFix, ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 import { masquerObjet, observerRouteur, SUJETS, type Sujet } from "@/lib/mikrotik/router-observe";
 import { dernierContact } from "@/lib/mikrotik/dernier-contact";
+import { getWireGuardPeerLatestHandshake } from "@/lib/mikrotik/relay";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import { resolveRange } from "@/lib/dashboard/range";
 import { getZoneRevenue, readMikhmonSales } from "@/lib/sales/zone-revenue";
 import type { ToolExecutor, ToolOutput } from "./saas-agent";
-import { filtrerRouteurs, ilYa, keywords, readHours, readText, trouverRouteur } from "./saas-agent-args";
+import { filtrerRouteurs, ilYa, keywords, tunnelMuet, readHours, readText, trouverRouteur } from "./saas-agent-args";
 
 /**
  * Les fonctions de l'agent. Lecture seule, sauf signaler_probleme qui crée une
@@ -55,10 +56,30 @@ export function agentTools(session: SessionPayload): ToolExecutor {
     const { routeur, erreur } = await routeurNomme(args.nom);
     return routeur ? action(routeur, args) : { resultat: erreur };
   };
+  /**
+   * Avant de lire en direct : le tunnel d'un routeur éteint le dit en une
+   * seconde, là où les essais de connexion feraient attendre une minute et demie.
+   */
+  const enDirect = (action: Parameters<typeof surRouteur>[0]) => surRouteur(async (routeur, args) => {
+    if (routeur.status === "offline" && routeur.connectionMethod === "vpn" && routeur.wgPeerPublicKey) {
+      const vu = await getWireGuardPeerLatestHandshake(routeur.wgPeerPublicKey).catch(() => undefined);
+      if (tunnelMuet(vu)) {
+        return {
+          resultat: {
+            routeur: routeur.name,
+            erreur: "Injoignable : éteint, sans internet, ou liaison coupée. Rien à lire à distance.",
+            hors_ligne_depuis: ilYa(dernierContact(routeur)),
+            suite: "Dis depuis quand, puis demande UNE seule chose : est-il allumé ? N'appelle pas d'autre fonction sur ce routeur.",
+          },
+        };
+      }
+    }
+    return action(routeur, args);
+  });
   const refus = { resultat: { erreur: "Le rôle de cet utilisateur ne donne pas accès aux routeurs ; un administrateur du compte doit s'en charger." } };
 
   const surLeRouteur: Record<string, (args: Record<string, unknown>) => Promise<ToolOutput>> = {
-    diagnostic_routeur: surRouteur(async (routeur) => {
+    diagnostic_routeur: enDirect(async (routeur) => {
       const { audit, error } = await runRouterAudit(routeur.id);
       if (!audit) return { resultat: { routeur: routeur.name, erreur: masquerObjet(error) } };
       const { findings, counts, ...etat } = audit;
@@ -71,7 +92,7 @@ export function agentTools(session: SessionPayload): ToolExecutor {
       };
     }),
 
-    observer_routeur: surRouteur(async (routeur, args) => {
+    observer_routeur: enDirect(async (routeur, args) => {
       const voulus = (Array.isArray(args.sujets) ? args.sujets : [args.sujets]).filter((s): s is Sujet => typeof s === "string" && Object.hasOwn(SUJETS, s));
       const client = await connectToRouter(routeur, 15_000, 1).catch(() => null);
       if (!client) return { resultat: { routeur: routeur.name, erreur: "Routeur injoignable en direct : hors tension, sans internet, ou liaison coupée." } };
@@ -82,7 +103,7 @@ export function agentTools(session: SessionPayload): ToolExecutor {
       }
     }),
 
-    diagnostic_ticket: surRouteur(async (routeur, args) => {
+    diagnostic_ticket: enDirect(async (routeur, args) => {
       const code = readText(args.code, 40);
       const vu = await diagnoseTicketConnectivity(routeur.id, code);
       if ("error" in vu) return { resultat: { routeur: routeur.name, erreur: masquerObjet(vu.error) } };

@@ -120,7 +120,7 @@ const PAGES = `/admin — tableau de bord
 /admin/transactions — transactions ; /admin/float — solde flottant ; /admin/expenses — dépenses
 /admin/users — clients Wi-Fi ; /admin/sites — sites ; /admin/members — équipe et rôles
 /admin/router-transfers — transfert d'un routeur ; /admin/verification — vérification du compte
-/admin/settings/general — réglages ; /admin/billing — facturation et portefeuille
+/admin/settings/general — réglages ; /admin/settings/notifications — alertes par e-mail, SMS, WhatsApp ; /admin/billing — facturation et portefeuille
 /admin/support — demandes au support`;
 
 const REGLES = [
@@ -137,6 +137,7 @@ const REGLES = [
   "Pour une action dans la plateforme, donne la page exacte de la liste ci-dessous (chemin en clair, par ex. /admin/router). N'en cite aucune autre.",
   "Si la difficulté n'est pas résolue ou ressemble à un bug, propose de la transmettre ; n'appelle signaler_probleme qu'après un oui explicite, avec un résumé complet (constats compris). Suivi dans /admin/support.",
   "N'invente jamais un tarif, un délai, une fonctionnalité ou une compatibilité. Ne promets ni remboursement, ni remise, ni arrangement.",
+  "Tu n'existes que pendant la conversation : ne promets jamais de surveiller, de prévenir ou de revenir plus tard. Dis plutôt quoi regarder, ou propose de vérifier maintenant. La plateforme, elle, envoie déjà un e-mail quand un routeur tombe hors ligne ; SMS et WhatsApp s'ajoutent dans Paramètres → Notifications.",
 ].map((r, i) => `${i + 1}. ${r}`).join("\n");
 
 export function buildAgentInstructions(
