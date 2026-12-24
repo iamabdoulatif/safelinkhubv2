@@ -48,36 +48,36 @@ export const UI = {
 
 export type AssistantUiLocale = keyof typeof UI;
 
-/** L'agent de l'espace client : mêmes clés, autre rôle (il lit le compte et transmet les bugs). */
+/** L'agent de l'espace client : mêmes clés, autre rôle (il observe, dépanne, remet les accès). */
 export const AGENT_UI = {
   fr: {
     ...UI.fr,
     title: "Agent SafeLinkHub",
-    subtitle: "Vos routeurs, vos ventes, vos difficultés.",
+    subtitle: "Dépannage, accès, ventes.",
     intro:
-      "Bonjour ! Je regarde l'état de vos routeurs et de vos ventes, je vous guide dans la plateforme et je transmets les bugs à l'équipe. Je ne modifie rien.",
+      "Bonjour ! Écrivez, parlez ou envoyez une photo. J'observe vos routeurs en direct, je cherche la cause et je prépare le correctif. Rien ne change sans votre accord.",
     suggestions: [
-      "Mes routeurs sont-ils en ligne ?",
+      "Quels routeurs ont un problème ?",
+      "Le portail Wi-Fi ne s'affiche plus",
+      "Donne-moi l'accès MikHmon d'un routeur",
       "Un client a payé sans recevoir son code",
-      "Comment ajouter un MikroTik ?",
-      "Signaler un bug",
     ],
-    disclaimer: "Ne donnez jamais de mot de passe ici.",
+    disclaimer: "Ni mot de passe ni code dans vos messages.",
     human: "Voir mes demandes",
   },
   en: {
     ...UI.en,
     title: "SafeLinkHub agent",
-    subtitle: "Your routers, your sales, your issues.",
+    subtitle: "Troubleshooting, access, sales.",
     intro:
-      "Hi! I check your routers and sales, guide you through the platform and pass bugs on to the team. I never change anything.",
+      "Hi! Type, talk or send a photo. I watch your routers live, find the cause and prepare the fix. Nothing changes without your approval.",
     suggestions: [
-      "Are my routers online?",
+      "Which routers have a problem?",
+      "The Wi-Fi portal no longer shows",
+      "Give me the MikHmon access of a router",
       "A customer paid but got no code",
-      "How do I add a MikroTik?",
-      "Report a bug",
     ],
-    disclaimer: "Never share a password here.",
+    disclaimer: "No passwords or codes in your messages.",
     human: "See my requests",
   },
 } as const;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MAX_CHARS, MAX_MESSAGES, parseChatRequest } from "./chat-request";
+import { MAX_CHARS, MAX_MESSAGES, parseChatRequest, parseChatImage } from "./chat-request";
 
 const question = (content: string) => ({ role: "user", content });
 
@@ -45,5 +45,18 @@ describe("porte de l'assistant", () => {
       const verdict = parseChatRequest({ messages: [question("Bonjour")], locale });
       assert.equal(verdict.ok && verdict.locale, "fr");
     }
+  });
+
+  it("une photo : la dernière envoyée, et seulement une vraie image", () => {
+    const photo = "data:image/jpeg;base64,/9j/4AAQ";
+    const avec = (image: unknown, role = "user") => ({ role, content: "Regarde", image });
+    assert.equal(parseChatImage({ messages: [question("a")] }), null);
+    assert.deepEqual(parseChatImage({ messages: [avec(photo), question("b"), avec(`${photo}A=`)] }), { index: 2, url: `${photo}A=` });
+    assert.deepEqual(parseChatImage({ messages: [avec(photo), question("b")] }), { index: 0, url: photo });
+    // Une URL ferait aller chercher à Mistral ce que l'appelant veut ; un SVG porte du script.
+    for (const faux of ["https://exemple.ci/a.jpg", "data:image/svg+xml;base64,AAAA", `data:image/png;base64,${"A".repeat(2_000_000)}`, 4]) {
+      assert.equal(parseChatImage({ messages: [avec(faux)] }), false);
+    }
+    assert.equal(parseChatImage({ messages: [avec(photo, "assistant")] }), false);
   });
 });

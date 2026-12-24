@@ -1,44 +1,143 @@
 import "server-only";
-import { and, desc, eq, gte, ilike, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { packages, portalOrders, routers, supportTickets } from "@/lib/db/schema";
+import { packages, portalOrders, routerPortForwards, routers, supportTickets } from "@/lib/db/schema";
 import { isSuperAdmin, type SessionPayload } from "@/lib/auth/session";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { listSupportTickets } from "@/lib/support/actions";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { searchSite, type SearchHit } from "@/lib/search/queries";
-import type { ToolExecutor } from "./saas-agent";
-import { keywords, readHours, readText } from "./saas-agent-args";
+import { can } from "@/lib/auth/roles";
+import { runRouterAudit } from "@/lib/mikrotik/actions";
+import { diagnoseTicketConnectivity } from "@/lib/mikrotik/serial-transfer-actions";
+import { ACCES, isAcces } from "@/lib/mikrotik/router-access";
+import { isRouterFix, ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
+import { masquerObjet, observerRouteur, SUJETS, type Sujet } from "@/lib/mikrotik/router-observe";
+import { connectToRouter } from "@/lib/mikrotik/router-sync";
+import type { ToolExecutor, ToolOutput } from "./saas-agent";
+import { filtrerRouteurs, keywords, readHours, readText, trouverRouteur } from "./saas-agent-args";
 
 /**
  * Les fonctions de l'agent. Lecture seule, sauf signaler_probleme qui crée une
  * demande au support. Toutes partent de la SESSION, jamais d'un identifiant
  * venu du modèle : même détourné, il ne sort pas du compte de l'utilisateur.
  *
- * Ce qui est renvoyé part chez Mistral : ni mot de passe, ni adresse IP, ni
- * numéro de client.
+ * `resultat` part chez Mistral : ni mot de passe, ni adresse publique, ni
+ * numéro ou code de client. Un accès ou un correctif passe par une `carte`,
+ * que seul le navigateur reçoit.
  */
 export function agentTools(session: SessionPayload): ToolExecutor {
   const db = getDb();
   const mine = async () => and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session));
 
+  /** Le routeur nommé, dans le compte ; pour l'équipe SafeLinkHub, dans tout le parc. */
+  async function routeurNomme(valeur: unknown) {
+    const nom = readText(valeur, 60);
+    const duCompte = await db.select().from(routers).where(await mine()).orderBy(routers.name);
+    const trouve = trouverRouteur(duCompte, nom);
+    if (trouve) return { routeur: trouve };
+    const candidats = isSuperAdmin(session.role) && nom ? await db.select().from(routers).orderBy(routers.name) : duCompte;
+    const ailleurs = candidats === duCompte ? null : trouverRouteur(candidats, nom);
+    if (ailleurs) return { routeur: ailleurs };
+    return {
+      erreur: {
+        erreur: nom ? `Pas un seul routeur nommé « ${nom} ».` : "Quel routeur ?",
+        noms: candidats.slice(0, 100).map((r) => r.name),
+        conseil: "Si un de ces noms correspond (à l'oral, l'orthographe varie), rappelle la fonction avec ce nom exact ; sinon demande lequel.",
+      },
+    };
+  }
+  type Routeur = typeof routers.$inferSelect;
+  const surRouteur = (action: (routeur: Routeur, args: Record<string, unknown>) => Promise<ToolOutput>) => async (args: Record<string, unknown>) => {
+    const { routeur, erreur } = await routeurNomme(args.nom);
+    return routeur ? action(routeur, args) : { resultat: erreur };
+  };
+  const refus = { resultat: { erreur: "Le rôle de cet utilisateur ne donne pas accès aux routeurs ; un administrateur du compte doit s'en charger." } };
+
+  const surLeRouteur: Record<string, (args: Record<string, unknown>) => Promise<ToolOutput>> = {
+    diagnostic_routeur: surRouteur(async (routeur) => {
+      const { audit, error } = await runRouterAudit(routeur.id);
+      if (!audit) return { resultat: { routeur: routeur.name, erreur: masquerObjet(error) } };
+      const { findings, counts, ...etat } = audit;
+      return {
+        resultat: masquerObjet({
+          routeur: routeur.name, ...etat, bilan: counts,
+          defauts: findings.filter((f) => f.severity !== "ok").map((f) => ({ gravite: f.severity, domaine: f.area, titre: f.title, detail: f.detail, correctif: f.fix })),
+          controles_reussis: findings.filter((f) => f.severity === "ok").map((f) => f.title),
+        }),
+      };
+    }),
+
+    observer_routeur: surRouteur(async (routeur, args) => {
+      const voulus = (Array.isArray(args.sujets) ? args.sujets : [args.sujets]).filter((s): s is Sujet => typeof s === "string" && Object.hasOwn(SUJETS, s));
+      const client = await connectToRouter(routeur, 15_000, 1).catch(() => null);
+      if (!client) return { resultat: { routeur: routeur.name, erreur: "Routeur injoignable en direct : hors tension, sans internet, ou liaison coupée." } };
+      try {
+        return { resultat: { routeur: routeur.name, ...(await observerRouteur(client, voulus.length ? voulus.slice(0, 4) : ["systeme", "journal"])) } };
+      } finally {
+        client.close();
+      }
+    }),
+
+    diagnostic_ticket: surRouteur(async (routeur, args) => {
+      const code = readText(args.code, 40);
+      const vu = await diagnoseTicketConnectivity(routeur.id, code);
+      if ("error" in vu) return { resultat: { routeur: routeur.name, erreur: masquerObjet(vu.error) } };
+      // Le code du client n'est pas renvoyé en clair, même si l'utilisateur l'a tapé.
+      const net = JSON.stringify(vu);
+      return { resultat: masquerObjet(JSON.parse(code.length > 3 ? net.replaceAll(code, `…${code.slice(-3)}`) : net)) };
+    }),
+
+    acces_routeur: surRouteur(async (routeur, args) => {
+      if (!can(session.role, "routers")) return refus;
+      if (!isAcces(args.acces)) return { resultat: { erreur: "Accès inconnu.", possibles: Object.keys(ACCES) } };
+      const acces = ACCES[args.acces];
+      const [ouvert] = await db
+        .select({ fin: routerPortForwards.expiresAt })
+        .from(routerPortForwards)
+        .where(and(eq(routerPortForwards.routerId, routeur.id), eq(routerPortForwards.service, acces.service), eq(routerPortForwards.status, "active")))
+        .limit(1);
+      return {
+        carte: { type: "acces", routerId: routeur.id, routeur: routeur.name, acces: args.acces, ouvert: Boolean(ouvert) },
+        resultat: {
+          routeur: routeur.name, acces: acces.label, carte: "affichée sous ta réponse ; l'utilisateur appuie sur « Afficher »",
+          acces_distant: ouvert ? `ouvert${ouvert.fin ? ` jusqu'au ${ouvert.fin.toLocaleDateString("fr-FR")}` : ""}` : "non ouvert : à activer dans /admin/remote-access",
+          routeur_en_ligne: routeur.status === "online",
+          mot_de_passe_connu: Boolean(args.acces === "mikhmon" ? routeur.mikhmonAdminPasswordEncrypted : (routeur.adminPasswordEncrypted ?? routeur.factoryPasswordEncrypted)),
+        },
+      };
+    }),
+
+    proposer_correctif: surRouteur(async (routeur, args) => {
+      if (!can(session.role, "routers")) return refus;
+      if (!isRouterFix(args.correctif)) return { resultat: { erreur: "Correctif inconnu.", possibles: Object.keys(ROUTER_FIXES) } };
+      const { label, effet } = ROUTER_FIXES[args.correctif];
+      return {
+        carte: { type: "correctif", routerId: routeur.id, routeur: routeur.name, correctif: args.correctif },
+        resultat: { routeur: routeur.name, bouton: label, effet, etat: "PROPOSÉ, pas appliqué : l'utilisateur doit appuyer sur le bouton sous ta réponse." },
+      };
+    }),
+  };
+
   const tools: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {
     async etat_routeurs(args) {
       const nom = readText(args.nom, 60);
-      const rows = await db
+      const lire = (perimetre?: SQL) => db
         .select({
-          nom: routers.name, modele: routers.model, etat: routers.status, synchro: routers.lastSyncAt,
+          name: routers.name, modele: routers.model, etat: routers.status, synchro: routers.lastSyncAt,
           utilisateurs: routers.activeUsers, cpu: routers.cpuLoad, memoire: routers.memoryUsage,
           mikhmon: routers.mikhmonContainerRunning, wifi: routers.wifiSsid,
         })
         .from(routers)
-        .where(and(await mine(), nom ? ilike(routers.name, `%${nom.replace(/[%_\\]/g, "\\$&")}%`) : undefined))
-        .orderBy(routers.name)
-        .limit(40);
-      if (rows.length === 0) return { routeurs: [], note: nom ? "Aucun routeur de ce nom dans ce compte." : "Aucun routeur dans ce compte." };
+        .where(perimetre)
+        .orderBy(routers.name);
+      const duCompte = await lire(await mine());
+      let rows = filtrerRouteurs(duCompte, nom);
+      if (rows.length === 0 && nom && isSuperAdmin(session.role)) rows = filtrerRouteurs(await lire(), nom);
+      if (rows.length === 0) return nom ? { note: `Aucun routeur nommé « ${nom} ».`, noms: duCompte.map((r) => r.name) } : { note: "Aucun routeur dans ce compte." };
       return {
-        routeurs: rows.map(({ synchro, etat, mikhmon, ...r }) => ({
-          ...r,
+        routeurs: rows.slice(0, 60).map(({ name, synchro, etat, mikhmon, ...r }) => ({
+          nom: name, ...r,
           etat: etat === "online" ? "en ligne" : etat === "offline" ? "hors ligne" : etat === "pending" ? "installation non terminée" : etat,
           derniere_synchro: synchro ? `il y a ${Math.round((Date.now() - synchro.getTime()) / 60_000)} min` : "jamais",
           mikhmon: mikhmon === null ? "inconnu" : mikhmon ? "démarré" : "arrêté",
@@ -103,5 +202,8 @@ export function agentTools(session: SessionPayload): ToolExecutor {
     },
   };
 
-  return async (name, args) => (Object.hasOwn(tools, name) ? tools[name](args) : { erreur: "Fonction inconnue." });
+  return async (name, args) => {
+    if (Object.hasOwn(surLeRouteur, name)) return surLeRouteur[name](args);
+    return { resultat: Object.hasOwn(tools, name) ? await tools[name](args) : { erreur: "Fonction inconnue." } };
+  };
 }

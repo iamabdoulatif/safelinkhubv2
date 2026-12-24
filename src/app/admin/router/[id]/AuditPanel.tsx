@@ -12,26 +12,9 @@ import {
   RefreshCw,
   Power,
 } from "lucide-react";
-import {
-  fixRouterApiPort,
-  runRouterAudit,
-  optimizeRouterWifi,
-  fixRouterWifiDfs,
-  optimizeRouterThroughput,
-  setRouterBandwidthCap,
-  repairMikhmonStorage,
-  repairMikhmonRemoteAccess,
-  startMikhmonContainer,
-  reconfigureMikhmonSession,
-  upgradeRouterFirmware,
-  fixRouterApiGroupPolicy,
-  fixRouterMikhmonApiAccess,
-  fixRouterTicketExpiryFormat,
-  fixRouterExpirySweep,
-  cleanupRouterServices,
-  fixRouterPortalTls,
-  fixRouterWalledGarden,
-} from "@/lib/mikrotik/actions";
+import { fixRouterApiPort, runRouterAudit } from "@/lib/mikrotik/actions";
+import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
+import { applyRouterFix } from "@/components/mikrotik/apply-router-fix";
 import { startRouterUpdateJob } from "@/lib/mikrotik/update-job-actions";
 import { followAutoSetupJob } from "@/app/admin/settings/router-setup/follow-job";
 import RouterAdminForm from "./RouterAdminForm";
@@ -46,25 +29,6 @@ const SEV: Record<
   warn: { label: "À corriger", icon: AlertTriangle, text: "text-warn", bg: "bg-warn/10", border: "border-warn" },
   info: { label: "Info", icon: Info, text: "text-ink-soft", bg: "bg-clay", border: "border-line" },
   ok: { label: "OK", icon: CheckCircle2, text: "text-ok", bg: "bg-ok/10", border: "border-ok" },
-};
-
-const FIX_LABEL: Record<NonNullable<AuditFinding["fix"]>, string> = {
-  wifi: "Optimiser le WiFi",
-  "wifi-dfs": "Corriger le canal WiFi (DFS)",
-  throughput: "Optimiser le débit",
-  cap: "Plafonner à 450 Mbps",
-  mikhmon: "Déplacer sur la flash",
-  "mikhmon-session": "Reconfigurer la session",
-  "mikhmon-access": "Rediriger l'accès distant",
-  "mikhmon-start": "Démarrer MikHmon",
-  "rb-firmware": "Mettre à niveau le firmware",
-  "api-policy": "Corriger les droits MikHmon",
-  "mikhmon-api-access": "Autoriser MikHmon sur l\u2019API",
-  "ticket-expiry": "Réparer les dates d\u2019expiration",
-  "expiry-sweep": "Remettre le balayage en service",
-  "services-cleanup": "Éteindre les services superflus",
-  "portal-tls": "Remettre le portail en HTTP",
-  "walled-garden": "Réinstaller le walled-garden",
 };
 
 function scoreTone(score: number) {
@@ -153,48 +117,18 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
   }
 
   function applyFix(finding: AuditFinding, admin?: { username: string; password: string }) {
-    if (!finding.fix) return;
+    const kind = finding.fix;
+    if (!kind) return;
     setFixingId(finding.id);
     startFix(async () => {
       setFixMsg(null);
-      const res =
-        finding.fix === "wifi"
-          ? await optimizeRouterWifi(routerId)
-          : finding.fix === "wifi-dfs"
-          ? await fixRouterWifiDfs(routerId)
-          : finding.fix === "throughput"
-            ? await optimizeRouterThroughput(routerId)
-            : finding.fix === "mikhmon"
-              ? await repairMikhmonStorage(routerId)
-              : finding.fix === "mikhmon-session"
-                ? await reconfigureMikhmonSession(routerId)
-                : finding.fix === "mikhmon-access"
-                ? await repairMikhmonRemoteAccess(routerId)
-                : finding.fix === "mikhmon-start"
-                ? await startMikhmonContainer(routerId)
-                : finding.fix === "rb-firmware"
-                  ? await upgradeRouterFirmware(routerId)
-                  : finding.fix === "api-policy"
-                    ? await fixRouterApiGroupPolicy(routerId, admin)
-                    : finding.fix === "mikhmon-api-access"
-                    ? await fixRouterMikhmonApiAccess(routerId)
-                    : finding.fix === "ticket-expiry"
-                      ? await fixRouterTicketExpiryFormat(routerId)
-                      : finding.fix === "expiry-sweep"
-                        ? await fixRouterExpirySweep(routerId)
-                        : finding.fix === "services-cleanup"
-                          ? await cleanupRouterServices(routerId)
-                          : finding.fix === "portal-tls"
-                            ? await fixRouterPortalTls(routerId)
-                            : finding.fix === "walled-garden"
-                              ? await fixRouterWalledGarden(routerId)
-                              : await setRouterBandwidthCap(routerId, 450);
+      const res = await applyRouterFix(routerId, kind, admin);
       setFixingId(null);
       if (res?.error) {
         setFixMsg({ id: finding.id, ok: false, text: res.error });
         // Le routeur ne refuse pas le correctif : il refuse CE compte. On
         // demande l'autre, au lieu de laisser l'opérateur devant un mur.
-        setBesoinAdmin("needsAdmin" in res && res.needsAdmin ? finding.id : null);
+        setBesoinAdmin(res.needsAdmin ? finding.id : null);
         return;
       }
       setBesoinAdmin(null);
@@ -202,7 +136,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
         id: finding.id,
         ok: true,
         text: res?.summary ?? "Correctif appliqué.",
-        reboot: !!res && "needsReboot" in res && res.needsReboot === true,
+        reboot: res?.needsReboot === true,
       });
       // Ré-analyse auto pour refléter l'état corrigé — sauf la migration MikHmon,
       // longue et lancée en arrière-plan : l'utilisateur ré-analyse après ~2 min.
@@ -424,7 +358,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                       ) : (
                         <Wrench aria-hidden="true" className="h-4 w-4" />
                       )}
-                      {busy ? "Correction…" : (FIX_LABEL[f.fix] ?? "Corriger")}
+                      {busy ? "Correction…" : ROUTER_FIXES[f.fix].label}
                     </button>
                   )}
                 </div>

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { AGENT_TOOLS, buildAgentInstructions, parseArgs, runAgentTurn } from "./saas-agent";
-import { keywords, readHours, readText } from "./saas-agent-args";
+import { keywords, readHours, readText, trouverRouteur } from "./saas-agent-args";
+import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 
 type Sent = { messages: { role: string; content: string; tool_call_id?: string }[]; tool_choice: string };
 const realFetch = globalThis.fetch;
@@ -29,20 +30,47 @@ afterEach(() => {
 test("fonction demandée, exécutée ici, résultat renvoyé, réponse en texte", async () => {
   fakeMistral(ask("etat_routeurs", '{"nom":"PBT"}'), { content: [{ type: "text", text: "PBT est " }, { type: "text", text: "en ligne." }] });
   const seen: unknown[] = [];
-  const reply = await runAgentTurn(buildAgentInstructions([{ q: "Q ?", a: "R." }]), question, async (n, a) => (seen.push([n, a]), { ok: 1 }));
+  const { reply, cartes } = await runAgentTurn(buildAgentInstructions([{ q: "Q ?", a: "R." }]), question, async (n, a) => (seen.push([n, a]), { resultat: { ok: 1 } }));
   assert.deepEqual(seen, [["etat_routeurs", { nom: "PBT" }]]);
   assert.equal(reply, "PBT est en ligne.");
+  assert.deepEqual(cartes, []);
   assert.deepEqual(sent[1].messages.map((m) => m.role), ["system", "user", "assistant", "tool"]);
   assert.deepEqual(sent[1].messages[3], { role: "tool", name: "etat_routeurs", tool_call_id: "t1", content: '{"ok":1}' });
 });
 
 test("une fonction qui échoue ne casse pas la conversation, et la boucle est bornée", async () => {
   fakeMistral(...Array.from({ length: 9 }, () => ask("etat_routeurs", "pas du json")));
-  const reply = await runAgentTurn("x", question, async () => { throw new Error("base injoignable"); });
-  assert.equal(sent.length, 5);
-  assert.equal(sent[4].tool_choice, "none");
+  const { reply } = await runAgentTurn("x", question, async () => { throw new Error("base injoignable"); });
+  assert.equal(sent.length, 7);
+  assert.equal(sent[6].tool_choice, "none");
   assert.match(reply, /\/admin\/support/);
   assert.doesNotMatch(JSON.stringify(sent), /base injoignable/);
+});
+
+test("une carte va à l'écran, une seule fois, et jamais au modèle", async () => {
+  const carte = { type: "acces" as const, routerId: "r1", routeur: "HSPT-DEMO", acces: "winbox" as const, ouvert: true };
+  fakeMistral(ask("acces_routeur", "{}"), ask("acces_routeur", "{}"), { content: "Appuyez sur Afficher." });
+  const etapes: string[] = [];
+  const { cartes } = await runAgentTurn("x", question, async () => ({ resultat: { ok: 1 }, carte }), (nom) => etapes.push(nom));
+  assert.deepEqual(cartes, [carte]);
+  assert.deepEqual(etapes, ["acces_routeur", "acces_routeur"]);
+  assert.doesNotMatch(JSON.stringify(sent), /r1/);
+});
+
+test("chaque correctif cité par la base de dépannage existe", () => {
+  const base = buildAgentInstructions([]).split("## Base de dépannage")[1];
+  const cites = [...base.matchAll(/\[([a-z-]+)\]/g)].map((m) => m[1]);
+  assert.ok(cites.length > 15);
+  for (const nom of cites) assert.ok(Object.hasOwn(ROUTER_FIXES, nom), nom);
+});
+
+test("un routeur nommé à l'oral est retrouvé, un nom ambigu ne l'est pas", () => {
+  const parc = [{ name: "HSPT-ADJA" }, { name: "HSPT-ADJA-2" }, { name: "MOSQUÉE WIFI" }];
+  assert.equal(trouverRouteur(parc, "hspt adja")?.name, "HSPT-ADJA");
+  assert.equal(trouverRouteur(parc, "mosquee")?.name, "MOSQUÉE WIFI");
+  assert.equal(trouverRouteur(parc, "hspt"), null);
+  assert.equal(trouverRouteur(parc, ""), null);
+  assert.equal(trouverRouteur(parc.slice(0, 1), "")?.name, "HSPT-ADJA");
 });
 
 test("les arguments du modèle ne sont jamais supposés bien formés", () => {
