@@ -33,18 +33,21 @@ export const REQUIRED_API_GROUP_POLICIES = [
   "ftp",
 ] as const;
 
+/** Permissions ACTIVES d'un champ `policy=` (« ; » en console, « , » par l'API ; « !x » = refusée). */
+export function activePolicies(policyField: string | undefined | null): string[] {
+  return (policyField ?? "")
+    .split(/[,;]/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0 && !p.startsWith("!"));
+}
+
 /**
  * Policies MANQUANTES dans un champ `policy=` RouterOS (ex.
  * "ssh,ftp,read,write,test,sensitive,api,!policy,…"). Ne compte que les
  * permissions ACTIVES (on ignore celles préfixées de `!`).
  */
 export function missingApiGroupPolicies(policyField: string | undefined | null): string[] {
-  const present = new Set(
-    (policyField ?? "")
-      .split(",")
-      .map((p) => p.trim())
-      .filter((p) => p.length > 0 && !p.startsWith("!")),
-  );
+  const present = new Set(activePolicies(policyField));
   return REQUIRED_API_GROUP_POLICIES.filter((p) => !present.has(p));
 }
 
@@ -98,7 +101,8 @@ export async function ensureApiGroupPolicy(
       [
         "/user/group/set",
         `=numbers=${group[".id"]}`,
-        `=policy=${REQUIRED_API_GROUP_POLICIES.join(",")}`,
+        // Union : un droit déjà donné (« reboot » des mises à jour) est gardé.
+        `=policy=${[...activePolicies(group.policy), ...missing].join(",")}`,
       ],
       timeoutMs,
     );

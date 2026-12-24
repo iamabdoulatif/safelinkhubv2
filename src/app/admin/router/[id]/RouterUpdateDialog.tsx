@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2, RefreshCw, X } from "lucide-react";
+import CopyValue from "@/app/admin/settings/general/CopyValue";
+import { fixRouterApiGroupPolicy } from "@/lib/mikrotik/actions";
 import { getRouterUpdateState, startRouterUpdateJob } from "@/lib/mikrotik/update-job-actions";
 import { followAutoSetupJob, JOB_LOST_MESSAGE, JOB_STALE_MESSAGE } from "@/app/admin/settings/router-setup/follow-job";
 import { useDismiss } from "@/components/ui/useDismiss";
+import RouterAdminForm from "./RouterAdminForm";
 
 type State = Extract<Awaited<ReturnType<typeof getRouterUpdateState>>, { success: true }>;
 type Result = { error?: string; version?: string; changes?: string[] };
@@ -32,27 +35,47 @@ export default function RouterUpdateDialog({
   const [phase, setPhase] = useState<"loading" | "form" | "running" | "done" | "error">("loading");
   const [step, setStep] = useState("check");
   const [message, setMessage] = useState<string | null>(null);
+  const [granting, setGranting] = useState(false);
+  const [grantError, setGrantError] = useState<string | null>(null);
+
+  const load = useCallback(
+    () =>
+      getRouterUpdateState(routerId).then((res) => {
+        if (cancelled.current) return;
+        if (!res || "error" in res) {
+          setPhase("error");
+          setMessage(res?.error ?? "Lecture du routeur impossible.");
+          return;
+        }
+        setState(res);
+        setRouteros(!!res.latest && !res.version.startsWith(res.latest));
+        setSelected(new Set(res.packages.filter((p) => p.installed).map((p) => p.name)));
+        setPhase("form");
+      }),
+    [routerId],
+  );
 
   useEffect(() => {
+    cancelled.current = false;
     closeButton.current?.focus();
-    getRouterUpdateState(routerId).then((res) => {
-      if (cancelled.current) return;
-      if (!res || "error" in res) {
-        setPhase("error");
-        setMessage(res?.error ?? "Lecture du routeur impossible.");
-        return;
-      }
-      setState(res);
-      setRouteros(!!res.latest && !res.version.startsWith(res.latest));
-      setSelected(new Set(res.packages.filter((p) => p.installed).map((p) => p.name)));
-      setPhase("form");
-    });
+    load();
     return () => {
       cancelled.current = true;
     };
-  }, [routerId]);
+  }, [load]);
 
-  const busy = phase === "running" || phase === "loading";
+  /** Rend ses droits au compte de service (avec le compte admin, ou après la commande passée sur place), puis relit. */
+  async function grant(admin?: { username: string; password: string }) {
+    setGranting(true);
+    setGrantError(null);
+    const res = admin ? await fixRouterApiGroupPolicy(routerId, admin) : null;
+    if (cancelled.current) return;
+    if (res?.error) setGrantError(res.error);
+    else await load();
+    if (!cancelled.current) setGranting(false);
+  }
+
+  const busy = phase === "running" || phase === "loading" || granting;
   const installed = state?.packages.filter((p) => p.installed).map((p) => p.name) ?? [];
   const packagesChanged = installed.length !== selected.size || installed.some((name) => !selected.has(name));
 
@@ -134,7 +157,38 @@ export default function RouterUpdateDialog({
             </p>
           )}
 
-          {state && (
+          {state?.needsAdmin && (
+            <>
+              <p className="text-sm leading-6 text-ink">
+                <strong className="font-semibold">Une autorisation à donner, une seule fois.</strong> SafeLinkHub n&apos;a
+                pas le droit de mettre ce routeur à jour. Entrez son compte administrateur, celui de WinBox :
+                la mise à jour s&apos;ouvre ensuite ici même.
+              </p>
+              <RouterAdminForm busy={granting} submitLabel="Autoriser" onSubmit={grant} />
+              {grantError && (
+                <p role="alert" className="rounded-lg bg-err-soft px-3 py-2 text-sm text-err">
+                  {grantError}
+                </p>
+              )}
+              <details className="text-sm text-ink-soft">
+                <summary className="cursor-pointer font-medium text-ink">Ou passer la commande dans WinBox</summary>
+                <p className="mb-2 mt-2 leading-6">
+                  Connecté en administrateur, ouvrez New Terminal, collez cette ligne, puis revérifiez.
+                </p>
+                {state.adminCommand && <CopyValue value={state.adminCommand} />}
+                <button
+                  type="button"
+                  onClick={() => grant()}
+                  disabled={busy}
+                  className="btn btn-sm btn-secondary mt-3"
+                >
+                  Revérifier
+                </button>
+              </details>
+            </>
+          )}
+
+          {state && !state.needsAdmin && (
             <>
               <p className="text-sm leading-6 text-ink-soft">
                 Le routeur télécharge par son WAN puis redémarre seul, une ou deux fois : le Wi-Fi est
@@ -152,8 +206,10 @@ export default function RouterUpdateDialog({
                   <strong className="font-semibold">RouterOS {state.version}</strong>
                   {state.latest && !state.version.startsWith(state.latest) ? (
                     <> → {state.latest} disponible{state.channel ? ` (canal ${state.channel})` : ""}</>
-                  ) : (
+                  ) : state.latest ? (
                     <> : à jour</>
+                  ) : (
+                    <> : dernière version inconnue</>
                   )}
                   {state.note && <span className="mt-1 block text-xs text-warn">{state.note}</span>}
                 </span>
@@ -224,7 +280,7 @@ export default function RouterUpdateDialog({
             >
               {phase === "done" ? "Fermer" : "Annuler"}
             </button>
-            {state && phase !== "done" && (
+            {state && !state.needsAdmin && phase !== "done" && (
               <button
                 type="button"
                 onClick={submit}

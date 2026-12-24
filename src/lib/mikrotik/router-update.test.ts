@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runRouterUpdate, type Transport } from "./router-update";
+import { readUpdateState, runRouterUpdate, type Transport } from "./router-update";
 
 function fixture(o: { confirm?: boolean; changeIdentity?: boolean; reject?: boolean; searchFails?: boolean; installed?: string; autoUpgrade?: string } = {}) {
   let now = 0;
@@ -129,4 +129,26 @@ test("firmware forcé : auto-upgrade=yes posé une fois, avant le redémarrage R
   const already = fixture({ autoUpgrade: "true" });
   await runRouterUpdate(already.t, () => {}, { routeros: true }, already.clock);
   assert.equal(already.at("/system/routerboard/settings/set"), -1);
+});
+
+test("recherche refusée faute de droits : la lecture demande le compte admin", async () => {
+  const f = fixture();
+  const refuse = (message: string): Transport => ({ ...f.t, command: async () => { throw new Error(message); } });
+  assert.equal((await readUpdateState(refuse("not enough permissions (9)"), f.clock)).needsAdmin, true);
+  assert.equal((await readUpdateState(refuse("Read timed out"), f.clock)).needsAdmin, false);
+  assert.equal((await readUpdateState(f.t, f.clock)).needsAdmin, false);
+});
+
+test("CHR/x86 : sans menu RouterBOARD, la mise à jour lit et s'applique quand même", async () => {
+  const f = fixture();
+  const chr: Transport = {
+    ...f.t,
+    read: async (path) => {
+      if (path === "/system/routerboard/print") throw new Error("no such command prefix");
+      return f.t.read(path);
+    },
+  };
+  assert.equal((await readUpdateState(chr, f.clock)).firmware, undefined);
+  const res = await runRouterUpdate(chr, () => {}, { routeros: true, packages: ["wifi-qcom", "container"] }, f.clock);
+  assert.deepEqual(res.changes, ["RouterOS 7.19 → 7.20", "installation de container"]);
 });

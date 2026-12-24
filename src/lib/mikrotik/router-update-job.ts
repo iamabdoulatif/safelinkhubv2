@@ -3,7 +3,8 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerRestoreJobs, routers } from "@/lib/db/schema";
 import { connectToRouter } from "./router-sync";
-import { runRouterUpdate, type Row, type Transport } from "./router-update";
+import { activePolicies } from "./router-audit-fixes";
+import { isRightsRefusal, runRouterUpdate, type Row, type Transport } from "./router-update";
 
 /**
  * Tâche de fond de la mise à jour RouterOS + firmware + paquets, partagée par
@@ -69,7 +70,7 @@ async function grantReboot(router: RouterRow) {
     const group = user?.group;
     if (!group || ["full", "read", "write"].includes(group)) return;
     const [row] = await client.talk(["/user/group/print", `?name=${group}`], 20000);
-    const policies = String(row?.policy ?? "").split(/[,;]/).filter((p) => p && !p.startsWith("!"));
+    const policies = activePolicies(row?.policy);
     if (!row || policies.includes("reboot")) return;
     await client.talk(["/user/group/set", `=.id=${row[".id"]}`, `=policy=${[...policies, "reboot"].join(",")}`], 20000);
   } catch {
@@ -137,7 +138,11 @@ export async function launchRouterUpdateJob(
         touch({ phase: "update", step: p.step, message: p.message }).catch(() => {});
       }, { routeros: options.routeros, packages: options.packages });
     } catch (err) {
-      result = { error: err instanceof Error ? err.message : "Erreur inattendue pendant la mise à jour." };
+      result = {
+        error: isRightsRefusal(err)
+          ? "Le routeur a refusé : son compte de service n'a pas le droit de le mettre à jour. Rouvrez « Mettre à jour RouterOS » sur sa fiche et donnez une fois son compte administrateur."
+          : err instanceof Error ? err.message : "Erreur inattendue pendant la mise à jour.",
+      };
     } finally {
       clearInterval(heartbeat);
     }
