@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { eq } from "drizzle-orm";
 import AdminSidebar from "@/components/AdminSidebar";
@@ -11,6 +12,8 @@ import { countPendingFeatureAccess } from "@/lib/billing/feature-access-service"
 import { listAuthorizations } from "@/lib/billing/auto-setup-authorization-service";
 import { listRemoteAccessAuthorizations } from "@/lib/billing/remote-access-authorization-service";
 import Reveal from "@/components/motion/Reveal";
+import SupportChat from "@/components/support/SupportChat";
+import { isMistralConfigured } from "@/lib/ai/mistral";
 import { getAdminDict } from "@/lib/i18n/admin";
 import { getLocale } from "@/lib/i18n/server";
 
@@ -35,6 +38,7 @@ export default async function AdminLayout({
     redirect("/auth/login?callback=/admin");
   }
 
+  const compact = (await cookies()).get("slh_rail")?.value === "1";
   const superadmin = isSuperAdmin(session.role);
   const role = session.role;
   const db = getDb();
@@ -77,6 +81,7 @@ export default async function AdminLayout({
         nav={nav}
         language={dict.language}
         locale={locale}
+        initialCompact={compact}
       />
       {/* La top bar mobile fixe (h-14, visible < lg) impose un pt de
           dégagement jusqu'au breakpoint lg inclus — md:p-6 seul l'écrasait
@@ -89,6 +94,8 @@ export default async function AdminLayout({
           <Reveal />
         </main>
       </div>
+      {/* L'agent : même bouton que le site public, mais relié au compte. */}
+      {isMistralConfigured() && <SupportChat agent={locale === "en" ? "en" : "fr"} />}
     </div>
   );
 }

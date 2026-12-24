@@ -7,9 +7,11 @@ import {
   ArrowUpRight,
   ChevronDown,
   Menu,
+  PanelLeftClose,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import NavRail from "./NavRail";
 import UserMenu from "./UserMenu";
 import Logo from "./landing/Logo";
 import { LangPillForm } from "@/components/LangPill";
@@ -28,9 +30,9 @@ import {
   type SectionKey,
 } from "./admin-nav";
 
-/** Lien de page. La pastille tient lieu de puce ET de marqueur d'état : pleine
- * et moutarde sur la page courante, effacée ailleurs. Aucune icône — les
- * icônes appartiennent aux groupes. */
+/** Lien de page. La page courante est un aplat lime plein ; ailleurs, la
+ * pastille ne sert que de puce. Aucune icône — les icônes appartiennent aux
+ * groupes. */
 function PageLink({
   href,
   label,
@@ -53,14 +55,14 @@ function PageLink({
       aria-current={active ? "page" : undefined}
       className={`flex items-center gap-2.5 rounded-lg py-2 pl-3 pr-2.5 text-sm transition-colors ${
         active
-          ? "bg-brand/20 font-semibold text-ink"
+          ? "bg-brand font-semibold text-ink"
           : "font-medium text-ink-soft hover:bg-clay hover:text-ink"
       }`}
     >
       <span
         aria-hidden="true"
         className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${
-          active ? "bg-brand-deep" : "bg-line"
+          active ? "bg-ink" : "bg-line"
         }`}
       />
       <span className="truncate">{label}</span>
@@ -88,6 +90,7 @@ export default function AdminSidebar({
   nav,
   language,
   locale,
+  initialCompact = false,
 }: {
   orgName: string;
   userName: string;
@@ -102,9 +105,19 @@ export default function AdminSidebar({
   nav: NavDict;
   language: AdminDictionary["language"];
   locale: Locale;
+  /** Barre repliée en rail (≥ lg), relue du cookie par le layout : la page
+   *  arrive dans la bonne largeur, sans saut. */
+  initialCompact?: boolean;
 }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [compact, setCompact] = useState(initialCompact);
+  function replier(next: boolean) {
+    setCompact(next);
+    document.cookie = `slh_rail=${next ? 1 : 0}; path=/admin; max-age=31536000; samesite=lax`;
+    // Le bouton pressé disparaît avec son menu : le focus passe à son inverse.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-rail-toggle]")?.focus());
+  }
   const asideRef = useRef<HTMLElement>(null);
 
   const isActive = (href: string) => isNavActive(href, pathname);
@@ -197,10 +210,25 @@ export default function AdminSidebar({
         />
       )}
 
-      {/* Sidebar — desktop always visible, mobile drawer */}
+      {compact && (
+        <NavRail
+          groups={groups}
+          isActive={isActive}
+          pending={pendingAuthorizations}
+          pendingLabel={pendingLabel}
+          nav={nav}
+          onExpand={() => replier(false)}
+        >
+          <UserMenu compact userName={userName} userEmail={userEmail} superadmin={superadmin}>
+            <LangPillForm locale={locale} label={language.label} />
+          </UserMenu>
+        </NavRail>
+      )}
+
+      {/* Barre latérale — tiroir sous lg ; au-delà, dépliée sauf en rail. */}
       <aside
         ref={asideRef}
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-shrink-0 flex-col overscroll-contain border-r border-line bg-paper transition-transform duration-300 ease-in-out lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:self-start lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-shrink-0 flex-col overscroll-contain border-r border-line bg-paper transition-transform duration-300 ease-in-out lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:self-start lg:translate-x-0 ${compact ? "lg:hidden" : ""} ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -219,6 +247,16 @@ export default function AdminSidebar({
             aria-label={nav.closeMenu}
           >
             <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            data-rail-toggle
+            onClick={() => replier(true)}
+            aria-label={nav.collapseMenu}
+            title={nav.collapseMenu}
+            className="-mr-2 hidden h-9 w-9 items-center justify-center rounded-lg text-ink-soft hover:bg-clay hover:text-ink lg:flex"
+          >
+            <PanelLeftClose className="h-[18px] w-[18px]" aria-hidden="true" />
           </button>
         </div>
 
@@ -244,7 +282,7 @@ export default function AdminSidebar({
             aria-current={isActive(dashboard.href) ? "page" : undefined}
             className={`flex items-center gap-3 rounded-lg px-2.5 py-2.5 text-sm transition-colors ${
               isActive(dashboard.href)
-                ? "bg-brand/20 font-semibold text-ink"
+                ? "bg-brand font-semibold text-ink"
                 : "font-medium text-ink-soft hover:bg-clay hover:text-ink"
             }`}
           >

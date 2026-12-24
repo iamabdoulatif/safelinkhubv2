@@ -1,17 +1,21 @@
 import { LifeBuoy, PlayCircle, Send, MessageCircle } from "lucide-react";
 import { listSupportTickets } from "@/lib/support/actions";
 import { getMarketingSettings } from "@/lib/marketing/queries";
+import { getSession, isSuperAdmin } from "@/lib/auth/session";
 import NewTicketForm from "./NewTicketForm";
+import TicketStatusButton from "./TicketStatusButton";
 
 function formatDate(date: Date) {
   return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
 export default async function SupportPage() {
-  const [tickets, marketing] = await Promise.all([
+  const [tickets, marketing, session] = await Promise.all([
     listSupportTickets(),
     getMarketingSettings(),
+    getSession(),
   ]);
+  const team = isSuperAdmin(session?.role);
 
   // Liens communautaires gérés par le superadmin (marketing settings) — on
   // n'affiche que ceux qui sont renseignés, et rien si aucun ne l'est.
@@ -75,7 +79,7 @@ export default async function SupportPage() {
 
       <div className="mt-6 overflow-hidden border border-line bg-paper">
         <div className="border-b border-line-soft bg-clay px-4 py-3">
-          <h2 className="text-sm font-medium text-ink-soft">Vos demandes</h2>
+          <h2 className="text-sm font-medium text-ink-soft">{team ? "Demandes de toutes les organisations" : "Vos demandes"}</h2>
         </div>
         <div className="divide-y divide-line-soft">
           {tickets.length === 0 && (
@@ -97,8 +101,14 @@ export default async function SupportPage() {
                   {t.status === "resolved" ? "Résolu" : "Ouvert"}
                 </span>
               </div>
-              <p className="mt-1 text-sm text-ink-soft">{t.message}</p>
-              <p className="mt-1.5 text-xs text-ink-soft">{formatDate(t.createdAt)}</p>
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm text-ink-soft">{t.message}</p>
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
+                <span>
+                  {team && <strong className="font-medium text-ink">{t.orgName} · </strong>}
+                  {formatDate(t.createdAt)}
+                </span>
+                {team && <TicketStatusButton id={t.id} resolved={t.status === "resolved"} />}
+              </div>
             </div>
           ))}
         </div>

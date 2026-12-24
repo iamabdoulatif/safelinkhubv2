@@ -19,6 +19,10 @@ const PUBLIC_SUBMISSION_MAX_ATTEMPTS: Record<PublicSubmissionBucket, number> = {
   testimonial: 5,
   recover: 30,
   chat: 30,
+  agent: 60,
+  agent_voix: 60,
+  // Une réponse lue compte trois à cinq morceaux.
+  agent_parole: 200,
   portal_order: 150,
   portal_payment: 400,
   portal_sms: 30,
@@ -31,6 +35,9 @@ export type PublicSubmissionBucket =
   | "testimonial"
   | "recover"
   | "chat"
+  | "agent"
+  | "agent_voix"
+  | "agent_parole"
   | "portal_order"
   | "portal_payment"
   | "portal_sms"
@@ -80,8 +87,10 @@ async function recordPublicSubmissionAttempt(
 
 export async function enforcePublicSubmissionRateLimit(
   bucket: PublicSubmissionBucket,
+  /** Clé de comptage ; l'IP par défaut. L'agent compte par utilisateur connecté. */
+  key?: string,
 ): Promise<PublicSubmissionRateLimitResult> {
-  const ipAddress = await getClientIp();
+  const ipAddress = key ?? (await getClientIp());
   const limit = await checkPublicSubmissionRateLimit(bucket, ipAddress);
   if (!limit.allowed) return limit;
   await recordPublicSubmissionAttempt(bucket, ipAddress);

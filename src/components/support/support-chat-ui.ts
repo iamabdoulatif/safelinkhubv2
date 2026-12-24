@@ -10,7 +10,7 @@ export const UI = {
     open: "Ouvrir l'assistant SafeLinkHub",
     close: "Fermer l'assistant",
     title: "Assistant SafeLinkHub",
-    subtitle: "Réponses sur le produit, les tarifs et la mise en route.",
+    subtitle: "Offre, tarifs, mise en route.",
     placeholder: "Posez votre question…",
     send: "Envoyer",
     transcript: "Conversation avec l'assistant",
@@ -29,7 +29,7 @@ export const UI = {
     open: "Open the SafeLinkHub assistant",
     close: "Close the assistant",
     title: "SafeLinkHub assistant",
-    subtitle: "Answers about the product, pricing and getting started.",
+    subtitle: "Plans, pricing, getting started.",
     placeholder: "Ask your question…",
     send: "Send",
     transcript: "Conversation with the assistant",
@@ -48,3 +48,49 @@ export const UI = {
 
 export type AssistantUiLocale = keyof typeof UI;
 
+/** Noura, l'agent de l'espace client : mêmes clés, autre rôle (elle observe, dépanne, remet les accès). */
+export const AGENT_UI = {
+  fr: {
+    ...UI.fr,
+    open: "Parler à Noura, l'assistante SafeLinkHub",
+    close: "Fermer la conversation",
+    transcript: "Conversation avec Noura",
+    title: "Noura",
+    subtitle: "Assistante IA de SafeLinkHub",
+    portrait: "Noura, l'assistante SafeLinkHub",
+    intro:
+      "Akwaba ! Moi, c'est Noura. Écrivez, parlez ou envoyez une photo : je regarde vos routeurs en direct, je fais le point de vos revenus et je prépare les correctifs. Rien ne change sans votre accord.",
+    suggestions: [
+      "Fais le point de mes revenus du mois",
+      "Quels routeurs ont un problème ?",
+      "Le portail Wi-Fi ne s'affiche plus",
+      "Donne-moi l'accès MikHmon d'un routeur",
+      "Un client a payé sans recevoir son code",
+    ],
+    disclaimer: "Ni mot de passe ni code dans vos messages.",
+    human: "Voir mes demandes",
+  },
+  en: {
+    ...UI.en,
+    open: "Talk to Noura, the SafeLinkHub assistant",
+    close: "Close the conversation",
+    transcript: "Conversation with Noura",
+    title: "Noura",
+    subtitle: "SafeLinkHub AI assistant",
+    portrait: "Noura, the SafeLinkHub assistant",
+    intro:
+      "Akwaba! I'm Noura. Type, talk or send a photo: I watch your routers live, add up your revenue and prepare the fixes. Nothing changes without your approval.",
+    suggestions: [
+      "Sum up my revenue this month",
+      "Which routers have a problem?",
+      "The Wi-Fi portal no longer shows",
+      "Give me the MikHmon access of a router",
+      "A customer paid but got no code",
+    ],
+    disclaimer: "No passwords or codes in your messages.",
+    human: "See my requests",
+  },
+} as const;
+
+/** Portrait imaginaire, généré le 24/12/2026 : ce n'est le visage de personne. */
+export const NOURA = "/brand/noura.webp";

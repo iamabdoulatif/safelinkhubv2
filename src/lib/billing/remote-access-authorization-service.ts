@@ -4,7 +4,7 @@ import { chargeWalletAtomically } from "@/lib/wallet/charge";
 // (dashboard) et la garde de enablePortForward.
 // TODO: Remplacer par système de paiement intégré.
 
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { remoteAccessAuthorizations, routerPortForwards } from "@/lib/db/schema";
 import { isSuperAdmin, type SessionPayload } from "@/lib/auth/session";
@@ -16,6 +16,8 @@ import { cumulatedExpiry, type BillingPeriod } from "@/lib/mikrotik/billing-plan
 import { isBillingPeriod } from "./remote-access-gate-config";
 import { findUsableRemoteAccessGrant } from "@/lib/remote-access/grants";
 import { awardVpnYearlyReferral } from "@/lib/referrals/service";
+import { INTL_PROVIDERS, type IntlProvider } from "./international-providers";
+import { settleIntlPayments } from "./international-settlement";
 
 export type RemoteAccessAuthorizationRow = typeof remoteAccessAuthorizations.$inferSelect;
 
@@ -64,7 +66,11 @@ export async function evaluateRemoteAccessGate(
   // plusieurs zones peut n'en avoir qu'une offerte.
   const quota = getVpnQuotaStatus(await getRouterVpnQuotaFields(routerId, session.orgId));
   if (quota.free) return { ok: true, reason: "quota", expiresAt: quota.expiresAt };
-  const auth = await findUsableRemoteAccessAuthorization(routerId, service, billingPeriod);
+  let auth = await findUsableRemoteAccessAuthorization(routerId, service, billingPeriod);
+  // Payé par Stripe ou Binance mais notification perdue : on relit chez eux.
+  if (!auth && (await settleRemoteAccessIntlPayments({ routerId })).result === "paid") {
+    auth = await findUsableRemoteAccessAuthorization(routerId, service, billingPeriod);
+  }
   if (auth) return { ok: true, reason: "authorized", authorizationId: auth.id };
   return { ok: false, reason: "not_authorized" };
 }
@@ -163,18 +169,19 @@ export type CreatePendingRemoteAccessPaymentInput = {
 };
 
 /**
- * Crée une demande d'accès distant en attente de PAIEMENT EN LIGNE GeniusPay
- * (moyen "geniuspay", sans preuve). Contrairement au flux manuel, aucun admin
- * ne valide : c'est le webhook payment.success qui l'approuve. Renvoie la ligne
- * pour qu'on y attache ensuite la référence de la transaction.
+ * Crée une demande d'accès distant en attente de PAIEMENT EN LIGNE (GeniusPay,
+ * Stripe ou Binance Pay, sans preuve). Contrairement au flux manuel, aucun admin
+ * ne valide : c'est la confirmation du fournisseur qui l'approuve. Renvoie la
+ * ligne pour qu'on y attache ensuite la référence de la transaction.
  */
 export async function createPendingRemoteAccessPayment(
   input: CreatePendingRemoteAccessPaymentInput,
+  paymentMethod: "geniuspay" | IntlProvider = "geniuspay",
 ): Promise<RemoteAccessAuthorizationRow> {
   const db = getDb();
   const [row] = await db
     .insert(remoteAccessAuthorizations)
-    .values({ ...input, paymentMethod: "geniuspay", proofUrl: null, status: "pending" })
+    .values({ ...input, paymentMethod, proofUrl: null, status: "pending" })
     .returning();
   return row;
 }
@@ -192,18 +199,19 @@ export async function attachRemoteAccessPaymentReference(
 }
 
 /**
- * Approuve la demande liée à une référence GeniusPay — appelée par le webhook.
+ * Approuve la demande liée à une référence de paiement confirmée.
  * Idempotent : ne touche que les lignes encore "pending", donc rejouer le
  * webhook (ou le retester) ne change rien. Renvoie la ligne approuvée, ou null
  * si la référence est inconnue / déjà traitée.
  */
 export async function approveRemoteAccessPaymentByReference(
   paymentReference: string,
+  provider = "GeniusPay",
 ): Promise<RemoteAccessAuthorizationRow | null> {
   const db = getDb();
   const [row] = await db
     .update(remoteAccessAuthorizations)
-    .set({ status: "approved", decidedAt: new Date(), adminNote: "Payé en ligne (GeniusPay)" })
+    .set({ status: "approved", decidedAt: new Date(), adminNote: `Payé en ligne (${provider})` })
     .where(
       and(
         eq(remoteAccessAuthorizations.paymentReference, paymentReference),
@@ -218,6 +226,33 @@ export async function approveRemoteAccessPaymentByReference(
   if (row) await awardVpnYearlyReferral(row.orgId, row.billingPeriod);
   if (row) await extendActiveRemoteAccess(row);
   return row ?? null;
+}
+
+/** Relit les paiements Stripe / Binance encore ouverts d'une demande ou d'un routeur. */
+export async function settleRemoteAccessIntlPayments(where: { id: string } | { routerId: string }) {
+  const db = getDb();
+  const t = remoteAccessAuthorizations;
+  const rows = await db
+    .select()
+    .from(t)
+    .where(
+      and(
+        "id" in where ? eq(t.id, where.id) : eq(t.routerId, where.routerId),
+        eq(t.status, "pending"),
+        inArray(t.paymentMethod, INTL_PROVIDERS.map((p) => p.id)),
+      ),
+    )
+    .orderBy(desc(t.createdAt))
+    .limit(5);
+  const result = await settleIntlPayments(rows, {
+    approve: approveRemoteAccessPaymentByReference,
+    reject: (id) =>
+      db
+        .update(t)
+        .set({ status: "rejected", adminNote: "Paiement annulé ou expiré." })
+        .where(and(eq(t.id, id), eq(t.status, "pending"))),
+  });
+  return { rows, result };
 }
 
 /**

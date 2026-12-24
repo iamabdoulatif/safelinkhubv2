@@ -3,8 +3,9 @@ import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { getDb } from "@/lib/db";
 import { routerRestoreJobs, routers } from "@/lib/db/schema";
 import { getSession } from "@/lib/auth/session";
-import { listOrgBackups } from "@/lib/mikrotik/router-backup";
+import { BACKUP_RETENTION, listOrgBackups } from "@/lib/mikrotik/router-backup";
 import { getOrgUploadedBackups } from "@/lib/mikrotik/backup-upload-actions";
+import Disclosure from "@/components/ui/Disclosure";
 import BackupsManager from "./BackupsManager";
 import RestoreGuide from "./RestoreGuide";
 import RscTransferCard from "./RscTransferCard";
@@ -79,20 +80,15 @@ export default async function RouterBackupsPage() {
   const uploadedBackups = session ? await getOrgUploadedBackups().catch(() => []) : [];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">Sauvegardes des routeurs</h1>
-        <p className="mt-1 max-w-3xl text-sm text-ink-soft">
-          Tickets vendus, profils tarifaires et walled-garden de chaque MikroTik. Si un routeur
-          meurt, sa sauvegarde se restaure sur le rechange — même d&apos;un autre modèle.
-        </p>
-        <ul className="mt-3 flex flex-wrap gap-2 text-xs text-ink-soft" role="list">
-          <li className="rounded-full border border-line bg-paper px-3 py-1">Capture automatique chaque nuit à 02:30</li>
-          <li className="rounded-full border border-line bg-paper px-3 py-1">7 dernières conservées par routeur</li>
-        </ul>
-      </div>
-
-      <RestoreGuide />
+    /* Marge basse : la bulle d'assistance recouvrait le dernier bouton. */
+    <div className="animate-fade-in-up space-y-6 pb-20">
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Sauvegardes</h1>
+          <p className="mt-1 text-sm text-ink-soft">Une copie chaque nuit à 02:30, les {BACKUP_RETENTION} dernières sont gardées.</p>
+        </div>
+        <RestoreGuide />
+      </header>
 
       <BackupsManager
         backups={backups.map((b) => ({
@@ -109,29 +105,29 @@ export default async function RouterBackupsPage() {
         }))}
         routers={orgRouters}
         initialJob={initialJob}
+        now={new Date().toISOString()}
       />
 
-      {/* Outils ponctuels, sous la liste : on s'en sert lors d'une migration,
-          pas au quotidien. */}
-      <section className="space-y-4 pt-2">
-        <div>
-          <h2 className="text-base font-semibold text-ink">Autres outils</h2>
-          <p className="text-[13px] text-ink-soft">
-            Transfert d&apos;une configuration exportée et fichiers .backup RouterOS.
-          </p>
-        </div>
-      <RscTransferCard routers={orgRouters} />
-      <UploadedBackupsCard
-        routers={orgRouters}
-        initialItems={uploadedBackups.map((b) => ({
-          id: b.id,
-          fileName: b.fileName,
-          sizeBytes: b.sizeBytes,
-          encrypted: b.encrypted,
-          uploadedByName: b.uploadedByName,
-          createdAt: b.createdAt.toISOString(),
-        }))}
-      />
+      {/* Outils ponctuels, repliés : on s'en sert lors d'une migration, pas au
+          quotidien. */}
+      <section className="space-y-3 pt-2">
+        <h2 className="text-[15px] font-semibold text-ink">Restaurer depuis un fichier</h2>
+        <Disclosure title="Export texte (.rsc)" hint="Reprendre les tickets d’un ancien routeur, même s’il n’a jamais été relié ici">
+          <RscTransferCard routers={orgRouters} />
+        </Disclosure>
+        <Disclosure title="Sauvegarde MikroTik (.backup)" hint="Remettre toute la configuration, sur le même routeur physique uniquement">
+          <UploadedBackupsCard
+            routers={orgRouters}
+            initialItems={uploadedBackups.map((b) => ({
+              id: b.id,
+              fileName: b.fileName,
+              sizeBytes: b.sizeBytes,
+              encrypted: b.encrypted,
+              uploadedByName: b.uploadedByName,
+              createdAt: b.createdAt.toISOString(),
+            }))}
+          />
+        </Disclosure>
       </section>
     </div>
   );

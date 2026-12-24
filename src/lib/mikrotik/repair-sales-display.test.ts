@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RouterOSClient } from "./client";
 import { repairSalesDisplay } from "./router-audit-fixes";
-import { OWNER_SWEEP_NAME } from "./mikhmon-sales";
+import { ensureOwnerSweep, OWNER_SWEEP_NAME, OWNER_SWEEP_SCRIPT } from "./mikhmon-sales";
 
 /** Client factice : route par le premier mot, enregistre tout ce qui est écrit. */
 function stubClient(version: string) {
@@ -55,4 +55,32 @@ test("version illisible : on s'abstient du planificateur, la réécriture tient"
   assert.equal(res.ownerSweep, "skipped");
   assert.ok(!addedOwnerSweep(calls));
   assert.equal(res.rewritten, 1);
+});
+
+/** Planificateur déjà posé ; RouterOS ignore sans erreur un droit que le compte n'a pas. */
+function sweepClient(policy: string, accountHasPolicy: boolean) {
+  const row: Record<string, string> = { ".id": "*9", "on-event": OWNER_SWEEP_SCRIPT, policy };
+  const writes: string[][] = [];
+  const client = {
+    async talk(words: string[]) {
+      if (words[0] === "/system/scheduler/print") return [{ ...row }];
+      writes.push(words);
+      if (accountHasPolicy) row.policy = "read,write,policy,test";
+      return [];
+    },
+  };
+  return { client: client as unknown as RouterOSClient, writes };
+}
+
+test("tâche des revenus posée sans « policy » : le droit est rendu, sans la recréer", async () => {
+  const { client, writes } = sweepClient("ftp,read,write,test,sensitive", true);
+  assert.equal(await ensureOwnerSweep(client), "repaired");
+  assert.deepEqual(writes, [["/system/scheduler/set", "=.id=*9", "=policy=read,write,policy,test"]]);
+  assert.equal(await ensureOwnerSweep(client), "present");
+  assert.equal(writes.length, 1);
+});
+
+test("compte lui-même sans « policy » : pas de faux succès", async () => {
+  const { client } = sweepClient("ftp,read,write,test,sensitive", false);
+  assert.equal(await ensureOwnerSweep(client), "present");
 });

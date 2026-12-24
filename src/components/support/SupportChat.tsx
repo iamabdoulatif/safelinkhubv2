@@ -1,10 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MessageCircle } from "lucide-react";
-import { UI, type AssistantUiLocale } from "./support-chat-ui";
+import { AGENT_UI, NOURA, UI, type AssistantUiLocale } from "./support-chat-ui";
 
 /* Le panneau n'est TÉLÉCHARGÉ qu'à la première ouverture.
  *
@@ -29,23 +29,30 @@ export function readPath(pathname: string): { locale: AssistantUiLocale; hidden:
   };
 }
 
-export default function SupportChat() {
+/** `agent` = la langue de l'espace client : monté par le layout d'administration. */
+export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
   const pathname = usePathname() ?? "/";
-  const { locale, hidden } = readPath(pathname);
+  const path = readPath(pathname);
+  const locale = agent ?? path.locale;
+  const hidden = !agent && path.hidden;
   const [open, setOpen] = useState(false);
   /* Une fois ouvert, le panneau reste MONTÉ : le refermer ne doit pas effacer
      la conversation en cours. */
   const [monte, setMonte] = useState(false);
+  const bouton = useRef<HTMLButtonElement>(null);
 
   if (hidden) return null;
-  const t = UI[locale];
+  const t = agent ? AGENT_UI[locale] : UI[locale];
 
   return (
     /* La peau Slate est posée par chaque page publique, pas par le layout
        racine : sans elle ici, le bouton sortirait en moutarde Bitume au lieu
        du lime du produit. */
     <div className="theme-slate">
+      {/* Espace client, sous lg : le bouton prend la place libre à droite de la
+          barre du haut. En bulle, il recouvrait les boutons des listes. */}
       <button
+        ref={bouton}
         type="button"
         hidden={open}
         onClick={() => {
@@ -54,13 +61,37 @@ export default function SupportChat() {
         }}
         aria-label={t.open}
         aria-expanded={open}
-        className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-[#10160F] shadow-[0_6px_20px_-6px_rgba(16,22,15,0.45)] transition-transform duration-200 hover:scale-105"
-        style={{ marginBottom: "env(safe-area-inset-bottom)" }}
+        className={`fixed flex items-center justify-center rounded-full bg-brand text-ink ${
+          agent
+            ? "right-2.5 top-1.5 z-30 h-11 w-11 lg:bottom-6 lg:right-6 lg:top-auto lg:h-14 lg:w-14 lg:shadow-menu"
+            : "bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 z-50 h-14 w-14 shadow-menu"
+        }`}
       >
-        <MessageCircle aria-hidden="true" className="h-6 w-6" />
+        {agent ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
+            <img src={NOURA} alt="" width={56} height={56} className="h-full w-full rounded-full border-2 border-brand" />
+            {/* Un visage seul en haut à droite passerait pour le menu du compte. */}
+            <span className="absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full bg-brand lg:h-6 lg:w-6">
+              <MessageCircle aria-hidden="true" className="h-3 w-3 lg:h-3.5 lg:w-3.5" />
+            </span>
+          </>
+        ) : (
+          <MessageCircle aria-hidden="true" className="h-6 w-6" />
+        )}
       </button>
 
-      {monte && <SupportChatPanel open={open} locale={locale} onClose={() => setOpen(false)} />}
+      {monte && (
+        <SupportChatPanel
+          open={open}
+          locale={locale}
+          agent={Boolean(agent)}
+          onClose={() => {
+            setOpen(false);
+            requestAnimationFrame(() => bouton.current?.focus());
+          }}
+        />
+      )}
     </div>
   );
 }

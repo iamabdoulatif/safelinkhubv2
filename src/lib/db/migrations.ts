@@ -551,9 +551,23 @@ alter table routers add column if not exists factory_password_encrypted text;
 alter table routers add column if not exists admin_password_encrypted text;
 alter table routers add column if not exists admin_password_changed_at timestamp;
 `.trim() },
+  // Ventes du journal MikHmon par zone et par jour, pour le point des revenus.
+  // Miroir : scripts/create-mikhmon-daily-sales.sql.
+  { id: "0050_mikhmon_daily_sales", sql: `
+create table if not exists mikhmon_daily_sales (
+  router_id uuid not null references routers(id) on delete cascade,
+  day date not null,
+  sales integer not null,
+  amount integer not null,
+  online_sales integer not null,
+  online_amount integer not null,
+  primary key (router_id, day)
+);
+alter table routers add column if not exists mikhmon_sales_read_at timestamp;
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0050_portal_customers", sql: `
+  { id: "0051_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

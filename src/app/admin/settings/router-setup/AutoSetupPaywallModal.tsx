@@ -26,6 +26,8 @@ import {
   formatFcfa,
   mikrotikKindLabel,
 } from "@/lib/billing/auto-setup-gate-config";
+import type { IntlProvider } from "@/lib/billing/international-providers";
+import IntlPayButtons from "@/components/billing/IntlPayButtons";
 import {
   submitAutoSetupAuthorizationRequest,
   getAutoSetupGateConfigPublic,
@@ -40,6 +42,7 @@ type PublicConfig = {
   dualWanOptionFcfa: number;
   whatsappNumber: string;
   geniusPayEnabled: boolean;
+  intlProviders: IntlProvider[];
 };
 
 export default function AutoSetupPaywallModal({
@@ -146,15 +149,16 @@ export default function AutoSetupPaywallModal({
     });
   }
 
-  // Paiement en ligne : ouvre le checkout GeniusPay. Tarif imposé côté serveur ;
-  // l'auto-setup se débloque dès le webhook payment.success.
-  function payOnline() {
+  // Paiement en ligne : ouvre la page GeniusPay, Stripe ou Binance Pay. Tarif
+  // imposé côté serveur ; l'auto-setup se débloque dès le paiement confirmé.
+  function payOnline(provider?: IntlProvider) {
     setError(null);
     const fd = new FormData();
     fd.set("routerId", routerId);
     fd.set("supportsContainers", supportsContainers ? "1" : "0");
     fd.set("dualWan", dualWan ? "1" : "0");
-    if (phone.trim()) fd.set("phone", phone.trim());
+    if (provider) fd.set("provider", provider);
+    else if (phone.trim()) fd.set("phone", phone.trim());
     startTransition(async () => {
       const res = await startAutoSetupPayment(fd);
       if ("error" in res) {
@@ -314,7 +318,7 @@ export default function AutoSetupPaywallModal({
                 </label>
                 <button
                   type="button"
-                  onClick={payOnline}
+                  onClick={() => payOnline()}
                   disabled={pending || applicable === null}
                   className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-deep px-4 py-3 text-[15px] font-semibold text-white hover:opacity-90 disabled:opacity-60"
                 >
@@ -344,6 +348,13 @@ export default function AutoSetupPaywallModal({
                 </p>
               </>
             )}
+
+            <IntlPayButtons
+              providers={config?.intlProviders ?? []}
+              amountFcfa={applicable}
+              disabled={pending || applicable === null}
+              onPay={payOnline}
+            />
 
             {/* Paiement depuis le solde — même offre que l'accès distant :
                 portefeuille XOF en priorité, sinon Safecoins. */}

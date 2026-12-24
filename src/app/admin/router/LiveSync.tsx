@@ -2,7 +2,6 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { refreshFleetStats, refreshRouterStats } from "@/lib/mikrotik/actions";
 
 const INTERVAL_MS = 30_000;
 
@@ -20,8 +19,11 @@ export default function LiveSync({ routerId }: { routerId?: string }) {
       if (running || document.visibilityState !== "visible") return;
       running = true;
       try {
-        await (routerId ? refreshRouterStats(routerId) : refreshFleetStats());
+        // Pas une action serveur : elles passent une par une, et les boutons attendraient.
+        await fetch("/api/admin/router/sync", { method: "POST", body: JSON.stringify({ routerId }) });
         router.refresh();
+      } catch {
+        // Réseau coupé ou page quittée : la prochaine synchro reprendra.
       } finally {
         running = false;
       }

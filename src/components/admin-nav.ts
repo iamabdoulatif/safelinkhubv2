@@ -134,6 +134,7 @@ const superadminLinks: NavLink[] = [
   { href: "/admin/blog", key: "blog" },
   { href: "/admin/formations", key: "training" },
   { href: "/admin/marketing", key: "marketing" },
+  { href: "/admin/ui-kit", key: "uiKit" },
 ];
 
 /** Quel groupe de la barre latérale est déplié.

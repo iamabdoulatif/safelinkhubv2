@@ -38,6 +38,15 @@ describe("reconnaissance d'un balayage", () => {
     assert.equal(handlesIsoClock(buildSweepScript("JOUR")), true);
   });
 
+  it("reconnaît la conversion des MikHmon récents, qui testent les deux tirets", () => {
+    const recent = BALAYAGE_PERIME.replace(
+      " :local today",
+      ' :if ([:pick $date 4 5] = "-" and [:pick $date 7 8] = "-") do={:set nowyear [:pick $date 0 4];}; :local today',
+    );
+    assert.equal(handlesIsoClock(recent), true);
+    assert.deepEqual(inspectSweepSchedulers([{ ".id": "*1", name: "4-PERS", "on-event": recent }]), { total: 1, stale: [] });
+  });
+
   it("la conversion doit porter sur $date, pas seulement sur $exp", () => {
     /* C'est `$date` — le jour courant — qui décide de la comparaison. Un
        script qui convertit `$exp` mais pas `$date` reste aveugle : c'est

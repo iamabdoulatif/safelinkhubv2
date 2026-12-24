@@ -33,6 +33,7 @@ import {
   apiGroupPolicyCommand,
   rewriteIsoExpiryComments,
   repairExpirySweeps,
+  repairOwnerSweep,
   repairSalesDisplay,
   unbindMacBoundTickets,
   upgradeRouterboardFirmware,
@@ -50,6 +51,7 @@ import { getOrgWalledGardenDisabledHosts } from "./walled-garden-config";
 import { resolveMikhmonContainerAddress } from "./mikhmon-tunnel-access";
 import { createVpnInstall } from "./vpn-install";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
+import { removeExpiredTickets } from "./expired-tickets";
 import { writeMikhmonSession } from "./mikhmon-session";
 import { repostMikhmonSession } from "./mikhmon-session-repost";
 import { getOrCreateMikhmonAdminPassword } from "./mikhmon-admin-password";
@@ -378,7 +380,8 @@ export async function upgradeRouterFirmware(routerId: string) {
     revalidatePath(`/admin/router/${routerId}`);
     return {
       success: true,
-      summary: `Firmware RouterBOARD ${res.current} → ${res.target} stagé. Il s'appliquera au PROCHAIN redémarrage du routeur (à planifier hors-pointe) — aucune coupure pour l'instant.`,
+      needsReboot: true as const,
+      summary: `Firmware RouterBOARD ${res.current} → ${res.target} prêt. Un redémarrage l'applique : le Wi-Fi est coupé 2 à 5 minutes. Lancez-le maintenant, ou plus tard aux heures creuses.`,
     };
   } catch (err) {
     return {
@@ -527,6 +530,18 @@ export async function fixRouterApiGroupPolicy(
     }
     if (!res.applied) {
       return { success: true, summary: "Droits API déjà complets." };
+    }
+    /* La tâche des revenus garde les droits d'AVANT : on la remet en état, par
+       une connexion NEUVE du compte de service (les droits d'une session sont
+       figés à son ouverture). Les droits sont déjà rendus : un échec ici ne
+       doit pas faire croire le contraire. */
+    const service = await connectToRouter(router).catch(() => null);
+    if (service) {
+      try {
+        await repairOwnerSweep(service);
+      } finally {
+        service.close();
+      }
     }
     revalidatePath(`/admin/router/${routerId}`);
     return {
@@ -891,7 +906,7 @@ export async function fixRouterWalledGarden(routerId: string) {
   try {
     const appHost = new URL(getAppUrl()).host;
     const desactives = await getOrgWalledGardenDisabledHosts(router.orgId).catch(() => []);
-    const { added, failed, pinned } = await ensureWalledGarden(client, appHost, desactives);
+    const { added, removed, failed, pinned } = await ensureWalledGarden(client, appHost, desactives);
     if (added.length === 0) {
       const raison = failed[0]?.reason ?? "aucune raison renvoyée";
       return { error: `Aucune entrée n'a pu être posée — le routeur a répondu : ${raison}` };
@@ -917,7 +932,7 @@ export async function fixRouterWalledGarden(routerId: string) {
         : ` ATTENTION : aucune adresse n'a pu être résolue pour ${appHost}, l'ancrage n'a pas été posé.`;
     return {
       success: true,
-      summary: `Walled-garden réinstallé : ${added.length} hôte(s) joignables avant connexion.${ancrage}${reste} Reprenez un achat depuis le portail pour vérifier.`,
+      summary: `Walled-garden à jour : ${added.length} hôte(s) joignables avant connexion${removed > 0 ? `, ${removed} entrée(s) en trop retirée(s)` : ""}.${ancrage}${reste} Reprenez un achat depuis le portail pour vérifier.`,
     };
   } catch (err) {
     return {
@@ -1016,7 +1031,8 @@ export async function fixRouterExpirySweep(routerId: string) {
       res.stale === 0 &&
       res.onLoginRepaired === 0 &&
       disp.rewritten === 0 &&
-      disp.ownerSweep !== "added"
+      disp.ownerSweep !== "added" &&
+      disp.ownerSweep !== "repaired"
     ) {
       return { success: true, summary: `Les ${res.total} balayage(s) savent déjà lire l'horloge et les ventes sont lisibles — rien à corriger.` };
     }
@@ -1034,7 +1050,9 @@ export async function fixRouterExpirySweep(routerId: string) {
           : "") +
         (disp.ownerSweep === "added"
           ? `, planificateur de revenus posé (RouterOS 7.24+)`
-          : "") +
+          : disp.ownerSweep === "repaired"
+            ? `, planificateur de revenus remis en état : les ventes retrouvent leur mois sous 2 min`
+            : "") +
         (res.failed > 0 ? `, ${res.failed} en échec` : "") +
         `. Les tickets périmés partiront au prochain passage (~2 min 30).`,
     };
@@ -1088,6 +1106,68 @@ export async function fixRouterTicketExpiryFormat(routerId: string) {
         (res.failed > 0 ? `, ${res.failed} en échec` : "") +
         `. Le balayage du routeur retirera les tickets périmés à son prochain passage (~2 min 30).`,
     };
+  } finally {
+    client.close();
+  }
+}
+
+/**
+ * Supprime les tickets dont la date est passée (voir expired-tickets.ts). La
+ * date est relue sur le routeur au moment du clic : ce que l'agent a compté
+ * une minute plus tôt ne fait pas foi.
+ */
+export async function purgeRouterExpiredTickets(routerId: string) {
+  const session = await requireCapability("routers");
+  if (!session) return { error: "Non authentifié." };
+
+  const db = getDb();
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) return { error: "Routeur introuvable." };
+
+  const client = await connectToRouter(router).catch(() => null);
+  if (!client) return { error: "Routeur injoignable : il doit être en ligne pour supprimer ses tickets." };
+  try {
+    const res = await removeExpiredTickets(client);
+    if (!res) return { error: "L'horloge du routeur est fausse : rien n'a été supprimé, des tickets valides auraient pu partir. Remettez-le à l'heure, puis recommencez." };
+    revalidatePath(`/admin/router/${routerId}`);
+    if (res.found === 0) return { success: true, summary: "Aucun ticket expiré sur ce routeur : rien à supprimer." };
+    return {
+      success: true,
+      summary:
+        `${res.removed} ticket(s) expiré(s) supprimé(s)` +
+        (res.removed < res.found ? `, ${res.found - res.removed} refusé(s) par le routeur` : "") +
+        `. Mémoire libre : ${res.freeBefore} Mo avant, ${res.freeAfter} Mo après.`,
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? `Suppression interrompue : ${err.message}` : "Suppression interrompue." };
+  } finally {
+    client.close();
+  }
+}
+
+/** Redémarre le routeur, seul geste qui vide vraiment sa mémoire vive. */
+export async function rebootRouterNow(routerId: string) {
+  const session = await requireCapability("routers");
+  if (!session) return { error: "Non authentifié." };
+
+  const db = getDb();
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) return { error: "Routeur introuvable." };
+
+  const client = await connectToRouter(router).catch(() => null);
+  if (!client) return { error: "Routeur injoignable : il doit être en ligne pour redémarrer." };
+  try {
+    const containers = await client.talk(["/container/print", "=.proplist=root-dir"], 20_000).catch(() => []);
+    if (containers.some((c) => /^\/?tmp\//.test(c["root-dir"] ?? ""))) {
+      return { error: "MikHmon est installé en mémoire vive : un redémarrage l'effacerait. Appliquez d'abord « Déplacer sur la flash »." };
+    }
+    // Un refus arrive tout de suite ; accepté, le routeur coupe la liaison sans répondre.
+    const refusal = await client.talk(["/system/reboot"], 8_000).then(
+      () => null,
+      (err: unknown) => (err instanceof Error && /permission|policy|not allowed|failure/i.test(err.message) ? err.message : null),
+    );
+    if (refusal) return { error: `Redémarrage refusé par le routeur (${refusal}). Lancez-le depuis WinBox : System, Reboot.` };
+    return { success: true, summary: "Redémarrage lancé. Le Wi-Fi revient dans 2 à 5 minutes ; demandez ensuite une nouvelle lecture de la mémoire." };
   } finally {
     client.close();
   }

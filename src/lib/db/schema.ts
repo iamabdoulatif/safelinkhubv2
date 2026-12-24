@@ -7,7 +7,9 @@ import {
   timestamp,
   numeric,
   bigint,
+  date,
   jsonb,
+  primaryKey,
   uniqueIndex,
   index,
   type AnyPgColumn,
@@ -280,6 +282,8 @@ export const routers = pgTable("routers", {
   // été posés. Borne le correctif à UN passage (≈7 appels API) au lieu de le
   // rejouer à chaque sync. Voir mikhmon-local-access.ts.
   mikhmonLocalAccessAt: timestamp("mikhmon_local_access_at"),
+  // Dernier relevé du journal des ventes MikHmon (voir mikhmon_daily_sales).
+  mikhmonSalesReadAt: timestamp("mikhmon_sales_read_at"),
   installTokenHash: text("install_token_hash"),
   installTokenExpiresAt: timestamp("install_token_expires_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -924,6 +928,26 @@ export const roamingGroupOffers = pgTable(
     uniqueIndex("roaming_group_offers_group_profile_idx").on(t.groupId, t.profileId),
     index("roaming_group_offers_org_group_idx").on(t.orgId, t.groupId),
   ],
+);
+
+// Ventes du journal MikHmon, additionnées par zone et par jour. Lire le journal
+// prend 1 à 45 s par routeur : impossible au moment où l'on pose la question.
+// Garde aussi l'historique quand le journal est purgé du routeur.
+export const mikhmonDailySales = pgTable(
+  "mikhmon_daily_sales",
+  {
+    routerId: uuid("router_id")
+      .notNull()
+      .references(() => routers.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    sales: integer("sales").notNull(),
+    /** Francs entiers. */
+    amount: integer("amount").notNull(),
+    // Part déjà encaissée par une passerelle : à retirer du total MikHmon.
+    onlineSales: integer("online_sales").notNull(),
+    onlineAmount: integer("online_amount").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.routerId, t.day] })],
 );
 
 export const vouchers = pgTable(
@@ -1607,9 +1631,9 @@ export const autoSetupAuthorizations = pgTable("auto_setup_authorizations", {
   supportsContainers: boolean("supports_containers").notNull(),
   // Montant déclaré par l'utilisateur, en XOF (XOF n'a pas de sous-unité).
   amountFcfa: integer("amount_fcfa").notNull(),
-  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay
+  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay | stripe | binance
   proofUrl: text("proof_url"), // capture de paiement (Vercel Blob)
-  // Référence GeniusPay (checkout plateforme) — rapprochement idempotent du
+  // Référence GeniusPay, Stripe ou Binance (compte plateforme) — rapprochement idempotent du
   // webhook payment.success. null pour les demandes manuelles.
   paymentReference: text("payment_reference"),
   status: text("status").notNull().default("pending"), // pending | approved | rejected
@@ -1642,7 +1666,7 @@ export const remoteAccessAuthorizations = pgTable("remote_access_authorizations"
   // Durée demandée : monthly | quarterly | semiannual | yearly.
   billingPeriod: text("billing_period").notNull(),
   amountFcfa: integer("amount_fcfa").notNull(),
-  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay
+  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay | stripe | binance
   proofUrl: text("proof_url"),
   // Référence de la transaction GeniusPay (checkout plateforme) — sert au
   // rapprochement idempotent du webhook payment.success. null pour les
