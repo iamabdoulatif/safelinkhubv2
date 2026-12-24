@@ -35,6 +35,7 @@ describe("registre des migrations", () => {
   // l'autre reposerait un piège de dérive de schéma.
   const MIRRORS: Record<string, string> = {
     "0050_mikhmon_daily_sales": "create-mikhmon-daily-sales.sql",
+    "0051_router_serial_blocked": "add-router-serial-blocked.sql",
     "0049_router_winbox_credentials": "add-router-winbox-credentials.sql",
     "0048_remote_access_expiry_notice": "add-remote-access-expiry-notice.sql",
     "0047_remote_access_expiry_grace": "grace-remote-access-expiry.sql",

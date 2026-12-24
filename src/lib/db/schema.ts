@@ -284,6 +284,9 @@ export const routers = pgTable("routers", {
   mikhmonLocalAccessAt: timestamp("mikhmon_local_access_at"),
   // Dernier relevé du journal des ventes MikHmon (voir mikhmon_daily_sales).
   mikhmonSalesReadAt: timestamp("mikhmon_sales_read_at"),
+  // Numéro de série rattaché à un AUTRE compte : le tunnel marche, mais la
+  // synchro garde le routeur hors ligne. Null dès qu'il repasse en ligne.
+  serialBlocked: text("serial_blocked"),
   installTokenHash: text("install_token_hash"),
   installTokenExpiresAt: timestamp("install_token_expires_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

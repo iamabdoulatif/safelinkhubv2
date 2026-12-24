@@ -167,7 +167,7 @@ export function agentTools(session: SessionPayload): ToolExecutor {
         .select({
           name: routers.name, modele: routers.model, etat: routers.status, synchro: routers.lastSyncAt,
           utilisateurs: routers.activeUsers, cpu: routers.cpuLoad, memoire: routers.memoryUsage,
-          mikhmon: routers.mikhmonContainerRunning, wifi: routers.wifiSsid,
+          mikhmon: routers.mikhmonContainerRunning, wifi: routers.wifiSsid, serie: routers.serialBlocked,
         })
         .from(routers)
         .where(perimetre)
@@ -177,9 +177,9 @@ export function agentTools(session: SessionPayload): ToolExecutor {
       if (rows.length === 0 && nom && isSuperAdmin(session.role)) rows = filtrerRouteurs(await lire(), nom);
       if (rows.length === 0) return nom ? { note: `Aucun routeur nommé « ${nom} ».`, noms: duCompte.map((r) => r.name) } : { note: "Aucun routeur dans ce compte." };
       return {
-        routeurs: rows.slice(0, 60).map(({ name, synchro, etat, mikhmon, ...r }) => ({
+        routeurs: rows.slice(0, 60).map(({ name, synchro, etat, mikhmon, serie, ...r }) => ({
           nom: name, ...r,
-          etat: etat === "online" ? "en ligne" : etat === "offline" ? "hors ligne" : etat === "pending" ? "installation non terminée" : etat,
+          etat: etat === "online" ? "en ligne" : serie ? `BLOQUÉ : joignable, mais son numéro de série ${serie} est rattaché à un autre compte` : etat === "offline" ? "hors ligne" : etat === "pending" ? "installation non terminée" : etat,
           derniere_synchro: synchro ? `il y a ${Math.round((Date.now() - synchro.getTime()) / 60_000)} min` : "jamais",
           mikhmon: mikhmon === null ? "inconnu" : mikhmon ? "démarré" : "arrêté",
         })),

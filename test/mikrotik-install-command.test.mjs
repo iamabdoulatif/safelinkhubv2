@@ -45,7 +45,7 @@ test("install completion endpoint marks router online and clears install token",
 
   assert.doesNotMatch(source, /eq\(routers\.status, "installing"\)/);
   assert.match(source, /const nowOnline = result\.success \|\| router\.status === "online"/);
-  assert.match(source, /status: nowOnline \? "online" : "installing"/);
+  assert.match(source, /status: nowOnline \? "online" : blocked \? "offline" : "installing"/);
   assert.match(source, /markOfflineOnFailure: false/);
   assert.match(source, /installTokenHash: null/);
   assert.match(source, /syncRouterStats\(router\.id/);
@@ -219,4 +219,21 @@ test("l'installation au téléphone est à un clic de la page de configuration",
   const phone = await read("telephone/PhoneSetup.tsx");
   assert.match(phone, /phoneInstallScript\(install\.command, install\.name\)/);
   assert.match(phone, /router-setup\?router=\$\{install\.routerId\}/);
+});
+
+test("les scripts d'installation rappellent l'adresse publique, jamais celle du conteneur", async () => {
+  for (const name of ["install-vpn", "install-openvpn", "install-sstp", "bootstrap"]) {
+    const source = await readFile(new URL(`../src/app/api/router/v1/[slug]/scripts/${name}/route.ts`, import.meta.url), "utf8");
+    assert.match(source, /getAppUrl\(\)/, name);
+    assert.doesNotMatch(source, /request\.nextUrl\.(origin|host)/, name);
+  }
+});
+
+test("un MikroTik rattaché à un autre compte n'est ni mis à jour ni affiché « hors ligne » sans raison", async () => {
+  const lire = (path) => readFile(new URL(`../src/${path}`, import.meta.url), "utf8");
+  assert.match(await lire("lib/mikrotik/router-sync.ts"), /status: "offline", lastSyncAt: new Date\(\), serialBlocked: serialGuard\.serial/);
+  assert.match(await lire("app/api/router/v1/[slug]/scripts/install-vpn/installed/route.ts"), /replacement\.status === "none" && !blocked/);
+  for (const screen of ["GenerateScriptForm.tsx", "telephone/PhoneSetup.tsx"]) {
+    assert.match(await lire(`app/admin/settings/router-setup/${screen}`), /<SerialBlockedNotice/, screen);
+  }
 });

@@ -55,11 +55,13 @@ export async function GET(
     markOfflineOnFailure: false,
   });
 
+  // Boîtier d'un autre compte : ni « installation en cours », ni mise à jour.
+  const blocked = "serialBlocked" in result;
   const nowOnline = result.success || router.status === "online";
   await db
     .update(routers)
     .set({
-      status: nowOnline ? "online" : "installing",
+      status: nowOnline ? "online" : blocked ? "offline" : "installing",
       installTokenHash: null,
       installTokenExpiresAt: null,
     })
@@ -68,7 +70,7 @@ export async function GET(
   const replacement = await finalizeRouterReplacement(router.id);
   // Routeur neuf (pas un remplacement en cours de reprise) : dès son
   // redémarrage de fin d'installation, mise à jour RouterOS + firmware.
-  if (replacement.status === "none") {
+  if (replacement.status === "none" && !blocked) {
     await launchRouterUpdateJob(router, { routeros: true, afterInstall: true }).catch(() => {});
   }
   if (replacement.status === "installing") {

@@ -189,7 +189,7 @@ export async function syncRouterStats(
     if (!serialGuard.ok) {
       await db
         .update(routers)
-        .set({ status: "offline", lastSyncAt: new Date() })
+        .set({ status: "offline", lastSyncAt: new Date(), serialBlocked: serialGuard.serial })
         .where(eq(routers.id, routerId));
       client.close();
       console.warn(
@@ -203,6 +203,7 @@ export async function syncRouterStats(
       return {
         success: false,
         error: `Ce MikroTik (série ${serialGuard.serial}) est déjà rattaché à un autre compte. Contactez le support.`,
+        serialBlocked: serialGuard.serial,
       };
     }
 
@@ -210,6 +211,7 @@ export async function syncRouterStats(
       .update(routers)
       .set({
         status: "online",
+        serialBlocked: null,
         model: resource?.["board-name"] ?? router.model,
         name: identityRow?.name || router.name,
         lastSyncAt: new Date(),

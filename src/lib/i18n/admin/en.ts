@@ -289,6 +289,7 @@ export const adminEn: AdminDictionary = {
         actions: "Actions",
         details: "Details",
         locked: "Locked",
+        otherAccount: "Blocked: other account",
         displayed: "{count} {router} shown",
         previousPage: "Previous",
         nextPage: "Next",
