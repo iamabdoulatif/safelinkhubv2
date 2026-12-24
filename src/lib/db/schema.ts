@@ -1585,9 +1585,9 @@ export const autoSetupAuthorizations = pgTable("auto_setup_authorizations", {
   supportsContainers: boolean("supports_containers").notNull(),
   // Montant déclaré par l'utilisateur, en XOF (XOF n'a pas de sous-unité).
   amountFcfa: integer("amount_fcfa").notNull(),
-  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay
+  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay | stripe | binance
   proofUrl: text("proof_url"), // capture de paiement (Vercel Blob)
-  // Référence GeniusPay (checkout plateforme) — rapprochement idempotent du
+  // Référence GeniusPay, Stripe ou Binance (compte plateforme) — rapprochement idempotent du
   // webhook payment.success. null pour les demandes manuelles.
   paymentReference: text("payment_reference"),
   status: text("status").notNull().default("pending"), // pending | approved | rejected
@@ -1620,7 +1620,7 @@ export const remoteAccessAuthorizations = pgTable("remote_access_authorizations"
   // Durée demandée : monthly | quarterly | semiannual | yearly.
   billingPeriod: text("billing_period").notNull(),
   amountFcfa: integer("amount_fcfa").notNull(),
-  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay
+  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay | stripe | binance
   proofUrl: text("proof_url"),
   // Référence de la transaction GeniusPay (checkout plateforme) — sert au
   // rapprochement idempotent du webhook payment.success. null pour les

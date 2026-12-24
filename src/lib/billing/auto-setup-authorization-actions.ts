@@ -14,11 +14,14 @@ import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session"
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { createGeniusPayment, isGeniusPayCheckoutEnabled } from "@/lib/payment-gateways/geniuspay";
 import { getUserGeniusCustomer } from "@/lib/payment-gateways/customer";
+import { createIntlCheckout, enabledIntlProviders } from "@/lib/payment-gateways/international";
+import { isIntlProvider, type IntlProvider } from "./international-providers";
 import { getWalletBalanceCents } from "@/lib/wallet/balance";
 import { getSafecoinBalance } from "@/lib/safecoin/ledger";
 import { autoSetupChargeScCents, chargeAutoSetup } from "@/lib/safecoin/service-charges";
 import { scCentsToFcfa } from "@/lib/safecoin/pricing";
 import { DEFAULT_SC_RATE_FCFA } from "@/lib/safecoin/constants";
+import { getAppUrl } from "@/lib/net/app-url";
 import { pickBalanceSource } from "./balance-source";
 import {
   autoSetupPriceFcfa,
@@ -180,6 +183,7 @@ export async function getAutoSetupGateConfigPublic(): Promise<{
   dualWanOptionFcfa: number;
   whatsappNumber: string;
   geniusPayEnabled: boolean;
+  intlProviders: IntlProvider[];
 }> {
   const c = getAutoSetupGateConfig();
   return {
@@ -188,11 +192,13 @@ export async function getAutoSetupGateConfigPublic(): Promise<{
     dualWanOptionFcfa: c.dualWanOptionFcfa,
     whatsappNumber: c.whatsappNumber,
     geniusPayEnabled: isGeniusPayCheckoutEnabled(),
+    intlProviders: enabledIntlProviders(),
   };
 }
 
 /**
- * Démarre un paiement GeniusPay pour débloquer l'Auto-Setup (org → plateforme).
+ * Démarre un paiement en ligne pour débloquer l'Auto-Setup (org → plateforme) :
+ * GeniusPay, ou Stripe / Binance Pay si `provider` est fourni.
  * Le tarif est imposé côté serveur selon le type de MikroTik ; le webhook
  * payment.success approuve ensuite la demande, après quoi l'auto-setup passe la
  * porte (et la consomme).
@@ -210,7 +216,9 @@ export async function startAutoSetupPayment(formData: FormData): Promise<
   // que GeniusPay reçoive un téléphone sur chaque transaction auto-setup.
   const phoneInput = String(formData.get("phone") ?? "").trim();
   if (!routerId) return { error: "Routeur manquant." };
-  if (!isGeniusPayCheckoutEnabled()) {
+  const requested = String(formData.get("provider") ?? "");
+  const intl = isIntlProvider(requested) ? requested : null;
+  if (intl ? !enabledIntlProviders().includes(intl) : !isGeniusPayCheckoutEnabled()) {
     return { error: "Le paiement en ligne n'est pas encore disponible. Utilisez le paiement manuel." };
   }
 
@@ -233,7 +241,7 @@ export async function startAutoSetupPayment(formData: FormData): Promise<
     routerName: router.name,
     supportsContainers,
     amountFcfa,
-  });
+  }, intl ?? "geniuspay");
 
   const hdrs = await headers();
   const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "";
@@ -248,19 +256,30 @@ export async function startAutoSetupPayment(formData: FormData): Promise<
     ? `${origin}/admin/settings/router-setup?router=${router.id}&etape=4`
     : undefined;
 
-  const payment = await createGeniusPayment({
-    amountFcfa,
-    description: `Auto-Setup ${mikrotikKindLabel(supportsContainers)}${dualWan ? " + dual WAN" : ""} — ${router.name ?? "routeur"}`,
-    customer: { ...(await getUserGeniusCustomer(session.userId)), ...(phoneInput ? { phone: phoneInput } : {}) },
-    metadata: {
-      kind: "auto_setup",
-      authorizationId: row.id,
-      orgId: session.orgId,
-      routerId: router.id,
-    },
-    successUrl: returnUrl,
-    errorUrl: returnUrl,
-  });
+  const description = `Auto-Setup ${mikrotikKindLabel(supportsContainers)}${dualWan ? " + dual WAN" : ""} — ${router.name ?? "routeur"}`;
+  const payment = intl
+    ? await createIntlCheckout(intl, {
+        id: row.id,
+        amountFcfa,
+        description,
+        email: session.email,
+        origin: origin || getAppUrl(),
+        routerId: router.id,
+        cancelUrl: returnUrl ?? getAppUrl(),
+      })
+    : await createGeniusPayment({
+        amountFcfa,
+        description,
+        customer: { ...(await getUserGeniusCustomer(session.userId)), ...(phoneInput ? { phone: phoneInput } : {}) },
+        metadata: {
+          kind: "auto_setup",
+          authorizationId: row.id,
+          orgId: session.orgId,
+          routerId: router.id,
+        },
+        successUrl: returnUrl,
+        errorUrl: returnUrl,
+      });
 
   if (!payment.ok) {
     await db
