@@ -22,7 +22,8 @@ export const VOIX_UI = {
     mainsLibresOn: "Passer en conversation vocale",
     mainsLibresOff: "Couper la conversation vocale",
     reflechit: "Noura réfléchit",
-    salut: "Akwaba !",
+    salut: "Akwaba ! Je suis Noura.",
+    presentation: "Je suis Noura, votre assistante de dépannage SafeLinkHub. Je vous accompagne pour régler vos difficultés et les pannes de toutes vos zones Wi-Fi. Merci de votre confiance : rien ne change sans votre accord.",
     plusLa: "Ces cases ne sont plus à l'écran : rien n'a été rempli.",
     refuse: "Micro refusé. Autorisez-le pour safelinkhub.io dans les réglages du navigateur, ou écrivez.",
     absent: "Aucun micro trouvé sur cet appareil.",
@@ -69,7 +70,8 @@ export const VOIX_UI = {
     mainsLibresOn: "Switch to voice conversation",
     mainsLibresOff: "Turn voice conversation off",
     reflechit: "Noura is thinking",
-    salut: "Akwaba!",
+    salut: "Akwaba! I'm Noura.",
+    presentation: "I'm Noura, your SafeLinkHub troubleshooting assistant. I help you sort out any difficulty and any outage across your Wi-Fi zones. Thank you for your trust: nothing changes without your approval.",
     plusLa: "This form is no longer on screen: nothing was filled in.",
     refuse: "Microphone blocked. Allow it for safelinkhub.io in your browser settings, or type.",
     absent: "No microphone found on this device.",
@@ -264,3 +266,6 @@ export function guetteurGestes(tenue = 900) {
     return geste;
   };
 }
+
+/** « Bonjour ! Vos 3 routeurs… » → la présentation se glisse après le salut, qui peut porter un prénom. */
+export const sePresenter = (accueil: string, presentation: string) => accueil.replace(/^([^!.?]*!) */, (salut) => `${salut.trim()} ${presentation} `).trim();

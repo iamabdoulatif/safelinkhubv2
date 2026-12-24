@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PAROLE_MAX_CHARS } from "@/lib/ai/parole";
 import { ROUTER_FIXES, type RouterFixKind } from "@/lib/mikrotik/router-fixes";
-import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, phraseAccord, phrases, type Verbe } from "./agent-ui";
+import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, phraseAccord, sePresenter, phrases, type Verbe } from "./agent-ui";
 
 test("la réponse lue à voix haute ne contient ni Markdown ni adresse, et garde IP et versions entières", () => {
   assert.deepEqual(
@@ -98,4 +98,9 @@ test("gestes : tenu une seconde, une seule fois ; une main qui passe ou un doute
   assert.deepEqual(jouer([...tenir("Thumb_Up", 0, 600), [undefined, 0, 600], ...tenir("Thumb_Up", 700, 1300)]), []);
   assert.deepEqual(jouer(tenir("Thumb_Down", 0, 3000)), []);
   assert.deepEqual(jouer([...tenir("Thumb_Up", 0, 1500), ...tenir("Open_Palm", 1500, 3000), ...tenir("Thumb_Up", 3000, 4500)]), ["pouce", "main", "pouce"]);
+});
+
+test("présentation : une seule salutation, prénom gardé, puis l'état du parc", () => {
+  assert.equal(sePresenter("Bonjour Aboulatif ! Vos 3 routeurs sont en ligne.", "Je suis Noura."), "Bonjour Aboulatif ! Je suis Noura. Vos 3 routeurs sont en ligne.");
+  assert.equal(sePresenter("Good morning! Your router is online.", "I'm Noura."), "Good morning! I'm Noura. Your router is online.");
 });

@@ -19,8 +19,8 @@ export function texteAccueil(parc: readonly Etat[], langue: Langue, heure: numbe
   const poses = parc.filter((r) => r.statut === "online" || r.statut === "offline");
   if (poses.length === 0) {
     return en
-      ? `${salut}! I'm Noura. You have no router yet: shall I help you connect your first MikroTik?`
-      : `${salut} ! Moi, c'est Noura. Vous n'avez pas encore de routeur : je vous aide à relier votre premier MikroTik ?`;
+      ? `${salut}! You have no router yet: shall I help you connect your first MikroTik?`
+      : `${salut} ! Vous n'avez pas encore de routeur : je vous aide à relier votre premier MikroTik ?`;
   }
   const enLigne = poses.filter((r) => r.statut === "online").length;
   if (enLigne === poses.length) {
