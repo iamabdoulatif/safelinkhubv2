@@ -37,6 +37,7 @@ import type { ActionDestructive } from "@/lib/mikrotik/action-destructive";
 import RouterDangerDialog from "../RouterDangerDialog";
 import MikhmonCredentialsDialog from "./MikhmonCredentialsDialog";
 import RouterOsDowngradeDialog from "./RouterOsDowngradeDialog";
+import RouterUpdateDialog from "./RouterUpdateDialog";
 import RouterResetDialog from "./RouterResetDialog";
 
 /**
@@ -93,6 +94,7 @@ export default function HeaderActions({
   const [mikhmonSuccess, setMikhmonSuccess] = useState<string | null>(null);
   const [mikhmonRevealed, setMikhmonRevealed] = useState(false);
   const [downgradeOpen, setDowngradeOpen] = useState(false);
+  const [updateOpen, setUpdateOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDialogElement>(null);
@@ -303,6 +305,15 @@ export default function HeaderActions({
                 <div className="divide-y divide-line-soft overflow-hidden rounded-xl border border-line">
                   <ActionRow icon={Gauge} label="Optimiser le Wi-Fi" hint="Unifie le SSID, 5 GHz en 80 MHz et 2,4 GHz en 20 MHz." running={running === "wifi"} result={results.wifi} onClick={() => run("wifi", () => optimizeRouterWifi(routerId), "Wi-Fi optimisé.")} />
                   <ActionRow icon={Zap} label="Optimiser le débit" hint="Active Fasttrack, sans toucher au filtrage." running={running === "tune"} result={results.tune} onClick={() => run("tune", () => optimizeRouterThroughput(routerId), "Débit optimisé.")} />
+                  <ActionRow
+                    icon={RefreshCw}
+                    label="Mettre à jour RouterOS, firmware et paquets"
+                    hint="Dernière version, firmware et paquets choisis ; redémarrages vérifiés."
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setUpdateOpen(true);
+                    }}
+                  />
                 </div>
               </section>
               <section aria-label="Portail captif">
@@ -442,6 +453,10 @@ export default function HeaderActions({
             if (!mikhmonResetting) setMikhmonOpen(false);
           }}
         />
+      )}
+
+      {updateOpen && (
+        <RouterUpdateDialog routerId={routerId} routerName={routerName} onClose={() => setUpdateOpen(false)} />
       )}
 
       {downgradeOpen && (
