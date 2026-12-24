@@ -543,4 +543,12 @@ where status = 'active' and expires_at < now();
   { id: "0048_remote_access_expiry_notice", sql: `
 alter table router_port_forwards add column if not exists expiry_notified_at timestamp;
 `.trim() },
+  // Identifiants WinBox du compte admin, chiffrés : mot de passe d'usine
+  // (étiquette) et celui posé à la fin de l'auto-setup.
+  // Miroir : scripts/add-router-winbox-credentials.sql.
+  { id: "0049_router_winbox_credentials", sql: `
+alter table routers add column if not exists factory_password_encrypted text;
+alter table routers add column if not exists admin_password_encrypted text;
+alter table routers add column if not exists admin_password_changed_at timestamp;
+`.trim() },
 ];

@@ -28,6 +28,7 @@ import { mikhmonModel, type MikhmonModel } from "@/lib/mikrotik/mikhmon-models";
  */
 
 import { useEffect, useRef, useState } from "react";
+import WinboxPasswordCard from "./WinboxPasswordCard";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -558,6 +559,8 @@ export default function AutoSetupInstallStep({
                   </div>
                 </div>
               )}
+
+              {succeeded && !result?.firmwareUpdating && <WinboxPasswordCard routerId={routerId} />}
 
               {phase === "done" && result?.firmwareUpdating && (
                 <p className="rounded-xl border border-info/30 bg-info-soft p-4 text-sm text-info">

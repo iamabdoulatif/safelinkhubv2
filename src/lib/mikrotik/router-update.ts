@@ -133,6 +133,20 @@ export async function runRouterUpdate(
     }
   }
 
+  // Firmware FORCÉ à suivre RouterOS : auto-upgrade=yes flashe la RouterBOOT
+  // dès le redémarrage de mise à jour (et pour celles faites depuis WinBox).
+  // Posé juste avant le premier redémarrage, jamais avant les vérifications.
+  // Absent sur CHR/x86.
+  let firmwareForced = false;
+  const forceFirmware = async () => {
+    if (firmwareForced) return;
+    firmwareForced = true;
+    const settings = (await t.read("/system/routerboard/settings/print").catch(() => []))[0];
+    if (settings && !enabled(settings["auto-upgrade"])) {
+      await t.command(["/system/routerboard/settings/set", "=auto-upgrade=yes"]).catch(() => {});
+    }
+  };
+
   const changes: string[] = [];
   // Les versions intermédiaires proposées par MikroTik sont suivies, avec une borne.
   for (let round = 0; options.routeros; round++) {
@@ -152,6 +166,7 @@ export async function runRouterUpdate(
     if (cmp === 0) break;
     report({ step: "routeros", message: `Installation de RouterOS ${latest} : téléchargement puis redémarrage automatique.` });
     await assertIdentity();
+    await forceFirmware();
     const pending = await t.begin(["/system/package/update/install"]);
     await waitFor(pending, "/system/resource/print", (row) => compareVersions(row.version, latest) === 0);
     changes.push(`RouterOS ${current} → ${latest}`);
@@ -181,7 +196,10 @@ export async function runRouterUpdate(
     ].filter((part): part is string => !!part);
     report({ step: "apply", message: `${parts.join(", ")} puis redémarrage automatique.` });
     await assertIdentity();
-    if (flashFirmware) await t.command(["/system/routerboard/upgrade"]);
+    await forceFirmware();
+    // Déjà flashé par auto-upgrade : un refus ici n'arrête rien, le
+    // redémarrage ci-dessous applique et la vérification tranche.
+    if (flashFirmware) await t.command(["/system/routerboard/upgrade"]).catch(() => {});
     if (toEnable.length) await t.command(["/system/package/enable", `=numbers=${toEnable.map((row) => row[".id"]).join(",")}`]);
     if (toRemove.length) await t.command(["/system/package/uninstall", `=numbers=${toRemove.map((row) => row[".id"]).join(",")}`]);
     const pending = await t.begin([pkgChanges ? "/system/package/apply-changes" : "/system/reboot"]);

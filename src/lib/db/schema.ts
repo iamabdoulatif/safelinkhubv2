@@ -243,6 +243,12 @@ export const routers = pgTable("routers", {
   // SafeLinkHub à la place du « 1234 » d'usine (hardening.ts), chiffré
   // (encryptSecret). Consultable par le propriétaire dans l'admin du routeur.
   mikhmonAdminPasswordEncrypted: text("mikhmon_admin_password_encrypted"),
+  // Compte WinBox « admin », chiffré (encryptSecret) : mot de passe imprimé
+  // sur l'étiquette (saisi ou scanné à l'ajout), puis celui choisi à la fin
+  // de l'auto-setup. Consultables par le propriétaire, comme MikHmon.
+  factoryPasswordEncrypted: text("factory_password_encrypted"),
+  adminPasswordEncrypted: text("admin_password_encrypted"),
+  adminPasswordChangedAt: timestamp("admin_password_changed_at"),
   // INVENTAIRE DU CONTENEUR MikHmon, relevé à chaque synchro.
   //
   // `reconcileMikhmonAutoUpdate` lisait déjà /container/print toutes les 5 min
