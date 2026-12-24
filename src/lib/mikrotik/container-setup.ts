@@ -10,6 +10,7 @@ import { denyRouterForSession } from "@/lib/org/member-sites";
 import { devicesForProfile, type RouterDevices } from "@/lib/org/devices-rules";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
 import { sweepFactoryFirewall, sweepFactoryNetwork } from "./factory-defaults";
+import { API_GROUP_NAME, ensureApiGroupPolicy, REQUIRED_API_GROUP_POLICIES } from "./router-audit-fixes";
 import { connectToRouter } from "./router-sync";
 import { RouterOSClient } from "./client";
 import { decryptSecret } from "./crypto";
@@ -2562,29 +2563,22 @@ export async function provisionHotspotStack(
     // never actually received any files. The FTP *server* is disabled
     // outright below instead, closing the door this was originally meant
     // to close without breaking /tool fetch.
-    // Idempotent : on MET À JOUR le groupe s'il existe déjà, sinon on le crée.
-    // L'ancienne approche (remove puis add) échouait en « group with the same
-    // name already exists » : `/user group remove =numbers=<nom>` ne résout pas
-    // un groupe par son NOM (numbers attend un .id), donc le remove ne faisait
-    // rien et l'add retombait sur le groupe existant. On lit son .id et on /set
-    // la policy — ce qui réapplique le bon jeu de droits dans tous les cas.
-    const apiGroupPolicy =
-      "read,write,test,sensitive,api,ssh,ftp,!local,!telnet,!reboot,!policy,!winbox,!password,!web,!sniff,!romon,!rest-api";
-    const existingApiGroup = (
-      await client
-        .talk(["/user/group/print", "?name=safelinkhub-group"])
-        .catch(() => [] as Record<string, string>[])
-    )[0];
-    if (existingApiGroup?.[".id"]) {
+    // On COMPLÈTE les droits du compte de service, on n'en retire jamais. Cette
+    // étape réécrivait le groupe avec « !policy,!reboot » : l'installation
+    // venait de les donner, l'auto-setup les reprenait, et le compte ne pouvait
+    // plus se les rendre (« not enough permissions (9) ») — ni mise à jour
+    // RouterOS/RouterBOARD, ni mot de passe WinBox. Constaté sur 10 routeurs le
+    // 24/12/2026.
+    const apiRights = await ensureApiGroupPolicy(client);
+    if (!apiRights.found) {
       await run(
-        ["/user/group/set", `=numbers=${existingApiGroup[".id"]}`, `=policy=${apiGroupPolicy}`],
+        ["/user/group/add", `=name=${API_GROUP_NAME}`, `=policy=${REQUIRED_API_GROUP_POLICIES.join(",")}`],
         "SafeLinkHub API user group",
       );
+    } else if (apiRights.refused) {
+      log.push(`SKIP: SafeLinkHub API user group — droits manquants (${apiRights.missing.join(", ")}), à donner avec le compte admin du routeur.`);
     } else {
-      await run(
-        ["/user/group/add", "=name=safelinkhub-group", `=policy=${apiGroupPolicy}`],
-        "SafeLinkHub API user group",
-      );
+      log.push("OK: SafeLinkHub API user group");
     }
 
     // Manual backup helper: exports the full config plus hotspot/NAT/filter

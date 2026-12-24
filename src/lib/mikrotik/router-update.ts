@@ -49,6 +49,20 @@ async function readOne(t: Transport, path: string) {
   return row;
 }
 
+/** CHR/x86 : pas de RouterBOARD, le menu lui-même est inconnu (« no such command prefix »). */
+const readBoard = (t: Transport) =>
+  t.read("/system/routerboard/print").catch((error: Error) => {
+    if (/no such command/i.test(error.message)) return [] as Row[];
+    throw error;
+  });
+
+/**
+ * RouterOS refuse faute de droits : chercher une version exige « policy »,
+ * redémarrer exige « reboot ». Seul un compte admin du routeur rend « policy »
+ * au compte de service.
+ */
+export const isRightsRefusal = (error: unknown) => error instanceof Error && /not enough permissions/i.test(error.message);
+
 /** Lance la recherche de mise à jour (canal du routeur inchangé) et attend son verdict. */
 async function checkForUpdates(t: Transport, clock: Clock) {
   await t.command(["/system/package/update/check-for-updates", "=once="]);
@@ -63,15 +77,17 @@ async function checkForUpdates(t: Transport, clock: Clock) {
 /** État lisible par l'interface : versions, firmware, paquets installés et disponibles. */
 export async function readUpdateState(t: Transport, clock: Clock = realClock) {
   let note: string | undefined;
+  let needsAdmin = false;
   let update: Row = {};
   try {
     update = await checkForUpdates(t, clock);
     if (/error|failed/i.test(update.status ?? "")) note = `Recherche de mise à jour impossible (${update.status}).`;
   } catch (error) {
+    needsAdmin = isRightsRefusal(error);
     note = `Recherche de mise à jour impossible : ${error instanceof Error ? error.message : "erreur"}.`;
   }
   const resource = await readOne(t, "/system/resource/print");
-  const board = (await t.read("/system/routerboard/print"))[0] ?? {};
+  const board = (await readBoard(t))[0] ?? {};
   const packages = (await t.read("/system/package/print"))
     .filter((row) => row.name)
     .map(toPackage)
@@ -85,6 +101,7 @@ export async function readUpdateState(t: Transport, clock: Clock = realClock) {
     firmwareTarget: board["upgrade-firmware"] || undefined,
     packages,
     note,
+    needsAdmin,
   };
 }
 
@@ -97,7 +114,7 @@ export async function runRouterUpdate(
   options: { routeros: boolean; packages?: string[] },
   clock: Clock = realClock,
 ) {
-  const board = (await t.read("/system/routerboard/print"))[0] ?? {};
+  const board = (await readBoard(t))[0] ?? {};
   // CHR/x86 n'ont pas de numéro de série : le tunnel suffit alors à l'identité.
   const serial = board["serial-number"];
   const resource = await readOne(t, "/system/resource/print");
@@ -106,7 +123,7 @@ export async function runRouterUpdate(
   }
   const assertIdentity = async () => {
     if (!serial) return;
-    const now = (await t.read("/system/routerboard/print"))[0];
+    const now = (await readBoard(t))[0];
     if (now?.["serial-number"] !== serial) throw new IdentityError("Identité du routeur différente : arrêt du suivi.");
   };
   async function waitFor(pending: Pending, path: string, done: (row: Row) => boolean | Promise<boolean>) {
@@ -175,7 +192,7 @@ export async function runRouterUpdate(
   // Firmware : sa cible suit le RouterOS installé, donc APRÈS la mise à jour.
   // Paquets : activés/désinstallés puis apply-changes, dont le redémarrage
   // applique aussi le firmware. Absent sur CHR/x86.
-  const fw = (await t.read("/system/routerboard/print"))[0] ?? {};
+  const fw = (await readBoard(t))[0] ?? {};
   const target = fw["upgrade-firmware"];
   const flashFirmware = !!target && fw["current-firmware"] !== target;
   const wanted = [...new Set(options.packages ?? [])];
@@ -203,7 +220,7 @@ export async function runRouterUpdate(
     if (toEnable.length) await t.command(["/system/package/enable", `=numbers=${toEnable.map((row) => row[".id"]).join(",")}`]);
     if (toRemove.length) await t.command(["/system/package/uninstall", `=numbers=${toRemove.map((row) => row[".id"]).join(",")}`]);
     const pending = await t.begin([pkgChanges ? "/system/package/apply-changes" : "/system/reboot"]);
-    await waitFor(pending, "/system/routerboard/print", async (row) => {
+    await waitFor(pending, board["current-firmware"] ? "/system/routerboard/print" : "/system/resource/print", async (row) => {
       if (flashFirmware && row["current-firmware"] !== target) return false;
       if (!pkgChanges) return true;
       const now = await t.read("/system/package/print");

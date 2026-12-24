@@ -31,6 +31,7 @@ import {
   fixRouterPortalTls,
   fixRouterWalledGarden,
 } from "@/lib/mikrotik/actions";
+import RouterAdminForm from "./RouterAdminForm";
 import type { AuditFinding, AuditSeverity, RouterAudit } from "@/lib/mikrotik/router-audit";
 import NetworkGuide from "./NetworkGuide";
 
@@ -103,11 +104,8 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
   const [fixMsg, setFixMsg] = useState<{ id: string; ok: boolean; text: string } | null>(null);
   /* Un correctif que SEUL le compte administrateur du routeur peut appliquer :
      « policy » gouverne les permissions, le compte de service ne se l'accorde
-     pas lui-même. Ce qui est saisi ici ne quitte pas le formulaire — envoyé
-     une fois à l'action, jamais enregistré. */
+     pas lui-même (voir RouterAdminForm). */
   const [besoinAdmin, setBesoinAdmin] = useState<string | null>(null);
-  const [adminUser, setAdminUser] = useState("admin");
-  const [adminPass, setAdminPass] = useState("");
 
   /* L'onglet Santé s'ouvre sur un état, pas sur un bouton : l'analyse part
      d'elle-même, une fois par ouverture. */
@@ -182,7 +180,6 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
         return;
       }
       setBesoinAdmin(null);
-      setAdminPass("");
       setFixMsg({ id: finding.id, ok: true, text: res?.summary ?? "Correctif appliqué." });
       // Ré-analyse auto pour refléter l'état corrigé — sauf la migration MikHmon,
       // longue et lancée en arrière-plan : l'utilisateur ré-analyse après ~2 min.
@@ -371,44 +368,13 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                   </p>
                 )}
                 {besoinAdmin === f.id && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      applyFix(f, { username: adminUser, password: adminPass });
-                    }}
-                    className="mx-5 mb-4 flex flex-wrap items-end gap-2 rounded-xl bg-clay p-3"
-                  >
-                    <label className="flex flex-col gap-1 text-xs font-medium text-ink-soft">
-                      Compte administrateur du routeur
-                      <input
-                        value={adminUser}
-                        onChange={(e) => setAdminUser(e.target.value)}
-                        autoComplete="off"
-                        className="h-10 w-40 rounded-lg border border-line bg-paper px-2 text-sm font-normal text-ink"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs font-medium text-ink-soft">
-                      Mot de passe
-                      <input
-                        type="password"
-                        value={adminPass}
-                        onChange={(e) => setAdminPass(e.target.value)}
-                        autoComplete="off"
-                        className="h-10 w-48 rounded-lg border border-line bg-paper px-2 text-sm font-normal text-ink"
-                      />
-                    </label>
-                    <button
-                      type="submit"
-                      disabled={isFixing || !adminUser.trim()}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-slate-deep disabled:opacity-60"
-                    >
-                      {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
-                      Appliquer avec ce compte
-                    </button>
-                    <p className="w-full text-xs text-ink-soft">
-                      Utilisé pour cette seule commande, puis oublié : il n&apos;est pas enregistré.
-                    </p>
-                  </form>
+                  <RouterAdminForm
+                    className="mx-5 mb-4"
+                    busy={busy}
+                    disabled={isFixing}
+                    submitLabel="Appliquer avec ce compte"
+                    onSubmit={(admin) => applyFix(f, admin)}
+                  />
                 )}
                 {f.id === "eth-100m" && <NetworkGuide />}
               </li>

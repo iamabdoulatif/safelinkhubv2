@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
+import { apiGroupPolicyCommand } from "./router-audit-fixes";
 import { PACKAGE_NAME, readUpdateState } from "./router-update";
 import { launchRouterUpdateJob, tunnelTransport } from "./router-update-job";
 
@@ -21,7 +22,8 @@ export async function getRouterUpdateState(routerId: string) {
   const router = await ownedRouter(routerId, session);
   if (!router) return { error: "Routeur introuvable." };
   try {
-    return { success: true as const, ...(await readUpdateState(tunnelTransport(router))) };
+    const state = await readUpdateState(tunnelTransport(router));
+    return { success: true as const, ...state, adminCommand: state.needsAdmin ? apiGroupPolicyCommand() : undefined };
   } catch (err) {
     return { error: `Routeur injoignable : ${err instanceof Error ? err.message : "erreur"}. Il doit être en ligne.` };
   }
