@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { MessageCircle } from "lucide-react";
-import { UI, type AssistantUiLocale } from "./support-chat-ui";
+import { AGENT_UI, UI, type AssistantUiLocale } from "./support-chat-ui";
 
 /* Le panneau n'est TÉLÉCHARGÉ qu'à la première ouverture.
  *
@@ -29,16 +29,19 @@ export function readPath(pathname: string): { locale: AssistantUiLocale; hidden:
   };
 }
 
-export default function SupportChat() {
+/** `agent` = la langue de l'espace client : monté par le layout d'administration. */
+export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
   const pathname = usePathname() ?? "/";
-  const { locale, hidden } = readPath(pathname);
+  const path = readPath(pathname);
+  const locale = agent ?? path.locale;
+  const hidden = !agent && path.hidden;
   const [open, setOpen] = useState(false);
   /* Une fois ouvert, le panneau reste MONTÉ : le refermer ne doit pas effacer
      la conversation en cours. */
   const [monte, setMonte] = useState(false);
 
   if (hidden) return null;
-  const t = UI[locale];
+  const t = agent ? AGENT_UI[locale] : UI[locale];
 
   return (
     /* La peau Slate est posée par chaque page publique, pas par le layout
@@ -60,7 +63,7 @@ export default function SupportChat() {
         <MessageCircle aria-hidden="true" className="h-6 w-6" />
       </button>
 
-      {monte && <SupportChatPanel open={open} locale={locale} onClose={() => setOpen(false)} />}
+      {monte && <SupportChatPanel open={open} locale={locale} agent={Boolean(agent)} onClose={() => setOpen(false)} />}
     </div>
   );
 }

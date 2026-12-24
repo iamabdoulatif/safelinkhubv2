@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Send, X } from "lucide-react";
+import { Loader2, Send, X } from "lucide-react";
 import { tokenizeAssistantText } from "@/lib/ai/assistant-links";
-import { UI, type AssistantUiLocale } from "./support-chat-ui";
+import { MAX_CHARS } from "@/lib/ai/chat-request";
+import { AGENT_UI, UI, type AssistantUiLocale } from "./support-chat-ui";
 
 /**
  * Le panneau de conversation — chargé À LA DEMANDE.
@@ -40,13 +41,16 @@ function AssistantText({ text }: { text: string }) {
 export default function SupportChatPanel({
   open,
   locale,
+  agent = false,
   onClose,
 }: {
   open: boolean;
   locale: AssistantUiLocale;
+  /** Espace client : l'agent connecté au compte, au lieu de l'assistant public. */
+  agent?: boolean;
   onClose: () => void;
 }) {
-  const t = UI[locale];
+  const t = agent ? AGENT_UI[locale] : UI[locale];
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -86,15 +90,34 @@ export default function SupportChatPanel({
     const controller = new AbortController();
     abortRef.current = controller;
 
+    /* Seuls les DERNIERS tours partent : la conversation entière grossirait la
+       facture à chaque message, et l'assistant n'a pas besoin de plus pour
+       guider. Tronqués à la limite du serveur : une longue réponse passée
+       ferait refuser toutes les questions suivantes. */
+    const envoi = JSON.stringify({
+      messages: historique.slice(-8).map((m) => ({ ...m, content: m.content.slice(0, MAX_CHARS) })),
+      locale,
+    });
+
     try {
+      if (agent) {
+        const response = await fetch("/api/admin/agent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: envoi,
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload?.reply) throw new Error(payload?.error ?? t.error);
+        setMessages([...historique, { role: "assistant", content: payload.reply }]);
+        return;
+      }
+
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        /* Seuls les DERNIERS tours partent : la conversation entière
-           grossirait la facture à chaque message, et l'assistant n'a pas
-           besoin de plus pour guider. */
-        body: JSON.stringify({ messages: historique.slice(-8), locale }),
+        body: envoi,
       });
 
       if (!response.ok || !response.body) {
@@ -191,6 +214,13 @@ export default function SupportChatPanel({
               </div>
             ))}
 
+            {agent && streaming && (
+              <p className="flex items-center gap-2 text-sm text-ink-soft">
+                <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                {locale === "en" ? "Checking your account…" : "Je regarde votre compte…"}
+              </p>
+            )}
+
             {error && (
               <div role="alert" className="rounded-xl border border-err bg-err-soft px-3 py-2.5 text-sm text-ink">
                 {error}
@@ -243,7 +273,7 @@ export default function SupportChatPanel({
             <p className="mt-2 text-xs leading-4 text-ink-soft">
               {t.disclaimer}{" "}
               <Link
-                href={locale === "en" ? "/en/contact" : "/contact"}
+                href={agent ? "/admin/support" : locale === "en" ? "/en/contact" : "/contact"}
                 className="underline underline-offset-2"
               >
                 {t.human}
