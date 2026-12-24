@@ -60,6 +60,19 @@ test("une carte va à l'écran, une seule fois, et jamais au modèle", async () 
   assert.doesNotMatch(JSON.stringify(sent), /r1/);
 });
 
+test("une carte annoncée sans être affichée est réclamée une fois, puis la réponse passe", async () => {
+  const carte = { type: "correctif" as const, routerId: "r1", routeur: "GARE", correctif: "expiry-sweep" as const };
+  const vide = { content: "Le correctif « Remettre le balayage en service » est prêt sous cette réponse." };
+  fakeMistral(vide, ask("proposer_correctif", "{}"), { content: "Appuyez sur Appliquer." });
+  assert.deepEqual((await runAgentTurn("x", question, async () => ({ resultat: 1, carte }))).cartes, [carte]);
+  assert.match(sent[1].messages.at(-1)!.content, /n'est PAS affichée/);
+
+  sent = [];
+  fakeMistral(vide, vide);
+  assert.equal((await runAgentTurn("x", question, async () => ({ resultat: 1 }))).reply, vide.content);
+  assert.equal(sent.length, 2);
+});
+
 test("les lectures d'un même tour partent ensemble, quatre au plus, et chacune reçoit sa réponse", async () => {
   fakeMistral(
     { content: "", tool_calls: ["a", "b", "c", "d", "e"].map((id) => ({ id, function: { name: "diagnostic_routeur", arguments: "{}" } })) },

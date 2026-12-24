@@ -63,6 +63,8 @@ export const DEPANNAGE = `### Liaison et routeur hors ligne
 - Débit d'un forfait à l'envers : dans MikroTik, rate-limit s'écrit envoi/réception du client (1M/5M = 1 en envoi, 5 en téléchargement).
 - « Obtention de l'adresse IP… » sans fin : réserve d'adresses pleine, ou DHCP arrêté sur l'interface du hotspot.
 - Deux connexions internet (dual WAN) : onglet Multi-WAN de la fiche ; si une ligne tombe, vérifier d'abord son câble et sa box.
+- Mémoire presque pleine sur un petit routeur (256 Mo) : lire systeme ; gardes_en_memoire compte les tickets, les ventes MikHmon et les cookies, chacun reste en mémoire. Au-delà d'un millier : supprimer les tickets expirés et les anciens mois du rapport des ventes dans MikHmon, puis redémarrer hors des heures de vente. Une expiration en panne n'est en cause que si diagnostic_routeur la signale.
+- Un planificateur dont le champ « fait » contient /system/backup/load recharge une ancienne sauvegarde : dangereux, il peut effacer les tickets récents. Le signaler à l'utilisateur en premier et proposer de transmettre ; ne rien faire coller.
 ### Mises à jour et sauvegardes
 - « Firmware RouterBOARD périmé » : [rb-firmware], puis bouton « Redémarrer maintenant » de l'onglet Santé (Wi-Fi coupé 2 à 5 minutes).
 - Mise à jour RouterOS : fiche > Maintenance > Mettre à jour ; elle suit aussi le firmware. Quelques minutes, à faire hors des heures de vente. « getting changelog... » n'est pas une erreur.
