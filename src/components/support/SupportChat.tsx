@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import { AGENT_UI, UI, type AssistantUiLocale } from "./support-chat-ui";
@@ -39,6 +39,7 @@ export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
   /* Une fois ouvert, le panneau reste MONTÉ : le refermer ne doit pas effacer
      la conversation en cours. */
   const [monte, setMonte] = useState(false);
+  const bouton = useRef<HTMLButtonElement>(null);
 
   if (hidden) return null;
   const t = agent ? AGENT_UI[locale] : UI[locale];
@@ -48,7 +49,10 @@ export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
        racine : sans elle ici, le bouton sortirait en moutarde Bitume au lieu
        du lime du produit. */
     <div className="theme-slate">
+      {/* Espace client, sous lg : le bouton prend la place libre à droite de la
+          barre du haut. En bulle, il recouvrait les boutons des listes. */}
       <button
+        ref={bouton}
         type="button"
         hidden={open}
         onClick={() => {
@@ -57,13 +61,26 @@ export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
         }}
         aria-label={t.open}
         aria-expanded={open}
-        className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-[#10160F] shadow-[0_6px_20px_-6px_rgba(16,22,15,0.45)] transition-transform duration-200 hover:scale-105"
-        style={{ marginBottom: "env(safe-area-inset-bottom)" }}
+        className={`fixed flex items-center justify-center rounded-full bg-brand text-ink ${
+          agent
+            ? "right-2.5 top-1.5 z-30 h-11 w-11 lg:bottom-6 lg:right-6 lg:top-auto lg:h-14 lg:w-14 lg:shadow-menu"
+            : "bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 z-50 h-14 w-14 shadow-menu"
+        }`}
       >
         <MessageCircle aria-hidden="true" className="h-6 w-6" />
       </button>
 
-      {monte && <SupportChatPanel open={open} locale={locale} agent={Boolean(agent)} onClose={() => setOpen(false)} />}
+      {monte && (
+        <SupportChatPanel
+          open={open}
+          locale={locale}
+          agent={Boolean(agent)}
+          onClose={() => {
+            setOpen(false);
+            requestAnimationFrame(() => bouton.current?.focus());
+          }}
+        />
+      )}
     </div>
   );
 }
