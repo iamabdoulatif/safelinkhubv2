@@ -8,7 +8,6 @@ import {
   AlertCircle,
   Phone,
   Globe2,
-  ChevronDown,
   MessageCircle,
   Send,
   Eye,
@@ -256,7 +255,7 @@ export default function RegisterForm({
               const country = COUNTRIES.find((c) => c.iso2 === e.target.value);
               if (country) setDialCode(country.dialCode);
             }}
-            className={`${fieldClass} appearance-none pl-10 pr-10`}
+            className={`${fieldClass} pr-10`}
           >
             {COUNTRIES.map((c) => (
               <option key={c.iso2} value={c.iso2}>
@@ -264,7 +263,6 @@ export default function RegisterForm({
               </option>
             ))}
           </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
         </div>
       </div>
 
