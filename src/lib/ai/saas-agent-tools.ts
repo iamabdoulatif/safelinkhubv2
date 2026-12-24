@@ -13,11 +13,12 @@ import { diagnoseTicketConnectivity } from "@/lib/mikrotik/serial-transfer-actio
 import { ACCES, isAcces } from "@/lib/mikrotik/router-access";
 import { isRouterFix, ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 import { masquerObjet, observerRouteur, SUJETS, type Sujet } from "@/lib/mikrotik/router-observe";
+import { dernierContact } from "@/lib/mikrotik/dernier-contact";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import { resolveRange } from "@/lib/dashboard/range";
 import { getZoneRevenue, readMikhmonSales } from "@/lib/sales/zone-revenue";
 import type { ToolExecutor, ToolOutput } from "./saas-agent";
-import { filtrerRouteurs, keywords, readHours, readText, trouverRouteur } from "./saas-agent-args";
+import { filtrerRouteurs, ilYa, keywords, readHours, readText, trouverRouteur } from "./saas-agent-args";
 
 /**
  * Les fonctions de l'agent. Lecture seule, sauf signaler_probleme qui crée une
@@ -165,7 +166,7 @@ export function agentTools(session: SessionPayload): ToolExecutor {
       const nom = readText(args.nom, 60);
       const lire = (perimetre?: SQL) => db
         .select({
-          name: routers.name, modele: routers.model, etat: routers.status, synchro: routers.lastSyncAt,
+          name: routers.name, modele: routers.model, etat: routers.status, lastSyncAt: routers.lastSyncAt, offlineAlertedAt: routers.offlineAlertedAt,
           utilisateurs: routers.activeUsers, cpu: routers.cpuLoad, memoire: routers.memoryUsage,
           mikhmon: routers.mikhmonContainerRunning, wifi: routers.wifiSsid, serie: routers.serialBlocked,
         })
@@ -177,11 +178,12 @@ export function agentTools(session: SessionPayload): ToolExecutor {
       if (rows.length === 0 && nom && isSuperAdmin(session.role)) rows = filtrerRouteurs(await lire(), nom);
       if (rows.length === 0) return nom ? { note: `Aucun routeur nommé « ${nom} ».`, noms: duCompte.map((r) => r.name) } : { note: "Aucun routeur dans ce compte." };
       return {
-        routeurs: rows.slice(0, 60).map(({ name, synchro, etat, mikhmon, serie, ...r }) => ({
-          nom: name, ...r,
+        routeurs: rows.slice(0, 60).map(({ name, modele, wifi, lastSyncAt, offlineAlertedAt, etat, mikhmon, serie, ...releve }) => ({
+          nom: name, modele, wifi,
           etat: etat === "online" ? "en ligne" : serie ? `BLOQUÉ : joignable, mais son numéro de série ${serie} est rattaché à un autre compte` : etat === "offline" ? "hors ligne" : etat === "pending" ? "installation non terminée" : etat,
-          derniere_synchro: synchro ? `il y a ${Math.round((Date.now() - synchro.getTime()) / 60_000)} min` : "jamais",
-          mikhmon: mikhmon === null ? "inconnu" : mikhmon ? "démarré" : "arrêté",
+          [etat === "offline" ? "hors_ligne_depuis" : "dernier_contact"]: ilYa(dernierContact({ status: etat, lastSyncAt, offlineAlertedAt })),
+          // Coupé, ces relevés datent d'avant : elle annonçait « 192 clients qui attendent ».
+          ...(etat === "online" ? { ...releve, mikhmon: mikhmon === null ? "inconnu" : mikhmon ? "démarré" : "arrêté" } : {}),
         })),
       };
     },

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { routers } from "@/lib/db/schema";
 
 /** Champs exposés à l'app : jamais d'identifiants ni de mot de passe du routeur. */
@@ -12,5 +13,6 @@ export const ROUTER_FIELDS = {
   cpuLoad: routers.cpuLoad,
   memoryUsage: routers.memoryUsage,
   uptimeSeconds: routers.uptimeSeconds,
-  lastSyncAt: routers.lastSyncAt,
+  /** Même règle que `dernierContact`, côté SQL. */
+  lastSyncAt: sql<Date | null>`case when ${routers.status} = 'offline' then ${routers.offlineAlertedAt} else ${routers.lastSyncAt} end`.mapWith(routers.lastSyncAt),
 };

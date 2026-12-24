@@ -116,7 +116,7 @@ export default async function RouterSetupPage({
           )}
           <Link
             href="/admin/settings/router-setup/telephone"
-            className="mt-4 flex items-center gap-3 rounded-xl border border-brand-deep/25 bg-brand/15 px-4 py-3"
+            className="my-4 flex items-center gap-3 rounded-xl border border-brand-deep/25 bg-brand/15 px-4 py-3"
           >
             <Smartphone aria-hidden="true" className="h-5 w-5 shrink-0 text-ink" />
             <span className="min-w-0 flex-1">

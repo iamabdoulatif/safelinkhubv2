@@ -58,3 +58,10 @@ export function lireRemplissage(formulaire: Formulaire, valeurs: unknown) {
   }
   return { remplies, refus };
 }
+
+/** Une durée qu'on lit d'un coup d'œil ; « 19440 min » ne dit rien à personne. */
+export function ilYa(date: Date | null, maintenant = Date.now()): string {
+  if (!date) return "inconnu";
+  const min = Math.max(0, Math.round((maintenant - date.getTime()) / 60_000));
+  return min < 60 ? `${min} min` : min < 48 * 60 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} jours`;
+}

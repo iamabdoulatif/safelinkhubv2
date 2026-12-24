@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { AGENT_TOOLS, buildAgentInstructions, parseArgs, runAgentTurn } from "./saas-agent";
-import { keywords, lireRemplissage, readHours, readText, trouverRouteur } from "./saas-agent-args";
+import { ilYa, keywords, lireRemplissage, readHours, readText, trouverRouteur } from "./saas-agent-args";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 
 type Sent = { messages: { role: string; content: string; tool_call_id?: string }[]; tool_choice: string; tools: { function: { name: string } }[] };
@@ -151,4 +151,10 @@ test("le formulaire ouvert donne l'outil, remplit par une carte, et n'atteint ja
   assert.match(sent[0].messages[0].content, /nom_hotspot — Nom du hotspot : vide/);
   // Sans formulaire à l'écran, l'outil n'existe pas.
   assert.ok(!AGENT_TOOLS.some((t) => t.function.name === "remplir_formulaire"));
+});
+
+test("ilYa : minutes, heures, puis jours", () => {
+  const t = Date.UTC(2026, 11, 24, 12);
+  assert.deepEqual([17, 180, 13 * 1440].map((min) => ilYa(new Date(t - min * 60_000), t)), ["17 min", "3 h", "13 jours"]);
+  assert.equal(ilYa(null), "inconnu");
 });
