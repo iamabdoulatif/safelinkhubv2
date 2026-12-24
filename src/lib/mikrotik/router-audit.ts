@@ -173,6 +173,17 @@ export async function auditRouter(
   else if (sweeps.total > 0)
     add("ok", "Tickets", "expiry-sweep", "Balayage d'expiration à jour", `Les ${sweeps.total} balayage(s) savent lire l'horloge de RouterOS 7.24.`);
 
+  // Oublié après une intervention, il ramènerait le routeur des semaines en arrière.
+  const recharges = schedulers.filter((s) => s.disabled !== "true" && /\/?system[ /]+backup[ /]+load/.test(s["on-event"] ?? ""));
+  if (recharges.length > 0)
+    add(
+      "warn",
+      "Système",
+      "backup-load-scheduled",
+      "Une tâche recharge une ancienne sauvegarde",
+      `Planificateur : ${recharges.map((s) => s.name).join(", ")}. S'il aboutit, le routeur redémarre sur une vieille configuration et les tickets créés depuis sont perdus. À désactiver dans System > Scheduler s'il n'est plus voulu.`,
+    );
+
   // L'autre moitié : le script qui ÉCRIT la date à la première connexion.
   const profilsHotspot = await client
     .talk(["/ip/hotspot/user/profile/print", "=.proplist=.id,name,on-login"], t)

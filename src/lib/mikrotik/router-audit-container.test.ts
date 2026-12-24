@@ -65,3 +65,18 @@ describe("audit — état du conteneur MikHmon", () => {
     assert.ok(!ids.includes("mikhmon-stopped"));
   });
 });
+
+describe("auditRouter — tâche qui recharge une ancienne sauvegarde", () => {
+  const avec = (disabled: string) => ({
+    async talk(words: string[]) {
+      return words[0] === "/system/scheduler/print"
+        ? [{ ".id": "*1", name: "filet", disabled, "on-event": "/system/backup/load name=avant" }]
+        : [];
+    },
+  });
+  it("la signale si elle est active, se tait si elle est coupée", async () => {
+    const ids = async (d: string) => (await auditRouter(avec(d) as never)).findings.map((f) => f.id);
+    assert.ok((await ids("false")).includes("backup-load-scheduled"));
+    assert.ok(!(await ids("true")).includes("backup-load-scheduled"));
+  });
+});

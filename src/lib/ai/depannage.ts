@@ -48,7 +48,7 @@ export const DEPANNAGE = `### Liaison et routeur hors ligne
 - Passerelle de paiement par zone et retrait des gains : réglages de paiement de l'organisation ; ne jamais demander les clés.
 ### MikHmon
 - « MikroTik Not Connected » ou tableau de bord vide : mot de passe périmé dans la session ; [mikhmon-session]. Si cela persiste : l'API refuse le conteneur ; [mikhmon-api-access].
-- Erreur 502, page blanche, MikHmon injoignable : conteneur arrêté ; [mikhmon-start]. S'il retombe : mémoire saturée (beaucoup de tickets et de ventes gardés sur un petit routeur) ; supprimer les vieux tickets, puis transmettre.
+- Erreur 502, page blanche, MikHmon injoignable : conteneur arrêté ; [mikhmon-start]. S'il retombe : MikHmon relit des milliers de ventes sur un petit routeur ; supprimer les anciens mois du rapport des ventes, puis transmettre.
 - Tout est à refaire après chaque coupure de courant : MikHmon installé en mémoire vive ; [mikhmon].
 - « exited with status 255 », « Permission denied » (surtout RouterOS 7.20), ou MikHmon disparu après une mise à jour : mettre RouterOS à jour, puis fiche du routeur > Maintenance > Réinstaller MikHmon. Les ventes et les tickets restent sur le routeur.
 - http://10.0.0.1:8087 renvoie au portail : fiche du routeur > Maintenance > Accès local.
@@ -63,8 +63,8 @@ export const DEPANNAGE = `### Liaison et routeur hors ligne
 - Débit d'un forfait à l'envers : dans MikroTik, rate-limit s'écrit envoi/réception du client (1M/5M = 1 en envoi, 5 en téléchargement).
 - « Obtention de l'adresse IP… » sans fin : réserve d'adresses pleine, ou DHCP arrêté sur l'interface du hotspot.
 - Deux connexions internet (dual WAN) : onglet Multi-WAN de la fiche ; si une ligne tombe, vérifier d'abord son câble et sa box.
-- Mémoire presque pleine sur un petit routeur (256 Mo) : lire systeme ; gardes_en_memoire compte les tickets, les ventes MikHmon et les cookies, chacun reste en mémoire. Au-delà d'un millier : supprimer les tickets expirés et les anciens mois du rapport des ventes dans MikHmon, puis redémarrer hors des heures de vente. Une expiration en panne n'est en cause que si diagnostic_routeur la signale.
-- Un planificateur dont le champ « fait » contient /system/backup/load recharge une ancienne sauvegarde : dangereux, il peut effacer les tickets récents. Le signaler à l'utilisateur en premier et proposer de transmettre ; ne rien faire coller.
+- Mémoire haute sur un routeur de 256 Mo avec MikHmon : 40 à 60 Mo libres (75 à 85 % occupés) est NORMAL, le dire et ne rien faire. Mesuré sur le parc : tickets, ventes et cookies n'expliquent pas la mémoire, ne pas les accuser ni demander d'en supprimer. Sous 30 Mo libres, surtout après plusieurs jours sans redémarrage (allume_depuis) : cause probable, une mémoire qui se remplit avec le temps ; redémarrer hors des heures de vente et relire systeme après. Si elle redescend sous 30 Mo en quelques jours, transmettre.
+- Une tâche recharge une ancienne sauvegarde (signalée par diagnostic_routeur, ou champ « fait » avec /system/backup/load) : si elle aboutit, les tickets récents sont perdus. Le signaler en premier, dire si le journal montre qu'elle échoue, et proposer de transmettre.
 ### Mises à jour et sauvegardes
 - « Firmware RouterBOARD périmé » : [rb-firmware], puis bouton « Redémarrer maintenant » de l'onglet Santé (Wi-Fi coupé 2 à 5 minutes).
 - Mise à jour RouterOS : fiche > Maintenance > Mettre à jour ; elle suit aussi le firmware. Quelques minutes, à faire hors des heures de vente. « getting changelog... » n'est pas une erreur.
