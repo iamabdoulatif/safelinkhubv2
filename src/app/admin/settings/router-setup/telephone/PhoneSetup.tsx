@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, Copy, ExternalLink, Loader2 } from "lucide-react";
 import RouterLocationPicker from "@/components/mikrotik/RouterLocationPicker";
 import { checkRouterConnection, generateInstallScript } from "@/lib/mikrotik/actions";
@@ -9,7 +10,7 @@ import SerialBlockedNotice from "@/components/mikrotik/SerialBlockedNotice";
 import type { MikrotikLabel } from "@/lib/mikrotik/label-parse";
 import { phoneInstallScript, removableMediaNotice } from "@/lib/mikrotik/provisioning-commands";
 import LabelScanButton from "../LabelScanButton";
-import { champDom, useFormulaireNoura } from "@/components/support/noura-ecran";
+import { champDom, envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
 import NouraGuide from "@/components/support/NouraGuide";
 
 /* Parcours d'installation au téléphone : le port 1 du MikroTik est sur la box,
@@ -41,6 +42,7 @@ function readSaved(): Install | null {
 }
 
 export default function PhoneSetup() {
+  const router = useRouter();
   const [install, setInstall] = useState<Install | null>(null);
   const [online, setOnline] = useState(false);
   const [blocked, setBlocked] = useState<{ serial: string; superadmin: boolean } | null>(null);
@@ -113,8 +115,13 @@ export default function PhoneSetup() {
   useFormulaireNoura(
     step === 1
       ? {
-          etape: "Installation au téléphone, étape 1 sur 3 : préparer",
-          bienvenue: "Branchez le port 1 du MikroTik sur la box, puis allumez-le. Quel nom voulez-vous donner à ce routeur ?",
+          etape: `Installation au téléphone, étape 1 sur 3 : préparer${pending ? " (envoi)" : ""}`,
+          bienvenue: pending
+            ? ""
+            : error
+              ? `Refusé : ${error}`
+              : "Branchez le port 1 du MikroTik sur la box, puis allumez-le. Quel nom voulez-vous donner à ce routeur ?",
+          action: pending ? undefined : { libelle: "Commencer", verbe: "commence", faire: () => envoyerPage('input[name="name"]') },
           champs: [
             champDom("name", "nom_routeur", "Nom du routeur", "obligatoire ; ensuite, bouton « Commencer »"),
             champDom("locationNeighbourhood", "quartier", "Quartier", "facultatif, ex. derrière rails, Angré 8e tranche"),
@@ -134,8 +141,13 @@ export default function PhoneSetup() {
           }
         : {
             etape: "Installation au téléphone, étape 3 sur 3 : en ligne",
-            bienvenue: "Bravo, votre MikroTik est en ligne. Passez en 4G, puis appuyez sur Configurer le hotspot.",
+            bienvenue: "Bravo, votre MikroTik est en ligne. Coupez le Wi-Fi du téléphone et passez en 4G. Ensuite, dites « oui, continue » pour configurer le hotspot.",
             champs: [],
+            action: {
+              libelle: "Configurer le hotspot",
+              verbe: "continue",
+              faire: () => router.push(`/admin/settings/router-setup?router=${install?.routerId}`),
+            },
           },
   );
   // Le bouton d'une étape est en bas : sans ça, la suivante s'ouvre par sa fin.

@@ -1,3 +1,6 @@
+import { prononcer } from "@/lib/ai/prononciation";
+import type { RouterCard } from "@/lib/ai/agent-card";
+import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 import type { AssistantUiLocale } from "./support-chat-ui";
 
 /* Textes de la voix, des photos et des cartes : à part de support-chat-ui.ts,
@@ -32,6 +35,23 @@ export const VOIX_UI = {
     photoSeule: "Regardez cette photo et dites-moi ce qui ne va pas.",
     photoIllisible: "Cette image ne s'ouvre pas. Essayez une photo JPEG ou PNG.",
     laPage: "la page indiquée",
+    reduire: "Réduire Noura",
+    agrandir: "Agrandir la conversation",
+    taille: "Changer la taille : tirez ce coin ou utilisez les flèches, double-clic pour revenir à la taille d'office",
+    touchez: "Touchez le micro pour me parler.",
+    confirmer: "Confirmer",
+    gestesOn: "Activer les gestes : la caméra s'allume, l'image reste sur votre appareil. 20 Mo à charger la première fois.",
+    gestesOff: "Couper la caméra et les gestes",
+    gestesCharge: "Je prépare la caméra…",
+    gestesAide: "Pouce levé : confirmer. Main ouverte : arrêter.",
+    gestesMini: "Caméra active",
+    gestesRefus: "Caméra refusée. Autorisez-la pour safelinkhub.io dans les réglages du navigateur.",
+    gestesPanne: "Les gestes ne marchent pas sur cet appareil. La voix et les boutons restent là.",
+    arrete: "Je m'arrête. Rien de nouveau n'est lancé.",
+    applique: "J'applique le correctif",
+    applique_fait: "C'est appliqué.",
+    verifier: "Dites « vérifie » pour que je contrôle le résultat.",
+    redemarrer: "Un redémarrage du routeur reste à faire, depuis sa fiche.",
   },
   en: {
     parler: "Dictate the question",
@@ -62,6 +82,23 @@ export const VOIX_UI = {
     photoSeule: "Look at this photo and tell me what is wrong.",
     photoIllisible: "This image cannot be opened. Try a JPEG or PNG photo.",
     laPage: "the page shown",
+    reduire: "Minimise Noura",
+    agrandir: "Expand the conversation",
+    taille: "Resize: drag this corner or use the arrow keys, double-click for the default size",
+    touchez: "Tap the microphone to talk to me.",
+    confirmer: "Confirm",
+    gestesOn: "Turn gestures on: the camera starts, the picture stays on your device. 20 MB to load the first time.",
+    gestesOff: "Turn the camera and gestures off",
+    gestesCharge: "Getting the camera ready…",
+    gestesAide: "Thumb up: confirm. Open hand: stop.",
+    gestesMini: "Camera on",
+    gestesRefus: "Camera blocked. Allow it for safelinkhub.io in your browser settings.",
+    gestesPanne: "Gestures do not work on this device. Voice and buttons still do.",
+    arrete: "Stopping. Nothing new is started.",
+    applique: "Applying the fix",
+    applique_fait: "It is applied.",
+    verifier: "Say “check it” and I will verify the result.",
+    redemarrer: "The router still needs a restart, from its page.",
   },
 } as const;
 
@@ -90,12 +127,14 @@ export function etapeAgent(locale: AssistantUiLocale, fonction?: string, routeur
 
 /** Une réponse écrite, rendue prononçable : une phrase par morceau. */
 export function phrases(texte: string, laPage: string): string[] {
-  return texte
+  return prononcer(
+    texte
     .replace(/https?:\/\/\S+/g, laPage)
     .replace(/(^|[\s(])\/(?:admin|vpn|services|formations|blog|contact)[\w/-]*/g, `$1${laPage}`)
     .replace(/[*`#_]+/g, "")
     .replace(/^\s*[-•]\s+/gm, "")
-    .replace(/\bF\s?CFA\b/g, "francs CFA")
+    .replace(/\bF\s?CFA\b/g, "francs CFA"),
+  )
     // Chrome s'arrête au bout de 15 s d'une même phrase lue : on la coupe aux points.
     .replace(/([.!?:;])\s+/g, "$1\n")
     .split(/\n+/)
@@ -141,5 +180,86 @@ export function guetteur({ silence = 1500, attente = 12_000, pas = 50 } = {}) {
     if (voix >= 200) return muet >= silence ? "fini" : "parle";
     if (muet >= 600) voix = 0; // un choc, une porte : pas une phrase
     return total >= attente ? "personne" : "attend";
+  };
+}
+
+/**
+ * L'accord donné à la voix (ou écrit) remplace l'appui sur un bouton. Il est
+ * reconnu ICI, mot pour mot, jamais par le modèle.
+ */
+const VERBES = {
+  applique: /^(appliqu|apply)/,
+  lance: /^(re)?(lanc|launch|start)/,
+  continue: /^continu/,
+  enregistre: /^(enregistr|save)/,
+  genere: /^gener/,
+  commence: /^(commenc|begin)/,
+  connecte: /^connect/,
+} as const;
+export type Verbe = keyof typeof VERBES;
+const DITS: Record<AssistantUiLocale, Record<Verbe, string>> = {
+  fr: { applique: "oui, applique", lance: "oui, lance", continue: "oui, continue", enregistre: "oui, enregistre", genere: "oui, génère", commence: "oui, commence", connecte: "oui, connecte" },
+  en: { applique: "yes, apply", lance: "yes, start", continue: "yes, continue", enregistre: "yes, save", genere: "yes, generate", commence: "yes, begin", connecte: "yes, connect" },
+};
+/** Ce qu'il faut dire pour donner son accord. */
+export const phraseAccord = (locale: AssistantUiLocale, verbe: Verbe) => DITS[locale][verbe];
+
+/** Sans accent ni ponctuation, un seul espace entre les mots et un autour : on y cherche des mots entiers. */
+const mots = (t: string) => ` ${t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+export const contient = (texte: string, passage: string) => mots(texte).includes(mots(passage));
+
+/** Les seuls mots permis autour de l'accord. Tout autre (« pas », « attends », « quand »…) en fait une phrase ordinaire. */
+const AUTOUR = new Set(
+  mots("oui yes je j le la les l sur s il vous te plait merci noura maintenant tout de suite correctif reparation script commande reseau configuration installation auto setup autosetup complet hotspot routeur etape suivante modifications the it fix please now on setup").trim().split(" "),
+);
+/** « Oui » ET le verbe annoncé, sans rien d'autre. `nom` : le routeur visé, qu'on peut redire. */
+export function accord(texte: string, verbe: Verbe, nom = ""): boolean {
+  if (texte.includes("?")) return false;
+  const dits = mots(texte).trim().split(" ");
+  const permis = new Set(mots(nom).trim().split(" "));
+  return (
+    dits.some((m) => m === "oui" || m === "yes") &&
+    dits.some((m) => VERBES[verbe].test(m)) &&
+    dits.every((m) => AUTOUR.has(m) || permis.has(m) || VERBES[verbe].test(m))
+  );
+}
+
+/**
+ * Ce que l'accord va déclencher, dit AVANT de l'attendre. La phrase à prononcer
+ * n'est jamais la fin de l'annonce : le micro se rouvre juste après, et un
+ * haut-parleur en retard la lui ferait entendre.
+ */
+export function annoncer(locale: AssistantUiLocale, quoi: string, verbe: Verbe): string {
+  return locale === "en"
+    ? `${quoi} Say “${phraseAccord(locale, verbe)}” to confirm, or tap the button on screen.`
+    : `${quoi} Dites « ${phraseAccord(locale, verbe)} » pour confirmer, ou touchez le bouton à l'écran.`;
+}
+export function annonceCorrectif(locale: AssistantUiLocale, { correctif, routeur }: Extract<RouterCard, { type: "correctif" }>): string {
+  const { label, effet } = ROUTER_FIXES[correctif];
+  return annoncer(locale, `${label}, ${locale === "en" ? "on" : "sur"} ${routeur}. ${effet}`, "applique");
+}
+
+export type Geste = "pouce" | "main";
+/** Le score qu'il faut : confirmer demande plus de certitude qu'arrêter. */
+const GESTES: Record<string, [Geste, number]> = { Thumb_Up: ["pouce", 0.65], Open_Palm: ["main", 0.5] };
+/**
+ * Un geste ne compte que TENU : `tenue` millisecondes sans interruption, une
+ * seule fois, puis il faut baisser la main. Une main qui passe ne dit rien.
+ */
+export function guetteurGestes(tenue = 900) {
+  let vu: Geste | undefined;
+  let depuis = 0;
+  let rendu = false;
+  return (nom: string | undefined, score: number, maintenant: number): Geste | null => {
+    const [connu, seuil] = GESTES[nom ?? ""] ?? [undefined, 1];
+    const geste = score >= seuil ? connu : undefined;
+    if (geste !== vu) {
+      vu = geste;
+      depuis = maintenant;
+      rendu = false;
+    }
+    if (!geste || rendu || maintenant - depuis < tenue) return null;
+    rendu = true;
+    return geste;
   };
 }

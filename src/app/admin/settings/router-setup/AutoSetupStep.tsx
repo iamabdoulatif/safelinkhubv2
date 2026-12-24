@@ -644,10 +644,31 @@ export default function AutoSetupStep({
     // serveur revérifient de toute façon — l'UI n'est qu'un raccourci.
     if (gate && !gate.superadmin && !gate.authorized) {
       setPaywallOpen(true);
-      return;
+      return "L'installation est à régler d'abord. Le paiement se fait à l'écran, je ne m'en occupe pas à la voix.";
     }
     onLaunch();
   }
+
+  // Non superadmin → soumis à la porte de monétisation manuelle.
+  const underManualGate = gate ? !gate.superadmin : false;
+
+  /** Ce qui empêche le lancement : bouton grisé, et raison dite par Noura. */
+  const launchBlocked = !hotspotBridge
+    ? "Le réseau n'est pas configuré. Revenez à l'étape 2."
+    : !hotspotName.trim()
+      ? "Il manque le nom du hotspot."
+      : !subnet
+        ? "L'adresse du réseau n'est pas valide."
+        : mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage
+          ? "Ce modèle demande une clé USB pour MikHmon. Branchez-la, ou retirez MikHmon."
+          : mikhmonIncluded && containerBlockedReason === "device-mode"
+            ? "Les conteneurs sont verrouillés sur le routeur. Suivez la consigne à l'écran, ou retirez MikHmon."
+            : // Sous la porte manuelle (non superadmin), le bouton reste cliquable même
+              // sans solde wallet : le clic ouvre le paywall de paiement/demande. La
+              // facturation wallet ne bloque que hors porte (superadmin/essai gratuit).
+              !underManualGate && billing !== null && !billing.sufficientBalance
+              ? "Le solde du portefeuille ne suffit pas. La recharge se fait à l'écran."
+              : undefined;
 
   const ouiNon = (id: string, libelle: string, actuel: boolean, changer: (oui: boolean) => void, aide?: string): ChampNoura => ({
     id,
@@ -660,15 +681,22 @@ export default function AutoSetupStep({
   useFormulaireNoura({
     etape: "Étape 3 sur 4 : configuration du hotspot",
     bienvenue: hotspotName.trim()
-      ? "La configuration est presque prête. Dites-moi ce qui reste à changer : le nom, les forfaits, le contact ou les vendeurs."
+      ? "La configuration est presque prête. Dites-moi ce qui reste à changer : le nom, les forfaits, le contact ou les vendeurs. Sinon, demandez-moi de lancer."
       : "Voici la configuration du hotspot. Quel nom voulez-vous lui donner ? Je proposerai le nom du Wi-Fi et le domaine.",
     etat: [
       `Réseau : ${hotspotAddress}/${hotspotPrefixBits}`,
       !hotspotBridge && "bridge manquant, à faire à l'étape 2",
       containerBlockedReason === "device-mode" && !skipMikhmon && "conteneurs verrouillés sur le routeur : confirmer par une coupure de courant, ou choisir « MikHmon : non »",
       mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage && "ce modèle demande une clé USB pour MikHmon",
-      `le lancement se fait avec le bouton « Lancer l'auto-setup complet »${gate && !gate.superadmin && !gate.authorized ? ", qui ouvre d'abord le paiement" : ""}`,
+      gate && !gate.superadmin && !gate.authorized && "le lancement ouvre d'abord le paiement, qui se fait à l'écran",
     ].filter(Boolean).join(" ; "),
+    action: {
+      libelle: "Lancer l'auto-setup complet",
+      verbe: "lance",
+      effet: "Le routeur est reconfiguré puis redémarre : le Wi-Fi est coupé plusieurs minutes.",
+      bloque: launchBlocked,
+      faire: launch,
+    },
     champs: [
       {
         id: "nom_hotspot",
@@ -786,20 +814,6 @@ export default function AutoSetupStep({
       { id: "identifiant_admin", libelle: "Identifiant du compte administrateur du portail", valeur: adminPortalUser, aide: "facultatif ; son mot de passe se tape à l'écran", ecrire: setAdminPortalUser },
     ],
   });
-
-  // Non superadmin → soumis à la porte de monétisation manuelle.
-  const underManualGate = gate ? !gate.superadmin : false;
-
-  const launchBlocked =
-    !hotspotBridge ||
-    !subnet ||
-    !hotspotName.trim() ||
-    (mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage) ||
-    (mikhmonIncluded && containerBlockedReason === "device-mode") ||
-    // Sous la porte manuelle (non superadmin), le bouton reste cliquable même
-    // sans solde wallet : le clic ouvre le paywall de paiement/demande. La
-    // facturation wallet ne bloque que hors porte (superadmin/essai gratuit).
-    (!underManualGate && billing !== null && !billing.sufficientBalance);
 
   return (
     // L'animation d'entrée (slide/fondu) est portée par le wrapper d'étape
@@ -1529,8 +1543,8 @@ export default function AutoSetupStep({
         </button>
         <button
           type="button"
-          disabled={launchBlocked}
-          onClick={launch}
+          disabled={!!launchBlocked}
+          onClick={() => launch()}
           className="btn btn-md btn-primary flex items-center justify-center gap-2"
         >
           Lancer l&apos;auto-setup complet

@@ -23,7 +23,7 @@ import {
 } from "@/lib/net/subnet";
 import BootstrapModal from "./BootstrapModal";
 import ConfigAuditBanner from "./ConfigAuditBanner";
-import { useFormulaireNoura } from "@/components/support/noura-ecran";
+import { envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
 
 type Port = { name: string; type: string; running: boolean; disabled: boolean };
 type SavedBridge = {
@@ -673,9 +673,11 @@ function TopologyCanvas({
 export default function TopologyBuilder({
   routerId,
   initialBridges,
+  onSuivant,
 }: {
   routerId: string;
   initialBridges: SavedBridge[];
+  onSuivant: () => void;
 }) {
   const router = useRouter();
   const [ports, setPorts] = useState<Port[] | null>(null);
@@ -815,11 +817,30 @@ export default function TopologyBuilder({
   const bridge = initialBridges[0];
   const branchables = (ports ?? []).filter((p) => !p.disabled && !isVethInterface(p) && p.name !== "ether1").map((p) => p.name);
   useFormulaireNoura({
-    etape: "Étape 2 sur 4 : topologie réseau",
-    bienvenue: bridge
-      ? "Le réseau du hotspot est déjà configuré. Dites-moi ce que vous voulez changer, ou appuyez sur Suivant pour continuer."
-      : "Passons au réseau. Le port 1 reçoit internet. Quels ports et quel Wi-Fi voulez-vous donner au hotspot ? Vous pouvez dire : tous.",
+    etape: `Étape 2 sur 4 : topologie réseau${pending ? " (enregistrement)" : ""}`,
+    bienvenue: pending
+      ? ""
+      : state?.error
+        ? `Refusé : ${state.error}`
+        : state?.success
+          ? `Le réseau est enregistré. ${bootstrap ? "Collez la commande affichée dans New Terminal. Ensuite, dites" : "Dites"} « oui, continue » pour passer à la configuration du hotspot.`
+          : bridge
+            ? "Le réseau du hotspot est déjà configuré. Dites « oui, continue » pour passer à la suite, ou dites-moi ce que vous voulez changer."
+            : "Passons au réseau. Le port 1 reçoit internet. Quels ports et quel Wi-Fi voulez-vous donner au hotspot ? Vous pouvez dire : tous.",
     etat: ports === null ? "Les interfaces du routeur sont en cours de lecture." : loadError ? `Erreur : ${loadError}` : state?.error ? `Refusé : ${state.error}` : undefined,
+    action: pending
+      ? undefined
+      : configuring
+        ? {
+            libelle: "Enregistrer les modifications",
+            verbe: "enregistre",
+            effet: "Les ports choisis changent de réseau : les appareils branchés dessus perdent la connexion un instant.",
+            bloque: draftPorts.length === 0 ? "Choisissez d'abord les ports du hotspot." : undefined,
+            faire: () => envoyerPage('[role="dialog"] input[name="gatewayIp"]'),
+          }
+        : bridge
+          ? { libelle: "Suivant : configuration automatique", verbe: "continue", faire: onSuivant }
+          : undefined,
     champs: [
       {
         id: "ports",
