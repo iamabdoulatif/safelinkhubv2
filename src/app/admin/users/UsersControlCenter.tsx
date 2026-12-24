@@ -1,20 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
-import {
-  ChevronDown,
-  Download,
-  Gift,
-  RotateCcw,
-  Search,
-  ChevronLeft,
-  Wifi,
-} from "lucide-react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Download, Search, Wifi } from "lucide-react";
 import UserDrawer from "./UserDrawer";
 import type { QuotaRouter } from "./VpnQuotaForm";
 import { roleLabel } from "@/lib/auth/roles";
-import UsersDirectoryRow from "./UsersDirectoryRow";
+import UsersDirectoryRow, { directoryColumns } from "./UsersDirectoryRow";
 import { userDirectoryPage } from "./users-directory-page";
 import TemporaryAccessPasses, {
   type Grant,
@@ -29,16 +21,17 @@ import {
 } from "./users-control-center";
 import { OrganizationFocusPanel } from "./OrganizationFocusPanel";
 import { UsersDirectoryIndex } from "./UsersDirectoryIndex";
-import { UsersRegisterPriority } from "./UsersRegisterPriority";
 import type { OrganizationFocus } from "./organization-focus";
-import { buildUsersRegisterSummary } from "./users-register";
 
 const FILTERS: Array<{ value: UserControlFilter; label: string }> = [
   { value: "all", label: "Tous" },
-  { value: "free", label: "Quota gratuit" },
-  { value: "paid", label: "VPN payant" },
   { value: "expiring", label: "Expire bientôt" },
+  { value: "free", label: "VPN gratuit" },
+  { value: "paid", label: "VPN payant" },
 ];
+/* Un membre ne voit que sa propre organisation, dont l'accès VPN est commun :
+   ces filtres n'y retiendraient que tout le monde ou personne. */
+const NO_FILTERS: typeof FILTERS = [];
 
 export default function UsersControlCenter({
   rows,
@@ -72,10 +65,7 @@ export default function UsersControlCenter({
       ),
     [activeFilter, now, query, rows, roleFilter],
   );
-  const summary = useMemo(
-    () => buildUsersRegisterSummary(rows, now),
-    [now, rows],
-  );
+  const organizationCount = useMemo(() => new Set(rows.map((row) => row.orgId)).size, [rows]);
   const filterCounts = useMemo(
     () =>
       Object.fromEntries(
@@ -105,7 +95,12 @@ export default function UsersControlCenter({
     filteredRows,
     pageState.key === pageKey ? pageState.page : 0,
   );
-  const setPage = (page: number) => setPageState({ key: pageKey, page });
+  const listTop = useRef<HTMLElement>(null);
+  function setPage(page: number) {
+    setPageState({ key: pageKey, page });
+    // Sans cela, « Suivant » laissait en bas de la page suivante.
+    listTop.current?.scrollIntoView({ block: "start" });
+  }
 
   function exportCsv() {
     const blob = new Blob([buildUsersCsv(filteredRows)], {
@@ -147,106 +142,83 @@ export default function UsersControlCenter({
     setRoleFilter("all");
   }
 
+  const people = `${rows.length} personne${rows.length > 1 ? "s" : ""}`;
+
   return (
-    <div className="animate-fade-in-up min-w-0 space-y-5 pb-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1 basis-72">
-          <p className="text-xs font-medium uppercase tracking-wider text-ink-soft">
-            Annuaire
-          </p>
-          <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight text-ink">
-            {organizationFocus
-              ? `Utilisateurs de ${organizationFocus.name}`
-              : "Utilisateurs"}
+    /* Marge basse : la bulle d'assistance recouvrait la fin de page. */
+    <div className="animate-fade-in-up min-w-0 pb-20">
+      {organizationFocus && (
+        <Link
+          href="/admin/router?scope=clients"
+          className="-ml-3 mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-ink-soft hover:text-ink"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Parcs clients
+        </Link>
+      )}
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink [overflow-wrap:anywhere]">
+            {organizationFocus ? `Utilisateurs de ${organizationFocus.name}` : "Utilisateurs"}
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-soft">
+          <p className="mt-1 text-sm text-ink-soft">
             {organizationFocus
-              ? `Consultez les membres de ${organizationFocus.name} et ouvrez leur fiche pour gérer leurs accès.`
+              ? `${people} dans cette organisation`
               : superadmin
-                ? "Retrouvez une personne, son organisation et ses accès depuis un seul annuaire."
-                : "Retrouvez les membres de votre équipe et consultez leurs informations."}
+                ? `${people} dans ${organizationCount} organisation${organizationCount > 1 ? "s" : ""}`
+                : `${people} dans votre équipe`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href={superadmin ? "/admin/vpn-access" : "/admin/remote-access"}
-            className="btn btn-md btn-outline"
-          >
+        <div className="flex gap-2">
+          <Link href={superadmin ? "/admin/vpn-access" : "/admin/remote-access"} className="btn btn-md btn-outline">
             <Wifi aria-hidden="true" className="h-4 w-4" />
             Accès VPN
           </Link>
-          <button
-            type="button"
-            onClick={exportCsv}
-            disabled={!filteredRows.length}
-            className="btn btn-md btn-outline"
-          >
+          <button type="button" onClick={exportCsv} disabled={!filteredRows.length} className="btn btn-md btn-outline">
             <Download aria-hidden="true" className="h-4 w-4" />
-            Exporter la liste
+            Exporter
           </button>
         </div>
       </header>
 
-      <UsersRegisterPriority
-        focusedOrganization={organizationFocus}
-        summary={summary}
-      />
-
-      {organizationFocus && (
-        <OrganizationFocusPanel focus={organizationFocus} compact />
-      )}
-
-      <UsersDirectoryIndex
-        query={query}
-        activeFilter={activeFilter}
-        resultCount={filteredRows.length}
-        filterCounts={filterCounts}
-        filters={FILTERS}
-        onQueryChange={setQuery}
-        onFilterChange={setActiveFilter}
-        onReset={resetFilters}
-        roleFilter={roleFilter}
-        roleOptions={roleOptions}
-        onRoleChange={setRoleFilter}
-      />
+      <div className="mt-6">
+        <UsersDirectoryIndex
+          query={query}
+          activeFilter={activeFilter}
+          resultCount={filteredRows.length}
+          filterCounts={filterCounts}
+          filters={superadmin ? FILTERS : NO_FILTERS}
+          onQueryChange={setQuery}
+          onFilterChange={setActiveFilter}
+          onReset={resetFilters}
+          roleFilter={roleFilter}
+          roleOptions={roleOptions}
+          onRoleChange={setRoleFilter}
+        />
+      </div>
 
       {filteredRows.length === 0 ? (
-        <div className="border border-dashed border-line bg-paper px-6 py-14 text-center">
-          <Search
-            className="mx-auto h-8 w-8 text-ink-soft"
-            aria-hidden="true"
-          />
-          <p className="mt-3 font-semibold text-ink">
-            Aucun utilisateur trouvé
-          </p>
-          <p className="mt-1 text-sm text-ink-soft">
-            Modifiez la recherche ou réinitialisez les filtres.
-          </p>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="btn btn-md btn-outline mt-4 inline-flex items-center gap-2"
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" /> Effacer les
-            filtres
+        <div className="mt-3 rounded-xl border border-line bg-paper px-6 py-14 text-center">
+          <Search className="mx-auto h-8 w-8 text-ink-soft" aria-hidden="true" />
+          <p className="mt-3 font-semibold text-ink">Aucun utilisateur trouvé</p>
+          <button type="button" onClick={resetFilters} className="btn btn-md btn-outline mt-4">
+            Effacer les filtres
           </button>
         </div>
       ) : (
         <>
           <section
-            className="overflow-hidden rounded-2xl border border-line bg-paper"
+            ref={listTop}
+            className="mt-3 scroll-mt-20 overflow-hidden rounded-xl border border-line bg-paper"
             aria-label="Annuaire des utilisateurs"
           >
-            <div
-              aria-hidden="true"
-              className={`hidden items-center gap-x-4 border-b border-line bg-clay/60 px-5 py-3 text-xs font-medium text-ink-soft lg:grid ${superadmin ? "lg:grid-cols-[2.25rem_minmax(0,1.3fr)_minmax(0,1fr)_7rem_minmax(0,1fr)_1.25rem]" : "lg:grid-cols-[2.25rem_minmax(0,1fr)_9rem_1.25rem]"}`}
-            >
-              <span />
-              <span>Utilisateur</span>
-              {superadmin && <span>Organisation</span>}
-              <span>Rôle</span>
-              {superadmin && <span>Accès VPN</span>}
-              <span />
+            <div aria-hidden="true" className="hidden border-b border-line text-[13px] text-ink-soft lg:flex">
+              <div className={`grid min-w-0 flex-1 gap-x-4 py-2.5 pl-5 ${directoryColumns(superadmin)}`}>
+                <span className="col-span-2">Personne</span>
+                {superadmin && <span>Organisation</span>}
+                <span>Rôle</span>
+                {superadmin && <span>Accès VPN</span>}
+              </div>
+              <span className="w-[4.25rem]" />
             </div>
             <ul
               role="list"
@@ -271,41 +243,27 @@ export default function UsersControlCenter({
               ))}
             </ul>
           </section>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-ink-soft">
-              {paged.start}–{paged.end} sur {filteredRows.length} utilisateur
-              {filteredRows.length > 1 ? "s" : ""} · ouvrez une fiche pour agir.
-            </p>
-            {paged.pageCount > 1 && (
-              <nav
-                aria-label="Pagination des utilisateurs"
-                className="flex items-center gap-2"
-              >
-                <button
-                  type="button"
-                  disabled={paged.page === 0}
-                  onClick={() => setPage(paged.page - 1)}
-                  className="btn btn-sm btn-outline"
-                >
+          {paged.pageCount > 1 && (
+            <nav aria-label="Pagination des utilisateurs" className="mt-3 flex items-center justify-between gap-3">
+              <p className="text-sm tabular-nums text-ink-soft">
+                {paged.start}–{paged.end} sur {filteredRows.length}
+              </p>
+              <div className="flex gap-2">
+                <button type="button" disabled={paged.page === 0} onClick={() => setPage(paged.page - 1)} className="btn btn-sm btn-outline">
                   <ChevronLeft aria-hidden="true" className="h-4 w-4" />
                   Précédent
                 </button>
-                <span className="text-xs tabular-nums text-ink-soft">
-                  {paged.page + 1} / {paged.pageCount}
-                </span>
-                <button
-                  type="button"
-                  disabled={paged.page === paged.pageCount - 1}
-                  onClick={() => setPage(paged.page + 1)}
-                  className="btn btn-sm btn-outline"
-                >
+                <button type="button" disabled={paged.page === paged.pageCount - 1} onClick={() => setPage(paged.page + 1)} className="btn btn-sm btn-outline">
                   Suivant
+                  <ChevronRight aria-hidden="true" className="h-4 w-4" />
                 </button>
-              </nav>
-            )}
-          </div>
+              </div>
+            </nav>
+          )}
         </>
       )}
+
+      {organizationFocus && <OrganizationFocusPanel focus={organizationFocus} />}
 
       {/* Un seul tiroir à la fois : c'est ce qui permet à la liste de rester
           une liste. */}
@@ -314,6 +272,7 @@ export default function UsersControlCenter({
           row={openRow}
           superadmin={superadmin}
           routers={routersByOrg[openRow.orgId] ?? []}
+          organizationHref={superadmin && !organizationFocus ? `/admin/users?org=${openRow.orgId}` : null}
           copied={copiedId === openRow.id}
           copyError={copyError}
           onCopyEmail={() => copyEmail(openRow)}
@@ -322,38 +281,16 @@ export default function UsersControlCenter({
       )}
 
       {superadmin && !organizationFocus && temporaryAccess && (
-        <details className="group overflow-hidden rounded-2xl border border-line bg-paper">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-clay/55 marker:hidden md:px-6">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center bg-brand/20 text-brand-deep">
-                <Gift className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-xs font-bold uppercase tracking-[0.16em] text-brand-deep">
-                  Superadmin · gratuit
-                </span>
-                <span className="mt-1 block truncate font-semibold text-ink">
-                  Passes d’accès temporaire
-                </span>
-                <span className="mt-0.5 block truncate text-xs text-ink-soft">
-                  Promo, parrainage, récompense ou intervention MikroTik
-                </span>
-              </span>
-            </div>
-            <span className="flex shrink-0 items-center gap-3 text-xs text-ink-soft">
-              <span className="hidden sm:inline">
-                {temporaryAccess.grants.length} récent
-                {temporaryAccess.grants.length > 1 ? "s" : ""}
-              </span>
-              <ChevronDown
-                className="h-4 w-4 transition-transform group-open:rotate-180"
-                aria-hidden="true"
-              />
+        <details className="group mt-8 overflow-hidden rounded-xl border border-line bg-paper">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center gap-4 px-4 py-3 hover:bg-clay focus-visible:-outline-offset-2 md:px-5 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold text-ink">Passes d’accès temporaire</span>
+              <span className="block text-[13px] leading-5 text-ink-soft">Offrir un accès pour une promo, un parrainage ou une intervention</span>
             </span>
+            <ChevronDown className="h-5 w-5 shrink-0 text-ink-soft transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
-          <div className="border-t border-line-soft bg-clay/20 p-3 md:p-4">
+          <div className="border-t border-line p-4 md:p-5">
             <TemporaryAccessPasses
-              embedded
               organizations={temporaryAccess.organizations}
               routers={temporaryAccess.routers}
               grants={temporaryAccess.grants}
