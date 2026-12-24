@@ -29,7 +29,7 @@ export const AGENT_TOOLS = [
     nom: { type: "string", description: "Nom (ou partie du nom) d'un routeur ; vide pour tous." },
   }),
   fn("ventes_portail", "Ventes récentes du portail captif : totaux par statut et dernières commandes en difficulté (payées sans code, échouées).", {
-    heures: { type: "integer", description: "Fenêtre en heures, 1 à 168. 24 par défaut." },
+    heures: { type: "integer", description: "Fenêtre en heures, 1 à 168. À ne préciser que si l'utilisateur donne une période ; sinon 24." },
   }),
   fn("mes_demandes", "Demandes déjà envoyées au support et leur statut."),
   fn("rechercher_aide", "Cherche dans les cours et articles publiés un mode d'emploi. À appeler pour un « comment faire ».", {
@@ -44,7 +44,7 @@ export const AGENT_TOOLS = [
 
 /** Carte de l'espace client — seules pages que l'agent peut citer. */
 const PAGES = `/admin — tableau de bord
-/admin/router — parc de routeurs ; la fiche d'un routeur a un onglet Santé (bilan, points à traiter) et une section Entretien (mise à jour RouterOS et firmware, sauvegarde, réinstallation)
+/admin/router — parc de routeurs ; la fiche d'un routeur a un onglet Santé (bilan, points à traiter, mise à niveau du firmware puis « Redémarrer maintenant ») et un bouton Maintenance en haut (mise à jour RouterOS et firmware, portail, Wi-Fi, réinstallation)
 /admin/settings/router-setup — ajouter un routeur : commande à coller dans New Terminal (WinBox), scan de l'étiquette, auto-setup
 /admin/settings/router-setup/telephone — installer un MikroTik depuis un téléphone
 /admin/router/backups — sauvegardes et restauration
