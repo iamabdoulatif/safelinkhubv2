@@ -9,7 +9,7 @@ import { parseAssistantBlocks, tokenizeAssistantInline } from "@/lib/ai/assistan
 import type { AgentCard } from "@/lib/ai/agent-card";
 import type { PretVoix } from "./AgentCards";
 import { AGENT_MAX_CHARS, MAX_CHARS } from "@/lib/ai/chat-request";
-import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, phraseAccord, VOIX_UI } from "./agent-ui";
+import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, phraseAccord, sePresenter, VOIX_UI } from "./agent-ui";
 import { autreCote, etirer, etirerAuClavier, pousser, reprendreTaille, tailleDOffice, tirer } from "./deplacer";
 import { choisirMainsLibres, choisirReduite, decrireFormulaire, deverrouiller, formulaireOuvert, remplirCases, useEtapeOuverte, useEveillee, useMainsLibres, useReduite } from "./noura-ecran";
 import { reduirePhoto } from "./photo";
@@ -88,6 +88,17 @@ const BOUTON_CHAMP = "grid h-11 w-11 shrink-0 place-items-center rounded-full te
 /* Téléphone, debout ou couché : la conversation prend tout l'écran, sauf pendant
    l'auto-setup (.avec-noura), où il faut voir les cases se remplir. */
 const PLEIN_ECRAN = "(max-width: 639px), (max-height: 499px)";
+
+/** Une présentation par visite : la redire à chaque page lasserait. */
+function premiereFois() {
+  try {
+    if (sessionStorage.getItem("noura:presentee")) return false;
+    sessionStorage.setItem("noura:presentee", "1");
+  } catch {
+    /* stockage refusé : elle se présente */
+  }
+  return true;
+}
 
 export default function SupportChatPanel({
   open,
@@ -176,7 +187,7 @@ export default function SupportChatPanel({
       } else if (premiere) {
         texte = await fetch(`/api/admin/agent?langue=${locale}`)
           .then((r) => (r.ok ? r.json() : null))
-          .then((r) => r?.texte || t.intro)
+          .then((r) => (r?.texte ? (premiereFois() ? sePresenter(r.texte, v.presentation) : r.texte) : t.intro))
           .catch(() => t.intro);
       }
       // Fermée, ou l'utilisateur a parlé le premier.
