@@ -13,6 +13,7 @@ import {
 import { getSession, isSuperAdmin } from "@/lib/auth/session";
 import { decryptSecret } from "./crypto";
 import { getRelayPublicHost } from "./relay";
+import { buildAccessLink } from "./access-link";
 
 export type VpnAccessInventoryRow = {
   id: string;
@@ -43,28 +44,6 @@ function requireSuperadmin() {
     if (!isSuperAdmin(session?.role)) return null;
     return session;
   });
-}
-
-function buildAccessLink(
-  service: string,
-  host: string | null,
-  port: number,
-  username: string | null,
-  cloudDomain: string | null,
-) {
-  if (service === "mikhmon" && cloudDomain) {
-    return { publicAddress: cloudDomain, accessUrl: `https://${cloudDomain}` };
-  }
-  if (!host) return { publicAddress: null, accessUrl: null };
-  const publicAddress = `${host}:${port}`;
-  if (service === "webfig" || service === "mikhmon") {
-    return { publicAddress, accessUrl: `https://${publicAddress}` };
-  }
-  if (service === "ssh") {
-    const user = username ? `${encodeURIComponent(username)}@` : "";
-    return { publicAddress, accessUrl: `sftp://${user}${publicAddress}` };
-  }
-  return { publicAddress, accessUrl: `winbox://${publicAddress}` };
 }
 
 /** Inventory safe for the UI: no encrypted credential or secret is selected. */

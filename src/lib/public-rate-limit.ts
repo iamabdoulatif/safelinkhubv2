@@ -20,6 +20,7 @@ const PUBLIC_SUBMISSION_MAX_ATTEMPTS: Record<PublicSubmissionBucket, number> = {
   recover: 30,
   chat: 30,
   agent: 60,
+  agent_voix: 60,
   portal_order: 150,
   portal_payment: 400,
   portal_sms: 30,
@@ -33,6 +34,7 @@ export type PublicSubmissionBucket =
   | "recover"
   | "chat"
   | "agent"
+  | "agent_voix"
   | "portal_order"
   | "portal_payment"
   | "portal_sms"

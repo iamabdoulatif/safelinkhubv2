@@ -105,11 +105,10 @@ describe("le correctif est branché sur le diagnostic", () => {
 
   it("l'écran propose le bouton", async () => {
     const src = await readFile(
-      new URL("../../app/admin/router/[id]/AuditPanel.tsx", import.meta.url),
+      new URL("../../components/mikrotik/apply-router-fix.ts", import.meta.url),
       "utf8",
     );
-    assert.match(src, /"ticket-expiry":/);
-    assert.match(src, /fixRouterTicketExpiryFormat\(routerId\)/);
+    assert.match(src, /"ticket-expiry": \(id\) => fixRouterTicketExpiryFormat\(id\)/);
   });
 });
 
