@@ -76,7 +76,7 @@ export async function observerRouteur(client: RouterOSClient, sujets: Sujet[]): 
       const [r] = await lire("/system/resource", "uptime,version,board-name,cpu-load,cpu-count,free-memory,total-memory,free-hdd-space,total-hdd-space");
       const [h] = await lire("/system/clock", "date,time,time-zone-name");
       const [ntp] = await lire("/system/ntp/client", "enabled,status");
-      // MikHmon range chaque vente dans un script : c'est ce qui remplit les petits routeurs.
+      // MikHmon range chaque vente dans un script, qu'il relit en entier à chaque rapport.
       const [tickets, scripts, cookies] = await Promise.all([lire("/ip/hotspot/user", ".id"), lire("/system/script", "comment"), lire("/ip/hotspot/cookie", ".id")]);
       return {
         modele: r?.["board-name"], version: r?.version, allume_depuis: r?.uptime, cpu_pourcent: r?.["cpu-load"], coeurs: r?.["cpu-count"],
