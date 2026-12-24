@@ -12,6 +12,7 @@ import { relayConnectTo } from "@/lib/mikrotik/openvpn-install-script";
 import StepIndicator from "./StepIndicator";
 import NouraGuide from "@/components/support/NouraGuide";
 import RouterSetupWizard from "./RouterSetupWizard";
+import RouterReconnecting from "./RouterReconnecting";
 import RouterResetButton from "./RouterResetButton";
 
 // provisionHotspotStack (the "Lancer l'auto-setup complet" Server Action
@@ -60,6 +61,15 @@ export default async function RouterSetupPage({
   const onlineRouter = orgRouters.find((r) => r.status === "online");
 
   const isOnline = !forceNew && Boolean(router && router.status === "online");
+  // Routeur déjà passé par l'étape 1 et coupé en plein parcours (redémarrage,
+  // coupure de courant du device-mode) : on attend son retour au lieu de
+  // réafficher le script de connexion.
+  const reconnecting =
+    !isOnline &&
+    !forceNew &&
+    (params.etape === "3" || params.etape === "4") &&
+    router?.id === params.router &&
+    router?.lastSyncAt != null;
   const bannerRouter = forceNew ? pendingRouter : router;
 
   const routerBridges = isOnline
@@ -79,7 +89,15 @@ export default async function RouterSetupPage({
         </p>
       </div>
 
-      {!isOnline ? (
+      {reconnecting ? (
+        <div className="mt-6 flex flex-col gap-4 sm:mt-8">
+          <StepIndicator steps={[1, 2, 3, 4]} currentStep={params.etape === "4" ? 4 : 3} />
+          <RouterReconnecting routerId={router!.id} routerName={router!.name} />
+          <Link href={`/admin/settings/router-setup?router=${router!.id}`} className="self-center text-sm text-ink-soft underline hover:text-ink">
+            Le routeur a été réinitialisé ? Relier à nouveau
+          </Link>
+        </div>
+      ) : !isOnline ? (
         <>
           <StepIndicator steps={[1, 2, 3, 4]} currentStep={1} />
           <NouraGuide />
