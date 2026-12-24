@@ -61,10 +61,26 @@ export function overwritesSaleOwner(version: string): boolean {
   return !!m && (Number(m[1]) > 7 || (Number(m[1]) === 7 && Number(m[2]) >= 24));
 }
 
-/** Pose (ou remet à jour) le planificateur. Idempotent. */
-export async function ensureOwnerSweep(client: RouterOSClient, timeoutMs = 30000): Promise<"added" | "present"> {
-  const rows = await client.talk(["/system/scheduler/print", `?name=${OWNER_SWEEP_NAME}`], timeoutMs);
-  if (rows[0]?.["on-event"] === OWNER_SWEEP_SCRIPT) return "present";
+const canChangeOwner = (row?: Record<string, string>) => (row?.policy ?? "").split(",").includes("policy");
+
+/**
+ * Pose (ou remet à jour) le planificateur. Idempotent.
+ *
+ * Changer un `owner` exige « policy », et un planificateur garde les droits
+ * qu'avait son créateur : posé par un compte de service privé de « policy », il
+ * échoue toutes les 2 min pour toujours (« not allowed to change script
+ * owner », HS-PK18), même une fois le compte rétabli. On lui rend donc ce
+ * droit. RouterOS l'ignore SANS erreur si le compte connecté ne l'a pas
+ * lui-même : d'où la relecture.
+ */
+export async function ensureOwnerSweep(client: RouterOSClient, timeoutMs = 30000): Promise<"added" | "repaired" | "present"> {
+  const read = () => client.talk(["/system/scheduler/print", `?name=${OWNER_SWEEP_NAME}`], timeoutMs);
+  const rows = await read();
+  if (rows[0]?.["on-event"] === OWNER_SWEEP_SCRIPT) {
+    if (canChangeOwner(rows[0])) return "present";
+    await client.talk(["/system/scheduler/set", `=.id=${rows[0][".id"]}`, "=policy=read,write,policy,test"], timeoutMs);
+    return canChangeOwner((await read())[0]) ? "repaired" : "present";
+  }
   for (const r of rows) if (r[".id"]) await client.talk(["/system/scheduler/remove", `=.id=${r[".id"]}`], timeoutMs);
   await client.talk(["/system/scheduler/add", `=name=${OWNER_SWEEP_NAME}`, "=interval=2m", `=on-event=${OWNER_SWEEP_SCRIPT}`, "=comment=SafeLinkHub : revenus MikHmon (owner des ventes, RouterOS 7.24+)"], timeoutMs);
   return "added";
