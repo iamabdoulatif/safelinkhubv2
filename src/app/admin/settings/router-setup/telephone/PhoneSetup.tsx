@@ -250,7 +250,8 @@ export default function PhoneSetup() {
             </p>
             <p className="mt-3 text-sm leading-6 text-ink-soft">
               <B>Coupez le Wi-Fi du téléphone et passez en 4G</B> avant de continuer : la suite change
-              le Wi-Fi du MikroTik et vous déconnecterait.
+              le Wi-Fi du MikroTik et vous déconnecterait. SafeLinkHub met aussi RouterOS et le
+              firmware à jour : le routeur redémarre une ou deux fois dans les minutes qui viennent.
             </p>
             <Link
               href={`/admin/settings/router-setup?router=${install.routerId}`}
