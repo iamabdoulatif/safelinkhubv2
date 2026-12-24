@@ -23,10 +23,11 @@ type RouterPageProps = {
   searchParams: Promise<{ scope?: string; org?: string }>;
 };
 
-type RouterTableSource = Omit<RouterRow, "lastSyncAtMs" | "locked" | "location"> & {
+type RouterTableSource = Omit<RouterRow, "lastSyncAtMs" | "locked" | "blocked" | "location"> & {
   orgId: string;
   lastSyncAt: Date | null;
   portsLockedAt: Date | null;
+  serialBlocked: string | null;
   locationStreet: string | null;
   locationNeighbourhood: string | null;
   locationCommune: string | null;
@@ -47,6 +48,7 @@ function toRouterRows(rows: RouterTableSource[]): RouterRow[] {
     lastSyncAtMs: router.lastSyncAt?.getTime() ?? null,
     connectionMethod: router.connectionMethod,
     locked: Boolean(router.portsLockedAt),
+    blocked: Boolean(router.serialBlocked),
     // Composé ici, une fois : la table l'affiche ET le cherche.
     location: routerLocationLabel(router),
   }));
@@ -132,6 +134,7 @@ export default async function RouterDashboardPage({ searchParams }: RouterPagePr
         lastSyncAt: routers.lastSyncAt,
         connectionMethod: routers.connectionMethod,
         portsLockedAt: routers.portsLockedAt,
+        serialBlocked: routers.serialBlocked,
         locationStreet: routers.locationStreet,
         locationNeighbourhood: routers.locationNeighbourhood,
         locationCommune: routers.locationCommune,

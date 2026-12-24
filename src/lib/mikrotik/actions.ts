@@ -2295,6 +2295,10 @@ export async function checkRouterConnection(routerId: string) {
     timeoutMs: 15000,
     markOfflineOnFailure: false,
   });
+  // Le tunnel marche : inutile de laisser croire à un script raté.
+  if ("serialBlocked" in result && result.serialBlocked) {
+    return { connected: false, blocked: { serial: result.serialBlocked, superadmin: isSuperAdmin(session.role) } };
+  }
   if (!result.success) return { connected: false };
 
   revalidatePath("/admin/router");

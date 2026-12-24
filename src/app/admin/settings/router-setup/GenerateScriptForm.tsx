@@ -9,6 +9,7 @@ import FeatureAccessRequestModal from "@/components/billing/FeatureAccessRequest
 import RouterLocationPicker from "@/components/mikrotik/RouterLocationPicker";
 import type { FeatureAccessId } from "@/lib/billing/feature-access-config";
 import { removableMediaNotice, terminalInstallCommand } from "@/lib/mikrotik/provisioning-commands";
+import SerialBlockedNotice from "@/components/mikrotik/SerialBlockedNotice";
 import FactoryPasswordField from "./FactoryPasswordField";
 
 type ConnectionState = "idle" | "waiting" | "connected" | "timeout";
@@ -28,6 +29,7 @@ export default function GenerateScriptForm() {
   const [state0, formAction, pending] = useActionState(generateInstallScript, undefined);
   const state = state0 as GenState;
   const [copied, setCopied] = useState(false);
+  const [blocked, setBlocked] = useState<{ serial: string; superadmin: boolean } | null>(null);
   const [connection, setConnection] = useState<ConnectionState>("idle");
   const [gateDismissed, setGateDismissed] = useState(false);
   const pollCount = useRef(0);
@@ -53,6 +55,7 @@ export default function GenerateScriptForm() {
       pollCount.current += 1;
       const result = await checkRouterConnection(state.routerId!);
       if (cancelled) return;
+      setBlocked((result && "blocked" in result && result.blocked) || null);
 
       if (result?.connected) {
         setConnection("connected");
@@ -122,14 +125,19 @@ export default function GenerateScriptForm() {
           </button>
         </div>
 
+        {blocked && (
+          <div className="mt-4">
+            <SerialBlockedNotice routerId={state.routerId!} {...blocked} />
+          </div>
+        )}
         <div className="mt-4 flex items-center gap-2 text-sm text-ink-soft">
-          {connection === "waiting" && (
+          {!blocked && connection === "waiting" && (
             <>
               <ButtonLoader size="sm" color="currentColor" />
               En attente de connexion du routeur...
             </>
           )}
-          {connection === "timeout" && (
+          {!blocked && connection === "timeout" && (
             <span className="text-warn">
               Toujours en attente après 10 minutes. Vérifiez que la commande
               s&apos;est exécutée sans erreur sur le routeur, puis laissez cette

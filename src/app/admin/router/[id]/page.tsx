@@ -6,6 +6,7 @@ import { bridges } from "@/lib/db/schema";
 import { getSession, isSuperAdmin } from "@/lib/auth/session";
 import { getRouterForOrg } from "@/lib/org/member-sites";
 import SerialLockPanel from "./SerialLockPanel";
+import SerialBlockedNotice from "@/components/mikrotik/SerialBlockedNotice";
 import HeaderActions from "./HeaderActions";
 import LiveSync from "../LiveSync";
 import { linkTypeLabel } from "@/lib/mikrotik/link-usage";
@@ -237,7 +238,7 @@ export default async function RouterDetailPage({
                   )}
                   <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${online ? "bg-ok" : "bg-err"}`} />
                 </span>
-                {online ? "En ligne" : "Hors ligne"}
+                {online ? "En ligne" : router.serialBlocked ? "Bloqué" : "Hors ligne"}
               </span>
               {configured && (
                 <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-slate-deep">Configuré</span>
@@ -257,6 +258,16 @@ export default async function RouterDetailPage({
         <LiveSync routerId={router.id} />
         <HeaderActions routerId={router.id} syncedLabel={timeAgo(router.lastSyncAt)} stale={staleSync} />
       </header>
+
+      {!online && router.serialBlocked && (
+        <div className="mt-6">
+          {isSuperAdmin(session.role) ? (
+            <SerialLockPanel routerId={router.id} blocked />
+          ) : (
+            <SerialBlockedNotice routerId={router.id} serial={router.serialBlocked} superadmin={false} />
+          )}
+        </div>
+      )}
 
       {/* Instruments : une seule plaque, cloisonnée au filet, plutôt que quatre cartes. */}
       <dl className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line xl:grid-cols-4">
@@ -296,7 +307,7 @@ export default async function RouterDetailPage({
       {/* Le verrou de série est un mécanisme de plateforme, pas de compte : il
           n'a de sens que pour le superadmin, et il n'est utile que lorsque le
           routeur est justement hors ligne. */}
-      {isSuperAdmin(session?.role) && !online && <SerialLockPanel routerId={router.id} />}
+      {isSuperAdmin(session?.role) && !online && !router.serialBlocked && <SerialLockPanel routerId={router.id} />}
     </div>
   );
 }

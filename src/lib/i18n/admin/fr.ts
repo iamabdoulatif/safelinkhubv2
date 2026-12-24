@@ -298,6 +298,7 @@ export const adminFr = {
         actions: "Actions",
         details: "Détails",
         locked: "Verrouillé",
+        otherAccount: "Bloqué : autre compte",
         displayed: "{count} {router} affiché{plural}",
         previousPage: "Précédent",
         nextPage: "Suivant",

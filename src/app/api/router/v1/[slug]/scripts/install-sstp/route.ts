@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { eq, and } from "drizzle-orm";
+import { getAppUrl } from "@/lib/net/app-url";
 import { getDb } from "@/lib/db";
 import { routers, organizations, routerReplacements } from "@/lib/db/schema";
 import { decryptSecret } from "@/lib/mikrotik/crypto";
@@ -94,7 +95,7 @@ export async function GET(
 
   const callbackUrl = new URL(
     `/api/router/v1/${org.slug}/scripts/install-sstp/installed`,
-    request.nextUrl.origin,
+    getAppUrl(), // jamais request.nextUrl : « http://0.0.0.0:3000 » derrière Docker
   ).toString();
   const script = buildSstpInstallScript({
     connectTo,

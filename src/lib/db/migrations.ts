@@ -565,4 +565,9 @@ create table if not exists mikhmon_daily_sales (
 );
 alter table routers add column if not exists mikhmon_sales_read_at timestamp;
 `.trim() },
+  // Pourquoi un routeur joignable reste hors ligne : série rattachée ailleurs.
+  // Miroir : scripts/add-router-serial-blocked.sql.
+  { id: "0051_router_serial_blocked", sql: `
+alter table routers add column if not exists serial_blocked text;
+`.trim() },
 ];

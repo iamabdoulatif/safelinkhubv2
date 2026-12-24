@@ -332,7 +332,7 @@ export default function RoutersTable({
                     </Td>
                     <Td>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <StatusBadge status={r.status} t={table} />
+                        <StatusBadge status={r.status} blocked={r.blocked} t={table} />
                         {r.locked && <LockedBadge t={table} />}
                       </div>
                     </Td>
