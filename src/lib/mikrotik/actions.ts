@@ -379,7 +379,8 @@ export async function upgradeRouterFirmware(routerId: string) {
     revalidatePath(`/admin/router/${routerId}`);
     return {
       success: true,
-      summary: `Firmware RouterBOARD ${res.current} → ${res.target} stagé. Il s'appliquera au PROCHAIN redémarrage du routeur (à planifier hors-pointe) — aucune coupure pour l'instant.`,
+      needsReboot: true as const,
+      summary: `Firmware RouterBOARD ${res.current} → ${res.target} prêt. Un redémarrage l'applique : le Wi-Fi est coupé 2 à 5 minutes. Lancez-le maintenant, ou plus tard aux heures creuses.`,
     };
   } catch (err) {
     return {
@@ -904,7 +905,7 @@ export async function fixRouterWalledGarden(routerId: string) {
   try {
     const appHost = new URL(getAppUrl()).host;
     const desactives = await getOrgWalledGardenDisabledHosts(router.orgId).catch(() => []);
-    const { added, failed, pinned } = await ensureWalledGarden(client, appHost, desactives);
+    const { added, removed, failed, pinned } = await ensureWalledGarden(client, appHost, desactives);
     if (added.length === 0) {
       const raison = failed[0]?.reason ?? "aucune raison renvoyée";
       return { error: `Aucune entrée n'a pu être posée — le routeur a répondu : ${raison}` };
@@ -930,7 +931,7 @@ export async function fixRouterWalledGarden(routerId: string) {
         : ` ATTENTION : aucune adresse n'a pu être résolue pour ${appHost}, l'ancrage n'a pas été posé.`;
     return {
       success: true,
-      summary: `Walled-garden réinstallé : ${added.length} hôte(s) joignables avant connexion.${ancrage}${reste} Reprenez un achat depuis le portail pour vérifier.`,
+      summary: `Walled-garden à jour : ${added.length} hôte(s) joignables avant connexion${removed > 0 ? `, ${removed} entrée(s) en trop retirée(s)` : ""}.${ancrage}${reste} Reprenez un achat depuis le portail pour vérifier.`,
     };
   } catch (err) {
     return {

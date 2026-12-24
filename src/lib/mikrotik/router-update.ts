@@ -63,11 +63,19 @@ const readBoard = (t: Transport) =>
  */
 export const isRightsRefusal = (error: unknown) => error instanceof Error && /not enough permissions/i.test(error.message);
 
+/**
+ * Statut provisoire : RouterOS les termine tous par « ... » (« finding out
+ * latest version... », puis « getting changelog... » sur les versions récentes).
+ * On reconnaît la forme, pas une liste de mots : l'étape du changelog, absente
+ * de la liste, arrêtait la mise à jour en route (HS-PK18, 24/12/2026).
+ */
+const SEARCHING = /\.\.\.\s*$|finding|checking/i;
+
 /** Lance la recherche de mise à jour (canal du routeur inchangé) et attend son verdict. */
 async function checkForUpdates(t: Transport, clock: Clock) {
   await t.command(["/system/package/update/check-for-updates", "=once="]);
   let update = await readOne(t, "/system/package/update/print");
-  for (let poll = 0; /finding|checking/i.test(update.status ?? "") && poll < 12; poll++) {
+  for (let poll = 0; SEARCHING.test(update.status ?? "") && poll < 12; poll++) {
     await clock.sleep(5000);
     update = await readOne(t, "/system/package/update/print");
   }
@@ -118,7 +126,8 @@ export async function runRouterUpdate(
   // CHR/x86 n'ont pas de numéro de série : le tunnel suffit alors à l'identité.
   const serial = board["serial-number"];
   const resource = await readOne(t, "/system/resource/print");
-  if (versionParts(resource.version)[0] !== 7) {
+  // Firmware seul (redémarrage compris) : la procédure est la même en v6.
+  if (versionParts(resource.version)[0] !== 7 && (options.routeros || options.packages)) {
     throw new Error("La mise à jour en ligne exige RouterOS 7. Depuis RouterOS 6, passez par la procédure de migration.");
   }
   const assertIdentity = async () => {
@@ -172,7 +181,9 @@ export async function runRouterUpdate(
     await assertIdentity();
     const update = await checkForUpdates(t, clock);
     if (/error|failed/i.test(update.status ?? "")) throw new Error(update.status);
-    if (!/New version is available|System is already up to date/i.test(update.status ?? "")) {
+    // Changelog encore en route après une minute : la version cible, elle, est
+    // connue (latest-version, contrôlée plus bas). Le texte n'arrête rien.
+    if (!/New version is available|System is already up to date|getting changelog/i.test(update.status ?? "")) {
       throw new Error(`Recherche de mise à jour non terminée : ${update.status ?? "statut absent"}`);
     }
     const current = (await readOne(t, "/system/resource/print")).version;

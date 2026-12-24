@@ -10,6 +10,7 @@ import {
   Info,
   Wrench,
   RefreshCw,
+  Power,
 } from "lucide-react";
 import {
   fixRouterApiPort,
@@ -31,6 +32,8 @@ import {
   fixRouterPortalTls,
   fixRouterWalledGarden,
 } from "@/lib/mikrotik/actions";
+import { startRouterUpdateJob } from "@/lib/mikrotik/update-job-actions";
+import { followAutoSetupJob } from "@/app/admin/settings/router-setup/follow-job";
 import RouterAdminForm from "./RouterAdminForm";
 import type { AuditFinding, AuditSeverity, RouterAudit } from "@/lib/mikrotik/router-audit";
 import NetworkGuide from "./NetworkGuide";
@@ -101,7 +104,15 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
   const [isAnalyzing, startAnalyze] = useTransition();
   const [fixingId, setFixingId] = useState<string | null>(null);
   const [isFixing, startFix] = useTransition();
-  const [fixMsg, setFixMsg] = useState<{ id: string; ok: boolean; text: string } | null>(null);
+  /* reboot : le correctif est posé, un redémarrage l'applique (bouton).
+     busy : opération longue suivie en direct. */
+  const [fixMsg, setFixMsg] = useState<{
+    id: string;
+    ok: boolean;
+    text: string;
+    reboot?: boolean;
+    busy?: boolean;
+  } | null>(null);
   /* Un correctif que SEUL le compte administrateur du routeur peut appliquer :
      « policy » gouverne les permissions, le compte de service ne se l'accorde
      pas lui-même (voir RouterAdminForm). */
@@ -110,6 +121,13 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
   /* L'onglet Santé s'ouvre sur un état, pas sur un bouton : l'analyse part
      d'elle-même, une fois par ouverture. */
   const started = useRef(false);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
@@ -180,13 +198,52 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
         return;
       }
       setBesoinAdmin(null);
-      setFixMsg({ id: finding.id, ok: true, text: res?.summary ?? "Correctif appliqué." });
+      setFixMsg({
+        id: finding.id,
+        ok: true,
+        text: res?.summary ?? "Correctif appliqué.",
+        reboot: !!res && "needsReboot" in res && res.needsReboot === true,
+      });
       // Ré-analyse auto pour refléter l'état corrigé — sauf la migration MikHmon,
       // longue et lancée en arrière-plan : l'utilisateur ré-analyse après ~2 min.
       if (finding.fix !== "mikhmon") {
         const fresh = await runRouterAudit(routerId);
         if (fresh?.audit) setAudit(fresh.audit);
       }
+    });
+  }
+
+  /** Applique le firmware posé : redémarre, attend le retour du routeur et vérifie
+   *  sa version. Le serveur mène l'opération : fermer la page ne l'arrête pas. */
+  function rebootForFirmware(id: string) {
+    setFixingId(id);
+    setFixMsg({
+      id,
+      ok: true,
+      busy: true,
+      text: "Redémarrage en cours, puis vérification du firmware : comptez 2 à 5 minutes. Vous pouvez quitter cette page, l'opération continue.",
+    });
+    startFix(async () => {
+      const fail = (text: string) => setFixMsg({ id, ok: false, text, reboot: true });
+      const job = await startRouterUpdateJob(routerId, { routeros: false });
+      if (!job || "error" in job) return fail(job?.error ?? "Redémarrage impossible à lancer.");
+      const outcome = await followAutoSetupJob<{ error?: string; changes?: string[] }>(job.jobId, {
+        isCancelled: () => closed.current,
+      });
+      if (outcome.kind === "cancelled") return;
+      if (outcome.kind !== "done") {
+        return fail("Suivi interrompu, résultat inconnu. Ré-analysez le routeur avant de relancer un redémarrage.");
+      }
+      const error = outcome.result?.error ?? outcome.error;
+      if (error) return fail(error);
+      const changes = outcome.result?.changes ?? [];
+      setFixMsg({
+        id,
+        ok: true,
+        text: changes.length ? `Routeur redémarré et vérifié : ${changes.join(", ")}.` : "Le firmware était déjà à jour.",
+      });
+      const fresh = await runRouterAudit(routerId);
+      if (fresh?.audit) setAudit(fresh.audit);
     });
   }
 
@@ -255,6 +312,8 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
   const passed = audit.findings.filter((f) => f.severity === "ok");
   const infos = audit.findings.filter((f) => f.severity === "info");
   const total = Math.max(1, audit.counts.error + audit.counts.warn + audit.counts.ok);
+  // Point réglé : il quitte la liste, sa confirmation reste affichée.
+  const settledMsg = fixMsg && !actionable.some((f) => f.id === fixMsg.id) ? fixMsg : null;
 
   return (
     <div className="space-y-4">
@@ -302,6 +361,17 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
         </div>
       </section>
 
+      {settledMsg && (
+        <p
+          role={settledMsg.ok ? "status" : "alert"}
+          className={`rounded-2xl px-5 py-3 text-sm font-medium ${
+            settledMsg.ok ? "bg-ok-soft text-ok" : "bg-err-soft text-err"
+          }`}
+        >
+          {settledMsg.text}
+        </p>
+      )}
+
       {/* ── Ce qu'il faut faire, le plus grave d'abord ── */}
       {actionable.length === 0 ? (
         <p className="flex items-center gap-3 rounded-2xl border border-line bg-paper px-5 py-4 text-sm text-ink">
@@ -341,7 +411,8 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                       </p>
                     )}
                   </div>
-                  {f.fix && (
+                  {/* Firmware posé : reste le redémarrage, proposé sous le message. */}
+                  {f.fix && !msg?.reboot && !msg?.busy && (
                     <button
                       type="button"
                       disabled={isFixing}
@@ -358,14 +429,29 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                   )}
                 </div>
                 {msg && (
-                  <p
-                    role={msg.ok ? "status" : "alert"}
-                    className={`mx-5 mb-4 rounded-xl px-3 py-2 text-sm font-medium ${
+                  <div
+                    className={`mx-5 mb-4 flex flex-col gap-3 rounded-xl px-3 py-2 text-sm font-medium sm:flex-row sm:items-center sm:justify-between ${
                       msg.ok ? "bg-ok-soft text-ok" : "bg-err-soft text-err"
                     }`}
                   >
-                    {msg.text}
-                  </p>
+                    <p role={msg.ok ? "status" : "alert"} className="flex min-w-0 items-start gap-2">
+                      {msg.busy && (
+                        <Loader2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                      )}
+                      <span>{msg.text}</span>
+                    </p>
+                    {msg.reboot && (
+                      <button
+                        type="button"
+                        disabled={isFixing}
+                        onClick={() => rebootForFirmware(f.id)}
+                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-slate-deep disabled:opacity-60"
+                      >
+                        <Power aria-hidden="true" className="h-4 w-4" />
+                        Redémarrer maintenant
+                      </button>
+                    )}
+                  </div>
                 )}
                 {besoinAdmin === f.id && (
                   <RouterAdminForm
