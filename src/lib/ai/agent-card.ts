@@ -1,6 +1,7 @@
 import type { AccesKind } from "@/lib/mikrotik/router-access";
 import type { RouterFixKind } from "@/lib/mikrotik/router-fixes";
 import type { ZoneRevenue } from "@/lib/sales/zone-revenue";
+import type { Source } from "./internet";
 
 /** Une carte posée sur un routeur : elle ne porte que des noms ; le secret et
     l'action sont demandés au serveur au moment du clic, avec les droits de
@@ -19,5 +20,16 @@ export type RevenueCard = {
   incompletes: string[];
 };
 
+/** Des cases du formulaire ouvert à l'écran : la page les remplit elle-même, l'utilisateur valide. */
+export type FormCard = {
+  type: "remplissage";
+  valeurs: { champ: string; valeur: string }[];
+  /** Ajouté par le navigateur, une fois les cases remplies (ou refusées par la page). */
+  bilan?: { libelle: string; valeur: string; erreur?: string }[];
+};
+
+/** Pages consultées sur internet : l'utilisateur peut vérifier. */
+export type SourcesCard = { type: "sources"; sources: Source[] };
+
 /** Ce que l'agent pose sous sa réponse. */
-export type AgentCard = RouterCard | RevenueCard;
+export type AgentCard = RouterCard | RevenueCard | FormCard | SourcesCard;

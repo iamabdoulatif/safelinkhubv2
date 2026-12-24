@@ -1,42 +1,55 @@
 "use client";
 
-import { useState } from "react";
+import { choisirReduite } from "./noura-ecran";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Coins, Copy, ExternalLink, KeyRound, Loader2, Wrench } from "lucide-react";
+import { Check, Coins, Copy, ExternalLink, Globe, KeyRound, ListChecks, Loader2, Wrench } from "lucide-react";
 import RouterAdminForm from "@/app/admin/router/[id]/RouterAdminForm";
 import { applyRouterFix, type RouterFixResult } from "@/components/mikrotik/apply-router-fix";
 import { buttonClass } from "@/components/ui/Button";
-import type { AgentCard, RevenueCard, RouterCard } from "@/lib/ai/agent-card";
+import type { AgentCard, FormCard, RevenueCard, RouterCard, SourcesCard } from "@/lib/ai/agent-card";
 import { ACCES } from "@/lib/mikrotik/router-access";
 import { revealRouterAccess } from "@/lib/mikrotik/router-access-actions";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 
 type Acces = Extract<RouterCard, { type: "acces" }>;
 type Correctif = Extract<RouterCard, { type: "correctif" }>;
+/** Correctif encore à appliquer : la conversation peut le lancer elle-même, sur « oui, applique ». `null` : plus rien à lancer. */
+export type PretVoix = (carte: Correctif, appliquer: (() => Promise<RouterFixResult>) | null) => void;
 type Revele = Extract<Awaited<ReturnType<typeof revealRouterAccess>>, { success: true }>;
 
 export default function AgentCards({
   cartes,
+  onAffiche,
   onNavigate,
   onAsk,
+  onPret,
 }: {
   cartes: AgentCard[];
+  /** Ce fichier arrive après le texte : le fil se recale une fois la carte là. */
+  onAffiche: () => void;
   onNavigate: () => void;
   /** Repose une question à l'agent, pour vérifier un correctif appliqué. */
   onAsk: (question: string) => void;
+  onPret: PretVoix;
 }) {
-  return cartes.map((c) =>
-    c.type === "revenus" ? (
+  useEffect(onAffiche, [onAffiche]);
+  return cartes.map((c, i) =>
+    c.type === "remplissage" ? (
+      !!c.bilan?.length && <CarteRemplissage key={i} bilan={c.bilan} onNavigate={onNavigate} />
+    ) : c.type === "sources" ? (
+      <CarteSources key={c.sources[0]?.url} carte={c} />
+    ) : c.type === "revenus" ? (
       <CarteRevenus key={`${c.du}${c.au}${c.zones.length}`} carte={c} />
     ) : c.type === "acces" ? (
       <CarteAcces key={`${c.routerId}${c.acces}`} carte={c} onNavigate={onNavigate} />
     ) : (
-      <CarteCorrectif key={`${c.routerId}${c.correctif}`} carte={c} onNavigate={onNavigate} onAsk={onAsk} />
+      <CarteCorrectif key={`${c.routerId}${c.correctif}`} carte={c} onNavigate={onNavigate} onAsk={onAsk} onPret={onPret} />
     ),
   );
 }
 
-function Entete({ icone: Icone, titre, children }: { icone: typeof KeyRound; titre: string; children: React.ReactNode }) {
+function Entete({ icone: Icone, titre, children }: { icone: typeof KeyRound; titre: string; children?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-slate-deep text-brand">
@@ -59,6 +72,28 @@ function LienRouteur({ carte, onNavigate }: { carte: RouterCard; onNavigate: () 
 }
 
 const CADRE = "space-y-3 rounded-2xl border border-line bg-paper p-4";
+
+function CarteRemplissage({ bilan, onNavigate }: { bilan: NonNullable<FormCard["bilan"]>; onNavigate: () => void }) {
+  return (
+    <section aria-label="Cases remplies" className={CADRE}>
+      <Entete icone={ListChecks} titre={bilan.every((b) => b.erreur) ? "Case refusée" : "C'est écrit dans la page"}>
+        <p className="text-[13px] leading-5 text-ink-soft">Relisez, corrigez si besoin, puis validez.</p>
+      </Entete>
+      <dl className="divide-y divide-line-soft border-y border-line-soft">
+        {bilan.map((b) => (
+          <div key={b.libelle} className="py-2.5">
+            <dt className="text-[13px] leading-5 text-ink-soft">{b.libelle}</dt>
+            <dd className={b.erreur ? "text-err" : "font-medium text-ink"}>{b.erreur ?? (b.valeur || "Vidée")}</dd>
+          </div>
+        ))}
+      </dl>
+      {/* Sur téléphone, la conversation couvre la page : ce bouton la referme. */}
+      <button type="button" onClick={onNavigate} className={buttonClass({ variant: "outline", className: "w-full sm:hidden" })}>
+        Voir les cases
+      </button>
+    </section>
+  );
+}
 
 function CarteAcces({ carte, onNavigate }: { carte: Acces; onNavigate: () => void }) {
   const acces = ACCES[carte.acces];
@@ -144,7 +179,17 @@ function Valeur({ nom, valeur }: { nom: string; valeur: string }) {
   );
 }
 
-function CarteCorrectif({ carte, onNavigate, onAsk }: { carte: Correctif; onNavigate: () => void; onAsk: (question: string) => void }) {
+function CarteCorrectif({
+  carte,
+  onNavigate,
+  onAsk,
+  onPret,
+}: {
+  carte: Correctif;
+  onNavigate: () => void;
+  onAsk: (question: string) => void;
+  onPret: PretVoix;
+}) {
   const { label, effet } = ROUTER_FIXES[carte.correctif];
   const [attente, setAttente] = useState(false);
   const [fait, setFait] = useState<RouterFixResult | null>(null);
@@ -154,10 +199,19 @@ function CarteCorrectif({ carte, onNavigate, onAsk }: { carte: Correctif; onNavi
     const res = await applyRouterFix(carte.routerId, carte.correctif, admin).catch(() => ({
       error: "Réponse perdue : le correctif a pu passer. Demandez une vérification avant de recommencer.",
     }));
+    const bilan: RouterFixResult = res ?? { summary: "Correctif appliqué." };
     setAttente(false);
-    setFait(res ?? { summary: "Correctif appliqué." });
+    setFait(bilan);
+    if (bilan.needsAdmin) choisirReduite(false); // réduite, elle cacherait le champ à remplir
+    return bilan;
   }
   const reussi = fait && !fait.error;
+  // Mot de passe demandé : il se tape, jamais à la voix.
+  const pret = !attente && !reussi && !fait?.needsAdmin;
+  useEffect(() => {
+    onPret(carte, pret ? () => appliquer() : null);
+    return () => onPret(carte, null);
+  });
 
   return (
     <section aria-label={`${label}, ${carte.routeur}`} className={CADRE}>
@@ -202,6 +256,27 @@ const jour = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("f
 const heure = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 /** Zones visibles d'emblée ; les autres se déplient. */
 const ZONES_VISIBLES = 5;
+
+function CarteSources({ carte }: { carte: SourcesCard }) {
+  return (
+    <section aria-label="Sources" className={CADRE}>
+      <Entete icone={Globe} titre="Sources" />
+      <ul className="divide-y divide-line-soft">
+        {carte.sources.map(({ titre, url }) => (
+          <li key={url}>
+            <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="flex min-h-11 items-center justify-between gap-3 py-2 text-ink">
+              <span className="min-w-0">
+                <span className="block text-sm font-medium leading-5 underline underline-offset-2 [overflow-wrap:anywhere]">{titre}</span>
+                <span className="block text-[13px] leading-5 text-ink-soft">{new URL(url).hostname}</span>
+              </span>
+              <ExternalLink aria-hidden="true" className="h-4 w-4 shrink-0" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function CarteRevenus({ carte }: { carte: RevenueCard }) {
   const somme = (cle: "online" | "mikhmon") => carte.zones.reduce((t, z) => t + z[cle], 0);

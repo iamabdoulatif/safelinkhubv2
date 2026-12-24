@@ -1,9 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MessageCircle } from "lucide-react";
+import { deverrouiller, useOuvertureNoura } from "./noura-ecran";
 import { AGENT_UI, NOURA, UI, type AssistantUiLocale } from "./support-chat-ui";
 
 /* Le panneau n'est TÉLÉCHARGÉ qu'à la première ouverture.
@@ -29,17 +30,26 @@ export function readPath(pathname: string): { locale: AssistantUiLocale; hidden:
   };
 }
 
+/** L'auto-setup : Noura y apparaît d'elle-même, à toutes les étapes. */
+export const dansParcours = (pathname: string) => /^\/admin\/settings\/router-setup(\/|$)/.test(pathname);
+
 /** `agent` = la langue de l'espace client : monté par le layout d'administration. */
 export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
   const pathname = usePathname() ?? "/";
   const path = readPath(pathname);
   const locale = agent ?? path.locale;
   const hidden = !agent && path.hidden;
-  const [open, setOpen] = useState(false);
+  const parcours = Boolean(agent) && dansParcours(pathname);
+  /** Ce que l'utilisateur a décidé ; `null` : rien encore, la page décide. */
+  const [choix, setChoix] = useState<boolean | null>(null);
+  const open = choix ?? parcours;
   /* Une fois ouvert, le panneau reste MONTÉ : le refermer ne doit pas effacer
      la conversation en cours. */
   const [monte, setMonte] = useState(false);
+  if (open && !monte) setMonte(true);
   const bouton = useRef<HTMLButtonElement>(null);
+  const ouvrir = useCallback(() => setChoix(true), []);
+  useOuvertureNoura(Boolean(agent), ouvrir);
 
   if (hidden) return null;
   const t = agent ? AGENT_UI[locale] : UI[locale];
@@ -56,8 +66,9 @@ export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
         type="button"
         hidden={open}
         onClick={() => {
-          setMonte(true);
-          setOpen(true);
+          // Noura parle la première : le son se débloque dans ce geste, avant même que la conversation soit chargée.
+          if (agent) deverrouiller();
+          ouvrir();
         }}
         aria-label={t.open}
         aria-expanded={open}
@@ -86,8 +97,9 @@ export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
           open={open}
           locale={locale}
           agent={Boolean(agent)}
+          parcours={parcours}
           onClose={() => {
-            setOpen(false);
+            setChoix(false);
             requestAnimationFrame(() => bouton.current?.focus());
           }}
         />

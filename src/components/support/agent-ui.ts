@@ -1,3 +1,6 @@
+import { prononcer } from "@/lib/ai/prononciation";
+import type { RouterCard } from "@/lib/ai/agent-card";
+import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 import type { AssistantUiLocale } from "./support-chat-ui";
 
 /* Textes de la voix, des photos et des cartes : à part de support-chat-ui.ts,
@@ -8,7 +11,20 @@ export const VOIX_UI = {
     envoyerVoix: "Envoyer le message vocal",
     annuler: "Annuler l'enregistrement",
     ecoute: "Je vous écoute…",
-    transcription: "J'écris ce que vous avez dit…",
+    ecouteAide: "Parlez. Je réponds dès que vous vous taisez.",
+    transcription: "J'écris ce que vous avez dit",
+    parle: "Noura vous répond",
+    pause: "Micro en pause",
+    pauseAide: "Touchez le micro pour reprendre.",
+    reprendre: "Reprendre la conversation",
+    interrompre: "Interrompre Noura et parler",
+    deplacer: "Déplacer la fenêtre : tirez-la, touchez pour changer de côté, ou utilisez les flèches",
+    mainsLibresOn: "Passer en conversation vocale",
+    mainsLibresOff: "Couper la conversation vocale",
+    reflechit: "Noura réfléchit",
+    salut: "Akwaba ! Je suis Noura.",
+    presentation: "Je suis Noura, votre assistante de dépannage SafeLinkHub. Je vous accompagne pour régler vos difficultés et les pannes de toutes vos zones Wi-Fi. Merci de votre confiance : rien ne change sans votre accord.",
+    plusLa: "Ces cases ne sont plus à l'écran : rien n'a été rempli.",
     refuse: "Micro refusé. Autorisez-le pour safelinkhub.io dans les réglages du navigateur, ou écrivez.",
     absent: "Aucun micro trouvé sur cet appareil.",
     panne: "La voix est indisponible pour le moment. Écrivez votre question.",
@@ -20,13 +36,49 @@ export const VOIX_UI = {
     photoSeule: "Regardez cette photo et dites-moi ce qui ne va pas.",
     photoIllisible: "Cette image ne s'ouvre pas. Essayez une photo JPEG ou PNG.",
     laPage: "la page indiquée",
+    autreLangue: "Reprendre en anglais",
+    demandeAutreLangue: "Reprends ta dernière réponse en anglais.",
+    oublier: "Effacer sa mémoire",
+    oublierSur: "Noura garde vos échanges 90 jours pour pouvoir y revenir. Tout effacer ? C'est définitif.",
+    oubliee: "C'est effacé : j'ai oublié tous nos échanges.",
+    oublierRate: "La mémoire n'a pas pu être effacée. Réessayez.",
+    reduire: "Réduire Noura",
+    agrandir: "Agrandir la conversation",
+    taille: "Changer la taille : tirez ce coin ou utilisez les flèches, double-clic pour revenir à la taille d'office",
+    touchez: "Touchez le micro pour me parler.",
+    confirmer: "Confirmer",
+    gestesOn: "Activer les gestes : la caméra s'allume, l'image reste sur votre appareil. 20 Mo à charger la première fois.",
+    gestesOff: "Couper la caméra et les gestes",
+    gestesCharge: "Je prépare la caméra…",
+    gestesAide: "Pouce levé : confirmer. Main ouverte : arrêter.",
+    gestesMini: "Caméra active",
+    gestesRefus: "Caméra refusée. Autorisez-la pour safelinkhub.io dans les réglages du navigateur.",
+    gestesPanne: "Les gestes ne marchent pas sur cet appareil. La voix et les boutons restent là.",
+    arrete: "Je m'arrête. Rien de nouveau n'est lancé.",
+    applique: "J'applique le correctif",
+    applique_fait: "C'est appliqué.",
+    verifier: "Dites « vérifie » pour que je contrôle le résultat.",
+    redemarrer: "Un redémarrage du routeur reste à faire, depuis sa fiche.",
   },
   en: {
     parler: "Dictate the question",
     envoyerVoix: "Send the voice message",
     annuler: "Cancel recording",
     ecoute: "Listening…",
-    transcription: "Writing down what you said…",
+    ecouteAide: "Speak. I answer as soon as you stop.",
+    transcription: "Writing down what you said",
+    parle: "Noura is answering",
+    pause: "Microphone paused",
+    pauseAide: "Tap the microphone to resume.",
+    reprendre: "Resume the conversation",
+    interrompre: "Interrupt Noura and speak",
+    deplacer: "Move the window: drag it, tap to switch sides, or use the arrow keys",
+    mainsLibresOn: "Switch to voice conversation",
+    mainsLibresOff: "Turn voice conversation off",
+    reflechit: "Noura is thinking",
+    salut: "Akwaba! I'm Noura.",
+    presentation: "I'm Noura, your SafeLinkHub troubleshooting assistant. I help you sort out any difficulty and any outage across your Wi-Fi zones. Thank you for your trust: nothing changes without your approval.",
+    plusLa: "This form is no longer on screen: nothing was filled in.",
     refuse: "Microphone blocked. Allow it for safelinkhub.io in your browser settings, or type.",
     absent: "No microphone found on this device.",
     panne: "Voice is unavailable right now. Type your question.",
@@ -38,6 +90,29 @@ export const VOIX_UI = {
     photoSeule: "Look at this photo and tell me what is wrong.",
     photoIllisible: "This image cannot be opened. Try a JPEG or PNG photo.",
     laPage: "the page shown",
+    autreLangue: "Repeat in French",
+    demandeAutreLangue: "Repeat your last answer in French.",
+    oublier: "Clear her memory",
+    oublierSur: "Noura keeps your chats for 90 days so she can come back to them. Clear everything? This cannot be undone.",
+    oubliee: "Done: I have forgotten all our chats.",
+    oublierRate: "The memory could not be cleared. Please try again.",
+    reduire: "Minimise Noura",
+    agrandir: "Expand the conversation",
+    taille: "Resize: drag this corner or use the arrow keys, double-click for the default size",
+    touchez: "Tap the microphone to talk to me.",
+    confirmer: "Confirm",
+    gestesOn: "Turn gestures on: the camera starts, the picture stays on your device. 20 MB to load the first time.",
+    gestesOff: "Turn the camera and gestures off",
+    gestesCharge: "Getting the camera ready…",
+    gestesAide: "Thumb up: confirm. Open hand: stop.",
+    gestesMini: "Camera on",
+    gestesRefus: "Camera blocked. Allow it for safelinkhub.io in your browser settings.",
+    gestesPanne: "Gestures do not work on this device. Voice and buttons still do.",
+    arrete: "Stopping. Nothing new is started.",
+    applique: "Applying the fix",
+    applique_fait: "It is applied.",
+    verifier: "Say “check it” and I will verify the result.",
+    redemarrer: "The router still needs a restart, from its page.",
   },
 } as const;
 
@@ -51,24 +126,31 @@ const ETAPES: Record<string, Record<AssistantUiLocale, string>> = {
   ventes_portail: { fr: "Je regarde les commandes du portail", en: "Checking the portal orders" },
   revenus_zones: { fr: "Je fais le point des revenus", en: "Adding up the revenue" },
   mes_demandes: { fr: "Je regarde vos demandes", en: "Checking your requests" },
+  relire_memoire: { fr: "Je relis nos échanges", en: "Looking back at our chats" },
+  chercher_internet: { fr: "Je cherche sur internet", en: "Searching the web" },
   rechercher_aide: { fr: "Je cherche dans les cours", en: "Searching the guides" },
   signaler_probleme: { fr: "Je transmets à l'équipe", en: "Passing it on to the team" },
+  remplir_formulaire: { fr: "Je remplis les cases", en: "Filling in the form" },
 };
+/** Lectures en direct, plusieurs secondes : Noura les annonce à voix haute, pour ne pas laisser un blanc. */
+export const LENTES = new Set(["diagnostic_routeur", "observer_routeur", "diagnostic_ticket", "revenus_zones", "chercher_internet"]);
 
 /** Ce que l'agent est en train de faire, dit en clair. */
 export function etapeAgent(locale: AssistantUiLocale, fonction?: string, routeur?: string): string {
   const texte = (fonction && ETAPES[fonction]?.[locale]) || (locale === "en" ? "Thinking" : "Je réfléchis");
-  return `${texte}${routeur ? ` · ${routeur}` : ""}…`;
+  return `${texte}${routeur ? ` · ${routeur}` : ""}`;
 }
 
 /** Une réponse écrite, rendue prononçable : une phrase par morceau. */
 export function phrases(texte: string, laPage: string): string[] {
-  return texte
+  return prononcer(
+    texte
     .replace(/https?:\/\/\S+/g, laPage)
     .replace(/(^|[\s(])\/(?:admin|vpn|services|formations|blog|contact)[\w/-]*/g, `$1${laPage}`)
     .replace(/[*`#_]+/g, "")
     .replace(/^\s*[-•]\s+/gm, "")
-    .replace(/\bF\s?CFA\b/g, "francs CFA")
+    .replace(/\bF\s?CFA\b/g, "francs CFA"),
+  )
     // Chrome s'arrête au bout de 15 s d'une même phrase lue : on la coupe aux points.
     .replace(/([.!?:;])\s+/g, "$1\n")
     .split(/\n+/)
@@ -88,4 +170,125 @@ export function blocs(lues: string[], max = 280): string[] {
     else sortie.push(phrase.trim());
   }
   return sortie;
+}
+
+/**
+ * Fin de parole, d'après le niveau sonore lu toutes les `pas` millisecondes. Le
+ * seuil suit le bruit ambiant (le creux des trois dernières secondes) : un
+ * ventilateur n'est pas une voix, et une voix a toujours des creux.
+ */
+export function guetteur({ silence = 1500, attente = 12_000, pas = 50 } = {}) {
+  const recents: number[] = [];
+  let voix = 0;
+  let muet = 0;
+  let total = 0;
+  return (niveau: number): "attend" | "parle" | "fini" | "personne" => {
+    recents.push(niveau);
+    if (recents.length > 3000 / pas) recents.shift();
+    // Le dixième le plus bas, pas le minimum : un seul creux ne dit pas le bruit de la pièce.
+    const ambiant = [...recents].sort((a, b) => a - b)[Math.floor(recents.length / 10)];
+    const seuil = Math.min(Math.max(0.012, ambiant * 3), 0.06);
+    total += pas;
+    if (niveau > seuil) {
+      voix += pas;
+      muet = 0;
+    } else muet += pas;
+    if (voix >= 200) return muet >= silence ? "fini" : "parle";
+    if (muet >= 600) voix = 0; // un choc, une porte : pas une phrase
+    return total >= attente ? "personne" : "attend";
+  };
+}
+
+/**
+ * L'accord donné à la voix (ou écrit) remplace l'appui sur un bouton. Il est
+ * reconnu ICI, mot pour mot, jamais par le modèle.
+ */
+const VERBES = {
+  applique: /^(appliqu|apply)/,
+  lance: /^(re)?(lanc|launch|start)/,
+  continue: /^continu/,
+  enregistre: /^(enregistr|save)/,
+  genere: /^gener/,
+  commence: /^(commenc|begin)/,
+  connecte: /^connect/,
+} as const;
+export type Verbe = keyof typeof VERBES;
+const DITS: Record<AssistantUiLocale, Record<Verbe, string>> = {
+  fr: { applique: "oui, applique", lance: "oui, lance", continue: "oui, continue", enregistre: "oui, enregistre", genere: "oui, génère", commence: "oui, commence", connecte: "oui, connecte" },
+  en: { applique: "yes, apply", lance: "yes, start", continue: "yes, continue", enregistre: "yes, save", genere: "yes, generate", commence: "yes, begin", connecte: "yes, connect" },
+};
+/** Ce qu'il faut dire pour donner son accord. */
+export const phraseAccord = (locale: AssistantUiLocale, verbe: Verbe) => DITS[locale][verbe];
+
+/** Sans accent ni ponctuation, un seul espace entre les mots et un autour : on y cherche des mots entiers. */
+const mots = (t: string) => ` ${t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+export const contient = (texte: string, passage: string) => mots(texte).includes(mots(passage));
+
+/** Les seuls mots permis autour de l'accord. Tout autre (« pas », « attends », « quand »…) en fait une phrase ordinaire. */
+const AUTOUR = new Set(
+  mots("oui yes je j le la les l sur s il vous te plait merci noura maintenant tout de suite correctif reparation script commande reseau configuration installation auto setup autosetup complet hotspot routeur etape suivante modifications the it fix please now on setup").trim().split(" "),
+);
+/** « Oui » ET le verbe annoncé, sans rien d'autre. `nom` : le routeur visé, qu'on peut redire. */
+export function accord(texte: string, verbe: Verbe, nom = ""): boolean {
+  if (texte.includes("?")) return false;
+  const dits = mots(texte).trim().split(" ");
+  const permis = new Set(mots(nom).trim().split(" "));
+  return (
+    dits.some((m) => m === "oui" || m === "yes") &&
+    dits.some((m) => VERBES[verbe].test(m)) &&
+    dits.every((m) => AUTOUR.has(m) || permis.has(m) || VERBES[verbe].test(m))
+  );
+}
+
+/**
+ * Ce que l'accord va déclencher, dit AVANT de l'attendre. La phrase à prononcer
+ * n'est jamais la fin de l'annonce : le micro se rouvre juste après, et un
+ * haut-parleur en retard la lui ferait entendre.
+ */
+export function annoncer(locale: AssistantUiLocale, quoi: string, verbe: Verbe): string {
+  return locale === "en"
+    ? `${quoi} Say “${phraseAccord(locale, verbe)}” to confirm, or tap the button on screen.`
+    : `${quoi} Dites « ${phraseAccord(locale, verbe)} » pour confirmer, ou touchez le bouton à l'écran.`;
+}
+export function annonceCorrectif(locale: AssistantUiLocale, { correctif, routeur }: Extract<RouterCard, { type: "correctif" }>): string {
+  const { label, effet } = ROUTER_FIXES[correctif];
+  return annoncer(locale, `${label}, ${locale === "en" ? "on" : "sur"} ${routeur}. ${effet}`, "applique");
+}
+
+export type Geste = "pouce" | "main";
+/** Le score qu'il faut : confirmer demande plus de certitude qu'arrêter. */
+const GESTES: Record<string, [Geste, number]> = { Thumb_Up: ["pouce", 0.65], Open_Palm: ["main", 0.5] };
+/**
+ * Un geste ne compte que TENU : `tenue` millisecondes sans interruption, une
+ * seule fois, puis il faut baisser la main. Une main qui passe ne dit rien.
+ */
+export function guetteurGestes(tenue = 900) {
+  let vu: Geste | undefined;
+  let depuis = 0;
+  let rendu = false;
+  return (nom: string | undefined, score: number, maintenant: number): Geste | null => {
+    const [connu, seuil] = GESTES[nom ?? ""] ?? [undefined, 1];
+    const geste = score >= seuil ? connu : undefined;
+    if (geste !== vu) {
+      vu = geste;
+      depuis = maintenant;
+      rendu = false;
+    }
+    if (!geste || rendu || maintenant - depuis < tenue) return null;
+    rendu = true;
+    return geste;
+  };
+}
+
+/** « Bonjour ! Vos 3 routeurs… » → la présentation se glisse après le salut, qui peut porter un prénom. */
+export const sePresenter = (accueil: string, presentation: string) => accueil.replace(/^([^!.?]*!) */, (salut) => `${salut.trim()} ${presentation} `).trim();
+
+const MOTS = {
+  fr: /(?<!\p{L})(le|les|des|est|une|vous|votre|dans|pour|avec|sur|pas|et|du)(?!\p{L})/giu,
+  en: /(?<!\p{L})(the|is|are|your|you|and|of|to|with|for|in|not|it|this)(?!\p{L})/giu,
+};
+/** La langue d'une réponse, pour la lire avec la bonne voix ; dans le doute, celle de la page. */
+export function langueDe(texte: string, page: AssistantUiLocale): AssistantUiLocale {
+  const [fr, en] = [texte.match(MOTS.fr)?.length ?? 0, texte.match(MOTS.en)?.length ?? 0];
+  return fr === en ? page : en > fr ? "en" : "fr";
 }

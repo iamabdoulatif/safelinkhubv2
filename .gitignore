@@ -48,3 +48,6 @@ aws/secrets/
 
 # Réglages Claude Code propres à ce poste (chemins locaux, autorisations).
 .claude/settings.local.json
+
+# Moteur MediaPipe, copié de node_modules par « prebuild ».
+/public/mediapipe/

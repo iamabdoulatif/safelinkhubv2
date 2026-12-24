@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, Copy, ExternalLink, Loader2 } from "lucide-react";
 import RouterLocationPicker from "@/components/mikrotik/RouterLocationPicker";
 import { checkRouterConnection, generateInstallScript } from "@/lib/mikrotik/actions";
@@ -9,6 +10,8 @@ import SerialBlockedNotice from "@/components/mikrotik/SerialBlockedNotice";
 import type { MikrotikLabel } from "@/lib/mikrotik/label-parse";
 import { phoneInstallScript, removableMediaNotice } from "@/lib/mikrotik/provisioning-commands";
 import LabelScanButton from "../LabelScanButton";
+import { champDom, envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
+import NouraGuide from "@/components/support/NouraGuide";
 
 /* Parcours d'installation au téléphone : le port 1 du MikroTik est sur la box,
  * le téléphone sur le Wi-Fi du MikroTik. Il atteint donc à la fois Internet et
@@ -39,6 +42,7 @@ function readSaved(): Install | null {
 }
 
 export default function PhoneSetup() {
+  const router = useRouter();
   const [install, setInstall] = useState<Install | null>(null);
   const [online, setOnline] = useState(false);
   const [blocked, setBlocked] = useState<{ serial: string; superadmin: boolean } | null>(null);
@@ -108,6 +112,44 @@ export default function PhoneSetup() {
   }
 
   const step = !install ? 1 : online ? 3 : 2;
+  useFormulaireNoura(
+    step === 1
+      ? {
+          etape: `Installation au téléphone, étape 1 sur 3 : préparer${pending ? " (envoi)" : ""}`,
+          bienvenue: pending
+            ? ""
+            : error
+              ? `Refusé : ${error}`
+              : "Branchez le port 1 du MikroTik sur la box, puis allumez-le. Quel nom voulez-vous donner à ce routeur ?",
+          action: pending ? undefined : { libelle: "Commencer", verbe: "commence", faire: () => envoyerPage('input[name="name"]') },
+          champs: [
+            champDom("name", "nom_routeur", "Nom du routeur", "obligatoire ; ensuite, bouton « Commencer »"),
+            champDom("locationNeighbourhood", "quartier", "Quartier", "facultatif, ex. derrière rails, Angré 8e tranche"),
+            champDom("locationCommune", "commune", "Commune ou ville", "facultatif, ex. Abobo, Cocody, Bouaké"),
+            champDom("locationStreet", "rue", "Rue", "facultatif"),
+          ],
+        }
+      : step === 2
+        ? {
+            etape: "Installation au téléphone, étape 2 sur 3 : installer",
+            bienvenue:
+              "Connectez le téléphone au Wi-Fi du MikroTik, copiez le code, puis ouvrez la page du MikroTik pour le coller. Dites-moi si vous bloquez quelque part.",
+            etat: blocked
+              ? "Le MikroTik répond, mais son numéro de série appartient à un autre compte : il faut le transférer."
+              : "Gestes affichés : 1) Wi-Fi « MikroTik » du routeur ; 2) copier le code ; 3) ouvrir la page du MikroTik, identifiant admin ; 4) coller dans le champ Source, Apply, puis Actions et Run Script ; 5) MikroTik neuf : attendre 10 secondes, couper le courant et rebrancher. En attente du MikroTik.",
+            champs: [],
+          }
+        : {
+            etape: "Installation au téléphone, étape 3 sur 3 : en ligne",
+            bienvenue: "Bravo, votre MikroTik est en ligne. Coupez le Wi-Fi du téléphone et passez en 4G. Ensuite, dites « oui, continue » pour configurer le hotspot.",
+            champs: [],
+            action: {
+              libelle: "Configurer le hotspot",
+              verbe: "continue",
+              faire: () => router.push(`/admin/settings/router-setup?router=${install?.routerId}`),
+            },
+          },
+  );
   // Le bouton d'une étape est en bas : sans ça, la suivante s'ouvre par sa fin.
   // Accolades obligatoires : scrollTo rend une promesse sur les Chrome récents.
   useEffect(() => {
@@ -125,6 +167,7 @@ export default function PhoneSetup() {
         ))}
       </div>
 
+      <NouraGuide />
       <section className="mt-4 rounded-xl border border-line bg-paper p-4 sm:p-6">
         {step === 1 && (
           <form action={create} className="space-y-4">

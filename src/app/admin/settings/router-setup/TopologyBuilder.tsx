@@ -16,12 +16,14 @@ import {
   classForPrefix,
   CLASS_DEFAULT_PREFIX,
   CLASS_PREFIX_OPTIONS,
+  computeSubnetInfo,
   GATEWAY_IP_PRESETS,
   GATEWAY_IP_PRESET_GROUPS,
   type NetworkClass,
 } from "@/lib/net/subnet";
 import BootstrapModal from "./BootstrapModal";
 import ConfigAuditBanner from "./ConfigAuditBanner";
+import { envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
 
 type Port = { name: string; type: string; running: boolean; disabled: boolean };
 type SavedBridge = {
@@ -671,9 +673,11 @@ function TopologyCanvas({
 export default function TopologyBuilder({
   routerId,
   initialBridges,
+  onSuivant,
 }: {
   routerId: string;
   initialBridges: SavedBridge[];
+  onSuivant: () => void;
 }) {
   const router = useRouter();
   const [ports, setPorts] = useState<Port[] | null>(null);
@@ -799,6 +803,88 @@ export default function TopologyBuilder({
 
   const assignedElsewhere = new Set(initialBridges.flatMap((b) => b.ports));
 
+  /* Noura remplit la fenêtre « Configurer le bridge », la même que tout le
+     monde : on y relit ports, passerelle et sous-réseau avant d'enregistrer. */
+  const fenetreOuverte = useRef(false);
+  useEffect(() => {
+    fenetreOuverte.current = configuring;
+  }, [configuring]);
+  function ouvrirFenetre() {
+    if (fenetreOuverte.current) return; // plusieurs cases dictées d'un coup : ne pas remettre les valeurs par défaut
+    fenetreOuverte.current = true;
+    openConfigure();
+  }
+  const bridge = initialBridges[0];
+  const branchables = (ports ?? []).filter((p) => !p.disabled && !isVethInterface(p) && p.name !== "ether1").map((p) => p.name);
+  useFormulaireNoura({
+    etape: `Étape 2 sur 4 : topologie réseau${pending ? " (enregistrement)" : ""}`,
+    bienvenue: pending
+      ? ""
+      : state?.error
+        ? `Refusé : ${state.error}`
+        : state?.success
+          ? `Le réseau est enregistré. ${bootstrap ? "Collez la commande affichée dans New Terminal. Ensuite, dites" : "Dites"} « oui, continue » pour passer à la configuration du hotspot.`
+          : bridge
+            ? "Le réseau du hotspot est déjà configuré. Dites « oui, continue » pour passer à la suite, ou dites-moi ce que vous voulez changer."
+            : "Passons au réseau. Le port 1 reçoit internet. Quels ports et quel Wi-Fi voulez-vous donner au hotspot ? Vous pouvez dire : tous.",
+    etat: ports === null ? "Les interfaces du routeur sont en cours de lecture." : loadError ? `Erreur : ${loadError}` : state?.error ? `Refusé : ${state.error}` : undefined,
+    action: pending
+      ? undefined
+      : configuring
+        ? {
+            libelle: "Enregistrer les modifications",
+            verbe: "enregistre",
+            effet: "Les ports choisis changent de réseau : les appareils branchés dessus perdent la connexion un instant.",
+            bloque: draftPorts.length === 0 ? "Choisissez d'abord les ports du hotspot." : undefined,
+            faire: () => envoyerPage('[role="dialog"] input[name="gatewayIp"]'),
+          }
+        : bridge
+          ? { libelle: "Suivant : configuration automatique", verbe: "continue", faire: onSuivant }
+          : undefined,
+    champs: [
+      {
+        id: "ports",
+        libelle: "Interfaces du hotspot",
+        valeur: (draftPorts.length ? draftPorts : (bridge?.ports ?? [])).join(", "),
+        aide: `liste complète voulue, séparée par des virgules, ou « tous ». Possibles : ${branchables.join(", ") || "pas encore lues"}. ether1 est réservé à internet. Ensuite, bouton « Enregistrer les modifications », puis « Suivant »`,
+        ecrire(valeur) {
+          if (!branchables.length) return "Les interfaces du routeur ne sont pas encore lues.";
+          const dits = valeur.toLowerCase().split(/[\s,;]+/).filter(Boolean);
+          const voulus = dits.some((d) => /^tou[ts]/.test(d)) ? branchables : branchables.filter((p) => dits.includes(p.toLowerCase()));
+          const inconnus = voulus.length === branchables.length ? [] : dits.filter((d) => !voulus.some((p) => p.toLowerCase() === d));
+          if (inconnus.length) return `Interface impossible : ${inconnus.join(", ")}. Possibles : ${branchables.join(", ")}.`;
+          ouvrirFenetre();
+          setHasDraft(true);
+          setDraftPorts(voulus);
+        },
+      },
+      {
+        id: "passerelle",
+        libelle: "IP de la passerelle",
+        valeur: configuring ? gatewayIp : (bridge?.gatewayIp ?? ""),
+        aide: "adresse privée finissant par .1 ; 10.200.5.1 est conseillée, loin des adresses des box",
+        ecrire(valeur) {
+          const ip = valeur.trim();
+          if (!computeSubnetInfo(ip, 24) || !/^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(ip)) return `« ${ip} » n'est pas une adresse privée valide.`;
+          ouvrirFenetre();
+          setGatewayIp(ip);
+        },
+      },
+      {
+        id: "sous_reseau",
+        libelle: "Taille du sous-réseau",
+        valeur: String(configuring ? subnetBits : (bridge?.subnetBits ?? "")),
+        aide: "24 = 253 clients, 19 = 8 000 clients (conseillé) ; plus le nombre est petit, plus il y a de place",
+        options: CLASS_PREFIX_OPTIONS.any.map(String),
+        ecrire(valeur) {
+          ouvrirFenetre();
+          setNetworkClass(classForPrefix(Number(valeur)));
+          setSubnetBits(Number(valeur));
+        },
+      },
+    ],
+  });
+
   function handleAddBridge() {
     setHasDraft(true);
     setDraftPorts([]);
@@ -864,7 +950,7 @@ export default function TopologyBuilder({
             role="dialog"
             aria-modal="true"
             aria-labelledby="bridge-config-title"
-            className="max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto rounded-xl bg-paper p-4 sm:p-8"
+            className="avec-noura max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto rounded-xl bg-paper p-4 sm:p-8"
           >
             <input type="hidden" name="routerId" value={routerId} />
             {draftPorts.map((p) => (
@@ -894,6 +980,12 @@ export default function TopologyBuilder({
                 Aucune interface assignée pour le moment. Annulez et glissez
                 un port sur le bridge d&apos;abord, ou enregistrez maintenant et
                 ajoutez des ports plus tard.
+              </p>
+            )}
+
+            {draftPorts.length > 0 && (
+              <p className="mt-4 rounded-lg bg-clay px-3 py-2 text-sm text-ink">
+                Interfaces du hotspot : <strong className="font-semibold">{draftPorts.join(", ")}</strong>
               </p>
             )}
 

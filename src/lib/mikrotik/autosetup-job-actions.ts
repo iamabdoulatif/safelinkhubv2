@@ -1,7 +1,7 @@
 "use server";
 
 import { after } from "next/server";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerRestoreJobs, routers } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
@@ -33,6 +33,7 @@ import { routerOsWifiCountry } from "./wifi-compat";
 // Même seuil que backup-actions : sans battement de cœur depuis 2 min, le
 // conteneur a redémarré en plein travail.
 const JOB_STALE_MS = 120_000;
+const RECENT_JOB_MS = 2 * 60 * 60_000;
 
 export type AutoSetupJobProgress = {
   phase: "autosetup";
@@ -72,6 +73,31 @@ export async function startRepairJob(routerId: string) {
     { ...(router.lastAutoSetupConfig as HotspotStackOptions), reboot: false },
     { precheckGate: false },
   );
+}
+
+/**
+ * Dernier auto-setup lancé sur ce routeur il y a moins de 2 h, en cours ou fini.
+ * L'étape 4 s'y raccroche quand le navigateur n'a plus les réglages : ils sont
+ * effacés au succès, donc recharger la page pendant le redémarrage du routeur
+ * annonçait « rien n'a été installé » après une installation réussie.
+ */
+export async function getRecentAutoSetupJob(routerId: string): Promise<string | null> {
+  const session = await requireCapability("routers");
+  if (!session || !(await ownedRouter(routerId, session))) return null;
+  const [job] = await getDb()
+    .select({ id: routerRestoreJobs.id })
+    .from(routerRestoreJobs)
+    .where(
+      and(
+        eq(routerRestoreJobs.targetRouterId, routerId),
+        eq(routerRestoreJobs.orgId, session.orgId),
+        sql`${routerRestoreJobs.progress}->>'phase' = 'autosetup'`,
+        gt(routerRestoreJobs.createdAt, new Date(Date.now() - RECENT_JOB_MS)),
+      ),
+    )
+    .orderBy(desc(routerRestoreJobs.createdAt))
+    .limit(1);
+  return job?.id ?? null;
 }
 
 async function ownedRouter(

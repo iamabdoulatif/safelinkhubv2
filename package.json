@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "mkdir -p public/mediapipe && cp node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.* public/mediapipe/",
     "build": "next build",
     "test": "tsx --test \"test/*.test.mjs\" \"src/**/*.test.ts\" \"src/**/*.test.tsx\"",
     "typecheck": "tsc --noEmit",
@@ -11,6 +12,7 @@
     "lint": "eslint src test"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.5.0",
     "@vercel/blob": "^2.5.0",
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.4.2",

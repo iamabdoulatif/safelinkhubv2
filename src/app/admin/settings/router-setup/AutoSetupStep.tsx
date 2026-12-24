@@ -51,11 +51,13 @@ import {
   buildCustomProfileLabel,
   buildCustomProfileName,
   buildVoucherProfile,
+  lireForfaits,
   type DurationUnit,
   type VoucherProfile,
 } from "@/lib/mikrotik/voucher-profiles";
 import { detectRouterModel, type DetectedRouter } from "@/lib/mikrotik/device-detect";
 import DetectedModelBadge from "./DetectedModelBadge";
+import { useFormulaireNoura, type ChampNoura } from "@/components/support/noura-ecran";
 import TrialBadge from "@/components/billing/TrialBadge";
 import PaywallCard from "@/components/billing/PaywallCard";
 import { DEVICE_MODE_UNLOCK_COMMAND } from "@/lib/mikrotik/provisioning-commands";
@@ -568,42 +570,35 @@ export default function AutoSetupStep({
     };
   }, [routerId]);
 
-  function addCustomProfile() {
-    const amount = Number(customAmount);
-    if (!Number.isInteger(amount) || amount <= 0) {
-      setCustomProfileError("Indiquez une durée entière supérieure à 0.");
-      return;
-    }
-    const price = customPrice.trim() === "" ? 0 : Number(customPrice);
-    if (!Number.isInteger(price) || price < 0) {
-      setCustomProfileError("Indiquez un prix entier (XOF) supérieur ou égal à 0.");
-      return;
-    }
-    const name = buildCustomProfileName(amount, customUnit, customVariant);
-    if (customProfiles.some((p) => p.name === name)) {
-      setCustomProfileError(`Un profil "${name}" existe déjà.`);
-      return;
-    }
+  // Retirer puis ajouter dans le même élan se fait avant le rendu suivant : la liste affichée serait en retard.
+  const nomsPris = useRef(new Set<string>());
+  useEffect(() => {
+    nomsPris.current = new Set(customProfiles.map((p) => p.name));
+  }, [customProfiles]);
+
+  /** Ajoute un profil, ou rend la raison du refus. */
+  function ajouterProfil(amount: number, unit: DurationUnit, price: number, variant = "", up?: number, down?: number): string | null {
+    if (!Number.isInteger(amount) || amount <= 0) return "Indiquez une durée entière supérieure à 0.";
+    if (!Number.isInteger(price) || price < 0) return "Indiquez un prix entier (XOF) supérieur ou égal à 0.";
+    const name = buildCustomProfileName(amount, unit, variant);
+    if (nomsPris.current.has(name)) return `Un profil "${name}" existe déjà.`;
     // Débit optionnel (Mbps) : les deux doivent être renseignés et > 0 pour
     // poser une limite ; sinon aucune limite (débit du lien).
-    const up = customUpload.trim() === "" ? undefined : Number(customUpload);
-    const down = customDownload.trim() === "" ? undefined : Number(customDownload);
     if (
       (up !== undefined && (!Number.isFinite(up) || up <= 0)) ||
       (down !== undefined && (!Number.isFinite(down) || down <= 0))
     ) {
-      setCustomProfileError("Débit invalide : indiquez des valeurs (Mbps) supérieures à 0, ou laissez vide.");
-      return;
+      return "Débit invalide : indiquez des valeurs (Mbps) supérieures à 0, ou laissez vide.";
     }
     const hasBandwidth = up !== undefined && down !== undefined;
-    setCustomProfileError(null);
-    const baseLabel = buildCustomProfileLabel(amount, customUnit, customVariant);
+    nomsPris.current.add(name);
+    const baseLabel = buildCustomProfileLabel(amount, unit, variant);
     setCustomProfiles((prev) => [
       ...prev,
       buildVoucherProfile({
         name,
         label: price > 0 ? `${baseLabel} — ${price.toLocaleString("fr-FR")} XOF` : baseLabel,
-        durationCode: buildCustomDurationCode(amount, customUnit),
+        durationCode: buildCustomDurationCode(amount, unit),
         price,
         uploadMbps: up,
         downloadMbps: down,
@@ -615,10 +610,18 @@ export default function AutoSetupStep({
         name,
         priceCents: price,
         durationValue: amount,
-        durationUnit: PACKAGE_DURATION_UNIT[customUnit],
+        durationUnit: PACKAGE_DURATION_UNIT[unit],
         ...(hasBandwidth ? { uploadMbps: up, downloadMbps: down } : {}),
       },
     ]);
+    return null;
+  }
+
+  function addCustomProfile() {
+    const nombre = (saisie: string) => (saisie.trim() === "" ? undefined : Number(saisie));
+    const refus = ajouterProfil(Number(customAmount), customUnit, nombre(customPrice) ?? 0, customVariant, nombre(customUpload), nombre(customDownload));
+    setCustomProfileError(refus);
+    if (refus) return;
     setCustomPrice("");
     setCustomVariant("");
     setCustomUpload("");
@@ -626,6 +629,7 @@ export default function AutoSetupStep({
   }
 
   function removeCustomProfile(name: string) {
+    nomsPris.current.delete(name);
     setCustomProfiles((prev) => prev.filter((p) => p.name !== name));
     setCustomProfileMeta((prev) => prev.filter((p) => p.name !== name));
   }
@@ -640,7 +644,7 @@ export default function AutoSetupStep({
     // serveur revérifient de toute façon — l'UI n'est qu'un raccourci.
     if (gate && !gate.superadmin && !gate.authorized) {
       setPaywallOpen(true);
-      return;
+      return "L'installation est à régler d'abord. Le paiement se fait à l'écran, je ne m'en occupe pas à la voix.";
     }
     onLaunch();
   }
@@ -648,16 +652,168 @@ export default function AutoSetupStep({
   // Non superadmin → soumis à la porte de monétisation manuelle.
   const underManualGate = gate ? !gate.superadmin : false;
 
-  const launchBlocked =
-    !hotspotBridge ||
-    !subnet ||
-    !hotspotName.trim() ||
-    (mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage) ||
-    (mikhmonIncluded && containerBlockedReason === "device-mode") ||
-    // Sous la porte manuelle (non superadmin), le bouton reste cliquable même
-    // sans solde wallet : le clic ouvre le paywall de paiement/demande. La
-    // facturation wallet ne bloque que hors porte (superadmin/essai gratuit).
-    (!underManualGate && billing !== null && !billing.sufficientBalance);
+  /** Ce qui empêche le lancement : bouton grisé, et raison dite par Noura. */
+  const launchBlocked = !hotspotBridge
+    ? "Le réseau n'est pas configuré. Revenez à l'étape 2."
+    : !hotspotName.trim()
+      ? "Il manque le nom du hotspot."
+      : !subnet
+        ? "L'adresse du réseau n'est pas valide."
+        : mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage
+          ? "Ce modèle demande une clé USB pour MikHmon. Branchez-la, ou retirez MikHmon."
+          : mikhmonIncluded && containerBlockedReason === "device-mode"
+            ? "Les conteneurs sont verrouillés sur le routeur. Suivez la consigne à l'écran, ou retirez MikHmon."
+            : // Sous la porte manuelle (non superadmin), le bouton reste cliquable même
+              // sans solde wallet : le clic ouvre le paywall de paiement/demande. La
+              // facturation wallet ne bloque que hors porte (superadmin/essai gratuit).
+              !underManualGate && billing !== null && !billing.sufficientBalance
+              ? "Le solde du portefeuille ne suffit pas. La recharge se fait à l'écran."
+              : undefined;
+
+  const ouiNon = (id: string, libelle: string, actuel: boolean, changer: (oui: boolean) => void, aide?: string): ChampNoura => ({
+    id,
+    libelle,
+    aide,
+    valeur: actuel ? "oui" : "non",
+    options: ["oui", "non"],
+    ecrire: (valeur) => changer(valeur === "oui"),
+  });
+  useFormulaireNoura({
+    etape: "Étape 3 sur 4 : configuration du hotspot",
+    bienvenue: hotspotName.trim()
+      ? "La configuration est presque prête. Dites-moi ce qui reste à changer : le nom, les forfaits, le contact ou les vendeurs. Sinon, demandez-moi de lancer."
+      : "Voici la configuration du hotspot. Quel nom voulez-vous lui donner ? Je proposerai le nom du Wi-Fi et le domaine.",
+    etat: [
+      `Réseau : ${hotspotAddress}/${hotspotPrefixBits}`,
+      !hotspotBridge && "bridge manquant, à faire à l'étape 2",
+      containerBlockedReason === "device-mode" && !skipMikhmon && "conteneurs verrouillés sur le routeur : confirmer par une coupure de courant, ou choisir « MikHmon : non »",
+      mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage && "ce modèle demande une clé USB pour MikHmon",
+      gate && !gate.superadmin && !gate.authorized && "le lancement ouvre d'abord le paiement, qui se fait à l'écran",
+    ].filter(Boolean).join(" ; "),
+    action: {
+      libelle: "Lancer l'auto-setup complet",
+      verbe: "lance",
+      effet: "Le routeur est reconfiguré puis redémarre : le Wi-Fi est coupé plusieurs minutes.",
+      bloque: launchBlocked,
+      faire: launch,
+    },
+    champs: [
+      {
+        id: "nom_hotspot",
+        libelle: "Nom du hotspot",
+        valeur: hotspotName,
+        aide: "seule case obligatoire ; en majuscules avec des tirets, ex. MIRADOR-WIFI",
+        ecrire: onHotspotNameChange,
+      },
+      ...(hasWifi
+        ? [
+            {
+              id: "nom_wifi",
+              libelle: "Nom du réseau Wi-Fi (SSID)",
+              valeur: ssid,
+              aide: "se remplit seul d'après le nom du hotspot ; à changer seulement s'il en veut un autre",
+              ecrire(valeur: string) {
+                setSsidTouched(true);
+                setSsid(valeur);
+              },
+            },
+          ]
+        : []),
+      {
+        id: "domaine",
+        libelle: "Domaine du portail",
+        valeur: dnsName,
+        aide: `se remplit seul ; nom court affiché aux clients. Suggestions : ${domainSuggestions.join(", ") || "après le nom"}`,
+        ecrire(valeur) {
+          setDnsTouched(true);
+          setDnsName(valeur);
+          void verifyDomain(valeur);
+        },
+      },
+      ...(customProfiles.length
+        ? [
+            {
+              id: "retirer_forfait",
+              libelle: "Forfait à retirer",
+              valeur: "",
+              aide: "un seul à la fois",
+              options: customProfiles.map((p) => p.label),
+              ecrire(valeur: string) {
+                const profil = customProfiles.find((p) => p.label === valeur);
+                if (profil) removeCustomProfile(profil.name);
+              },
+            },
+          ]
+        : []),
+      {
+        id: "forfaits",
+        libelle: "Forfaits",
+        valeur: customProfiles.length ? `déjà là : ${customProfiles.map((p) => p.label).join(", ")}` : "",
+        aide: "ajoute un forfait, ou change son prix s'il est déjà là ; écris « durée=prix en francs », séparés par « ; », durée en m (minutes), h, d (jours), w (semaines), mo (mois) ; ex. 1h=100;1d=500;1mo=5000",
+        ecrire(valeur) {
+          const forfaits = lireForfaits(valeur);
+          if (!forfaits) return `Forfait illisible : « ${valeur} ».`;
+          return forfaits.flatMap((f) => {
+            const name = buildCustomProfileName(f.duree, f.unite, "");
+            const deja = customProfileMeta.find((p) => p.name === name);
+            removeCustomProfile(name);
+            return ajouterProfil(f.duree, f.unite, f.prix, "", deja?.uploadMbps, deja?.downloadMbps) ?? [];
+          }).join(" ") || undefined;
+        },
+      },
+      ouiNon("portail_captif", "Installer le portail captif", installCaptivePortal, setInstallCaptivePortal, "oui conseillé : forfaits et paiement mobile money"),
+      ...(installCaptivePortal && packageTemplates.length > 1
+        ? [
+            {
+              id: "modele_portail",
+              libelle: "Modèle de portail",
+              valeur: packageTemplates.find((t) => t.id === selectedTemplateId)?.name ?? "",
+              options: packageTemplates.map((t) => t.name),
+              ecrire: (valeur: string) => setSelectedTemplateId(packageTemplates.find((t) => t.name === valeur)?.id ?? null),
+            },
+          ]
+        : []),
+      ...(installCaptivePortal
+        ? [
+            { id: "whatsapp", libelle: "WhatsApp d'assistance", valeur: portalSupportWhatsapp, aide: "facultatif, affiché aux clients ; ex. +225 07 00 00 00 00", ecrire: setPortalSupportWhatsapp },
+            { id: "telephone", libelle: "Téléphone d'assistance", valeur: portalSupportPhone, aide: "facultatif, affiché aux clients", ecrire: setPortalSupportPhone },
+            {
+              id: "vendeur",
+              libelle: "Vendeur à ajouter",
+              valeur: portalVendors.length ? `déjà là : ${portalVendors.map((v) => v.name).join(", ")}` : "",
+              aide: "facultatif, un à la fois : « nom ; quartier ; téléphone »",
+              ecrire(valeur: string) {
+                const [name = "", location = "", phone = ""] = valeur.split(";").map((m) => m.trim());
+                if (!name) return "Il faut au moins le nom du vendeur.";
+                setPortalVendors((prev) => [...prev.filter((v) => v.name.trim().toLowerCase() !== name.toLowerCase()), { name, location, phone }]);
+              },
+            },
+          ]
+        : []),
+      {
+        id: "antennes",
+        libelle: "Liaison internet",
+        valeur: wanMode === "dual" ? "deux antennes" : "une antenne",
+        options: ["une antenne", "deux antennes"],
+        aide: `« deux antennes » (dual WAN Starlink) est une option PAYANTE${dualWanFcfa !== null ? `, ${formatFcfa(dualWanFcfa)}` : ""} : même s'il dit avoir deux antennes, dis-lui d'abord le prix et attends son accord avant de la choisir`,
+        ecrire: (valeur) => choisirLiaison(valeur === "deux antennes" ? "dual" : "uni"),
+      },
+      ...(archSupportsContainers
+        ? [
+            ouiNon("mikhmon", "Installer MikHmon", !skipMikhmon, (oui) => setSkipMikhmon(!oui)),
+            ...(!skipMikhmon
+              ? [
+                  ouiNon("cle_usb", "Clé USB branchée sur le routeur", hasUsbStorage, (oui) => {
+                    setUsbTouched(true);
+                    setHasUsbStorage(oui);
+                  }),
+                ]
+              : []),
+          ]
+        : []),
+      { id: "identifiant_admin", libelle: "Identifiant du compte administrateur du portail", valeur: adminPortalUser, aide: "facultatif ; son mot de passe se tape à l'écran", ecrire: setAdminPortalUser },
+    ],
+  });
 
   return (
     // L'animation d'entrée (slide/fondu) est portée par le wrapper d'étape
@@ -1387,8 +1543,8 @@ export default function AutoSetupStep({
         </button>
         <button
           type="button"
-          disabled={launchBlocked}
-          onClick={launch}
+          disabled={!!launchBlocked}
+          onClick={() => launch()}
           className="btn btn-md btn-primary flex items-center justify-center gap-2"
         >
           Lancer l&apos;auto-setup complet

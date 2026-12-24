@@ -936,6 +936,24 @@ export const roamingGroupOffers = pgTable(
 // Ventes du journal MikHmon, additionnées par zone et par jour. Lire le journal
 // prend 1 à 45 s par routeur : impossible au moment où l'on pose la question.
 // Garde aussi l'historique quand le journal est purgé du routeur.
+/** Mémoire de Noura : ce que chacun lui a demandé et ce qu'elle a répondu (90 jours). */
+export const agentExchanges = pgTable(
+  "agent_exchanges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("agent_exchanges_user_created_at_idx").on(t.userId, t.orgId, t.createdAt)],
+);
+
 export const mikhmonDailySales = pgTable(
   "mikhmon_daily_sales",
   {

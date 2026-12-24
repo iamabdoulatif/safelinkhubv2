@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readPath } from "./SupportChat";
+import { dansParcours, readPath } from "./SupportChat";
 
 describe("portée de l'assistant", () => {
   it("se retire là où il n'a rien à faire", () => {
@@ -15,6 +15,11 @@ describe("portée de l'assistant", () => {
     for (const chemin of ["/", "/vpn", "/services", "/blog/article", "/contact", "/en", "/en/vpn"]) {
       assert.equal(readPath(chemin).hidden, false, chemin);
     }
+  });
+
+  it("Noura n'apparaît d'elle-même que dans l'auto-setup", () => {
+    for (const chemin of ["/admin/settings/router-setup", "/admin/settings/router-setup/telephone"]) assert.ok(dansParcours(chemin), chemin);
+    for (const chemin of ["/admin", "/admin/settings/general", "/admin/router", "/"]) assert.ok(!dansParcours(chemin), chemin);
   });
 
   it("parle la langue de la page", () => {

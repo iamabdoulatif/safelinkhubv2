@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, Copy, Lock } from "lucide-react";
 import { ButtonLoader } from "@/components/FancyLoader";
 import { generateInstallScript, checkRouterConnection } from "@/lib/mikrotik/actions";
@@ -11,6 +12,7 @@ import type { FeatureAccessId } from "@/lib/billing/feature-access-config";
 import { removableMediaNotice, terminalInstallCommand } from "@/lib/mikrotik/provisioning-commands";
 import SerialBlockedNotice from "@/components/mikrotik/SerialBlockedNotice";
 import FactoryPasswordField from "./FactoryPasswordField";
+import { champDom, envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
 
 type ConnectionState = "idle" | "waiting" | "connected" | "timeout";
 
@@ -26,6 +28,7 @@ type GenState =
   | undefined;
 
 export default function GenerateScriptForm() {
+  const router = useRouter();
   const [state0, formAction, pending] = useActionState(generateInstallScript, undefined);
   const state = state0 as GenState;
   const [copied, setCopied] = useState(false);
@@ -72,6 +75,49 @@ export default function GenerateScriptForm() {
       clearInterval(interval);
     };
   }, [state]);
+
+  useFormulaireNoura(
+    connection === "connected"
+      ? {
+          etape: "Étape 1 sur 4 : routeur relié",
+          bienvenue: "Votre routeur est relié à SafeLinkHub. Dites « oui, continue » pour passer au réseau du hotspot.",
+          champs: [],
+          action: {
+            libelle: "Passer à la topologie réseau",
+            verbe: "continue",
+            faire: () => router.push(`/admin/settings/router-setup?router=${state?.routerId}`),
+          },
+        }
+      : command
+        ? {
+            etape: "Étape 1 sur 4 : commande à coller",
+            bienvenue:
+              "La commande est prête. Copiez-la, collez-la dans New Terminal, sur WinBox, puis validez. Si le MikroTik est neuf, débranchez son courant dix secondes quand il le demande. Je surveille sa connexion.",
+            etat: blocked
+              ? "Le MikroTik répond, mais son numéro de série appartient à un autre compte : il faut le transférer."
+              : connection === "timeout"
+                ? "Toujours pas de connexion après 10 minutes."
+                : "En attente de la connexion du routeur.",
+            champs: [],
+          }
+        : {
+            etape: `Étape 1 sur 4 : relier le MikroTik${pending ? " (envoi)" : ""}`,
+            bienvenue: pending
+              ? ""
+              : locked
+                ? "Cette fonction demande l'autorisation de l'administrateur. La demande se fait à l'écran."
+                : state?.error
+                  ? `Refusé : ${state.error}`
+                  : "On relie votre MikroTik ensemble. Quel nom voulez-vous lui donner ?",
+            action: pending ? undefined : { libelle: "Générer le script d'installation", verbe: "genere", faire: () => envoyerPage('input[name="name"]') },
+            champs: [
+              champDom("name", "nom_routeur", "Nom du routeur", "obligatoire ; souvent le nom de la zone. Ensuite, bouton « Générer le script d'installation »"),
+              champDom("locationNeighbourhood", "quartier", "Quartier", "facultatif, ex. derrière rails, Angré 8e tranche"),
+              champDom("locationCommune", "commune", "Commune ou ville", "facultatif, ex. Abobo, Cocody, Bouaké"),
+              champDom("locationStreet", "rue", "Rue", "facultatif"),
+            ],
+          },
+  );
 
   function copyCommand() {
     if (!command) return;

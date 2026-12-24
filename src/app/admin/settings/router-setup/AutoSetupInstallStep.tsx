@@ -28,6 +28,7 @@ import { mikhmonModel, type MikhmonModel } from "@/lib/mikrotik/mikhmon-models";
  */
 
 import { useEffect, useRef, useState } from "react";
+import { useFormulaireNoura } from "@/components/support/noura-ecran";
 import WinboxPasswordCard from "./WinboxPasswordCard";
 import Link from "next/link";
 import {
@@ -49,7 +50,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { startAutoSetupJob } from "@/lib/mikrotik/autosetup-job-actions";
+import { getRecentAutoSetupJob, startAutoSetupJob } from "@/lib/mikrotik/autosetup-job-actions";
 import { followAutoSetupJob, JOB_LOST_MESSAGE, JOB_STALE_MESSAGE } from "./follow-job";
 import { stepIndex, stepStatus, type AutoSetupStep } from "@/lib/mikrotik/autosetup-steps";
 import { getAutoSetupGateStatus } from "@/lib/billing/auto-setup-authorization-actions";
@@ -58,6 +59,7 @@ import { startDualWanAfterAutoSetup } from "@/lib/mikrotik/dualwan-actions";
 import { STARLINK_PAIRS, starlinkPair, type DualWanForm } from "@/lib/mikrotik/dualwan-defaults";
 import { getSerialUnlockStatus } from "@/lib/mikrotik/serial-unlock-actions";
 import SerialUnlockRequestModal from "@/components/mikrotik/SerialUnlockRequestModal";
+import RouterReconnecting from "./RouterReconnecting";
 import ConfigAuditBanner from "./ConfigAuditBanner";
 import { formatElapsed, summarizeSetupLog } from "./setup-log";
 import MikhmonCloudOutcome from "./MikhmonCloudOutcome";
@@ -97,6 +99,9 @@ type Snapshot = {
   portalVendors?: { name: string; location: string; phone: string }[];
   wanMode?: "uni" | "dual";
   starlinkCas?: DualWanForm["cas"];
+  /** Installation déjà lancée avec ces réglages : un rechargement la suit au
+   * lieu d'en relancer une. L'étape 3 réécrit l'instantané sans ce champ. */
+  jobId?: string;
 };
 
 type Phase = "checking" | "no-snapshot" | "denied" | "running" | "done";
@@ -116,6 +121,9 @@ type RunResult = {
 // on re-vérifie la porte pendant ~30 s avant de conclure à un paiement manqué.
 const GATE_RECHECK_INTERVAL_MS = 5000;
 const GATE_RECHECK_MAX = 6;
+// Le routeur coupe quelques secondes après la fin : l'interroger avant ferait
+// croire qu'il est déjà revenu.
+const REBOOT_GRACE_MS = 40_000;
 
 export default function AutoSetupInstallStep({
   onBack,
@@ -148,6 +156,10 @@ export default function AutoSetupInstallStep({
     serial: string;
     latestStatus: string | null;
   } | null>(null);
+
+  // Retour du routeur après le redémarrage final, et délai avant de l'interroger.
+  const [routerBack, setRouterBack] = useState(false);
+  const [graceMs, setGraceMs] = useState(0);
 
   const persistKey = `slh:autosetup:${routerId}`;
   const startedRef = useRef(false);
@@ -242,6 +254,11 @@ export default function AutoSetupInstallStep({
         finish(snapshot, { error: "error" in res ? res.error : "Lancement impossible." });
         return;
       }
+      try {
+        sessionStorage.setItem(persistKey, JSON.stringify({ ...snapshot, jobId: res.jobId }));
+      } catch {
+        /* best-effort */
+      }
       setCurrentStep("connect");
       void pollJob(res.jobId, snapshot, device);
     }
@@ -251,7 +268,11 @@ export default function AutoSetupInstallStep({
     // retour, startAutoSetupJob renvoie le même job et le suivi reprend.
     async function pollJob(jobId: string, snapshot: Snapshot, device: DetectedRouter | null) {
       const out = await followAutoSetupJob<RunResult & { needsAuthorization?: boolean }>(jobId, {
-        onStep: setCurrentStep,
+        onStep: (step) => {
+          setCurrentStep(step);
+          // Vu en cours : le redémarrage final est encore à venir.
+          setGraceMs(REBOOT_GRACE_MS);
+        },
         isCancelled: () => cancelled,
       });
       if (out.kind === "cancelled") return;
@@ -313,6 +334,23 @@ export default function AutoSetupInstallStep({
     async function boot() {
       const snapshot = readSnapshot();
       setSnap(snapshot);
+      // Installation déjà lancée (page rechargée pendant ou après) : on la
+      // suit, on n'en relance pas une seconde.
+      const jobId =
+        snapshot?.jobId ??
+        (snapshot?.hotspotName?.trim()
+          ? null
+          : await getRecentAutoSetupJob(routerId).catch(() => null));
+      if (cancelled) return;
+      if (jobId) {
+        setPhase("running");
+        const [detection] = await Promise.all([
+          detectRouterModel(routerId).catch(() => null),
+          pollJob(jobId, snapshot ?? {}, null),
+        ]);
+        if (!cancelled) setDetected(detection?.detected ?? null);
+        return;
+      }
       // Rien à installer : retour dans un autre onglet/navigateur, ou étape 3
       // jamais passée. On ne lance JAMAIS une config par défaut en silence.
       if (!snapshot || !snapshot.hotspotName?.trim() || !hotspotBridge) {
@@ -380,6 +418,28 @@ export default function AutoSetupInstallStep({
   const routerLabel = detected?.boardName ?? "Routeur";
   const dualPair = snap?.wanMode === "dual" ? starlinkPair(snap.starlinkCas ?? "cas1") : null;
 
+  /* Rien à remplir ici : Noura annonce le départ, l'arrivée et l'échec. */
+  useFormulaireNoura({
+    etape: `Étape 4 sur 4 : installation (${succeeded ? "terminée" : failed ? "arrêtée" : phase === "running" ? "en cours" : phase === "checking" ? "en cours" : phase === "denied" ? "paiement attendu" : "rien à installer"})`,
+    bienvenue: succeeded
+      ? "C'est terminé, votre hotspot est installé. Le routeur redémarre : attendez deux minutes, puis testez le Wi-Fi avec un téléphone."
+      : failed
+        ? "L'installation s'est arrêtée avant la fin. Voulez-vous que je regarde pourquoi ?"
+        : phase === "denied"
+          ? "L'installation attend la confirmation du paiement. Elle partira toute seule."
+          : phase === "no-snapshot"
+            ? "Je ne retrouve pas vos réglages. Revenez à l'étape 3, vérifiez-les, puis relancez."
+            : "L'installation est lancée. Comptez quelques minutes, je vous préviens à la fin. Vous pouvez me poser vos questions en attendant.",
+    etat: result?.serialLocked
+      ? "Refusé : le numéro de série de ce routeur est verrouillé ; bouton de demande de déblocage à l'écran."
+      : result?.error
+        ? `Erreur : ${result.error}`
+        : activeIndex >= 0
+          ? `Étape ${activeIndex + 1} sur ${plan.length} : ${plan[activeIndex].title}`
+          : undefined,
+    champs: [],
+  });
+
   const backButton = (
     <button
       type="button"
@@ -407,8 +467,9 @@ export default function AutoSetupInstallStep({
               <p className="text-sm font-semibold text-warn">Aucune configuration en attente.</p>
               <p className="mt-1 text-sm text-ink-soft">
                 Les paramètres saisis à l&apos;étape 3 sont introuvables dans ce navigateur (retour
-                de paiement dans un autre onglet, ou étape jamais remplie). Revenez à la
-                configuration, vérifiez le récapitulatif et relancez — rien n&apos;a été installé.
+                de paiement dans un autre onglet, ou étape jamais remplie), et aucune installation
+                récente n&apos;est enregistrée pour ce routeur. Revenez à la configuration,
+                vérifiez le récapitulatif et relancez.
               </p>
             </div>
           </div>
@@ -448,7 +509,9 @@ export default function AutoSetupInstallStep({
                       {succeeded
                         ? result?.containerPending
                           ? `${routerLabel} · MikHmon termine son téléchargement`
-                          : `${routerLabel} redémarre · portail joignable dans ~1 min`
+                          : routerBack
+                            ? `${routerLabel} · de nouveau en ligne`
+                            : `${routerLabel} redémarre · portail joignable dans ~1 min`
                         : routerLabel}
                     </p>
                   </div>
@@ -509,8 +572,8 @@ export default function AutoSetupInstallStep({
               {phase === "checking" && (
                 <ul className="flex flex-col gap-2 text-sm">
                   <li className="flex items-center gap-3">
-                    <StepIcon state="ok" />
-                    Paramètres de l&apos;étape 3 retrouvés
+                    <StepIcon state={snap ? "ok" : "busy"} />
+                    {snap ? "Paramètres de l’étape 3 retrouvés" : "Recherche de l’installation…"}
                   </li>
                   <li className="flex items-center gap-3">
                     <StepIcon state="busy" />
@@ -560,7 +623,16 @@ export default function AutoSetupInstallStep({
                 </div>
               )}
 
-              {succeeded && !result?.firmwareUpdating && <WinboxPasswordCard routerId={routerId} />}
+              {succeeded && !routerBack && (
+                <RouterReconnecting
+                  routerId={routerId}
+                  routerName={routerLabel}
+                  delayMs={graceMs}
+                  onOnline={() => setRouterBack(true)}
+                />
+              )}
+
+              {succeeded && routerBack && !result?.firmwareUpdating && <WinboxPasswordCard routerId={routerId} />}
 
               {phase === "done" && result?.firmwareUpdating && (
                 <p className="rounded-xl border border-info/30 bg-info-soft p-4 text-sm text-info">
@@ -654,11 +726,10 @@ export default function AutoSetupInstallStep({
               <MikhmonCloudOutcome routerId={routerId} />
             )}
 
-            {succeeded && (
+            {succeeded && routerBack && (
               <div>
                 <p className="mb-2 text-xs font-medium text-ink-soft">
-                  Vérification en direct sur le routeur (relisez l&apos;état réel une fois qu&apos;il
-                  a redémarré, avec le bouton « Réessayer » si besoin) :
+                  Vérification en direct sur le routeur :
                 </p>
                 <ConfigAuditBanner routerId={routerId} />
               </div>

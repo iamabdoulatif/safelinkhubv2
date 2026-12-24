@@ -10,7 +10,11 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { isMemberRole } from "@/lib/auth/roles";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
-import { AGENT_MAX_CHARS, parseChatImage, parseChatRequest } from "@/lib/ai/chat-request";
+import { AGENT_MAX_CHARS, parseChatImage, parseChatRequest, parseFormulaire } from "@/lib/ai/chat-request";
+import { accueil } from "@/lib/ai/accueil";
+import { estCreateur } from "@/lib/ai/createur";
+import { lireEchanges, oublier, retenir } from "@/lib/ai/memoire";
+import { rappel } from "@/lib/ai/memoire-texte";
 import { isMistralConfigured, MistralError } from "@/lib/ai/mistral";
 import { buildAgentInstructions, runAgentTurn, type AgentQuestion } from "@/lib/ai/saas-agent";
 import { readText } from "@/lib/ai/saas-agent-args";
@@ -18,6 +22,22 @@ import { agentTools } from "@/lib/ai/saas-agent-tools";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 
 export const maxDuration = 120;
+
+/** À l'ouverture, Noura parle la première : l'état du parc, lu en base, sans appel payant. */
+export async function GET(request: Request) {
+  const session = await getSession();
+  if (!session || !isMemberRole(session.role)) return NextResponse.json({ error: "Connectez-vous." }, { status: 401 });
+  const langue = new URL(request.url).searchParams.get("langue") === "en" ? "en" : "fr";
+  return NextResponse.json({ texte: await accueil(session, langue) }, { headers: { "Cache-Control": "no-store" } });
+}
+
+/** « Effacer sa mémoire » : tous les échanges de cet utilisateur, tout de suite. */
+export async function DELETE() {
+  const session = await getSession();
+  if (!session || !isMemberRole(session.role)) return NextResponse.json({ error: "Connectez-vous." }, { status: 401 });
+  await oublier(session);
+  return NextResponse.json({ ok: true });
+}
 
 export async function POST(request: Request) {
   const session = await getSession();
@@ -41,6 +61,8 @@ export async function POST(request: Request) {
   const questions: AgentQuestion[] = verdict.messages.map((m, i) =>
     i === image?.index ? { role: "user", content: [{ type: "text", text: m.content }, { type: "image_url", image_url: image.url }] } : m,
   );
+  const formulaire = parseFormulaire(body);
+  const vocal = (body as { vocal?: unknown }).vocal === true;
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -52,12 +74,22 @@ export async function POST(request: Request) {
         }
       };
       try {
-        const dict = await getDictionary("fr");
-        envoyer(
-          await runAgentTurn(buildAgentInstructions(dict.content.faqs), questions, agentTools(session), (fonction, args) =>
-            envoyer({ etape: fonction, routeur: readText(args.nom, 60) }),
-          ),
+        const [dict, passes] = await Promise.all([
+          getDictionary("fr"),
+          // Sans sa mémoire, elle répond quand même.
+          lireEchanges(session, 14).catch((e) => (console.error("[agent mémoire]", e instanceof Error ? e.message : e), [])),
+        ]);
+        const posees = verdict.messages.filter((m) => m.role === "user").map((m) => m.content);
+        const memoire = rappel(passes.reverse(), posees);
+        const fin = await runAgentTurn(
+          buildAgentInstructions(dict.content.faqs, new Date(), { formulaire, vocal, createur: estCreateur(session), memoire }),
+          questions,
+          agentTools(session),
+          (fonction, args) => envoyer({ etape: fonction, routeur: readText(args.nom, 60) }),
+          formulaire,
         );
+        envoyer(fin);
+        await retenir(session, posees[posees.length - 1], fin.reply).catch((e) => console.error("[agent mémoire]", e instanceof Error ? e.message : e));
       } catch (error) {
         if (!(error instanceof MistralError)) console.error("[agent]", error);
         envoyer({ error: "L'assistant est indisponible pour le moment." });

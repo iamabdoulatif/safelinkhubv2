@@ -59,7 +59,7 @@ export const AGENT_UI = {
     subtitle: "Assistante IA de SafeLinkHub",
     portrait: "Noura, l'assistante SafeLinkHub",
     intro:
-      "Akwaba ! Moi, c'est Noura. Écrivez, parlez ou envoyez une photo : je regarde vos routeurs en direct, je fais le point de vos revenus et je prépare les correctifs. Rien ne change sans votre accord.",
+      "Akwaba ! Je suis Noura, votre assistante de dépannage SafeLinkHub. Je vous accompagne pour régler vos difficultés et les pannes de toutes vos zones Wi-Fi. Merci de votre confiance : rien ne change sans votre accord. Écrivez, parlez ou envoyez une photo.",
     suggestions: [
       "Fais le point de mes revenus du mois",
       "Quels routeurs ont un problème ?",
@@ -67,7 +67,7 @@ export const AGENT_UI = {
       "Donne-moi l'accès MikHmon d'un routeur",
       "Un client a payé sans recevoir son code",
     ],
-    disclaimer: "Ni mot de passe ni code dans vos messages.",
+    disclaimer: "Rien ne change sans votre accord. Ne dictez ni mot de passe ni code.",
     human: "Voir mes demandes",
   },
   en: {
@@ -79,7 +79,7 @@ export const AGENT_UI = {
     subtitle: "SafeLinkHub AI assistant",
     portrait: "Noura, the SafeLinkHub assistant",
     intro:
-      "Akwaba! I'm Noura. Type, talk or send a photo: I watch your routers live, add up your revenue and prepare the fixes. Nothing changes without your approval.",
+      "Akwaba! I'm Noura, your SafeLinkHub troubleshooting assistant. I help you sort out any difficulty and any outage across your Wi-Fi zones. Thank you for your trust: nothing changes without your approval. Type, talk or send a photo.",
     suggestions: [
       "Sum up my revenue this month",
       "Which routers have a problem?",
@@ -87,7 +87,7 @@ export const AGENT_UI = {
       "Give me the MikHmon access of a router",
       "A customer paid but got no code",
     ],
-    disclaimer: "No passwords or codes in your messages.",
+    disclaimer: "Nothing changes without your approval. Never dictate passwords or codes.",
     human: "See my requests",
   },
 } as const;

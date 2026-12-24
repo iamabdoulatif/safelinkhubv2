@@ -355,8 +355,9 @@ body {
    « plein écran » s'ouvraient alors en haut d'une longue page, et le téléphone
    ne montrait qu'un grand vide blanc (Accès distant, déc. 2026). */
 /* Conversation d'assistance. Plein écran sur téléphone, debout ou couché ;
-   volet en bas à droite ensuite. --vv-top et --vv-h suivent la zone VISIBLE
-   (SupportChatPanel) : clavier sorti, le champ de saisie reste au-dessus. */
+   sinon une fenêtre flottante, [data-volet], que l'on déplace (SupportChatPanel
+   en décide à l'ouverture). --vv-top et --vv-h suivent la zone VISIBLE :
+   clavier sorti, le champ de saisie reste au-dessus. */
 .chat-panel {
   position: fixed;
   z-index: 50;
@@ -372,18 +373,115 @@ body {
   border: 0;
   container: chat / size;
 }
-@media (min-width: 640px) and (min-height: 500px) {
-  .chat-panel {
-    --chat-h: min(42rem, var(--vv-h, 100dvh) - 3rem);
-    top: calc(var(--vv-top, 0px) + var(--vv-h, 100dvh) - var(--chat-h) - 1.5rem);
-    left: auto;
-    right: 1.5rem;
-    width: 26rem;
-    height: var(--chat-h);
-    border: 1px solid var(--line);
-    border-radius: 1rem;
-    box-shadow: var(--shadow-modal);
+/* --chat-x et --chat-y : la place voulue (deplacer.ts), jamais hors de l'écran. */
+.chat-panel[data-volet] {
+  --chat-l: min(var(--chat-l0, 26rem), 100% - 1rem);
+  --chat-h: min(var(--chat-h0, 42rem), var(--vv-h, 100dvh) - 3rem);
+  --chat-bord: 1.5rem;
+  left: clamp(0.5rem, var(--chat-x, 100% - var(--chat-l) - var(--chat-bord)), 100% - var(--chat-l) - 0.5rem);
+  top: calc(var(--vv-top, 0px) + clamp(0.5rem, var(--chat-y, var(--vv-h, 100dvh) - var(--chat-h) - var(--chat-bord)), var(--vv-h, 100dvh) - var(--chat-h) - 0.5rem));
+  width: var(--chat-l);
+  height: var(--chat-h);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-modal);
+}
+.chat-panel[data-volet] .chat-tete {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.chat-panel[data-volet] .chat-tete:active { cursor: grabbing; }
+.chat-poignee { display: none; }
+.chat-panel[data-volet] .chat-poignee { display: grid; cursor: inherit; }
+/* Noura : on travaille dans la page pendant qu'elle parle. Plus petite d'office,
+   et à la taille que l'utilisateur lui a donnée (--noura-l, --noura-h : deplacer.ts). */
+.chat-panel.chat-noura {
+  --chat-l0: var(--noura-l, 22rem);
+  --chat-h0: var(--noura-h, 32rem);
+}
+.chat-coin { display: none; }
+.chat-panel[data-volet]:not([data-mini]) .chat-coin {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-left: 3px solid var(--line-strong);
+  border-top: 3px solid var(--line-strong);
+  border-top-left-radius: 1rem;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.chat-coin:hover, .chat-coin:focus-visible { border-color: var(--ink); }
+.chat-panel.chat-noura[data-volet]:not([data-mini]) .chat-tete { padding-left: 1.75rem; }
+/* Auto-setup sur téléphone : une demi-hauteur, pour voir les cases se remplir. */
+@media (max-width: 639.98px), (max-height: 499.98px) {
+  .chat-panel[data-volet] {
+    --chat-l: min(26rem, 100% - 1rem);
+    --chat-h: min(var(--noura-h, clamp(20rem, var(--vv-h, 100dvh) * 0.5, 24rem)), var(--vv-h, 100dvh) - 1rem);
+    --chat-bord: 0.5rem;
   }
+  /* On tape dans la page : le clavier prend déjà la moitié, Noura se réduit à sa tête. */
+  :root:has(.avec-noura :is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"])):focus) .chat-panel[data-volet] { --chat-h: 3.625rem; }
+}
+/* Une fenêtre à valider (paiement, suppression) passe devant elle. */
+:root:has([aria-modal="true"]:not(.chat-panel)) .chat-panel[data-volet] { z-index: 40; }
+/* Réduite : son visage, ce qu'elle dit et le micro. Plus haute quand elle attend
+   un accord, pour que la coupure annoncée se lise en entier. */
+.chat-panel[data-volet][data-mini] { --chat-l: min(20rem, 100% - 1rem); --chat-h: 8.125rem; }
+.chat-panel[data-volet][data-mini="accord"] { --chat-h: 15rem; }
+/* Pages remplies avec Noura : sa fenêtre ne doit couvrir ni les cases ni leurs
+   boutons. Écran large, elles se poussent tant qu'on ne l'a pas déplacée ;
+   sinon, on peut les faire remonter au-dessus d'elle. */
+@media (max-width: 1279.98px), (max-height: 499.98px) {
+  :root:has(.chat-panel[data-volet][open]) .avec-noura { padding-bottom: calc(var(--noura-h, 32rem) + 2rem); }
+}
+@media (max-width: 639.98px), (max-height: 499.98px) {
+  :root:has(.chat-panel[data-volet][open]) .avec-noura { padding-bottom: calc(var(--noura-h, 24rem) + 2rem); }
+}
+@media (min-width: 1280px) and (min-height: 500px) {
+  :root:has(.chat-panel[data-volet][open]:not([data-deplace], [data-mini])) .avec-noura { margin-right: calc(var(--noura-l, 22rem) + 1.5rem); }
+}
+:root:has(.chat-panel[data-mini][open]) .avec-noura { padding-bottom: 9rem; }
+/* Noura réfléchit ou écrit. Sans animation, les trois points restent lisibles. */
+.chat-points {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  vertical-align: middle;
+}
+.chat-points > span {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 9999px;
+  background: var(--ink-soft);
+}
+/* L'anneau de Noura : il suit la voix qu'elle entend, bat quand elle parle, s'efface en pause. */
+.chat-orbe {
+  box-shadow: 0 0 0 2px var(--line-strong);
+}
+.chat-orbe[data-scene="ecoute"] {
+  box-shadow: 0 0 0 calc(3px + var(--niveau, 0) * 8px) var(--brand);
+  transition: box-shadow 80ms linear;
+}
+.chat-orbe[data-scene="parle"] { box-shadow: 0 0 0 4px var(--brand); }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-points > span { animation: chat-point 1.2s ease-in-out infinite; }
+  .chat-points > span:nth-child(2) { animation-delay: 0.15s; }
+  .chat-points > span:nth-child(3) { animation-delay: 0.3s; }
+  .chat-orbe[data-scene="parle"] { animation: chat-parle 0.9s ease-in-out infinite alternate; }
+}
+@keyframes chat-point {
+  0%, 60%, 100% { opacity: 0.35; transform: none; }
+  30% { opacity: 1; transform: translateY(-0.25rem); }
+}
+@keyframes chat-parle {
+  from { box-shadow: 0 0 0 3px var(--brand); }
+  to { box-shadow: 0 0 0 8px var(--brand); }
 }
 /* Clavier sorti ou téléphone couché : la place va à la conversation. */
 @container chat (max-height: 26rem) {
