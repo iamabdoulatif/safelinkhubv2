@@ -118,7 +118,8 @@ export async function runRouterUpdate(
   // CHR/x86 n'ont pas de numéro de série : le tunnel suffit alors à l'identité.
   const serial = board["serial-number"];
   const resource = await readOne(t, "/system/resource/print");
-  if (versionParts(resource.version)[0] !== 7) {
+  // Firmware seul (redémarrage compris) : la procédure est la même en v6.
+  if (versionParts(resource.version)[0] !== 7 && (options.routeros || options.packages)) {
     throw new Error("La mise à jour en ligne exige RouterOS 7. Depuis RouterOS 6, passez par la procédure de migration.");
   }
   const assertIdentity = async () => {
