@@ -3,7 +3,7 @@ import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { getDb } from "@/lib/db";
 import { routerRestoreJobs, routers } from "@/lib/db/schema";
 import { getSession } from "@/lib/auth/session";
-import { listOrgBackups } from "@/lib/mikrotik/router-backup";
+import { BACKUP_RETENTION, listOrgBackups } from "@/lib/mikrotik/router-backup";
 import { getOrgUploadedBackups } from "@/lib/mikrotik/backup-upload-actions";
 import Disclosure from "@/components/ui/Disclosure";
 import BackupsManager from "./BackupsManager";
@@ -85,7 +85,7 @@ export default async function RouterBackupsPage() {
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Sauvegardes</h1>
-          <p className="mt-1 text-sm text-ink-soft">Une copie chaque nuit à 02:30, les 7 dernières sont gardées.</p>
+          <p className="mt-1 text-sm text-ink-soft">Une copie chaque nuit à 02:30, les {BACKUP_RETENTION} dernières sont gardées.</p>
         </div>
         <RestoreGuide />
       </header>
