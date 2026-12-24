@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PAROLE_MAX_CHARS } from "@/lib/ai/parole";
 import { ROUTER_FIXES, type RouterFixKind } from "@/lib/mikrotik/router-fixes";
-import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, phraseAccord, sePresenter, phrases, type Verbe } from "./agent-ui";
+import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, langueDe, phraseAccord, sePresenter, phrases, type Verbe } from "./agent-ui";
 
 test("la réponse lue à voix haute ne contient ni Markdown ni adresse, et garde IP et versions entières", () => {
   assert.deepEqual(
@@ -103,4 +103,10 @@ test("gestes : tenu une seconde, une seule fois ; une main qui passe ou un doute
 test("présentation : une seule salutation, prénom gardé, puis l'état du parc", () => {
   assert.equal(sePresenter("Bonjour Aboulatif ! Vos 3 routeurs sont en ligne.", "Je suis Noura."), "Bonjour Aboulatif ! Je suis Noura. Vos 3 routeurs sont en ligne.");
   assert.equal(sePresenter("Good morning! Your router is online.", "I'm Noura."), "Good morning! I'm Noura. Your router is online.");
+});
+
+test("une réponse reprise en anglais est lue par la voix anglaise", () => {
+  assert.equal(langueDe("Your router is online and the portal works.", "fr"), "en");
+  assert.equal(langueDe("Votre routeur est en ligne et le portail marche.", "en"), "fr");
+  assert.equal(langueDe("RouterOS 7.25.3", "fr"), "fr");
 });

@@ -40,7 +40,7 @@ export default function PrivacyPage() {
           <li><strong>Paiements et retraits</strong> : commandes, transactions, numéros Mobile Money de destination des retraits, historique du portefeuille. Une vérification d&apos;identité peut être demandée avant un retrait ; aucune pièce d&apos;identité n&apos;est conservée sur la plateforme.</li>
           <li><strong>Clients Wi-Fi des opérateurs</strong> : adresse MAC et adresse IP de l&apos;appareil, numéro de téléphone saisi pour recevoir un code ou payer, tickets achetés, durée et volume de connexion.</li>
           <li><strong>Données techniques</strong> : journaux de connexion et d&apos;erreurs, adresse IP, type de navigateur, actions sensibles réalisées dans le tableau de bord.</li>
-          <li><strong>Échanges</strong> : messages envoyés par le formulaire de contact, le support ou l&apos;assistant de discussion.</li>
+          <li><strong>Échanges</strong> : messages envoyés par le formulaire de contact, le support ou l&apos;assistant de discussion. Dans l&apos;espace client, l&apos;assistante Noura garde vos échanges 90 jours pour pouvoir y revenir ; « Effacer sa mémoire », en bas de la conversation, les supprime aussitôt.</li>
           <li><strong>Cookies et traceurs</strong> : voir la <a href="/legal/cookies">politique cookies</a>.</li>
         </ul>
       </section>
