@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
-  Stethoscope,
   Loader2,
   AlertOctagon,
+  ChevronDown,
   AlertTriangle,
   CheckCircle2,
   Info,
@@ -64,9 +64,31 @@ const FIX_LABEL: Record<NonNullable<AuditFinding["fix"]>, string> = {
 };
 
 function scoreTone(score: number) {
-  if (score >= 80) return { text: "text-ok", bar: "bg-ok", label: "Bon état" };
-  if (score >= 50) return { text: "text-warn", bar: "bg-warn", label: "À améliorer" };
-  return { text: "text-err", bar: "bg-err", label: "Défauts importants" };
+  if (score >= 80) return { text: "text-ok", stroke: "stroke-ok", label: "Bon état" };
+  if (score >= 50) return { text: "text-warn", stroke: "stroke-warn", label: "À améliorer" };
+  return { text: "text-err", stroke: "stroke-err", label: "Défauts importants" };
+}
+
+/** Anneau du score : un seul trait, sa longueur est la note. */
+function ScoreRing({ score, tone }: { score: number; tone: string }) {
+  const r = 30;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg viewBox="0 0 72 72" aria-hidden="true" className="h-[72px] w-[72px] shrink-0 -rotate-90 md:h-20 md:w-20">
+      <circle cx="36" cy="36" r={r} fill="none" strokeWidth="5" className="stroke-clay" />
+      <circle
+        cx="36"
+        cy="36"
+        r={r}
+        fill="none"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - Math.max(0, Math.min(100, score)) / 100)}
+        className={`${tone} transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none`}
+      />
+    </svg>
+  );
 }
 
 export default function AuditPanel({ routerId }: { routerId: string }) {
@@ -86,6 +108,16 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
   const [besoinAdmin, setBesoinAdmin] = useState<string | null>(null);
   const [adminUser, setAdminUser] = useState("admin");
   const [adminPass, setAdminPass] = useState("");
+
+  /* L'onglet Santé s'ouvre sur un état, pas sur un bouton : l'analyse part
+     d'elle-même, une fois par ouverture. */
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    analyze();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function analyze() {
     startAnalyze(async () => {
@@ -161,135 +193,163 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
     });
   }
 
-  // ── État initial : appel à l'action ──────────────────────────────────────
+  // ── Avant le premier résultat : analyse en cours, ou ce qui l'a empêchée ──
   if (!audit) {
     return (
-      <div className="border border-line bg-paper px-6 py-12 text-center rounded-xl">
-        <Stethoscope aria-hidden="true" className="mx-auto h-9 w-9 text-ink-soft" />
-        <h2 className="mt-3 font-display text-lg font-bold text-ink">Diagnostic du routeur</h2>
-        <p className="mx-auto mt-1 max-w-md text-sm text-ink-soft">
-          Analyse la configuration au regard des bonnes pratiques de l&apos;auto-setup :
-          débit, WiFi, ports, MikHmon, réseau. Les défauts corrigeables se réparent en un clic.
-        </p>
-        {error && (
-          <p role="alert" className="mx-auto mt-4 max-w-md border border-err bg-err/10 px-3 py-2 text-sm font-medium text-err">
-            {error}
-          </p>
+      <div className="rounded-2xl border border-line bg-paper p-5 md:p-6">
+        <div className="flex items-center gap-5">
+          <span className="grid h-[72px] w-[72px] shrink-0 place-items-center rounded-full border-[5px] border-clay md:h-20 md:w-20">
+            {isAnalyzing && <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-ink-soft" />}
+          </span>
+          <div className="min-w-0 flex-1" aria-live="polite">
+            <p className="text-lg font-semibold tracking-tight text-ink">
+              {isAnalyzing ? "Analyse du routeur…" : error ? "Analyse impossible" : "Santé du routeur"}
+            </p>
+            <p className="mt-1 text-sm text-ink-soft">
+              {isAnalyzing
+                ? "Débit, Wi-Fi, ports, MikHmon et réseau : une vingtaine de contrôles, quelques secondes."
+                : error ?? "Compare la configuration aux bonnes pratiques de l'auto-setup."}
+            </p>
+            {isAnalyzing && (
+              <div aria-hidden="true" className="mt-4 h-1 overflow-hidden rounded-full bg-clay">
+                <div className="h-full w-1/3 animate-pulse rounded-full bg-ink/25" />
+              </div>
+            )}
+          </div>
+        </div>
+        {!isAnalyzing && (
+          <div className="mt-5 flex flex-wrap gap-2 border-t border-line-soft pt-4">
+            {portFix && (
+              <button
+                type="button"
+                disabled={isFixing}
+                onClick={() =>
+                  startFix(async () => {
+                    const res = await fixRouterApiPort(routerId);
+                    if (res?.error) return setError(res.error);
+                    setPortFix(null);
+                    setError(null);
+                    analyze();
+                  })
+                }
+                className="inline-flex h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-slate-deep disabled:opacity-50"
+              >
+                Corriger le port API ({portFix.configured} → {portFix.found})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={analyze}
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-ink hover:border-ink"
+            >
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />
+              {error ? "Réessayer" : "Lancer l'analyse"}
+            </button>
+          </div>
         )}
-        {portFix && (
-          <button
-            type="button"
-            disabled={isFixing}
-            onClick={() =>
-              startFix(async () => {
-                const res = await fixRouterApiPort(routerId);
-                if (res?.error) return setError(res.error);
-                setPortFix(null);
-                setError(null);
-                analyze();
-              })
-            }
-            className="mx-auto mt-3 block border border-ink bg-brand px-4 py-2 text-sm font-semibold text-ink disabled:opacity-50"
-          >
-            Corriger le port API ({portFix.configured} → {portFix.found})
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={isAnalyzing}
-          onClick={analyze}
-          className="btn btn-md btn-primary mt-5 inline-flex items-center gap-2"
-        >
-          {isAnalyzing ? (
-            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-          ) : (
-            <Stethoscope aria-hidden="true" className="h-4 w-4" />
-          )}
-          {isAnalyzing ? "Analyse en cours…" : "Lancer l'analyse"}
-        </button>
       </div>
     );
   }
 
   const tone = scoreTone(audit.score);
-  const actionable = audit.findings.filter((f) => f.severity === "error" || f.severity === "warn");
+  const actionable = audit.findings
+    .filter((f) => f.severity === "error" || f.severity === "warn")
+    .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1));
   const passed = audit.findings.filter((f) => f.severity === "ok");
   const infos = audit.findings.filter((f) => f.severity === "info");
+  const total = Math.max(1, audit.counts.error + audit.counts.warn + audit.counts.ok);
 
   return (
-    <div className="space-y-6">
-      {/* ── En-tête : score de santé ── */}
-      <div className="flex flex-col gap-4 border border-line bg-paper p-5 sm:flex-row sm:items-center sm:justify-between rounded-xl">
-        <div className="flex items-center gap-4">
-          <div className="flex flex-col items-center">
-            <span className={`font-display text-4xl font-extrabold tabular-nums ${tone.text}`}>{audit.score}</span>
-            <span className="text-xs font-medium uppercase tracking-wide text-ink-soft">/ 100</span>
+    <div className="space-y-4">
+      {/* ── Bilan : la note, le verdict, la répartition des contrôles ── */}
+      <section aria-label="Bilan de santé" className="rounded-2xl border border-line bg-paper p-5 md:p-6">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-4">
+          <div className="relative grid shrink-0 place-items-center sm:row-span-2">
+            <ScoreRing score={audit.score} tone={tone.stroke} />
+            <span className="absolute text-xl font-semibold tabular-nums tracking-tight text-ink md:text-2xl">
+              {audit.score}
+            </span>
           </div>
-          <div>
-            <p className={`font-display text-lg font-bold ${tone.text}`}>{tone.label}</p>
-            <p className="text-sm text-ink-soft">
-              {audit.board} · RouterOS {audit.version} · uptime {audit.uptime}
-            </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-mono font-semibold uppercase">
-              <span className="border border-err px-1.5 py-0.5 text-err">{audit.counts.error} critique(s)</span>
-              <span className="border border-warn px-1.5 py-0.5 text-warn">{audit.counts.warn} à corriger</span>
-              <span className="border border-ok px-1.5 py-0.5 text-ok">{audit.counts.ok} OK</span>
+          <div className="flex min-w-0 items-start justify-between gap-3 sm:self-end">
+            <div className="min-w-0">
+              <p className={`text-lg font-semibold tracking-tight ${tone.text}`}>{tone.label}</p>
+              <p className="mt-0.5 truncate text-sm text-ink-soft">
+                <span className="hidden sm:inline">{audit.board} · </span>RouterOS {audit.version}
+              </p>
             </div>
+            <button
+              type="button"
+              disabled={isAnalyzing}
+              onClick={analyze}
+              aria-label="Ré-analyser le routeur"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-semibold text-ink transition-colors hover:border-ink disabled:opacity-60"
+            >
+              <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${isAnalyzing ? "animate-spin motion-reduce:animate-none" : ""}`} />
+              <span className="hidden sm:inline">{isAnalyzing ? "Analyse…" : "Ré-analyser"}</span>
+            </button>
+          </div>
+          {/* Répartition : trois segments à plat, proportionnels. */}
+          <div className="col-span-2 sm:col-span-1 sm:col-start-2 sm:self-start">
+            <div aria-hidden="true" className="flex h-1.5 gap-0.5 overflow-hidden rounded-full">
+              {audit.counts.error > 0 && <span className="bg-err" style={{ flexGrow: audit.counts.error }} />}
+              {audit.counts.warn > 0 && <span className="bg-warn/45" style={{ flexGrow: audit.counts.warn }} />}
+              {audit.counts.ok > 0 && <span className="bg-ok" style={{ flexGrow: audit.counts.ok }} />}
+            </div>
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
+              <span><span className="font-semibold tabular-nums text-err">{audit.counts.error}</span> critique{audit.counts.error > 1 ? "s" : ""}</span>
+              <span><span className="font-semibold tabular-nums text-warn">{audit.counts.warn}</span> à corriger</span>
+              <span><span className="font-semibold tabular-nums text-ok">{audit.counts.ok}</span> conforme{audit.counts.ok > 1 ? "s" : ""}</span>
+              <span className="sr-only">sur {total} contrôles</span>
+            </p>
           </div>
         </div>
-        <button
-          type="button"
-          disabled={isAnalyzing}
-          onClick={analyze}
-          className="flex shrink-0 items-center gap-1.5 self-start border border-line bg-paper px-3 py-1.5 text-sm font-bold text-ink transition-colors duration-150 hover:bg-clay disabled:opacity-60 rounded-xl"
-        >
-          <RefreshCw aria-hidden="true" className={`h-4 w-4 ${isAnalyzing ? "animate-spin" : ""}`} />
-          {isAnalyzing ? "Analyse…" : "Ré-analyser"}
-        </button>
-      </div>
+      </section>
 
-      {/* ── Constats à traiter ── */}
+      {/* ── Ce qu'il faut faire, le plus grave d'abord ── */}
       {actionable.length === 0 ? (
-        <div className="flex items-center gap-3 border border-ok bg-ok/10 px-4 py-4">
-          <CheckCircle2 aria-hidden="true" className="h-6 w-6 shrink-0 text-ok" />
-          <p className="text-sm font-medium text-ink">
-            Aucun défaut bloquant détecté — la configuration suit les bonnes pratiques.
-          </p>
-        </div>
+        <p className="flex items-center gap-3 rounded-2xl border border-line bg-paper px-5 py-4 text-sm text-ink">
+          <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-ok" />
+          Rien à corriger : la configuration suit les bonnes pratiques.
+        </p>
       ) : (
-        <div className="space-y-3">
-          <h3 className="font-display text-base font-bold text-ink">
-            Défauts détectés ({actionable.length})
+        <section aria-label="Points à traiter" className="overflow-hidden rounded-2xl border border-line bg-paper">
+          <h3 className="border-b border-line-soft px-5 py-3 text-[13px] font-semibold text-ink">
+            À traiter <span className="ml-1 tabular-nums text-ink-soft">{actionable.length}</span>
           </h3>
+          <ul className="divide-y divide-line-soft">
           {actionable.map((f) => {
             const s = SEV[f.severity];
-            const Icon = s.icon;
             const busy = isFixing && fixingId === f.id;
             const msg = fixMsg?.id === f.id ? fixMsg : null;
             return (
-              <div key={f.id} className={`border ${s.border} bg-paper`}>
-                <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex gap-3">
-                    <Icon aria-hidden="true" className={`mt-0.5 h-5 w-5 shrink-0 ${s.text}`} />
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`text-xs font-mono font-semibold uppercase tracking-wide ${s.text}`}>
-                          {s.label}
-                        </span>
-                        <span className="border border-line-soft bg-clay px-1.5 py-0.5 text-xs font-medium text-ink-soft rounded-xl">
-                          {f.area}
-                        </span>
-                      </div>
-                      <p className="mt-1 font-bold text-ink">{f.title}</p>
-                      <p className="mt-0.5 text-sm text-ink-soft">{f.detail}</p>
-                    </div>
+              <li key={f.id}>
+                <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start">
+                  <span
+                    aria-hidden="true"
+                    className={`mt-1.5 hidden h-2 w-2 shrink-0 rounded-full sm:block ${
+                      f.severity === "error" ? "bg-err" : "border-2 border-warn"
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                      <span className={`font-semibold ${s.text}`}>{s.label}</span>
+                      <span aria-hidden="true" className="text-line-strong">·</span>
+                      <span className="text-ink-soft">{f.area}</span>
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-ink">{f.title}</p>
+                    <p className="mt-0.5 text-sm leading-6 text-ink-soft">{f.detail}</p>
+                    {!f.fix && (
+                      <p className="mt-1.5 text-xs text-ink-soft">
+                        À traiter sur place : câble, appareil, ou relance de l&apos;auto-setup.
+                      </p>
+                    )}
                   </div>
                   {f.fix && (
                     <button
                       type="button"
                       disabled={isFixing}
                       onClick={() => applyFix(f)}
-                      className="flex shrink-0 items-center gap-1.5 self-start border border-line bg-brand px-3 py-1.5 text-sm font-semibold text-slate-deep transition-colors duration-150 hover:bg-brand/80 disabled:opacity-60 rounded-full"
+                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 self-stretch rounded-full bg-ink px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-slate-deep disabled:opacity-60 sm:self-start"
                     >
                       {busy ? (
                         <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
@@ -302,8 +362,9 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                 </div>
                 {msg && (
                   <p
-                    className={`border-t px-4 py-2 text-sm font-medium ${
-                      msg.ok ? "border-ok bg-ok/10 text-ok" : "border-err bg-err/10 text-err"
+                    role={msg.ok ? "status" : "alert"}
+                    className={`mx-5 mb-4 rounded-xl px-3 py-2 text-sm font-medium ${
+                      msg.ok ? "bg-ok-soft text-ok" : "bg-err-soft text-err"
                     }`}
                   >
                     {msg.text}
@@ -315,69 +376,69 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                       e.preventDefault();
                       applyFix(f, { username: adminUser, password: adminPass });
                     }}
-                    className="flex flex-wrap items-end gap-2 border-t border-line bg-clay px-4 py-3"
+                    className="mx-5 mb-4 flex flex-wrap items-end gap-2 rounded-xl bg-clay p-3"
                   >
-                    <label className="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">
+                    <label className="flex flex-col gap-1 text-xs font-medium text-ink-soft">
                       Compte administrateur du routeur
                       <input
                         value={adminUser}
                         onChange={(e) => setAdminUser(e.target.value)}
                         autoComplete="off"
-                        className="h-10 w-40 rounded-lg border border-line bg-paper px-2 text-sm font-normal normal-case tracking-normal text-ink"
+                        className="h-10 w-40 rounded-lg border border-line bg-paper px-2 text-sm font-normal text-ink"
                       />
                     </label>
-                    <label className="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">
+                    <label className="flex flex-col gap-1 text-xs font-medium text-ink-soft">
                       Mot de passe
                       <input
                         type="password"
                         value={adminPass}
                         onChange={(e) => setAdminPass(e.target.value)}
                         autoComplete="off"
-                        className="h-10 w-48 rounded-lg border border-line bg-paper px-2 text-sm font-normal normal-case tracking-normal text-ink"
+                        className="h-10 w-48 rounded-lg border border-line bg-paper px-2 text-sm font-normal text-ink"
                       />
                     </label>
                     <button
                       type="submit"
                       disabled={isFixing || !adminUser.trim()}
-                      className="flex h-10 items-center gap-1.5 rounded-full border border-line bg-brand px-4 text-sm font-semibold text-slate-deep hover:bg-brand/80 disabled:opacity-60"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-slate-deep disabled:opacity-60"
                     >
                       {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
                       Appliquer avec ce compte
                     </button>
                     <p className="w-full text-xs text-ink-soft">
-                      Utilisé pour cette seule commande, puis oublié — il n&apos;est pas enregistré.
+                      Utilisé pour cette seule commande, puis oublié : il n&apos;est pas enregistré.
                     </p>
                   </form>
                 )}
-                {!f.fix && (
-                  <p className="border-t border-line-soft bg-clay px-4 py-1.5 text-xs text-ink-soft">
-                    À traiter manuellement (souvent physique : câble, appareil, ou relance de l&apos;auto-setup).
-                  </p>
-                )}
                 {f.id === "eth-100m" && <NetworkGuide />}
-              </div>
+              </li>
             );
           })}
-        </div>
+          </ul>
+        </section>
       )}
 
-      {/* ── Contrôles OK + infos ── */}
+      {/* ── Ce qui va bien, replié ── */}
       {(passed.length > 0 || infos.length > 0) && (
-        <details className="border border-line bg-paper">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-bold text-ink">
-            Contrôles conformes &amp; informations ({passed.length + infos.length})
+        <details className="group rounded-2xl border border-line bg-paper">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-3 text-[13px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
+            <span>
+              Contrôles conformes et informations{" "}
+              <span className="tabular-nums text-ink-soft">{passed.length + infos.length}</span>
+            </span>
+            <ChevronDown aria-hidden="true" className="h-4 w-4 text-ink-soft transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" />
           </summary>
-          <ul className="divide-y divide-line-soft border-t border-line">
+          <ul className="divide-y divide-line-soft border-t border-line-soft">
             {[...passed, ...infos].map((f) => {
               const s = SEV[f.severity];
               const Icon = s.icon;
               return (
-                <li key={f.id} className="flex items-start gap-3 px-4 py-2.5">
+                <li key={f.id} className="flex items-start gap-3 px-5 py-2.5">
                   <Icon aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${s.text}`} />
-                  <div>
-                    <span className="text-sm font-medium text-ink">{f.title}</span>
-                    <span className="ml-2 text-sm text-ink-soft">{f.detail}</span>
-                  </div>
+                  <p className="min-w-0 text-sm">
+                    <span className="font-medium text-ink">{f.title}</span>
+                    <span className="ml-2 text-ink-soft">{f.detail}</span>
+                  </p>
                 </li>
               );
             })}
