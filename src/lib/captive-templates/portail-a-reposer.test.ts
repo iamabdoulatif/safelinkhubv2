@@ -64,7 +64,7 @@ describe("la réparation est atteignable depuis le routeur", () => {
     /* C'était toute la lacune : l'installation n'existait que dans
        Réglages → Portails captifs, un écran organisé par MODÈLE. Quand un
        routeur affiche un mauvais prix, on part du routeur. */
-    const header = await lire("../../app/admin/router/[id]/HeaderActions.tsx");
+    const header = await lire("../../app/admin/router/[id]/MaintenancePanel.tsx");
     assert.match(header, /reposerPortailRouteur\(routerId\)/);
   });
 
