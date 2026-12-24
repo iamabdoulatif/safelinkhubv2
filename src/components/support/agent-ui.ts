@@ -112,12 +112,13 @@ const ETAPES: Record<string, Record<AssistantUiLocale, string>> = {
   ventes_portail: { fr: "Je regarde les commandes du portail", en: "Checking the portal orders" },
   revenus_zones: { fr: "Je fais le point des revenus", en: "Adding up the revenue" },
   mes_demandes: { fr: "Je regarde vos demandes", en: "Checking your requests" },
+  chercher_internet: { fr: "Je cherche sur internet", en: "Searching the web" },
   rechercher_aide: { fr: "Je cherche dans les cours", en: "Searching the guides" },
   signaler_probleme: { fr: "Je transmets à l'équipe", en: "Passing it on to the team" },
   remplir_formulaire: { fr: "Je remplis les cases", en: "Filling in the form" },
 };
 /** Lectures en direct, plusieurs secondes : Noura les annonce à voix haute, pour ne pas laisser un blanc. */
-export const LENTES = new Set(["diagnostic_routeur", "observer_routeur", "diagnostic_ticket", "revenus_zones"]);
+export const LENTES = new Set(["diagnostic_routeur", "observer_routeur", "diagnostic_ticket", "revenus_zones", "chercher_internet"]);
 
 /** Ce que l'agent est en train de faire, dit en clair. */
 export function etapeAgent(locale: AssistantUiLocale, fonction?: string, routeur?: string): string {

@@ -4,6 +4,7 @@ import { routers } from "@/lib/db/schema";
 import type { SessionPayload } from "@/lib/auth/session";
 import { dernierContact } from "@/lib/mikrotik/dernier-contact";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
+import { estCreateur } from "./createur";
 
 type Langue = "fr" | "en";
 type Etat = { nom: string; statut: string; vuIlYaMs: number | null };
@@ -43,7 +44,7 @@ export async function accueil(session: SessionPayload, langue: Langue): Promise<
     .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
     .orderBy(routers.name);
   const maintenant = new Date();
-  return texteAccueil(
+  const texte = texteAccueil(
     rows.map((r) => {
       const vu = dernierContact(r);
       return { nom: r.nom, statut: r.status, vuIlYaMs: vu ? maintenant.getTime() - vu.getTime() : null };
@@ -51,4 +52,6 @@ export async function accueil(session: SessionPayload, langue: Langue): Promise<
     langue,
     Number(maintenant.toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Africa/Abidjan" })),
   );
+  // « Bonjour ! » → « Bonjour Aboulatif ! »
+  return estCreateur(session) ? texte.replace(/ ?!/, " Aboulatif$&") : texte;
 }

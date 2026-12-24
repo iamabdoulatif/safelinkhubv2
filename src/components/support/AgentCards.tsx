@@ -3,11 +3,11 @@
 import { choisirReduite } from "./noura-ecran";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Coins, Copy, ExternalLink, KeyRound, ListChecks, Loader2, Wrench } from "lucide-react";
+import { Check, Coins, Copy, ExternalLink, Globe, KeyRound, ListChecks, Loader2, Wrench } from "lucide-react";
 import RouterAdminForm from "@/app/admin/router/[id]/RouterAdminForm";
 import { applyRouterFix, type RouterFixResult } from "@/components/mikrotik/apply-router-fix";
 import { buttonClass } from "@/components/ui/Button";
-import type { AgentCard, FormCard, RevenueCard, RouterCard } from "@/lib/ai/agent-card";
+import type { AgentCard, FormCard, RevenueCard, RouterCard, SourcesCard } from "@/lib/ai/agent-card";
 import { ACCES } from "@/lib/mikrotik/router-access";
 import { revealRouterAccess } from "@/lib/mikrotik/router-access-actions";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
@@ -37,6 +37,8 @@ export default function AgentCards({
   return cartes.map((c, i) =>
     c.type === "remplissage" ? (
       !!c.bilan?.length && <CarteRemplissage key={i} bilan={c.bilan} onNavigate={onNavigate} />
+    ) : c.type === "sources" ? (
+      <CarteSources key={c.sources[0]?.url} carte={c} />
     ) : c.type === "revenus" ? (
       <CarteRevenus key={`${c.du}${c.au}${c.zones.length}`} carte={c} />
     ) : c.type === "acces" ? (
@@ -47,7 +49,7 @@ export default function AgentCards({
   );
 }
 
-function Entete({ icone: Icone, titre, children }: { icone: typeof KeyRound; titre: string; children: React.ReactNode }) {
+function Entete({ icone: Icone, titre, children }: { icone: typeof KeyRound; titre: string; children?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-slate-deep text-brand">
@@ -254,6 +256,27 @@ const jour = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("f
 const heure = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 /** Zones visibles d'emblée ; les autres se déplient. */
 const ZONES_VISIBLES = 5;
+
+function CarteSources({ carte }: { carte: SourcesCard }) {
+  return (
+    <section aria-label="Sources" className={CADRE}>
+      <Entete icone={Globe} titre="Sources" />
+      <ul className="divide-y divide-line-soft">
+        {carte.sources.map(({ titre, url }) => (
+          <li key={url}>
+            <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="flex min-h-11 items-center justify-between gap-3 py-2 text-ink">
+              <span className="min-w-0">
+                <span className="block text-sm font-medium leading-5 underline underline-offset-2 [overflow-wrap:anywhere]">{titre}</span>
+                <span className="block text-[13px] leading-5 text-ink-soft">{new URL(url).hostname}</span>
+              </span>
+              <ExternalLink aria-hidden="true" className="h-4 w-4 shrink-0" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function CarteRevenus({ carte }: { carte: RevenueCard }) {
   const somme = (cle: "online" | "mikhmon") => carte.zones.reduce((t, z) => t + z[cle], 0);
