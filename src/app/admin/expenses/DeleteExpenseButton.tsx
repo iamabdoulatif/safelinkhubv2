@@ -4,14 +4,15 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { deleteExpense } from "@/lib/expenses/actions";
-import type { AdminDictionary } from "@/lib/i18n/admin";
 
 export default function DeleteExpenseButton({
   expenseId,
   title,
+  confirmText,
 }: {
   expenseId: string;
-  title: AdminDictionary["finance"]["expenses"]["modal"]["delete"];
+  title: string;
+  confirmText: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -20,16 +21,17 @@ export default function DeleteExpenseButton({
     <button
       type="button"
       disabled={pending}
-      onClick={() =>
+      onClick={() => {
+        if (!window.confirm(confirmText)) return;
         startTransition(async () => {
           await deleteExpense(expenseId);
           router.refresh();
-        })
-      }
-      className="text-ink-soft hover:text-err disabled:opacity-50"
-      title={title}
+        });
+      }}
+      className="btn btn-sm btn-ghost btn-icon text-ink-soft hover:text-err"
+      aria-label={title}
     >
-      <Trash2 className="h-4 w-4" />
+      <Trash2 aria-hidden="true" className="h-4 w-4" />
     </button>
   );
 }

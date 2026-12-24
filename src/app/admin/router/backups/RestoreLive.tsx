@@ -14,7 +14,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Ban, Check, Loader2 } from "lucide-react";
-
+import { hardwareLabel } from "./backup-fleet";
 export type LiveReport = { section: string; created: number; updated: number; skipped: number; failed: { name: string; error: string }[] };
 export type LiveProgress = {
   phase?: string;
@@ -88,7 +88,7 @@ function Device({
   const src = deviceImage(model);
   // Boucle vidéo DÉTOURÉE (rendu Higgsfield, chromakey → alpha) : WebM VP9
   // pour Chrome/Firefox, HEVC hvc1 pour Safari. Si aucune source ne se lit,
-  // le navigateur laisse le poster — la photo — que le CSS anime de toute façon.
+  // le navigateur laisse le poster : la photo.
   const base = src?.replace(/\.webp$/, "");
   return (
     <div className={`rl-device rl-device-${side}${active ? " is-active" : ""}`}>
@@ -103,10 +103,9 @@ function Device({
             <Image src="/logo-mikrotik.webp" alt="MikroTik" width={72} height={24} />
           </div>
         )}
-        <span className="rl-floor" aria-hidden="true" />
       </div>
-      <p className="mt-2 truncate text-sm font-bold text-ink">{name}</p>
-      <p className="truncate text-xs text-ink-soft">{model ?? "modèle inconnu"}</p>
+      <p className="mt-2 truncate text-sm font-semibold text-ink">{name}</p>
+      <p className="truncate text-xs text-ink-soft">{hardwareLabel(model, null)}</p>
     </div>
   );
 }
@@ -117,9 +116,9 @@ function Counter({ label, done, total, state }: { label: string; done: number; t
   return (
     <div className={`rl-counter is-${state}`}>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-soft">{label}</span>
-        <span className="font-mono text-sm tabular-nums text-ink">
-          <b className="text-base">{nf.format(shown)}</b>
+        <span className="text-[13px] font-medium text-ink-soft">{label}</span>
+        <span className="text-sm tabular-nums text-ink">
+          <b className="text-base font-semibold">{nf.format(shown)}</b>
           {total > 0 && <span className="text-ink-soft"> / {nf.format(total)}</span>}
         </span>
       </div>
@@ -209,15 +208,15 @@ export default function RestoreLive({
       : "idle";
 
   return (
-    <section className={`rl-root is-${status} mt-3`} aria-live="polite">
+    <section className={`rl-root is-${status}`} aria-live="polite">
       <div className="rl-grid">
         <Device name={source.name} model={source.model} side="source" active={running} />
 
         <div className="rl-lane">
           {/* Convoi de paquets entre les deux boîtiers, uniquement tant que ça écrit. */}
           <svg className="rl-wire" viewBox="0 0 240 24" aria-hidden="true">
-            <path d="M 4 12 L 236 12" stroke="var(--line-soft)" strokeWidth="2" fill="none" />
-            <path d="M 236 12 l -8 -5 l 0 10 z" fill={running ? "var(--brand)" : "var(--line-soft)"} />
+            <path d="M 4 12 L 236 12" stroke="var(--line)" strokeWidth="2" fill="none" />
+            <path d="M 236 12 l -8 -5 l 0 10 z" fill={running ? "var(--ink)" : "var(--line)"} />
             {running &&
               [0, 0.55, 1.1].map((delay) => (
                 <rect
@@ -244,7 +243,7 @@ export default function RestoreLive({
             )}
             <div className={`rl-counter is-${portalState}`}>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-soft">Portail captif</span>
+                <span className="text-[13px] font-medium text-ink-soft">Portail captif</span>
                 <span className="text-sm text-ink">
                   {portalState === "done"
                     ? progress?.portal?.templateName ?? "réinstallé"
@@ -277,7 +276,7 @@ export default function RestoreLive({
       </ol>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-2 text-xs text-ink-soft">
+        <p className="flex items-center gap-2 text-[13px] text-ink-soft">
           {running ? (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-deep" />
@@ -301,7 +300,7 @@ export default function RestoreLive({
             type="button"
             onClick={onCancel}
             disabled={cancelling}
-            className="btn btn-sm btn-outline inline-flex items-center gap-1.5"
+            className="btn btn-sm btn-outline"
           >
             <Ban className="h-3.5 w-3.5" />
             {cancelling ? "Arrêt en cours…" : "Annuler la restauration"}

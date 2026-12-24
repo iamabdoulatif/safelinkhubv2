@@ -1,6 +1,7 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { X } from "lucide-react";
+import { SearchField, Segments } from "@/components/ui/Filters";
 import type { UserControlFilter } from "./users-control-center";
 
 type UsersDirectoryIndexProps = {
@@ -43,17 +44,13 @@ export function UsersDirectoryIndex({
   return (
     <section aria-label="Recherche et filtres" className="space-y-3">
       <div className="flex gap-2 sm:gap-3">
-        <label className="relative block min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-            placeholder="Nom, e-mail…"
-            className="field h-11 pl-10"
-            aria-label="Rechercher un utilisateur"
-          />
-        </label>
+        <SearchField
+          label="Rechercher un utilisateur"
+          value={query}
+          onChange={onQueryChange}
+          placeholder="Nom, e-mail…"
+          className="flex-1"
+        />
         {roleOptions.length > 1 && (
           <select
             aria-label="Filtrer par rôle"
@@ -71,23 +68,17 @@ export function UsersDirectoryIndex({
 
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         {filters.length > 0 && (
-          <div role="group" aria-label="Filtres utilisateurs" className="seg self-start">
-            {filters.map((filter) => (
-              <button
-                key={filter.value}
-                type="button"
-                onClick={() => onFilterChange(filter.value)}
-                aria-pressed={activeFilter === filter.value}
-                className="seg-item"
-              >
-                {filter.value === "expiring" && filterCounts.expiring > 0 && (
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-warn" />
-                )}
-                {filter.label}
-                <span className="seg-count">{filterCounts[filter.value]}</span>
-              </button>
-            ))}
-          </div>
+          <Segments
+            label="Filtres utilisateurs"
+            value={activeFilter}
+            onChange={onFilterChange}
+            options={filters.map((filter) => ({
+              ...filter,
+              count: filterCounts[filter.value],
+              tone: filter.value === "expiring" ? "warn" : undefined,
+            }))}
+            className="self-start"
+          />
         )}
         <div aria-live="polite" className="flex items-center gap-2 text-sm text-ink-soft">
           {filtered && (

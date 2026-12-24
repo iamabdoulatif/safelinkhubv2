@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { eq } from "drizzle-orm";
 import AdminSidebar from "@/components/AdminSidebar";
@@ -37,6 +38,7 @@ export default async function AdminLayout({
     redirect("/auth/login?callback=/admin");
   }
 
+  const compact = (await cookies()).get("slh_rail")?.value === "1";
   const superadmin = isSuperAdmin(session.role);
   const role = session.role;
   const db = getDb();
@@ -79,6 +81,7 @@ export default async function AdminLayout({
         nav={nav}
         language={dict.language}
         locale={locale}
+        initialCompact={compact}
       />
       {/* La top bar mobile fixe (h-14, visible < lg) impose un pt de
           dégagement jusqu'au breakpoint lg inclus — md:p-6 seul l'écrasait
