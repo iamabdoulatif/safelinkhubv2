@@ -83,10 +83,9 @@ export function agentTools(session: SessionPayload): ToolExecutor {
       const code = readText(args.code, 40);
       const vu = await diagnoseTicketConnectivity(routeur.id, code);
       if ("error" in vu) return { resultat: { routeur: routeur.name, erreur: masquerObjet(vu.error) } };
-      const { success: _ok, routerName, ...reste } = vu;
       // Le code du client n'est pas renvoyé en clair, même si l'utilisateur l'a tapé.
-      const net = JSON.stringify(reste);
-      return { resultat: { routeur: routerName, ...masquerObjet(JSON.parse(code.length > 3 ? net.replaceAll(code, `…${code.slice(-3)}`) : net)) } };
+      const net = JSON.stringify(vu);
+      return { resultat: masquerObjet(JSON.parse(code.length > 3 ? net.replaceAll(code, `…${code.slice(-3)}`) : net)) };
     }),
 
     acces_routeur: surRouteur(async (routeur, args) => {
