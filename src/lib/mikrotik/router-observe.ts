@@ -76,9 +76,12 @@ export async function observerRouteur(client: RouterOSClient, sujets: Sujet[]): 
       const [r] = await lire("/system/resource", "uptime,version,board-name,cpu-load,cpu-count,free-memory,total-memory,free-hdd-space,total-hdd-space");
       const [h] = await lire("/system/clock", "date,time,time-zone-name");
       const [ntp] = await lire("/system/ntp/client", "enabled,status");
+      // MikHmon range chaque vente dans un script : c'est ce qui remplit les petits routeurs.
+      const [tickets, scripts, cookies] = await Promise.all([lire("/ip/hotspot/user", ".id"), lire("/system/script", "comment"), lire("/ip/hotspot/cookie", ".id")]);
       return {
         modele: r?.["board-name"], version: r?.version, allume_depuis: r?.uptime, cpu_pourcent: r?.["cpu-load"], coeurs: r?.["cpu-count"],
         memoire_libre: mo(r?.["free-memory"]), memoire_totale: mo(r?.["total-memory"]),
+        gardes_en_memoire: { tickets: tickets.length, ventes_mikhmon: scripts.filter((s) => s.comment === "mikhmon").length, cookies_hotspot: cookies.length },
         stockage_libre: mo(r?.["free-hdd-space"]), stockage_total: mo(r?.["total-hdd-space"]),
         heure_du_routeur: h && `${h.date} ${h.time} (${h["time-zone-name"]})`, heure_reelle_utc: new Date().toISOString(),
         synchro_heure: ntp && { active: oui(ntp.enabled), etat: ntp.status },
@@ -160,7 +163,8 @@ export async function observerRouteur(client: RouterOSClient, sujets: Sujet[]): 
       };
     },
     async taches() {
-      return (await lire("/system/scheduler", "name,interval,next-run,run-count,disabled")).slice(0, 40);
+      const rows = await lire("/system/scheduler", "name,interval,next-run,run-count,disabled,on-event");
+      return rows.slice(0, 40).map(({ "on-event": script, ...t }) => ({ ...t, fait: script?.replace(/\s+/g, " ").slice(0, 110) }));
     },
   };
 
