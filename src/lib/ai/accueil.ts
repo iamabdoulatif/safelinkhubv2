@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers } from "@/lib/db/schema";
 import type { SessionPayload } from "@/lib/auth/session";
+import { dernierContact } from "@/lib/mikrotik/dernier-contact";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 
 type Langue = "fr" | "en";
@@ -37,13 +38,16 @@ export function texteAccueil(parc: readonly Etat[], langue: Langue, heure: numbe
 
 export async function accueil(session: SessionPayload, langue: Langue): Promise<string> {
   const rows = await getDb()
-    .select({ nom: routers.name, statut: routers.status, vu: routers.lastSyncAt })
+    .select({ nom: routers.name, status: routers.status, lastSyncAt: routers.lastSyncAt, offlineAlertedAt: routers.offlineAlertedAt })
     .from(routers)
     .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
     .orderBy(routers.name);
   const maintenant = new Date();
   return texteAccueil(
-    rows.map((r) => ({ nom: r.nom, statut: r.statut, vuIlYaMs: r.vu ? maintenant.getTime() - r.vu.getTime() : null })),
+    rows.map((r) => {
+      const vu = dernierContact(r);
+      return { nom: r.nom, statut: r.status, vuIlYaMs: vu ? maintenant.getTime() - vu.getTime() : null };
+    }),
     langue,
     Number(maintenant.toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Africa/Abidjan" })),
   );

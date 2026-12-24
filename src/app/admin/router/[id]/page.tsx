@@ -1,3 +1,4 @@
+import { dernierContact } from "@/lib/mikrotik/dernier-contact";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { Clock, Router as RouterIcon, Users, Cpu, MemoryStick } from "lucide-react";
@@ -96,7 +97,8 @@ export default async function RouterDetailPage({
   const online = router.status === "online";
   // Au-delà de 15 min sans relevé, les compteurs ci-dessous racontent le passé :
   // on le dit en tête et sur les cartes, sans obliger à lire la petite ligne.
-  const staleSync = isStale(router.lastSyncAt);
+  const vuLe = dernierContact(router);
+  const staleSync = isStale(vuLe);
   const configured = routerBridges.length > 0 || Boolean(router.lastAutoSetupConfig);
   const hotspotBridges = routerBridges.filter((b) => b.hotspotEnabled).length;
   const pppoeBridges = routerBridges.filter((b) => !b.hotspotEnabled).length;
@@ -113,7 +115,7 @@ export default async function RouterDetailPage({
     {
       label: "Uptime",
       value: formatUptime(router.uptimeSeconds ?? 0),
-      hint: `synchro ${timeAgo(router.lastSyncAt)}`,
+      hint: `synchro ${timeAgo(vuLe)}`,
       icon: Clock,
     },
     {
@@ -256,7 +258,7 @@ export default async function RouterDetailPage({
           </div>
         </div>
         <LiveSync routerId={router.id} />
-        <HeaderActions routerId={router.id} syncedLabel={timeAgo(router.lastSyncAt)} stale={staleSync} />
+        <HeaderActions routerId={router.id} syncedLabel={timeAgo(vuLe)} stale={staleSync} />
       </header>
 
       {!online && router.serialBlocked && (
@@ -292,7 +294,7 @@ export default async function RouterDetailPage({
       </dl>
       {staleSync && (
         <p role="status" className="mt-2 text-xs font-medium text-warn">
-          Compteurs relevés {timeAgo(router.lastSyncAt)} : actualisez pour des valeurs fraîches.
+          Compteurs relevés {timeAgo(vuLe)} : actualisez pour des valeurs fraîches.
         </p>
       )}
 

@@ -18,6 +18,7 @@ import { getAdminDict } from "@/lib/i18n/admin";
 import { getLocale } from "@/lib/i18n/server";
 import type { RouterDictionary } from "./RoutersTable";
 import { routerLocationLabel } from "@/lib/geo/router-location";
+import { dernierContact } from "@/lib/mikrotik/dernier-contact";
 
 type RouterPageProps = {
   searchParams: Promise<{ scope?: string; org?: string }>;
@@ -26,6 +27,7 @@ type RouterPageProps = {
 type RouterTableSource = Omit<RouterRow, "lastSyncAtMs" | "locked" | "blocked" | "location"> & {
   orgId: string;
   lastSyncAt: Date | null;
+  offlineAlertedAt: Date | null;
   portsLockedAt: Date | null;
   serialBlocked: string | null;
   locationStreet: string | null;
@@ -45,7 +47,7 @@ function toRouterRows(rows: RouterTableSource[]): RouterRow[] {
     cpuLoad: router.cpuLoad,
     memoryUsage: router.memoryUsage,
     activeUsers: router.activeUsers,
-    lastSyncAtMs: router.lastSyncAt?.getTime() ?? null,
+    lastSyncAtMs: dernierContact(router)?.getTime() ?? null,
     connectionMethod: router.connectionMethod,
     locked: Boolean(router.portsLockedAt),
     blocked: Boolean(router.serialBlocked),
@@ -132,6 +134,7 @@ export default async function RouterDashboardPage({ searchParams }: RouterPagePr
         memoryUsage: routers.memoryUsage,
         activeUsers: routers.activeUsers,
         lastSyncAt: routers.lastSyncAt,
+        offlineAlertedAt: routers.offlineAlertedAt,
         connectionMethod: routers.connectionMethod,
         portsLockedAt: routers.portsLockedAt,
         serialBlocked: routers.serialBlocked,

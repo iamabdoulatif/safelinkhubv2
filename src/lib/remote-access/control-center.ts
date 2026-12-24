@@ -1,3 +1,4 @@
+import { dernierContact } from "@/lib/mikrotik/dernier-contact";
 export type RemoteAccessControlForward = {
   id: string;
   service: string;
@@ -36,6 +37,7 @@ type RouterProjectionSource = {
   name: string;
   status: string;
   lastSyncAt: Date | null;
+  offlineAlertedAt: Date | null;
   connectionMethod: string;
   tunnelIp: string | null;
   relayShard: string | null;
@@ -76,7 +78,7 @@ export function buildControlCenterRouters({
       id: router.id,
       name: router.name,
       status: router.status,
-      lastSyncAt: router.lastSyncAt?.toISOString() ?? null,
+      lastSyncAt: dernierContact(router)?.toISOString() ?? null,
       connectionMethod: router.connectionMethod,
       tunnelIp: router.tunnelIp,
       activeForwards: (forwardsByRouter[router.id] ?? [])
