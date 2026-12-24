@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { mikhmonDailySales, packages, portalOrders, routers, vouchers } from "@/lib/db/schema";
-import { dailySales } from "@/lib/mikrotik/mikhmon-sales";
+import { dailySales, profileSellingPrice } from "@/lib/mikrotik/mikhmon-sales";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import { PAID_ORDER_STATUSES } from "./paid-orders";
 
@@ -13,7 +13,9 @@ export async function readMikhmonSales(router: RouterRow, timeoutMs = 90_000): P
   const db = getDb();
   const client = await connectToRouter(router, 15_000, 1);
   let rows: Record<string, string>[];
+  let profiles: Record<string, string>[];
   try {
+    profiles = await client.talk(["/ip/hotspot/user/profile/print", "=.proplist=name,on-login"], 15_000);
     rows = await client.talk(["/system/script/print", "=.proplist=name", "?comment=mikhmon"], timeoutMs);
   } finally {
     client.close();
@@ -24,7 +26,11 @@ export async function readMikhmonSales(router: RouterRow, timeoutMs = 90_000): P
     .from(portalOrders)
     .innerJoin(vouchers, eq(vouchers.id, portalOrders.voucherId))
     .where(and(eq(portalOrders.orgId, router.orgId), inArray(portalOrders.status, [...PAID_ORDER_STATUSES])));
-  const days = dailySales(rows.map((r) => r.name), new Set(online.map((o) => o.code)));
+  const prices = new Map(profiles.flatMap((p) => {
+    const price = profileSellingPrice(p["on-login"]);
+    return p.name && price !== null ? [[p.name, price] as const] : [];
+  }));
+  const days = dailySales(rows.map((r) => r.name), new Set(online.map((o) => o.code)), prices);
 
   // Les jours absents du journal (purgé, routeur remis à neuf) gardent leur total.
   for (let i = 0; i < days.length; i += 500) {

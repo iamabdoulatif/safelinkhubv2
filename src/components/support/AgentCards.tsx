@@ -221,7 +221,7 @@ function CarteRevenus({ carte }: { carte: RevenueCard }) {
         <span className="text-2xl leading-8">{francs(enLigne + mikhmon)}</span>
       </p>
       <dl className="divide-y divide-line-soft border-y border-line-soft tabular-nums">
-        {([["MikHmon (tickets vendus sur place)", mikhmon], ["SafeLinkHub (payés en ligne)", enLigne]] as const).map(([nom, montant]) => (
+        {([["Tickets MikHmon", mikhmon], ["Payés en ligne (SafeLinkHub)", enLigne]] as const).map(([nom, montant]) => (
           <div key={nom} className="flex items-baseline justify-between gap-3 py-2 text-sm leading-5">
             <dt className="text-ink-soft">{nom}</dt>
             <dd className="whitespace-nowrap font-medium text-ink">{francs(montant)}</dd>
@@ -244,6 +244,7 @@ function CarteRevenus({ carte }: { carte: RevenueCard }) {
       <p className="text-[13px] leading-5 text-ink-soft">
         {premier && (premier === dernier ? `MikHmon relevé le ${premier}. ` : `MikHmon relevé entre le ${premier} et le ${dernier}. `)}
         {carte.incompletes.length > 0 && `Pas à jour (hors ligne ou jamais lu) : ${carte.incompletes.slice(0, ZONES_VISIBLES).join(", ")}${reste > 0 ? ` et ${reste} autre${reste > 1 ? "s" : ""}` : ""}. `}
+        {actives.length < carte.zones.length && `${carte.zones.length - actives.length} zone${carte.zones.length - actives.length > 1 ? "s" : ""} sans vente. `}
         Un ticket payé en ligne n&apos;est compté qu&apos;une fois.
       </p>
     </section>
@@ -256,7 +257,7 @@ function ListeZones({ zones }: { zones: RevenueCard["zones"] }) {
       {zones.map((z, i) => (
         <li key={i} className="flex items-baseline justify-between gap-3 py-2 tabular-nums">
           <span className="min-w-0">
-            <span className="block truncate text-sm font-medium leading-5 text-ink">{z.zone}</span>
+            <span className="block text-sm font-medium leading-5 text-ink [overflow-wrap:anywhere]">{z.zone}</span>
             <span className="block text-[13px] leading-5 text-ink-soft">
               MikHmon {francs(z.mikhmon)} · en ligne {francs(z.online)}
             </span>
