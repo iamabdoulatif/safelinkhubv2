@@ -2,17 +2,17 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Copy, ExternalLink, KeyRound, Loader2, Wrench } from "lucide-react";
+import { Check, Coins, Copy, ExternalLink, KeyRound, Loader2, Wrench } from "lucide-react";
 import RouterAdminForm from "@/app/admin/router/[id]/RouterAdminForm";
 import { applyRouterFix, type RouterFixResult } from "@/components/mikrotik/apply-router-fix";
 import { buttonClass } from "@/components/ui/Button";
-import type { AgentCard } from "@/lib/ai/agent-card";
+import type { AgentCard, RevenueCard, RouterCard } from "@/lib/ai/agent-card";
 import { ACCES } from "@/lib/mikrotik/router-access";
 import { revealRouterAccess } from "@/lib/mikrotik/router-access-actions";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 
-type Acces = Extract<AgentCard, { type: "acces" }>;
-type Correctif = Extract<AgentCard, { type: "correctif" }>;
+type Acces = Extract<RouterCard, { type: "acces" }>;
+type Correctif = Extract<RouterCard, { type: "correctif" }>;
 type Revele = Extract<Awaited<ReturnType<typeof revealRouterAccess>>, { success: true }>;
 
 export default function AgentCards({
@@ -26,7 +26,9 @@ export default function AgentCards({
   onAsk: (question: string) => void;
 }) {
   return cartes.map((c) =>
-    c.type === "acces" ? (
+    c.type === "revenus" ? (
+      <CarteRevenus key={`${c.du}${c.au}${c.zones.length}`} carte={c} />
+    ) : c.type === "acces" ? (
       <CarteAcces key={`${c.routerId}${c.acces}`} carte={c} onNavigate={onNavigate} />
     ) : (
       <CarteCorrectif key={`${c.routerId}${c.correctif}`} carte={c} onNavigate={onNavigate} onAsk={onAsk} />
@@ -34,7 +36,7 @@ export default function AgentCards({
   );
 }
 
-function Entete({ icone: Icone, titre, carte, onNavigate }: { icone: typeof KeyRound; titre: string; carte: AgentCard; onNavigate: () => void }) {
+function Entete({ icone: Icone, titre, children }: { icone: typeof KeyRound; titre: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-slate-deep text-brand">
@@ -42,11 +44,17 @@ function Entete({ icone: Icone, titre, carte, onNavigate }: { icone: typeof KeyR
       </span>
       <div className="min-w-0">
         <p className="font-semibold leading-5 text-ink">{titre}</p>
-        <Link href={`/admin/router/${carte.routerId}`} onClick={onNavigate} className="text-[13px] leading-5 text-ink-soft underline underline-offset-2">
-          {carte.routeur}
-        </Link>
+        {children}
       </div>
     </div>
+  );
+}
+
+function LienRouteur({ carte, onNavigate }: { carte: RouterCard; onNavigate: () => void }) {
+  return (
+    <Link href={`/admin/router/${carte.routerId}`} onClick={onNavigate} className="text-[13px] leading-5 text-ink-soft underline underline-offset-2">
+      {carte.routeur}
+    </Link>
   );
 }
 
@@ -69,7 +77,7 @@ function CarteAcces({ carte, onNavigate }: { carte: Acces; onNavigate: () => voi
 
   return (
     <section aria-label={`${acces.label}, ${carte.routeur}`} className={CADRE}>
-      <Entete icone={KeyRound} titre={`Accès ${acces.label}`} carte={carte} onNavigate={onNavigate} />
+      <Entete icone={KeyRound} titre={`Accès ${acces.label}`}><LienRouteur carte={carte} onNavigate={onNavigate} /></Entete>
       {vu ? (
         <>
           <dl className="divide-y divide-line-soft border-y border-line-soft">
@@ -153,7 +161,7 @@ function CarteCorrectif({ carte, onNavigate, onAsk }: { carte: Correctif; onNavi
 
   return (
     <section aria-label={`${label}, ${carte.routeur}`} className={CADRE}>
-      <Entete icone={Wrench} titre={label} carte={carte} onNavigate={onNavigate} />
+      <Entete icone={Wrench} titre={label}><LienRouteur carte={carte} onNavigate={onNavigate} /></Entete>
       {!reussi && <p className="text-sm leading-5 text-ink-soft">{effet}</p>}
       <div role="status" className="empty:hidden">
         {fait && (
@@ -186,5 +194,77 @@ function CarteCorrectif({ carte, onNavigate, onAsk }: { carte: Correctif; onNavi
         </button>
       )}
     </section>
+  );
+}
+
+const francs = (n: number) => `${n.toLocaleString("fr-FR")} F`;
+const jour = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const heure = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/** Zones visibles d'emblée ; les autres se déplient. */
+const ZONES_VISIBLES = 5;
+
+function CarteRevenus({ carte }: { carte: RevenueCard }) {
+  const somme = (cle: "online" | "mikhmon") => carte.zones.reduce((t, z) => t + z[cle], 0);
+  const enLigne = somme("online");
+  const mikhmon = somme("mikhmon");
+  const actives = carte.zones.filter((z) => z.online + z.mikhmon > 0);
+  const releves = carte.zones.flatMap((z) => (z.readAt ? [z.readAt] : [])).sort().map(heure);
+  const [premier, dernier] = [releves[0], releves.at(-1)];
+  const reste = carte.incompletes.length - ZONES_VISIBLES;
+
+  return (
+    <section aria-label="Revenus par zone" className={CADRE}>
+      <Entete icone={Coins} titre={carte.zones.length === 1 ? `Revenus de ${carte.zones[0].zone}` : "Revenus par zone"}>
+        <p className="text-[13px] leading-5 text-ink-soft">{carte.du === carte.au ? jour(carte.du) : `Du ${jour(carte.du)} au ${jour(carte.au)}`}</p>
+      </Entete>
+      <p className="font-semibold tabular-nums text-ink">
+        <span className="text-2xl leading-8">{francs(enLigne + mikhmon)}</span>
+      </p>
+      <dl className="divide-y divide-line-soft border-y border-line-soft tabular-nums">
+        {([["Tickets MikHmon", mikhmon], ["Payés en ligne (SafeLinkHub)", enLigne]] as const).map(([nom, montant]) => (
+          <div key={nom} className="flex items-baseline justify-between gap-3 py-2 text-sm leading-5">
+            <dt className="text-ink-soft">{nom}</dt>
+            <dd className="whitespace-nowrap font-medium text-ink">{francs(montant)}</dd>
+          </div>
+        ))}
+      </dl>
+      {carte.zones.length > 1 && actives.length > 0 && (
+        <>
+          <ListeZones zones={actives.slice(0, ZONES_VISIBLES)} />
+          {actives.length > ZONES_VISIBLES && (
+            <details>
+              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-ink underline underline-offset-2">
+                Voir les {actives.length - ZONES_VISIBLES} autres zones
+              </summary>
+              <ListeZones zones={actives.slice(ZONES_VISIBLES)} />
+            </details>
+          )}
+        </>
+      )}
+      <p className="text-[13px] leading-5 text-ink-soft">
+        {premier && (premier === dernier ? `MikHmon relevé le ${premier}. ` : `MikHmon relevé entre le ${premier} et le ${dernier}. `)}
+        {carte.incompletes.length > 0 && `Pas à jour (hors ligne ou jamais lu) : ${carte.incompletes.slice(0, ZONES_VISIBLES).join(", ")}${reste > 0 ? ` et ${reste} autre${reste > 1 ? "s" : ""}` : ""}. `}
+        {actives.length < carte.zones.length && `${carte.zones.length - actives.length} zone${carte.zones.length - actives.length > 1 ? "s" : ""} sans vente. `}
+        Un ticket payé en ligne n&apos;est compté qu&apos;une fois.
+      </p>
+    </section>
+  );
+}
+
+function ListeZones({ zones }: { zones: RevenueCard["zones"] }) {
+  return (
+    <ul className="divide-y divide-line-soft">
+      {zones.map((z, i) => (
+        <li key={i} className="flex items-baseline justify-between gap-3 py-2 tabular-nums">
+          <span className="min-w-0">
+            <span className="block text-sm font-medium leading-5 text-ink [overflow-wrap:anywhere]">{z.zone}</span>
+            <span className="block text-[13px] leading-5 text-ink-soft">
+              MikHmon {francs(z.mikhmon)} · en ligne {francs(z.online)}
+            </span>
+          </span>
+          <span className="whitespace-nowrap text-sm font-semibold text-ink">{francs(z.online + z.mikhmon)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

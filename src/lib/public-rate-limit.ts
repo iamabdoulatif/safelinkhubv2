@@ -21,6 +21,8 @@ const PUBLIC_SUBMISSION_MAX_ATTEMPTS: Record<PublicSubmissionBucket, number> = {
   chat: 30,
   agent: 60,
   agent_voix: 60,
+  // Une réponse lue compte trois à cinq morceaux.
+  agent_parole: 200,
   portal_order: 150,
   portal_payment: 400,
   portal_sms: 30,
@@ -35,6 +37,7 @@ export type PublicSubmissionBucket =
   | "chat"
   | "agent"
   | "agent_voix"
+  | "agent_parole"
   | "portal_order"
   | "portal_payment"
   | "portal_sms"

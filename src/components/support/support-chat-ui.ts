@@ -48,15 +48,20 @@ export const UI = {
 
 export type AssistantUiLocale = keyof typeof UI;
 
-/** L'agent de l'espace client : mêmes clés, autre rôle (il observe, dépanne, remet les accès). */
+/** Noura, l'agent de l'espace client : mêmes clés, autre rôle (elle observe, dépanne, remet les accès). */
 export const AGENT_UI = {
   fr: {
     ...UI.fr,
-    title: "Agent SafeLinkHub",
-    subtitle: "Dépannage, accès, ventes.",
+    open: "Parler à Noura, l'assistante SafeLinkHub",
+    close: "Fermer la conversation",
+    transcript: "Conversation avec Noura",
+    title: "Noura",
+    subtitle: "Assistante IA de SafeLinkHub",
+    portrait: "Noura, l'assistante SafeLinkHub",
     intro:
-      "Bonjour ! Écrivez, parlez ou envoyez une photo. J'observe vos routeurs en direct, je cherche la cause et je prépare le correctif. Rien ne change sans votre accord.",
+      "Akwaba ! Moi, c'est Noura. Écrivez, parlez ou envoyez une photo : je regarde vos routeurs en direct, je fais le point de vos revenus et je prépare les correctifs. Rien ne change sans votre accord.",
     suggestions: [
+      "Fais le point de mes revenus du mois",
       "Quels routeurs ont un problème ?",
       "Le portail Wi-Fi ne s'affiche plus",
       "Donne-moi l'accès MikHmon d'un routeur",
@@ -67,11 +72,16 @@ export const AGENT_UI = {
   },
   en: {
     ...UI.en,
-    title: "SafeLinkHub agent",
-    subtitle: "Troubleshooting, access, sales.",
+    open: "Talk to Noura, the SafeLinkHub assistant",
+    close: "Close the conversation",
+    transcript: "Conversation with Noura",
+    title: "Noura",
+    subtitle: "SafeLinkHub AI assistant",
+    portrait: "Noura, the SafeLinkHub assistant",
     intro:
-      "Hi! Type, talk or send a photo. I watch your routers live, find the cause and prepare the fix. Nothing changes without your approval.",
+      "Akwaba! I'm Noura. Type, talk or send a photo: I watch your routers live, add up your revenue and prepare the fixes. Nothing changes without your approval.",
     suggestions: [
+      "Sum up my revenue this month",
       "Which routers have a problem?",
       "The Wi-Fi portal no longer shows",
       "Give me the MikHmon access of a router",
@@ -82,3 +92,5 @@ export const AGENT_UI = {
   },
 } as const;
 
+/** Portrait imaginaire, généré le 24/12/2026 : ce n'est le visage de personne. */
+export const NOURA = "/brand/noura.webp";

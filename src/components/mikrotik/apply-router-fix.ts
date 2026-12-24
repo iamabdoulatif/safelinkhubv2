@@ -10,6 +10,8 @@ import {
   fixRouterWifiDfs,
   optimizeRouterThroughput,
   optimizeRouterWifi,
+  purgeRouterExpiredTickets,
+  rebootRouterNow,
   reconfigureMikhmonSession,
   repairMikhmonRemoteAccess,
   repairMikhmonStorage,
@@ -44,6 +46,8 @@ const ACTIONS: Record<
   "walled-garden": (id) => fixRouterWalledGarden(id),
   "hotspot-relance": (id) => repairTicketPortal(id),
   "tickets-mac": (id) => fixRouterMacBoundTickets(id),
+  "tickets-expires": (id) => purgeRouterExpiredTickets(id),
+  redemarrage: (id) => rebootRouterNow(id),
 };
 
 /** Chaque action revérifie elle-même la session, le rôle et le routeur. */

@@ -35,6 +35,52 @@ export function legacyMikhmonDate(value: string): string | null {
   return /^[a-z]{3}\/\d{2}\/\d{4}$/.test(value) && MONTHS.includes(value.slice(0, 3)) ? value : null;
 }
 
+export type DailySales = { day: string; sales: number; amount: number; onlineSales: number; onlineAmount: number };
+
+/**
+ * Prix de vente d'un profil MikHmon — `:put (",remc,<prix>,<durée>,<prix de vente>,…")` —
+ * pour les ventes inscrites sans montant : sur DIAK-HSPT, « fcfa » avait été tapé dans la case
+ * du prix et « 100F » dans celle du prix de vente (3 174 ventes comptées à 0 par MikHmon).
+ */
+export function profileSellingPrice(onLogin: string | undefined): number | null {
+  const price = /^:put \(",\w+,[^,]*,[^,]*,(\d{1,9})\s*(?:f|cfa|fcfa|xof)?,/i.exec(onLogin ?? "");
+  return price ? Number(price[1]) : null;
+}
+
+/**
+ * Le journal des ventes d'un routeur, additionné par jour.
+ *
+ * MikHmon inscrit une vente à la PREMIÈRE CONNEXION d'un ticket, y compris
+ * celui que le client a payé en ligne : l'argent est alors déjà compté par la
+ * passerelle. Ces ventes sont donc mises à part (`online…`), sinon le total
+ * « MikHmon + SaaS » les compterait deux fois.
+ *
+ * `prices` : prix par profil, pour les ventes dont le montant n'est pas un nombre.
+ */
+export function dailySales(
+  names: readonly (string | undefined)[],
+  onlineCodes: ReadonlySet<string>,
+  prices: ReadonlyMap<string, number> = new Map(),
+): DailySales[] {
+  const days = new Map<string, DailySales>();
+  for (const name of names) {
+    const [date = "", , code = "", written = "", , , , profile = ""] = (name ?? "").split(SEP);
+    const legacy = legacyMikhmonDate(date);
+    const price = /^\d{1,9}$/.test(written) ? Number(written) : prices.get(profile);
+    if (!legacy || !code || price === undefined) continue;
+    const day = `${legacy.slice(7)}-${String(MONTHS.indexOf(legacy.slice(0, 3)) + 1).padStart(2, "0")}-${legacy.slice(4, 6)}`;
+    const total = days.get(day) ?? { day, sales: 0, amount: 0, onlineSales: 0, onlineAmount: 0 };
+    total.sales++;
+    total.amount += price;
+    if (onlineCodes.has(code)) {
+      total.onlineSales++;
+      total.onlineAmount += price;
+    }
+    days.set(day, total);
+  }
+  return [...days.values()];
+}
+
 type SaleRow = { name?: string; owner?: string; source?: string };
 
 /** Valeurs attendues par les rapports MikHmon, ou null si la vente est déjà lisible (ou non reconnue). */

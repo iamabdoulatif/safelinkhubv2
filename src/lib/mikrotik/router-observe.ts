@@ -1,4 +1,5 @@
 import type { RouterOSClient } from "./client";
+import { expiredTickets } from "./expired-tickets";
 import { detectUplinkInterface } from "./router-lock";
 
 /**
@@ -7,7 +8,7 @@ import { detectUplinkInterface } from "./router-lock";
  * (.proplist) : aucun mot de passe, aucune clé Wi-Fi ne quitte le routeur.
  */
 export const SUJETS = {
-  systeme: "charge, mémoire, stockage, version, durée de marche, heure",
+  systeme: "charge, mémoire, stockage, version, durée de marche, heure, nombre de tickets et de tickets expirés",
   journal: "dernières lignes utiles du journal du routeur",
   interfaces: "ports et liaisons : actifs, coupés, volumes, nombre de coupures",
   internet: "arrivée internet, passerelle, DNS, test de ping",
@@ -76,12 +77,13 @@ export async function observerRouteur(client: RouterOSClient, sujets: Sujet[]): 
       const [r] = await lire("/system/resource", "uptime,version,board-name,cpu-load,cpu-count,free-memory,total-memory,free-hdd-space,total-hdd-space");
       const [h] = await lire("/system/clock", "date,time,time-zone-name");
       const [ntp] = await lire("/system/ntp/client", "enabled,status");
-      // MikHmon range chaque vente dans un script, qu'il relit en entier à chaque rapport.
-      const [tickets, scripts, cookies] = await Promise.all([lire("/ip/hotspot/user", ".id"), lire("/system/script", "comment"), lire("/ip/hotspot/cookie", ".id")]);
+      // Pas le journal des ventes : 1 à 45 s de lecture, et la suite expirait avec lui.
+      const tickets = await lire("/ip/hotspot/user", "comment,dynamic,default");
+      const cookies = await lire("/ip/hotspot/cookie", ".id");
       return {
         modele: r?.["board-name"], version: r?.version, allume_depuis: r?.uptime, cpu_pourcent: r?.["cpu-load"], coeurs: r?.["cpu-count"],
         memoire_libre: mo(r?.["free-memory"]), memoire_totale: mo(r?.["total-memory"]),
-        gardes_en_memoire: { tickets: tickets.length, ventes_mikhmon: scripts.filter((s) => s.comment === "mikhmon").length, cookies_hotspot: cookies.length },
+        gardes_en_memoire: { tickets: tickets.length, tickets_expires: expiredTickets(tickets, h)?.length ?? "inconnu : horloge du routeur fausse", cookies_hotspot: cookies.length },
         stockage_libre: mo(r?.["free-hdd-space"]), stockage_total: mo(r?.["total-hdd-space"]),
         heure_du_routeur: h && `${h.date} ${h.time} (${h["time-zone-name"]})`, heure_reelle_utc: new Date().toISOString(),
         synchro_heure: ntp && { active: oui(ntp.enabled), etat: ntp.status },
