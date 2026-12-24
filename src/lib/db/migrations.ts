@@ -583,4 +583,7 @@ create table if not exists agent_exchanges (
 );
 create index if not exists agent_exchanges_user_created_at_idx on agent_exchanges (user_id, org_id, created_at);
 `.trim() },
+  { id: "0053_agent_exchanges_durable", sql: `
+alter table agent_exchanges add column if not exists durable boolean not null default false;
+`.trim() },
 ];

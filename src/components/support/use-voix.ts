@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Ton } from "@/lib/ai/ton";
 import { blocs, guetteur, langueDe, phrases, VOIX_UI } from "./agent-ui";
 import { lecteur } from "./noura-ecran";
 import type { AssistantUiLocale } from "./support-chat-ui";
@@ -183,11 +184,11 @@ export function useLecture(locale: AssistantUiLocale) {
   }, []);
   useEffect(() => taire, [taire]);
 
-  async function charger(texte: string, langue: AssistantUiLocale): Promise<string> {
+  async function charger(texte: string, langue: AssistantUiLocale, ton?: Ton): Promise<string> {
     const reponse = await fetch("/api/admin/agent/parole", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ texte, langue }),
+      body: JSON.stringify({ texte, langue, ton }),
     });
     if (!reponse.ok) throw new Error(String(reponse.status));
     return URL.createObjectURL(await reponse.blob());
@@ -224,7 +225,7 @@ export function useLecture(locale: AssistantUiLocale) {
   }
 
   /** Rend `true` si Noura est allée au bout, `false` si on l'a interrompue. */
-  async function lire(texte: string, nouvelleCle: number): Promise<boolean> {
+  async function lire(texte: string, nouvelleCle: number, ton?: Ton): Promise<boolean> {
     taire();
     const moi = tour.current;
     const langue = langueDe(texte, locale);
@@ -234,7 +235,7 @@ export function useLecture(locale: AssistantUiLocale) {
     setCle(nouvelleCle);
     let i = 0;
     try {
-      let suivant = charger(morceaux[0], langue);
+      let suivant = charger(morceaux[0], langue, ton);
       for (; i < morceaux.length; i++) {
         const url = await suivant;
         if (tour.current !== moi) {
@@ -242,7 +243,7 @@ export function useLecture(locale: AssistantUiLocale) {
           return false;
         }
         if (i + 1 < morceaux.length) {
-          suivant = charger(morceaux[i + 1], langue);
+          suivant = charger(morceaux[i + 1], langue, ton);
           suivant.catch(() => {}); // l'échec est traité au tour suivant
         }
         await jouer(url);

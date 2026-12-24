@@ -8,6 +8,7 @@ import { buttonClass } from "@/components/ui/Button";
 import { parseAssistantBlocks, tokenizeAssistantInline } from "@/lib/ai/assistant-links";
 import type { AgentCard } from "@/lib/ai/agent-card";
 import type { PretVoix } from "./AgentCards";
+import type { Ton } from "@/lib/ai/ton";
 import { AGENT_MAX_CHARS, MAX_CHARS } from "@/lib/ai/chat-request";
 import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, phraseAccord, sePresenter, VOIX_UI } from "./agent-ui";
 import { autreCote, etirer, etirerAuClavier, pousser, reprendreTaille, tailleDOffice, tirer } from "./deplacer";
@@ -36,10 +37,12 @@ type Message = {
   vocal?: boolean;
   /** Réponse de l'agent : accès à afficher, correctif à appliquer. */
   cartes?: AgentCard[];
+  /** L'émotion de la réponse, pour la voix. */
+  ton?: Ton;
   /** Noura prend la parole d'elle-même : à l'ouverture, ou quand l'étape change. */
   annonce?: boolean;
 };
-type LigneAgent = { etape?: string; routeur?: string; reply?: string; cartes?: AgentCard[]; error?: string };
+type LigneAgent = { etape?: string; routeur?: string; reply?: string; ton?: Ton; cartes?: AgentCard[]; error?: string };
 
 /** Le texte du modèle, rendu en ÉLÉMENTS — jamais en HTML injecté. */
 function Inline({ text, onNavigate }: { text: string; onNavigate: () => void }) {
@@ -167,8 +170,8 @@ export default function SupportChatPanel({
     const a = actuel.current;
     if (a.open && a.libre && !a.streaming && !a.draft && !document.hidden) void micro.demarrer(true);
   }
-  async function dire(texte: string, cle: number) {
-    if (actuel.current.open && (await lecture.lire(texte, cle))) ecouter();
+  async function dire(texte: string, cle: number, ton?: Ton) {
+    if (actuel.current.open && (await lecture.lire(texte, cle, ton))) ecouter();
   }
 
   /* Noura engage la conversation : à l'ouverture, puis à chaque nouvelle étape
@@ -459,11 +462,11 @@ export default function SupportChatPanel({
         // Refusé par la page : dit et écrit à la suite, pour que Noura le sache au tour suivant.
         const reply = [fin.reply, ...refus, ...(propose ? [annonceCorrectif(locale, propose)] : coupure)].join("\n\n");
         const cle = actuel.current.tours;
-        setMessages((prev) => [...prev, { role: "assistant", content: reply, cartes }]);
+        setMessages((prev) => [...prev, { role: "assistant", content: reply, cartes, ton: fin.ton }]);
         // L'annonce de lecture va à son terme ; coupée par l'utilisateur, la réponse reste écrite.
         if (voix)
           void (async () => {
-            if (await (annonce ?? true)) await dire(reply, cle);
+            if (await (annonce ?? true)) await dire(reply, cle, fin.ton);
           })();
         return;
       }
@@ -745,7 +748,7 @@ export default function SupportChatPanel({
                       if (lecture.cle === i) return taire();
                       deverrouiller();
                       finir(false);
-                      void dire(m.content, i);
+                      void dire(m.content, i, m.ton);
                     }}
                     aria-label={lecture.cle === i ? v.taire : v.lire}
                     className="-mb-2 -ml-2.5 -mt-1 grid h-10 w-10 place-items-center rounded-full text-ink-soft hover:text-ink"
