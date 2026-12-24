@@ -5,12 +5,14 @@ import { chargeWalletAtomically } from "@/lib/wallet/charge";
 // (dashboard superadmin) et la garde de provisionHotspotStack.
 // TODO: Remplacer par système de paiement intégré.
 
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { autoSetupAuthorizations, routerReplacements } from "@/lib/db/schema";
 import { isSuperAdmin, type SessionPayload } from "@/lib/auth/session";
 import type { PaymentMethodId } from "./auto-setup-gate-config";
 import { isReplacementAutoSetupRetry } from "@/lib/mikrotik/router-recovery";
+import { INTL_PROVIDERS, type IntlProvider } from "./international-providers";
+import { settleIntlPayments } from "./international-settlement";
 
 export type AuthorizationStatus = "pending" | "approved" | "rejected";
 
@@ -90,7 +92,11 @@ export async function evaluateAutoSetupGate(
 ): Promise<GateDecision> {
   if (isSuperAdmin(session?.role)) return { ok: true, reason: "superadmin" };
   if (!session) return { ok: false, reason: "not_authorized" };
-  const auth = await findUsableAuthorization(routerId, session.userId);
+  let auth = await findUsableAuthorization(routerId, session.userId);
+  // Payé par Stripe ou Binance mais notification perdue : on relit chez eux.
+  if (!auth && (await settleAutoSetupIntlPayments({ routerId })).result === "paid") {
+    auth = await findUsableAuthorization(routerId, session.userId);
+  }
   if (auth) return { ok: true, reason: "authorized", authorizationId: auth.id };
   const paid = await findPaidAuthorization(routerId, session.userId);
   if (paid && isPaidAutoSetupRetry(paid.status, paid.userId, session.userId)) {
@@ -203,17 +209,18 @@ export type CreatePendingAutoSetupPaymentInput = {
 };
 
 /**
- * Crée une demande d'auto-setup en attente de PAIEMENT EN LIGNE GeniusPay
- * (moyen "geniuspay", sans preuve). C'est le webhook payment.success qui
+ * Crée une demande d'auto-setup en attente de PAIEMENT EN LIGNE (GeniusPay,
+ * Stripe ou Binance Pay, sans preuve). C'est la confirmation du fournisseur qui
  * l'approuvera — aucun admin ne valide.
  */
 export async function createPendingAutoSetupPayment(
   input: CreatePendingAutoSetupPaymentInput,
+  paymentMethod: "geniuspay" | IntlProvider = "geniuspay",
 ): Promise<AutoSetupAuthorizationRow> {
   const db = getDb();
   const [row] = await db
     .insert(autoSetupAuthorizations)
-    .values({ ...input, paymentMethod: "geniuspay", proofUrl: null, status: "pending" })
+    .values({ ...input, paymentMethod, proofUrl: null, status: "pending" })
     .returning();
   return row;
 }
@@ -231,17 +238,18 @@ export async function attachAutoSetupPaymentReference(
 }
 
 /**
- * Approuve la demande liée à une référence GeniusPay — appelée par le webhook.
+ * Approuve la demande liée à une référence de paiement confirmée.
  * Idempotent : ne touche que les lignes "pending". Renvoie la ligne, ou null si
  * la référence est inconnue / déjà traitée.
  */
 export async function approveAutoSetupPaymentByReference(
   paymentReference: string,
+  provider = "GeniusPay",
 ): Promise<AutoSetupAuthorizationRow | null> {
   const db = getDb();
   const [row] = await db
     .update(autoSetupAuthorizations)
-    .set({ status: "approved", decidedAt: new Date(), adminNote: "Payé en ligne (GeniusPay)" })
+    .set({ status: "approved", decidedAt: new Date(), adminNote: `Payé en ligne (${provider})` })
     .where(
       and(
         eq(autoSetupAuthorizations.paymentReference, paymentReference),
@@ -250,6 +258,33 @@ export async function approveAutoSetupPaymentByReference(
     )
     .returning();
   return row ?? null;
+}
+
+/** Relit les paiements Stripe / Binance encore ouverts d'une demande ou d'un routeur. */
+export async function settleAutoSetupIntlPayments(where: { id: string } | { routerId: string }) {
+  const db = getDb();
+  const t = autoSetupAuthorizations;
+  const rows = await db
+    .select()
+    .from(t)
+    .where(
+      and(
+        "id" in where ? eq(t.id, where.id) : eq(t.routerId, where.routerId),
+        eq(t.status, "pending"),
+        inArray(t.paymentMethod, INTL_PROVIDERS.map((p) => p.id)),
+      ),
+    )
+    .orderBy(desc(t.createdAt))
+    .limit(5);
+  const result = await settleIntlPayments(rows, {
+    approve: approveAutoSetupPaymentByReference,
+    reject: (id) =>
+      db
+        .update(t)
+        .set({ status: "rejected", adminNote: "Paiement annulé ou expiré." })
+        .where(and(eq(t.id, id), eq(t.status, "pending"))),
+  });
+  return { rows, result };
 }
 
 /**

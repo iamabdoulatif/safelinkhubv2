@@ -2,7 +2,7 @@ import ServicePageShell from "./ServicePageShell";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 
 /** Date de dernière mise à jour des textes légaux (à changer à chaque révision). */
-export const LEGAL_UPDATED = "7 décembre 2026";
+export const LEGAL_UPDATED = "24 décembre 2026";
 
 /** Gabarit commun des pages légales (/legal/*) : coquille publique + typographie de lecture. */
 export default async function LegalPage({

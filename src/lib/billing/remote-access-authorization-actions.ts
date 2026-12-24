@@ -12,11 +12,14 @@ import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session"
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { createGeniusPayment, isGeniusPayCheckoutEnabled } from "@/lib/payment-gateways/geniuspay";
 import { getUserGeniusCustomer } from "@/lib/payment-gateways/customer";
+import { createIntlCheckout, enabledIntlProviders } from "@/lib/payment-gateways/international";
+import { isIntlProvider, type IntlProvider } from "./international-providers";
 import { getWalletBalanceCents } from "@/lib/wallet/balance";
 import { getSafecoinBalance, appendSafecoinDebit } from "@/lib/safecoin/ledger";
 import { vpnActivationChargeScCents } from "@/lib/safecoin/service-charges";
 import { scCentsToFcfa } from "@/lib/safecoin/pricing";
 import { DEFAULT_SC_RATE_FCFA } from "@/lib/safecoin/constants";
+import { getAppUrl } from "@/lib/net/app-url";
 import { pickBalanceSource } from "./balance-source";
 import { awardVpnYearlyReferral } from "@/lib/referrals/service";
 import {
@@ -173,13 +176,17 @@ export async function getRemoteAccessContactPublic(): Promise<{ whatsappNumber: 
   return { whatsappNumber: getManualPaymentContact().whatsappNumber };
 }
 
-/** Le paiement en ligne GeniusPay est-il VISIBLE (clés + drapeau d'activation) ? */
-export async function getRemoteAccessPaymentConfigPublic(): Promise<{ geniusPayEnabled: boolean }> {
-  return { geniusPayEnabled: isGeniusPayCheckoutEnabled() };
+/** Moyens en ligne VISIBLES : GeniusPay (clés + drapeau), Stripe et Binance (clés). */
+export async function getRemoteAccessPaymentConfigPublic(): Promise<{
+  geniusPayEnabled: boolean;
+  intlProviders: IntlProvider[];
+}> {
+  return { geniusPayEnabled: isGeniusPayCheckoutEnabled(), intlProviders: enabledIntlProviders() };
 }
 
 /**
- * Démarre un paiement GeniusPay pour un accès distant (org → plateforme).
+ * Démarre un paiement en ligne pour un accès distant (org → plateforme) :
+ * GeniusPay, ou Stripe / Binance Pay si `provider` est fourni.
  * Le tarif est imposé côté serveur (remoteAccessPriceFcfa), jamais fourni par
  * le client. Crée une demande "pending", ouvre un checkout GeniusPay et renvoie
  * son URL ; c'est le webhook payment.success qui approuvera la demande, après
@@ -201,7 +208,9 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
   if (!routerId) return { error: "Routeur manquant." };
   if (!isRemoteAccessService(service)) return { error: "Service invalide." };
   if (!isBillingPeriod(billingPeriod)) return { error: "Durée invalide." };
-  if (!isGeniusPayCheckoutEnabled()) {
+  const requested = String(formData.get("provider") ?? "");
+  const intl = isIntlProvider(requested) ? requested : null;
+  if (intl ? !enabledIntlProviders().includes(intl) : !isGeniusPayCheckoutEnabled()) {
     return { error: "Le paiement en ligne n'est pas encore disponible. Utilisez le paiement manuel." };
   }
 
@@ -225,7 +234,7 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
     service,
     billingPeriod,
     amountFcfa,
-  });
+  }, intl ?? "geniuspay");
 
   const hdrs = await headers();
   const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "";
@@ -233,21 +242,31 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
   const origin = host ? `${proto}://${host}` : "";
   const returnUrl = origin ? `${origin}/admin/remote-access` : undefined;
 
-  const payment = await createGeniusPayment({
-    amountFcfa,
-    description: `Accès distant ${serviceLabel(service)} — ${periodLabel(billingPeriod)} — ${router.name ?? "routeur"}`,
-    customer: { ...(await getUserGeniusCustomer(session.userId)), ...(phoneInput ? { phone: phoneInput } : {}) },
-    metadata: {
-      kind: "remote_access",
-      authorizationId: row.id,
-      orgId: session.orgId,
-      routerId: router.id,
-      service,
-      billingPeriod,
-    },
-    successUrl: returnUrl,
-    errorUrl: returnUrl,
-  });
+  const description = `Accès distant ${serviceLabel(service)} — ${periodLabel(billingPeriod)} — ${router.name ?? "routeur"}`;
+  const payment = intl
+    ? await createIntlCheckout(intl, {
+        id: row.id,
+        amountFcfa,
+        description,
+        email: session.email,
+        origin: origin || getAppUrl(),
+        cancelUrl: returnUrl ?? getAppUrl(),
+      })
+    : await createGeniusPayment({
+        amountFcfa,
+        description,
+        customer: { ...(await getUserGeniusCustomer(session.userId)), ...(phoneInput ? { phone: phoneInput } : {}) },
+        metadata: {
+          kind: "remote_access",
+          authorizationId: row.id,
+          orgId: session.orgId,
+          routerId: router.id,
+          service,
+          billingPeriod,
+        },
+        successUrl: returnUrl,
+        errorUrl: returnUrl,
+      });
 
   if (!payment.ok) {
     // Ne pas laisser une demande "pending" fantôme : on la marque rejetée.
