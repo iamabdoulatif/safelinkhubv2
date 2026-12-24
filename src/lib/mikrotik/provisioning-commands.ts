@@ -55,6 +55,19 @@ export const DEVICE_MODE_UNLOCK_COMMAND =
  * Un RouterOS trop ancien pour ce device-mode refuse la demande : on installe
  * alors directement (`:parse`, pour que le refus soit rattrapable).
  */
+/** Chaîne RouterOS entre guillemets : `\`, `"`, `$` et `?` (aide du terminal) échappés, retours à la ligne en \r\n. */
+const rosQuoted = (s: string) => `"${s.replace(/[\\"$?]/g, (c) => `\\${c}`).replace(/\r?\n/g, "\\r\\n")}"`;
+
+/**
+ * Installation à l'ordinateur : la MÊME logique que le téléphone, en une ligne
+ * pour New Terminal. Elle range le script sur le routeur puis le lance : un
+ * routeur neuf demande sa coupure de courant et le client DHCP le relance au
+ * rallumage, sans agent local ni étape préalable.
+ */
+export function terminalInstallCommand(command: string): string {
+  return `/system/script/remove [find name="safelinkhub-install"]; /system/script/add name="safelinkhub-install" source=${rosQuoted(phoneInstallScript(command))}; /system/script/run [find name="safelinkhub-install"]`;
+}
+
 export function phoneInstallScript(command: string): string {
   return `# SafeLinkHub
 :local locked false

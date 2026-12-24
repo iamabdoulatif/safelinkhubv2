@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Plug, ShieldCheck } from "lucide-react";
+import { Plug, ShieldCheck } from "lucide-react";
 import GenerateScriptForm from "./GenerateScriptForm";
 import ConnectRouterForm from "./ConnectRouterForm";
 import TargetProfileCard from "./TargetProfileCard";
-import { DEVICE_MODE_UNLOCK_COMMAND } from "@/lib/mikrotik/provisioning-commands";
 import CopyCommand from "./CopyCommand";
 
 /**
@@ -21,10 +20,6 @@ import CopyCommand from "./CopyCommand";
 export function enableApiScript(serverIp: string | null) {
   return `/ip service set api port=8728 address=${serverIp ?? "<ip-du-serveur-safelinkhub>"}/32 disabled=no`;
 }
-
-const DEVICE_MODE_UNLOCK_SCRIPT = `${DEVICE_MODE_UNLOCK_COMMAND}
-# Confirmez ensuite physiquement dans les 10 minutes : bouton reset/mode ou coupure d'alimentation froide.
-/system/device-mode/print`;
 
 export default function MethodTabs({ serverIp = null }: { serverIp?: string | null }) {
   const apiScript = enableApiScript(serverIp);
@@ -59,65 +54,11 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
 
       {method === "vpn" ? (
         <div className="mt-8 space-y-6">
-          {/* Étape 0 EN TÊTE et dépliée : un MikroTik neuf refuse le script
-              d'installation tant que son device-mode n'est pas ouvert. Ces
-              consignes vivaient repliées DANS la note d'erreur, APRÈS le
-              script — un nouvel utilisateur ne les trouvait qu'une fois
-              bloqué. */}
-          <details open className="group rounded-xl border border-brand-deep/25 bg-paper">
-            <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl bg-brand/15 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-deep text-sm font-semibold text-white">
-                0
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-ink">
-                  MikroTik neuf ou jamais configuré ? Préparez-le d&apos;abord
-                </span>
-                <span className="block text-[13px] text-ink-soft">
-                  5 minutes, une seule fois. Déjà en service ? Repliez et passez à l&apos;étape 1.
-                </span>
-              </span>
-              <ChevronDown
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-ink-soft transition-transform group-open:rotate-180"
-              />
-            </summary>
-            <ol className="space-y-3 px-5 pb-5 pt-4 text-sm leading-6 text-ink-soft">
-              <li className="flex gap-3">
-                <StepNumber n={1} />
-                <span>
-                  Munissez-vous d&apos;un ordinateur (Windows ou macOS) relié au MikroTik, avec
-                  accès à internet. Installez la <strong className="font-semibold text-ink">dernière version de RouterOS</strong> correspondant
-                  à votre modèle.
-                </span>
-              </li>
-              <li className="flex gap-3">
-                <StepNumber n={2} />
-                <span>
-                  Relevez les identifiants par défaut sur la notice ou l&apos;étiquette : login{" "}
-                  <code className="rounded bg-clay px-1 font-mono text-ink">admin</code> et le mot de passe imprimé.
-                </span>
-              </li>
-              <li className="flex gap-3">
-                <StepNumber n={3} />
-                <span>
-                  Dans Winbox : <strong className="font-semibold text-ink">System → Reset Configuration</strong>, cochez uniquement{" "}
-                  <strong className="font-semibold text-ink">« No Default Configuration »</strong>, puis{" "}
-                  <strong className="font-semibold text-ink">« Reset Configuration »</strong>.
-                </span>
-              </li>
-              <li className="flex gap-3">
-                <StepNumber n={4} />
-                <div className="min-w-0 flex-1">
-                  Ouvrez <strong className="font-semibold text-ink">New Terminal</strong>, collez cette commande et validez.
-                  Puis <strong className="font-semibold text-ink">débranchez l&apos;alimentation du routeur et rebranchez-la</strong>{" "}
-                  dans les 10 minutes : c&apos;est la confirmation physique exigée par RouterOS, une seule fois pour
-                  toutes les fonctions.
-                  <CopyCommand command={DEVICE_MODE_UNLOCK_SCRIPT} />
-                </div>
-              </li>
-            </ol>
-          </details>
+          <p className="rounded-xl border border-brand-deep/25 bg-brand/15 px-5 py-4 text-sm text-ink-soft">
+            <strong className="font-semibold text-ink">MikroTik neuf ?</strong> Rien à préparer : la commande de
+            l&apos;étape 1 ouvre son device-mode, vous demande une seule coupure de courant, puis termine seule
+            l&apos;installation. Gardez sa configuration d&apos;usine, câble internet sur le port 1.
+          </p>
 
           <div className="rounded-xl border border-line bg-paper p-6">
             <div className="flex items-center gap-3">
@@ -149,14 +90,6 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
               <GenerateScriptForm />
             </div>
 
-            <div className="mt-4 rounded-lg border border-warn/30 bg-warn-soft px-4 py-3 text-[13px] text-ink-soft">
-              <p>
-                <strong className="font-semibold text-warn">Erreur « not allowed by device mode » ?</strong>{" "}
-                Exécutez cette commande sur le routeur, puis confirmez physiquement dans les 10
-                minutes (bouton reset ou coupure d&apos;alimentation) :
-              </p>
-              <CopyCommand command={DEVICE_MODE_UNLOCK_SCRIPT} />
-            </div>
           </div>
         </div>
       ) : (
@@ -210,13 +143,5 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
         <TargetProfileCard />
       </div>
     </div>
-  );
-}
-
-function StepNumber({ n }: { n: number }) {
-  return (
-    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-clay text-xs font-semibold text-ink">
-      {n}
-    </span>
   );
 }

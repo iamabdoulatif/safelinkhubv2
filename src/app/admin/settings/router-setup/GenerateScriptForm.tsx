@@ -8,6 +8,7 @@ import { generateInstallScript, checkRouterConnection } from "@/lib/mikrotik/act
 import FeatureAccessRequestModal from "@/components/billing/FeatureAccessRequestModal";
 import RouterLocationPicker from "@/components/mikrotik/RouterLocationPicker";
 import type { FeatureAccessId } from "@/lib/billing/feature-access-config";
+import { terminalInstallCommand } from "@/lib/mikrotik/provisioning-commands";
 
 type ConnectionState = "idle" | "waiting" | "connected" | "timeout";
 
@@ -29,6 +30,9 @@ export default function GenerateScriptForm() {
   const [gateDismissed, setGateDismissed] = useState(false);
   const pollCount = useRef(0);
   const locked = state?.needsAuthorization ?? null;
+  // Même script que le téléphone : un MikroTik neuf ouvre son device-mode puis
+  // finit seul après la coupure de courant (plus d'agent local).
+  const command = state?.command ? terminalInstallCommand(state.command) : undefined;
 
   useEffect(() => {
     if (!state?.success || !state.routerId) return;
@@ -49,8 +53,8 @@ export default function GenerateScriptForm() {
       if (result?.connected) {
         setConnection("connected");
         clearInterval(interval);
-      } else if (pollCount.current >= 60) {
-        // ~5 minutes at 5s intervals
+      } else if (pollCount.current >= 120) {
+        // ~10 minutes à 5 s : coupure de courant, redémarrage puis installation
         setConnection("timeout");
         clearInterval(interval);
       }
@@ -63,8 +67,8 @@ export default function GenerateScriptForm() {
   }, [state]);
 
   function copyCommand() {
-    if (!state?.command) return;
-    navigator.clipboard.writeText(state.command);
+    if (!command) return;
+    navigator.clipboard.writeText(command);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -82,19 +86,24 @@ export default function GenerateScriptForm() {
     );
   }
 
-  if (state?.success && state.command) {
+  if (state?.success && command) {
     return (
       <div>
         <h3 className="text-sm font-medium text-ink">
           Script d&apos;installation de l&apos;accès distant
         </h3>
         <p className="text-sm text-ink-soft">
-          Copiez cette commande et collez-la dans le terminal MikroTik
-          RouterOS.
+          Copiez cette commande, collez-la dans <strong className="font-semibold text-ink">New Terminal</strong>{" "}
+          (WinBox) et validez.
+        </p>
+        <p className="mt-1 text-sm text-ink-soft">
+          <strong className="font-semibold text-ink">MikroTik neuf ?</strong> Le terminal s&apos;arrête sur la
+          demande de device-mode : débranchez l&apos;alimentation du routeur, puis rebranchez-la dans les 10
+          minutes. Il termine seul l&apos;installation au rallumage.
         </p>
         <div className="relative mt-2">
-          <pre className="code-block p-4 pr-12">
-            {state.command}
+          <pre className="code-block max-h-48 overflow-auto whitespace-pre-wrap break-all p-4 pr-12">
+            {command}
           </pre>
           <button
             onClick={copyCommand}
@@ -114,7 +123,7 @@ export default function GenerateScriptForm() {
           )}
           {connection === "timeout" && (
             <span className="text-warn">
-              Toujours en attente après 5 minutes. Vérifiez que la commande
+              Toujours en attente après 10 minutes. Vérifiez que la commande
               s&apos;est exécutée sans erreur sur le routeur, puis laissez cette
               page ouverte.
             </span>
