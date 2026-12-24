@@ -37,7 +37,7 @@ export function targetNode(target: TargetLike): TopologyNode {
   return {
     title: target.name,
     subtitle: target.model ?? "modèle inconnu",
-    meta: target.status === "online" ? "en ligne" : target.status,
+    meta: target.status === "online" ? "en ligne" : "hors ligne",
   };
 }
 

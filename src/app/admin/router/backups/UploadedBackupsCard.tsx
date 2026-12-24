@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState, useTransition, type ChangeEvent } from "react";
-import { Upload, Loader2, ScanLine, RotateCcw, Trash2, AlertTriangle, FileUp } from "lucide-react";
+import { Loader2, ScanLine, Trash2, AlertTriangle } from "lucide-react";
+import Badge from "@/components/ui/Badge";
+import { Field, Input, Select } from "@/components/ui/Field";
 import {
   uploadRouterBackup,
   getOrgUploadedBackups,
@@ -10,6 +12,8 @@ import {
   restoreUploadedBackup,
 } from "@/lib/mikrotik/backup-upload-actions";
 import { resetBinaryBackupRestoreConfirmation } from "@/lib/mikrotik/binary-backup-restore-guard";
+import FilePicker from "./FilePicker";
+import { formatSize, hardwareLabel } from "./backup-fleet";
 
 type RouterRow = { id: string; name: string; status: string; model: string | null };
 type Uploaded = {
@@ -29,10 +33,6 @@ type ScanPlan = {
   targetVersion: string;
   targetName: string;
 };
-
-function fmtSize(n: number) {
-  return n >= 1048576 ? `${(n / 1048576).toFixed(1)} Mo` : `${Math.round(n / 1024)} Ko`;
-}
 
 function toRow(b: {
   id: string;
@@ -89,51 +89,28 @@ export default function UploadedBackupsCard({
   }
 
   return (
-    <div className="rounded-xl border border-line bg-paper p-4 sm:p-5">
-      <h2 className="text-[15px] font-semibold text-ink">
-        Restaurer depuis un fichier de sauvegarde (.backup)
-      </h2>
-      <p className="mt-1 text-sm text-ink-soft">
-        Uploadez une sauvegarde binaire MikroTik (<code>/system backup save</code>) uniquement pour la
-        restaurer sur le <strong>même routeur physique</strong>. ⚠️ Elle
-        remplace TOUTE sa configuration et restaure aussi ses adresses MAC. Pour déplacer tickets et
-        profils vers un autre MikroTik, utilisez la sauvegarde SafeLinkHub (logique) ci-dessus. Faites
-        «&nbsp;Simuler&nbsp;» d&apos;abord.
+    <div className="space-y-5">
+      <p className="max-w-3xl text-sm leading-6 text-ink-soft">
+        Fichier obtenu avec <code className="rounded bg-clay px-1.5 py-0.5 text-ink">/system backup save</code>. Il remplace{" "}
+        <strong className="font-semibold text-ink">toute</strong> la configuration, adresses MAC comprises : réservez-le au{" "}
+        <strong className="font-semibold text-ink">même routeur physique</strong>. Pour un rechange, utilisez « Restaurer » sur la ligne
+        du routeur, plus haut.
       </p>
 
-      {/* Upload */}
-      <div className="mt-4">
-        <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-ink">
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".backup,application/octet-stream"
-            onChange={onUpload}
-            disabled={uploading}
-            className="hidden"
-          />
-          <span className="inline-flex items-center gap-2 border border-line bg-brand px-4 py-2 text-slate-deep transition hover:bg-brand/80 rounded-full">
-            {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
-            {uploading ? "Upload en cours…" : "Choisir un fichier .backup"}
-          </span>
-        </label>
-        {uploadErr && (
-          <p role="alert" className="mt-3 border border-err bg-err/10 px-3 py-2 text-sm font-medium text-err">
-            {uploadErr}
-          </p>
-        )}
-      </div>
+      <FilePicker label="Choisir un fichier .backup" accept=".backup,application/octet-stream" onChange={onUpload} busy={uploading} inputRef={fileRef} />
+      {uploadErr && (
+        <p role="alert" className="rounded-lg bg-err-soft px-3 py-2 text-sm text-ink">
+          {uploadErr}
+        </p>
+      )}
 
-      {/* Liste */}
-      <div className="mt-4 space-y-3">
-        {items.length === 0 ? (
-          <p className="rounded-lg bg-clay px-3 py-2.5 text-sm text-ink-soft">
-            Aucun fichier uploadé pour le moment.
-          </p>
-        ) : (
-          items.map((b) => <UploadedRow key={b.id} backup={b} online={online} onChanged={refresh} />)
-        )}
-      </div>
+      {items.length > 0 && (
+        <ul role="list" className="space-y-3">
+          {items.map((b) => (
+            <UploadedRow key={b.id} backup={b} online={online} onChanged={refresh} />
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -198,6 +175,7 @@ function UploadedRow({
   }
 
   function doDelete() {
+    if (!window.confirm(`Supprimer définitivement le fichier « ${backup.fileName} » ?`)) return;
     start(async () => {
       await deleteUploadedBackup(backup.id);
       await onChanged();
@@ -205,19 +183,15 @@ function UploadedRow({
   }
 
   return (
-    <div className="border border-line bg-paper">
-      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <p className="font-bold text-ink">
+    <li className="rounded-xl border border-line">
+      <div className="flex items-start gap-3 py-3 pl-4 pr-2">
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
             {backup.fileName}
-            {backup.encrypted && (
-              <span className="ml-2 border border-warn px-1.5 py-0.5 text-xs font-semibold text-warn">
-                chiffré
-              </span>
-            )}
+            {backup.encrypted && <Badge tone="warn">Chiffré</Badge>}
           </p>
-          <p className="mt-0.5 text-sm text-ink-soft">
-            {fmtSize(backup.sizeBytes)} · {new Date(backup.createdAt).toLocaleString("fr-FR")}
+          <p className="mt-0.5 text-[13px] text-ink-soft">
+            {formatSize(backup.sizeBytes)} · {new Date(backup.createdAt).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Abidjan" })}
             {backup.uploadedByName ? ` · ${backup.uploadedByName}` : ""}
           </p>
         </div>
@@ -225,75 +199,68 @@ function UploadedRow({
           type="button"
           onClick={doDelete}
           disabled={busy}
-          aria-label="Supprimer"
-          className="self-start border border-line-soft p-1.5 text-ink-soft transition hover:border-err hover:text-err disabled:opacity-50"
+          aria-label={`Supprimer ${backup.fileName}`}
+          className="btn btn-sm btn-ghost btn-icon text-ink-soft hover:text-err"
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 aria-hidden="true" className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="flex flex-col gap-2 border-t border-line-soft p-4 sm:flex-row sm:items-center">
-        <select
-          value={targetId}
-          onChange={(e) => {
-            setTargetId(e.target.value);
-            resetConfirmation();
-            setScan(null);
-            setMsg(null);
-          }}
-          className="w-full border border-line bg-paper px-3 py-2 text-sm text-ink sm:flex-1 rounded-lg"
-        >
-          <option value="">Restaurer vers… (routeur cible en ligne)</option>
-          {online.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-              {r.model ? ` — ${r.model}` : ""}
-            </option>
-          ))}
-        </select>
+      <div className="grid gap-3 border-t border-line p-4 sm:grid-cols-2">
+        <Field id={`cible-${backup.id}`} label="Routeur (en ligne)">
+          <Select
+            value={targetId}
+            onChange={(e) => {
+              setTargetId(e.target.value);
+              resetConfirmation();
+              setScan(null);
+              setMsg(null);
+            }}
+          >
+            <option value="">Choisir…</option>
+            {online.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+                {r.model ? ` (${hardwareLabel(r.model, null)})` : ""}
+              </option>
+            ))}
+          </Select>
+        </Field>
         {/* Champ TOUJOURS offert : la détection du chiffrement est une
             heuristique sur les premiers octets. Ne l'afficher que sur un
             fichier détecté chiffré rendait irrécupérable une sauvegarde
             protégée que l'heuristique avait lue comme claire. */}
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder={backup.encrypted ? "Mot de passe du backup" : "Mot de passe (si protégé)"}
-          className="w-full border border-line bg-paper px-3 py-2 text-sm text-ink sm:w-56 rounded-lg"
-        />
-        <button
-          type="button"
-          onClick={doScan}
-          disabled={busy || !targetId}
-          className="flex items-center justify-center gap-1.5 border border-line bg-paper px-3 py-2 text-sm font-bold text-ink transition hover:bg-clay disabled:opacity-50 rounded-xl"
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanLine className="h-4 w-4" />}
-          Simuler
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            resetConfirmation();
-            setConfirming(true);
-          }}
-          disabled={busy || !targetId}
-          className="flex items-center justify-center gap-1.5 border border-line bg-brand px-3 py-2 text-sm font-semibold text-slate-deep transition hover:bg-brand/80 disabled:opacity-50 rounded-full"
-        >
-          <RotateCcw className="h-4 w-4" />
-          Restaurer (cloner)
-        </button>
+        <Field id={`mdp-${backup.id}`} label={backup.encrypted ? "Mot de passe du fichier" : "Mot de passe, si le fichier est protégé"}>
+          <Input type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        <div className="grid grid-cols-2 gap-2 sm:col-span-2 sm:flex">
+          <button type="button" onClick={doScan} disabled={busy || !targetId} className="btn btn-md btn-outline">
+            {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <ScanLine aria-hidden="true" className="h-4 w-4" />}
+            Simuler
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              resetConfirmation();
+              setConfirming(true);
+            }}
+            disabled={busy || !targetId}
+            className="btn btn-md btn-secondary"
+          >
+            Restaurer…
+          </button>
+        </div>
       </div>
 
       {scan && (
-        <div className="border-t border-line-soft bg-clay px-4 py-3">
-          <p className="text-sm font-bold text-ink">
-            Cible : {scan.plan.targetName} — {scan.plan.targetBoard} · RouterOS {scan.plan.targetVersion}
+        <div className="border-t border-line bg-clay p-4">
+          <p className="text-sm font-semibold text-ink">
+            {scan.plan.targetName} · {scan.plan.targetBoard} · RouterOS {scan.plan.targetVersion}
           </p>
           <ul className="mt-2 space-y-1.5">
             {scan.warnings.map((w, i) => (
-              <li key={i} className="flex items-start gap-2 text-[13px] text-ink-soft">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
+              <li key={i} className="flex items-start gap-2 text-[13px] leading-5 text-ink-soft">
+                <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
                 <span>{w}</span>
               </li>
             ))}
@@ -302,22 +269,20 @@ function UploadedRow({
       )}
 
       {confirming && (
-        <div className="border-t border-warn bg-warn/10 px-4 py-3">
-          <p className="text-sm font-bold text-ink">
-            Confirmer la restauration binaire sur ce routeur ? Toute sa configuration sera remplacée et il
-            redémarrera.
+        <div className="space-y-4 border-t border-line bg-warn-soft p-4">
+          <p className="text-sm font-semibold text-ink">
+            Toute la configuration de ce routeur sera remplacée, puis il redémarrera.
           </p>
-          <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm text-ink">
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm leading-6 text-ink">
             <input
               type="checkbox"
               checked={sameDeviceConfirmed}
               onChange={(event) => setSameDeviceConfirmed(event.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-ink"
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--slate-deep)]"
             />
             <span>
-              Je confirme qu&apos;il s&apos;agit du <strong>même routeur physique</strong>. Une sauvegarde
-              binaire restaure aussi les adresses MAC et l&apos;identité : pour un routeur de
-              remplacement, je dois utiliser la restauration SafeLinkHub (logique).
+              Je confirme qu’il s’agit du <strong className="font-semibold">même routeur physique</strong> : le fichier restaure aussi
+              ses adresses MAC et son identité.
             </span>
           </label>
 
@@ -325,52 +290,27 @@ function UploadedRow({
               se restaure sur un routeur à jour, RouterOS migre la configuration.
               Renseignée ici, elle est confrontée à la version lue en direct sur
               le routeur — seul le sens interdit est bloqué. */}
-          <label className="mt-3 block text-sm text-ink">
-            <span className="font-medium">
-              Version RouterOS d&apos;où vient la sauvegarde{" "}
-              <span className="font-normal text-ink-soft">(facultatif)</span>
-            </span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={sourceVersion}
-              onChange={(event) => setSourceVersion(event.target.value)}
-              placeholder="ex. 7.8"
-              className="mt-1 w-full border border-line bg-paper px-3 py-2 text-sm text-ink sm:w-40 rounded-lg"
-            />
-            <span className="mt-1 block text-xs text-ink-soft">
-              Une sauvegarde plus ancienne se restaure sans souci sur un routeur à jour. L&apos;inverse
-              — ou le passage de la v6 à la v7 — est refusé.
-            </span>
-          </label>
-          <div className="mt-2 flex gap-2">
-            <button
-              type="button"
-              onClick={doRestore}
-              disabled={busy || !sameDeviceConfirmed}
-              className="btn btn-sm btn-primary flex items-center gap-1.5"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              Oui, restaurer
-            </button>
-            <button
-              type="button"
-              onClick={resetConfirmation}
-              disabled={busy}
-              className="border border-line-soft px-3 py-1.5 text-sm font-bold text-ink transition hover:bg-clay rounded-xl"
-            >
+          <Field
+            id={`version-${backup.id}`}
+            label="Version RouterOS d’origine (facultatif)"
+            hint="Une version plus ancienne se restaure sur un routeur à jour. L’inverse, ou le passage de v6 à v7, est refusé."
+          >
+            <Input inputMode="decimal" value={sourceVersion} onChange={(event) => setSourceVersion(event.target.value)} placeholder="7.8" className="sm:w-40" />
+          </Field>
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            <button type="button" onClick={resetConfirmation} disabled={busy} className="btn btn-md btn-outline">
               Annuler
+            </button>
+            <button type="button" onClick={doRestore} disabled={busy || !sameDeviceConfirmed} className="btn btn-md btn-destructive">
+              {busy && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+              Tout remplacer
             </button>
           </div>
         </div>
       )}
 
       {msg && (
-        <div
-          className={`border-t px-4 py-3 text-sm ${
-            msg.ok ? "border-ok bg-ok/10 text-ink" : "border-err bg-err/10 text-err"
-          }`}
-        >
+        <div role="status" className={`rounded-b-xl border-t border-line p-4 text-sm text-ink ${msg.ok ? "bg-ok-soft" : "bg-err-soft"}`}>
           <p className="font-medium">{msg.text}</p>
           {msg.steps && (
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-[13px] text-ink-soft">
@@ -381,6 +321,6 @@ function UploadedRow({
           )}
         </div>
       )}
-    </div>
+    </li>
   );
 }
