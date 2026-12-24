@@ -43,6 +43,9 @@ test("une fonction qui échoue ne casse pas la conversation, et la boucle est bo
   const { reply } = await runAgentTurn("x", question, async () => { throw new Error("base injoignable"); });
   assert.equal(sent.length, 7);
   assert.equal(sent[6].tool_choice, "none");
+  // La consigne de conclure n'agit qu'en DERNIER message, et seulement au dernier tour.
+  assert.match(sent[6].messages.at(-1)!.content, /Lectures terminées/);
+  assert.equal(sent[5].messages.at(-1)!.role, "tool");
   assert.match(reply, /\/admin\/support/);
   assert.doesNotMatch(JSON.stringify(sent), /base injoignable/);
 });
@@ -55,6 +58,23 @@ test("une carte va à l'écran, une seule fois, et jamais au modèle", async () 
   assert.deepEqual(cartes, [carte]);
   assert.deepEqual(etapes, ["acces_routeur", "acces_routeur"]);
   assert.doesNotMatch(JSON.stringify(sent), /r1/);
+});
+
+test("les lectures d'un même tour partent ensemble, quatre au plus, et chacune reçoit sa réponse", async () => {
+  fakeMistral(
+    { content: "", tool_calls: ["a", "b", "c", "d", "e"].map((id) => ({ id, function: { name: "diagnostic_routeur", arguments: "{}" } })) },
+    { content: "Fini." },
+  );
+  let ouvertes = 0, pic = 0;
+  await runAgentTurn("x", question, async () => {
+    pic = Math.max(pic, ++ouvertes);
+    await new Promise((r) => setTimeout(r, 5));
+    ouvertes--;
+    return { resultat: { ok: 1 } };
+  });
+  assert.equal(pic, 4);
+  assert.deepEqual(sent[1].messages.slice(3).map((m) => m.tool_call_id), ["a", "b", "c", "d", "e"]);
+  assert.match(sent[1].messages.at(-1)!.content, /Pas lu/);
 });
 
 test("chaque correctif cité par la base de dépannage existe", () => {
