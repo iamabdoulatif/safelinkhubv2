@@ -444,6 +444,39 @@ export async function updateRouterPortalContacts(
   return { success: true, summary: `Contacts enregistrés et portail mis à jour sur ${router.name}.` };
 }
 
+/**
+ * Noura sur le portail d'UN routeur. La bulle est servie en direct : la couper
+ * ou la rendre agit tout de suite. Le portail n'est reposé que s'il date
+ * d'avant elle (portal-flow-sync ne l'a pas encore soigné).
+ */
+export async function basculerNouraPortail(
+  routerId: string,
+  actif: boolean,
+): Promise<{ error: string } | { success: true; actif: boolean; summary: string }> {
+  const session = await requireCapability("settings");
+  if (!session) return { error: "Votre rôle ne permet pas de modifier le portail." };
+  const db = getDb();
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || router.orgId !== session.orgId || (await denyRouterForSession(router, session))) return { error: "Routeur introuvable." };
+
+  const enregistrer = async () => {
+    await db.update(routers).set({ portalNoura: actif }).where(eq(routers.id, router.id));
+    revalidatePath("/admin/settings/captive-templates");
+  };
+  if (!actif) {
+    await enregistrer();
+    return { success: true, actif, summary: `Noura n'apparaît plus sur le portail de ${router.name}.` };
+  }
+  const { resolveRouterPortal } = await import("./router-portal");
+  const portal = await resolveRouterPortal(session.orgId, router.id);
+  if (!portal) return { error: "Aucun portail SafeLinkHub connu sur ce routeur. Installez-en un d'abord." };
+  const { PORTAL_FLOW_VERSION } = await import("@/lib/mikrotik/portal-flow-sync");
+  const res = router.portalFlowVersion === PORTAL_FLOW_VERSION ? {} : await installTemplateForOrg(router.id, portal.template.id, router.orgId);
+  if ("error" in res && res.error) return { error: `Le portail n'a pas pu être mis à jour sur ${router.name} : ${res.error}` };
+  await enregistrer();
+  return { success: true, actif, summary: `Noura est sur le portail de ${router.name}.` };
+}
+
 /** Branding portail scopé au routeur (contact support/paiement + vendeurs),
  * pour préremplir l'auto-setup. Renvoie des valeurs vides si non défini. */
 export async function getRouterPortalBranding(routerId: string): Promise<{

@@ -78,18 +78,12 @@ export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
             : "bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 z-50 h-14 w-14 shadow-menu"
         }`}
       >
-        {agent ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
-            <img src={NOURA} alt="" width={56} height={56} className="h-full w-full rounded-full border-2 border-brand" />
-            {/* Un visage seul en haut à droite passerait pour le menu du compte. */}
-            <span className="absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full bg-brand lg:h-6 lg:w-6">
-              <MessageCircle aria-hidden="true" className="h-3 w-3 lg:h-3.5 lg:w-3.5" />
-            </span>
-          </>
-        ) : (
-          <MessageCircle aria-hidden="true" className="h-6 w-6" />
-        )}
+        {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
+        <img src={NOURA} alt="" width={56} height={56} className="h-full w-full rounded-full border-2 border-brand" />
+        {/* Un visage seul en haut à droite passerait pour le menu du compte. */}
+        <span className={`absolute -bottom-0.5 -right-0.5 grid place-items-center rounded-full bg-brand ${agent ? "h-5 w-5 lg:h-6 lg:w-6" : "h-6 w-6"}`}>
+          <MessageCircle aria-hidden="true" className={agent ? "h-3 w-3 lg:h-3.5 lg:w-3.5" : "h-3.5 w-3.5"} />
+        </span>
       </button>
 
       {monte && (

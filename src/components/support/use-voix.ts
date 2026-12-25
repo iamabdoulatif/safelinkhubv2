@@ -8,6 +8,8 @@ import type { AssistantUiLocale } from "./support-chat-ui";
 
 /** Une question parlée tient en une minute ; au-delà, elle part d'elle-même. */
 const MAX_SECONDES = 60;
+/** Les routes « voix » et « parole » ; le portail captif a les siennes, sans session. */
+const ESPACE_CLIENT = (quoi: "voix" | "parole") => `/api/admin/agent/${quoi}`;
 
 /** Pourquoi le micro s'arrête sans rien rendre. */
 export type Arret = "refus" | "vide" | "panne" | "personne";
@@ -22,6 +24,7 @@ export function useMicro(
   onArret: (raison: Arret, message: string) => void,
   /** 0 à 1, vingt fois par seconde : de quoi animer l'écran sans re-rendre. */
   onNiveau: (niveau: number) => void,
+  adresse = ESPACE_CLIENT,
 ) {
   const t = VOIX_UI[locale];
   const [etat, setEtat] = useState<"repos" | "ecoute" | "transcription">("repos");
@@ -75,7 +78,7 @@ export function useMicro(
       const form = new FormData();
       form.append("audio", audio, "voix");
       form.append("langue", locale);
-      const response = await fetch("/api/admin/agent/voix", { method: "POST", body: form });
+      const response = await fetch(adresse("voix"), { method: "POST", body: form });
       const reponse = await response.json().catch(() => null);
       auRepos();
       if (!monte.current || demande.current !== moi) return;
@@ -171,7 +174,7 @@ const FEMININES = /am[ée]lie|audrey|aur[ée]lie|marie|hortense|julie|denise|[é
  * que l'on écoute. Voix en panne ou quota atteint : la voix de l'appareil prend
  * le relais à l'endroit où l'on en est.
  */
-export function useLecture(locale: AssistantUiLocale) {
+export function useLecture(locale: AssistantUiLocale, adresse = ESPACE_CLIENT) {
   const [cle, setCle] = useState<number | null>(null);
   /** Numéro de la lecture en cours : en lancer une autre, ou se taire, périme la précédente. */
   const tour = useRef(0);
@@ -185,7 +188,7 @@ export function useLecture(locale: AssistantUiLocale) {
   useEffect(() => taire, [taire]);
 
   async function charger(texte: string, langue: AssistantUiLocale, ton?: Ton): Promise<string> {
-    const reponse = await fetch("/api/admin/agent/parole", {
+    const reponse = await fetch(adresse("parole"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ texte, langue, ton }),

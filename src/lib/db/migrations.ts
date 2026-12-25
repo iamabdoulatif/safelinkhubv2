@@ -586,4 +586,9 @@ create index if not exists agent_exchanges_user_created_at_idx on agent_exchange
   { id: "0053_agent_exchanges_durable", sql: `
 alter table agent_exchanges add column if not exists durable boolean not null default false;
 `.trim() },
+  // Bulle Noura sur le portail captif : partout, désactivable zone par zone.
+  // Miroir : scripts/add-router-portal-noura.sql.
+  { id: "0054_router_portal_noura", sql: `
+alter table routers add column if not exists portal_noura boolean not null default true;
+`.trim() },
 ];

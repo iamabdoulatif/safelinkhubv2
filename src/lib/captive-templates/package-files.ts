@@ -1140,6 +1140,17 @@ function portalPayInjection(vars: PackageBrandingVars): string {
   return `\n<script>window.SLH_PORTAL=${config};window.SLH_PLANS=${plansJson};</script>\n<script>${PORTAL_PAY_SCRIPT}</script>\n`;
 }
 
+/**
+ * Bulle Noura : un script à part, servi en direct par l'app. Il ne rend rien
+ * tant que l'exploitant ne l'a pas activée pour ce routeur, et `async` : s'il ne
+ * répond pas, ni la connexion ni le paiement ne l'attendent.
+ */
+function nouraInjection(vars: PackageBrandingVars): string {
+  if (!vars.slug) return "";
+  const q = new URLSearchParams({ routerId: vars.routerId ?? "", serial: vars.serial ?? "" });
+  return `<script async src="${vars.appUrl}/api/portal/${encodeURIComponent(vars.slug)}/noura?${q.toString().replace("&", "&amp;")}"></script>\n`;
+}
+
 export function renderPackageFile(file: PackageFile, vars: PackageBrandingVars): Buffer {
   if (file.encoding === "base64") return Buffer.from(file.content, "base64");
   const supportPhoneDigits = (vars.supportPhone ?? "").replace(/[^0-9]/g, "");
@@ -1177,7 +1188,7 @@ export function renderPackageFile(file: PackageFile, vars: PackageBrandingVars):
     const alreadyHasPaymentLogos =
       /payment-logos|slh-pay-methods|moyens de paiement/i.test(rendered);
     const paymentLogosBlock = alreadyHasPaymentLogos ? "" : renderPaymentLogosHtml(vars.appUrl);
-    const injection = paymentLogosBlock + portalPayInjection(vars);
+    const injection = paymentLogosBlock + portalPayInjection(vars) + nouraInjection(vars);
     const out = /<\/body>/i.test(rendered)
       ? rendered.replace(/<\/body>/i, `${injection}</body>`)
       : rendered + injection;

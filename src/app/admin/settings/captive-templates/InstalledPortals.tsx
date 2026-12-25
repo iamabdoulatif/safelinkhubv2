@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ExternalLink, Monitor, Search, Smartphone } from "lucide-react";
 import InstallOnRouter from "./InstallOnRouter";
+import NouraPortailReglage from "./NouraPortailReglage";
 import RouterPortalSettings, { type PortalContacts, type PortalPlan } from "./RouterPortalSettings";
 
 export type RouterPortal = {
@@ -19,6 +20,7 @@ export type RouterPortal = {
     /** Déduit (pas enregistré à l'installation) — routeurs configurés avant le suivi. */
     inferred: boolean;
   } | null;
+  noura: boolean;
   contacts: PortalContacts;
   plans: PortalPlan[];
 };
@@ -229,6 +231,7 @@ export default function InstalledPortals({
           </div>
 
           <div className="mt-5">
+            <NouraPortailReglage key={`noura-${selected.routerId}`} routerId={selected.routerId} actif={selected.noura} />
             <RouterPortalSettings
               key={selected.routerId}
               routerId={selected.routerId}
