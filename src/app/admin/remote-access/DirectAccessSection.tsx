@@ -63,6 +63,8 @@ export type ForwardRow = {
   cloudDomain?: string | null;
 };
 
+const ALL_SERVICES = ["winbox", "webfig", "ssh", "mikhmon"] as const;
+
 const SERVICE_LABELS: Record<string, string> = {
   winbox: "WinBox",
   webfig: "WebFig (navigateur)",
@@ -339,6 +341,18 @@ function RouterDirectAccess({
     };
   }, [hasActiveAccess, router.id]);
 
+  // Accès payé en cours d'ouverture : la page se met à jour seule, 3 min au plus.
+  const awaitingPaid = ALL_SERVICES.some((service) => router.paidPeriods?.[service] && !activeServices.has(service));
+  useEffect(() => {
+    if (!awaitingPaid) return;
+    let left = 36;
+    const timer = setInterval(() => {
+      if (left-- > 0) navRouter.refresh();
+      else clearInterval(timer);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [awaitingPaid, navRouter]);
+
   function closeConfirmation() {
     setConfirmation(null);
     requestAnimationFrame(() => confirmationTriggerRef.current?.focus());
@@ -397,8 +411,6 @@ function RouterDirectAccess({
       finish(res?.error);
     });
   }
-
-  const ALL_SERVICES = ["winbox", "webfig", "ssh", "mikhmon"] as const;
 
   function runEnableAll() {
     setError(null);
@@ -614,7 +626,9 @@ function RouterDirectAccess({
                 )}
                 {!busy && !isPublic && router.paidPeriods?.[service] && (
                   <p className="mt-2 text-xs text-ink-soft">
-                    Paiement reçu. Activez l&apos;interrupteur pour ouvrir l&apos;accès.
+                    {router.status === "online"
+                      ? "Paiement reçu. L'accès s'ouvre automatiquement, en moins de deux minutes."
+                      : "Paiement reçu. L'accès s'ouvrira dès que le routeur sera en ligne."}
                   </p>
                 )}
 
@@ -697,6 +711,7 @@ function RouterDirectAccess({
           routerId={router.id}
           service={paywall.service}
           initialPeriod={paywall.period}
+          activation={paywall.service === "mikhmon" ? { mode: mikhmonMode } : undefined}
           latestStatus={null}
           onSubmitted={() => {
             setPaywall(null);

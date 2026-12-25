@@ -591,4 +591,9 @@ alter table agent_exchanges add column if not exists durable boolean not null de
   { id: "0054_router_portal_noura", sql: `
 alter table routers add column if not exists portal_noura boolean not null default true;
 `.trim() },
+  // Adresse MikHmon choisie avant de payer, pour l'ouverture automatique.
+  // Miroir : scripts/add-remote-access-activation.sql.
+  { id: "0055_remote_access_activation", sql: `
+alter table remote_access_authorizations add column if not exists activation jsonb;
+`.trim() },
 ];

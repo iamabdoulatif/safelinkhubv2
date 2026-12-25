@@ -38,6 +38,7 @@ export default function RemoteAccessPaywallModal({
   initialPeriod,
   latestStatus,
   onSubmitted,
+  activation,
 }: {
   open: boolean;
   onClose: () => void;
@@ -46,6 +47,8 @@ export default function RemoteAccessPaywallModal({
   initialPeriod: BillingPeriod;
   latestStatus: string | null;
   onSubmitted: (period?: BillingPeriod) => void;
+  /** Adresse MikHmon déjà choisie, transmise pour l'ouverture automatique. */
+  activation?: { mode: "relay" | "cloud"; edition?: string; slug?: string };
 }) {
   // Le modal est monté à neuf à chaque ouverture ({paywall && …}), donc
   // initialiser l'état depuis les props suffit — pas d'effet de reset (qui
@@ -97,6 +100,13 @@ export default function RemoteAccessPaywallModal({
     setAmount(String(remoteAccessPriceFcfa(service, p)));
   }
 
+  function addActivation(fd: FormData) {
+    if (!activation) return;
+    fd.set("mikhmonMode", activation.mode);
+    if (activation.edition) fd.set("mikhmonEdition", activation.edition);
+    if (activation.slug) fd.set("mikhmonSlug", activation.slug);
+  }
+
   function submit() {
     setError(null);
     const amountFcfa = Number(amount);
@@ -108,6 +118,7 @@ export default function RemoteAccessPaywallModal({
     fd.set("routerId", routerId);
     fd.set("service", service);
     fd.set("billingPeriod", period);
+    addActivation(fd);
     fd.set("amountFcfa", String(amountFcfa));
     fd.set("paymentMethod", method);
     if (proof) fd.set("proof", proof);
@@ -133,6 +144,7 @@ export default function RemoteAccessPaywallModal({
     fd.set("routerId", routerId);
     fd.set("service", service);
     fd.set("billingPeriod", period);
+    addActivation(fd);
     if (provider) fd.set("provider", provider);
     else if (phone.trim()) fd.set("phone", phone.trim());
     startTransition(async () => {
@@ -154,6 +166,7 @@ export default function RemoteAccessPaywallModal({
     fd.set("routerId", routerId);
     fd.set("service", service);
     fd.set("billingPeriod", period);
+    addActivation(fd);
     startTransition(async () => {
       const res = await payRemoteAccessFromBalance(fd);
       if ("error" in res) {
@@ -222,7 +235,7 @@ export default function RemoteAccessPaywallModal({
                 <p className="font-medium">Accès autorisé !</p>
                 <p className="mt-1">
                   Payé avec {balanceDone === "wallet" ? "votre portefeuille (XOF)" : "vos Safecoins"}.
-                  Fermez cette fenêtre et réessayez d&apos;ouvrir le service.
+                  L&apos;accès s&apos;ouvre automatiquement.
                 </p>
               </div>
             </div>
@@ -305,8 +318,8 @@ export default function RemoteAccessPaywallModal({
                   Payer en ligne {formatFcfa(price)} (GeniusPay)
                 </button>
                 <p className="mt-1.5 text-xs text-ink-soft">
-                  Paiement Wave / Orange / MTN / Moov ou carte. Dès le paiement
-                  confirmé, activez l&apos;interrupteur du service.
+                  Paiement Wave / Orange / MTN / Moov ou carte. L&apos;accès s&apos;ouvre
+                  automatiquement dès le paiement confirmé.
                 </p>
               </div>
             )}
@@ -333,7 +346,7 @@ export default function RemoteAccessPaywallModal({
                   Portefeuille : {formatFcfa(balances.walletFcfa)} · Safecoins : ≈{" "}
                   {formatFcfa(balances.safecoinFcfa)}.{" "}
                   {canPayFromBalance
-                    ? "Débité immédiatement (portefeuille en priorité), puis activez le service."
+                    ? "Débité immédiatement (portefeuille en priorité), l’accès s’ouvre aussitôt."
                     : "Solde insuffisant — rechargez, ou payez en ligne / manuellement."}
                 </p>
               </div>

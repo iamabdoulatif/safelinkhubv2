@@ -344,7 +344,7 @@ export default function MikhmonCloudActivationDialog({
 
                   {requestSubmitted && (
                     <p className="mt-4 border border-ok/30 bg-ok/10 px-4 py-3 text-sm leading-6 text-ok">
-                      Votre demande de facturation a été envoyée. Dès qu’elle est approuvée, revenez ici pour finaliser l’activation.
+                      C’est enregistré. L’accès s’ouvre automatiquement dès que le paiement est validé.
                     </p>
                   )}
                   {error && <p className="mt-4 border border-err/30 bg-err/10 px-4 py-3 text-sm leading-6 text-err">{error}</p>}
@@ -417,6 +417,7 @@ export default function MikhmonCloudActivationDialog({
           service="mikhmon"
           latestStatus={null}
           initialPeriod={period}
+          activation={{ mode: "cloud", edition, slug }}
           onSubmitted={(selectedPeriod) => {
             if (selectedPeriod) setPeriod(selectedPeriod);
             setPaywall(false);

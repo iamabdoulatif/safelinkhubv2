@@ -26,7 +26,8 @@ import {
   createPendingRemoteAccessPayment,
   attachRemoteAccessPaymentReference,
   createApprovedRemoteAccessAuthorization,
-  extendActiveRemoteAccess,
+  activatePaidRemoteAccess,
+  type ActivationChoice,
   markRemoteAccessAuthorizationRejected,
 } from "./remote-access-authorization-service";
 import {
@@ -52,6 +53,15 @@ import {
   decideRemoteAccessAuthorization,
   getRemoteAccessGateStatus,
 } from "./remote-access-authorization-service";
+
+/** Choix d'adresse MikHmon joint au paiement ; tout ce qui est inconnu est ignoré. */
+function activationChoice(formData: FormData): ActivationChoice | undefined {
+  const mode = formData.get("mikhmonMode");
+  const edition = formData.get("mikhmonEdition");
+  const slug = String(formData.get("mikhmonSlug") ?? "").trim().slice(0, 63);
+  if (mode !== "relay" && mode !== "cloud") return undefined;
+  return { mode, ...(edition === "v6" || edition === "v7" ? { edition } : {}), ...(slug ? { slug } : {}) };
+}
 
 export async function submitRemoteAccessAuthorizationRequest(formData: FormData): Promise<
   | { success: true; requestId: string; whatsappUrl: string; emailSent: boolean; proofUploaded: boolean }
@@ -97,6 +107,7 @@ export async function submitRemoteAccessAuthorizationRequest(formData: FormData)
     routerName: router.name,
     service,
     billingPeriod,
+    activation: activationChoice(formData),
     amountFcfa,
     paymentMethod,
     proofUrl: uploaded.url,
@@ -189,8 +200,8 @@ export async function getRemoteAccessPaymentConfigPublic(): Promise<{
  * GeniusPay, ou Stripe / Binance Pay si `provider` est fourni.
  * Le tarif est imposé côté serveur (remoteAccessPriceFcfa), jamais fourni par
  * le client. Crée une demande "pending", ouvre un checkout GeniusPay et renvoie
- * son URL ; c'est le webhook payment.success qui approuvera la demande, après
- * quoi un nouveau clic sur le service ouvre l'accès (consommation de la porte).
+ * son URL ; c'est le webhook payment.success qui approuvera la demande et
+ * ouvrira l'accès (activatePaidRemoteAccess).
  */
 export async function startRemoteAccessPayment(formData: FormData): Promise<
   { paymentUrl: string } | { error: string }
@@ -233,6 +244,7 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
     routerName: router.name,
     service,
     billingPeriod,
+    activation: activationChoice(formData),
     amountFcfa,
   }, intl ?? "geniuspay");
 
@@ -304,7 +316,7 @@ export async function getRemoteAccessBalancesPublic(): Promise<{
 /**
  * Paie un accès distant DEPUIS LE SOLDE : débite le portefeuille XOF en
  * priorité, sinon les Safecoins, puis APPROUVE l'autorisation immédiatement
- * (l'accès s'ouvre au prochain clic sur le service). Le tarif est imposé côté
+ * et ouvre l'accès. Le tarif est imposé côté
  * serveur. Renvoie la source débitée, ou une erreur si les deux soldes sont
  * insuffisants.
  */
@@ -357,6 +369,7 @@ export async function payRemoteAccessFromBalance(formData: FormData): Promise<
     routerName: router.name,
     service,
     billingPeriod,
+    activation: activationChoice(formData),
     amountFcfa,
     paymentMethod: source,
     adminNote: source === "wallet" ? "Payé avec le portefeuille (XOF)" : "Payé avec les Safecoins",
@@ -387,8 +400,9 @@ export async function payRemoteAccessFromBalance(formData: FormData): Promise<
   // passe donc ni par le webhook ni par la validation admin — la prime « 1 an »
   // doit être versée ici aussi.
   await awardVpnYearlyReferral(session.orgId, billingPeriod);
-  // Accès déjà ouvert : le paiement le prolonge aussitôt (achat cumulable).
-  await extendActiveRemoteAccess(auth);
+  // Le paiement ouvre l'accès, ou le prolonge s'il est déjà ouvert. Un échec
+  // ici ne perd rien : le cron reprend l'ouverture.
+  await activatePaidRemoteAccess(auth.id).catch(() => "waiting");
 
   revalidatePath("/admin/remote-access");
   revalidatePath("/admin/authorizations");
