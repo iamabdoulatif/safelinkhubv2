@@ -119,6 +119,7 @@ export default async function CaptiveTemplatesPage({
           supportWhatsapp: routers.portalSupportWhatsapp,
           supportPhone: routers.portalSupportPhone,
           vendors: routers.portalVendors,
+          noura: routers.portalNoura,
         })
         .from(routers)
         .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
@@ -168,6 +169,7 @@ export default async function CaptiveTemplatesPage({
               inferred: picked.inferred,
             }
           : null,
+      noura: r.noura,
       contacts: {
         supportWhatsapp: r.supportWhatsapp ?? "",
         supportPhone: r.supportPhone ?? "",

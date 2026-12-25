@@ -287,6 +287,8 @@ export const routers = pgTable("routers", {
   // Numéro de série rattaché à un AUTRE compte : le tunnel marche, mais la
   // synchro garde le routeur hors ligne. Null dès qu'il repasse en ligne.
   serialBlocked: text("serial_blocked"),
+  // Noura visible sur le portail captif de CE routeur (l'exploitant peut la retirer).
+  portalNoura: boolean("portal_noura").notNull().default(true),
   installTokenHash: text("install_token_hash"),
   installTokenExpiresAt: timestamp("install_token_expires_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
