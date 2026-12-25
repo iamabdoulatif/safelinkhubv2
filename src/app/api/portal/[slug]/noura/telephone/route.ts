@@ -13,7 +13,7 @@ const PHRASES: Record<TicketDuTelephone["etat"] | "bloque", string> = {
   deja_connecte: "Ce téléphone est déjà connecté au Wi-Fi. Ouvrez une page internet pour vérifier.",
   termine: "Je retrouve les derniers tickets de ce téléphone, mais ils sont terminés. Il faut un nouveau forfait.",
   aucun:
-    "Aucun ticket n'a encore servi sur ce téléphone. Si vous avez acheté en ligne, cherchez avec votre numéro. Si c'est un ticket papier jamais utilisé, demandez-le à votre revendeur.",
+    "Aucun ticket n'a encore servi sur ce téléphone, ou son adresse Wi-Fi a changé depuis. Si vous avez encore le code, touchez « Mon ticket est bloqué ». Si vous avez acheté en ligne, cherchez avec votre numéro. Si c'est un ticket papier jamais utilisé, demandez-le à votre revendeur.",
   absent: "Je ne reconnais pas ce téléphone sur ce Wi-Fi. Reconnectez-vous au Wi-Fi, rouvrez le portail, puis touchez mon visage.",
   injoignable: "Je n'arrive pas à interroger la borne Wi-Fi pour le moment. Réessayez dans quelques minutes.",
 };

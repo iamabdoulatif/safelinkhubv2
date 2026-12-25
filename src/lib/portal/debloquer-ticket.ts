@@ -3,9 +3,12 @@ import { getDb } from "@/lib/db";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import { portalOrders, vouchers, type routers } from "@/lib/db/schema";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
-import { codesDuTelephone, derniersJours, estUnTicket, jugerTicket, phraseValable, premierTelephone, type EtatTicket } from "./ticket-bloque";
+import { codesDuTelephone, derniersJours, estUnTicket, jugerTicket, phraseValable, premierTelephone, retourDuClient, type EtatTicket } from "./ticket-bloque";
 
 type Client = Awaited<ReturnType<typeof connectToRouter>>;
+
+/** Écrite par le routeur quand un ticket n'est attaché à aucun appareil. */
+const MAC_VIDE = "00:00:00:00:00:00";
 
 async function lireTicket(client: Client, code: string, mac: string) {
   const [user] = await client.talk(["/ip/hotspot/user/print", `?name=${code}`]);
@@ -14,7 +17,13 @@ async function lireTicket(client: Client, code: string, mac: string) {
   const [profil] = user ? await client.talk(["/ip/hotspot/user/profile/print", `?name=${user.profile ?? "default"}`]) : [];
   const limite = profil?.["shared-users"] ?? "1";
   const verdict = jugerTicket({ user, sessions, horloge, mac, partage: limite === "unlimited" ? 0 : Number(limite) || 1 });
-  return { verdict, commentaire: user?.comment ?? "", epingle: user?.["mac-address"] ?? "" };
+  const epingle = (user?.["mac-address"] ?? "").toUpperCase();
+  return {
+    verdict,
+    commentaire: user?.comment ?? "",
+    epingle: epingle === MAC_VIDE ? "" : epingle,
+    connectes: sessions.map((s) => (s["mac-address"] ?? "").toUpperCase()),
+  };
 }
 
 /** Un ticket de revendeur dure un mois au plus. */
@@ -46,7 +55,7 @@ async function proprietaire(client: Client, routerId: string, code: string, epin
     .where(and(eq(portalOrders.routerId, routerId), eq(vouchers.username, code)))
     .orderBy(asc(portalOrders.createdAt))
     .limit(1);
-  return (achat?.mac || (epingle === "00:00:00:00:00:00" ? "" : epingle)).toUpperCase();
+  return (achat?.mac || epingle).toUpperCase();
 }
 
 /** Lecture seule : ce ticket est-il valable ? Rien n'est changé sur le routeur. */
@@ -83,13 +92,23 @@ export async function debloquerTicket(
     return "injoignable";
   }
   try {
-    const { verdict, epingle } = await lireTicket(client, code, mac);
+    const { verdict, epingle, connectes } = await lireTicket(client, code, mac);
     if (verdict.etat !== "a_liberer" && verdict.etat !== "occupe") return verdict.etat;
 
     // Une adresse recopiée depuis internet ne déconnecte personne.
     if (!mac || (await client.talk(["/ip/hotspot/host/print", `?mac-address=${mac}`])).length === 0) return "absent";
     const premier = await proprietaire(client, router.id, code, epingle);
-    if (premier !== mac) return premier ? "pas_premier" : "premier_inconnu";
+    let retour = false;
+    if (premier !== mac) {
+      // Personne ne s'en sert : le client a pu revenir avec une nouvelle adresse.
+      if (verdict.etat === "a_liberer") {
+        const anciennes = [...new Set([premier, epingle, ...connectes])].filter(Boolean);
+        const hotes = [];
+        for (const m of anciennes) hotes.push(...(await client.talk(["/ip/hotspot/host/print", `?mac-address=${m}`])));
+        retour = retourDuClient(mac, anciennes, hotes);
+      }
+      if (!retour) return premier ? "pas_premier" : "premier_inconnu";
+    }
 
     // Deux fois par jour : deux personnes qui se passent le même ticket ne
     // doivent pas s'en servir comme d'un interrupteur.
@@ -102,9 +121,9 @@ export async function debloquerTicket(
     for (const id of verdict.sessions) await client.talk(["/ip/hotspot/active/remove", `=.id=${id}`]);
     if (verdict.delierMac) {
       // Seule écriture acceptée pour vider le champ (vide et « unset » refusés).
-      await client.talk(["/ip/hotspot/user/set", `=.id=${verdict.id}`, "=mac-address=00:00:00:00:00:00"]);
+      await client.talk(["/ip/hotspot/user/set", `=.id=${verdict.id}`, `=mac-address=${MAC_VIDE}`]);
     }
-    return "libere";
+    return retour ? "libere_retour" : "libere";
   } catch (error) {
     console.warn("[noura:portail] ticket", { routerId: router.id, error: error instanceof Error ? error.message : "?" });
     return "injoignable";
