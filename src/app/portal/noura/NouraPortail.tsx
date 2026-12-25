@@ -1,14 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowUp, BadgeCheck, KeyRound, Loader2, LockKeyhole, Mic, Square } from "lucide-react";
+import { ArrowLeft, ArrowUp, BadgeCheck, KeyRound, Loader2, LockKeyhole, Mic, Square, Volume2, VolumeX } from "lucide-react";
 import { NOURA } from "@/components/support/support-chat-ui";
-import { deverrouiller } from "@/components/support/noura-ecran";
+import { choisirMainsLibres, deverrouiller, sonPermis, useMainsLibres } from "@/components/support/noura-ecran";
 import { useLecture, useMicro } from "@/components/support/use-voix";
 import { lireDemande, phraseTicketPerdu, type Demande, type ReponseTicketPerdu } from "@/lib/portal/ticket-perdu";
 
-type Message = { role: "user" | "assistant"; content: string; code?: string; loginUrl?: string | null; local?: boolean };
+type Message = { role: "user" | "assistant"; content: string; code?: string; loginUrl?: string | null; bloque?: boolean; local?: boolean };
 
+const ACCUEIL = "Bonjour, je suis Noura, votre assistante Wi-Fi. Dites-moi ce qui vous arrive : ticket perdu, ticket bloqué, ou ticket à vérifier ?";
+/** Le client se tait : deux relances, puis elle attend. */
+const RELANCES = [
+  "Je suis toujours là. Avez-vous perdu votre ticket, ou est-ce qu'il est bloqué ?",
+  "Prenez votre temps. Touchez un bouton, ou touchez le micro quand vous voulez me parler.",
+];
+const RELANCE_CODE = "Je vous attends. Recopiez le code du ticket, lettre par lettre, puis touchez le bouton.";
 const SANS_MICRO =
   "Cette fenêtre Wi-Fi ne donne pas accès au micro. Touchez le micro de votre clavier pour dicter, ou restez sur ce Wi-Fi et ouvrez le portail dans Chrome ou Safari.";
 const GUIDE: Record<Demande, string> = {
@@ -52,23 +59,35 @@ export default function NouraPortail({
   const bas = useRef<HTMLDivElement>(null);
   const dire = (m: Message) => setMessages((l) => [...l, m]);
   const base = `/api/portal/${encodeURIComponent(slug)}`;
-  /** La dernière question a été dite : la réponse se dit aussi. */
+  /** La conversation est parlée : elle répond à voix haute, puis écoute. */
   const vocal = useRef(false);
   const adresse = (quoi: "voix" | "parole") => `${base}/noura/${quoi}?routerId=${encodeURIComponent(routerId)}`;
-  const { lire, taire } = useLecture("fr", adresse);
+  const { cle, lire, taire } = useLecture("fr", adresse);
+  const mainsLibres = useMainsLibres();
+  /** Son refusé avant un premier geste : on invite à toucher l'écran. */
+  const [attendGeste, setAttendGeste] = useState(false);
+  /** Micro refusé ou en panne : elle parle encore, mais ne le redemande plus seule. */
+  const microCoupe = useRef(false);
+  const manuel = useRef(false);
+  const relances = useRef(0);
   useEffect(() => {
     if (messages.length) bas.current?.scrollIntoView({ block: "end" });
   }, [messages, occupe, demande]);
 
+  const ecouter = useRef(() => {});
+  const direPuisEcouter = async (texte: string) => {
+    if (vocal.current && (await lire(texte, 0))) ecouter.current();
+  };
   const repondre = (m: Omit<Message, "role">) => {
     dire({ role: "assistant", ...m });
-    if (vocal.current) void lire(m.content, 0);
+    void direPuisEcouter(m.content);
   };
 
   const envoyer = (chemin: string, corps: unknown) =>
     fetch(base + chemin, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
 
   async function traiter(titre: string, action: () => Promise<Omit<Message, "role">>) {
+    relances.current = 0;
     setDemande(null);
     dire({ role: "user", content: titre, local: true });
     setOccupe(true);
@@ -91,16 +110,21 @@ export default function NouraPortail({
     });
   }
 
-  const memeTelephone = () =>
-    traiter("Retrouver mon ticket avec ce téléphone", async () => {
-      const r = (await (await envoyer("/noura/telephone", { routerId, mac: lireMac() })).json()) as { texte?: string; code?: string; error?: string };
-      return { content: r.texte ?? r.error ?? HORS_LIGNE, code: r.code, loginUrl: portail };
+  const memeTelephone = (titre = "Retrouver mon ticket avec ce téléphone") =>
+    traiter(titre, async () => {
+      const r = (await (await envoyer("/noura/telephone", { routerId, mac: lireMac() })).json()) as { texte?: string; code?: string; bloque?: boolean; error?: string };
+      // Rien par l'appareil : reste le numéro de l'achat.
+      if (!r.code) setDemande("perdu");
+      return { content: r.texte ?? r.error ?? HORS_LIGNE, code: r.code, bloque: r.bloque, loginUrl: portail };
     });
 
   function verifierCode(e: FormEvent<HTMLFormElement>, verifier: boolean) {
     e.preventDefault();
-    const code = String(new FormData(e.currentTarget).get("code") ?? "").trim();
-    void traiter(verifier ? "Mon ticket est-il valable ?" : "Mon ticket est bloqué", async () => {
+    void traiterCode(String(new FormData(e.currentTarget).get("code") ?? "").trim(), verifier);
+  }
+
+  function traiterCode(code: string, verifier: boolean) {
+    return traiter(verifier ? "Mon ticket est-il valable ?" : "Mon ticket est bloqué", async () => {
       const r = (await (await envoyer("/noura/ticket", { code, verifier, routerId, mac: lireMac() })).json()) as { texte?: string; ok?: boolean; error?: string };
       return { content: r.texte ?? r.error ?? HORS_LIGNE, ...(r.ok && { code, loginUrl: portail }) };
     });
@@ -115,9 +139,11 @@ export default function NouraPortail({
 
   async function demander(texte: string) {
     if (!texte || occupe) return;
+    relances.current = 0;
     setQuestion("");
     // Ce que les boutons savent faire n'attend pas le modèle.
     const visee = lireDemande(texte);
+    if (visee === "perdu" && lireMac()) return memeTelephone(texte);
     setDemande(visee);
     if (visee) {
       dire({ role: "user", content: texte, local: true });
@@ -141,7 +167,7 @@ export default function NouraPortail({
         const content = reponse.replace(/\*\*/g, "");
         setMessages((l) => [...l.slice(0, -1), { role: "assistant", content }]);
       }
-      if (reponse.trim() && vocal.current) void lire(reponse, 0);
+      if (reponse.trim()) void direPuisEcouter(reponse);
       if (!reponse.trim()) setMessages((l) => [...l.slice(0, -1), { role: "assistant", content: HORS_LIGNE, local: true }]);
     } catch {
       dire({ role: "assistant", content: HORS_LIGNE, local: true });
@@ -154,7 +180,10 @@ export default function NouraPortail({
     "fr",
     (texte) => void demander(texte),
     (raison, message) => {
-      if (raison !== "personne") dire({ role: "assistant", content: raison === "refus" ? SANS_MICRO : message, local: true });
+      if (raison === "refus" || raison === "panne") microCoupe.current = true;
+      // Ouvert par elle-même, le micro échoue sans bruit : les boutons sont là.
+      if (raison === "personne" || !manuel.current) return;
+      dire({ role: "assistant", content: raison === "refus" ? SANS_MICRO : message, local: true });
     },
     () => {},
     adresse,
@@ -163,11 +192,102 @@ export default function NouraPortail({
   function parler() {
     if (micro.etat === "ecoute") return micro.finir(true);
     taire();
+    manuel.current = true;
+    microCoupe.current = false;
+    relances.current = 0;
+    choisirMainsLibres(true);
     if (!micro.disponible) return dire({ role: "assistant", content: SANS_MICRO, local: true });
     // iOS : le son des réponses doit être autorisé par ce geste.
     deverrouiller();
     vocal.current = true;
     void micro.demarrer(true);
+  }
+
+  /** Elle engage la conversation, dès que le navigateur la laisse parler. */
+  const commencer = useRef(() => {});
+  useEffect(() => {
+    ecouter.current = () => {
+      // Un code se tape : pas de micro ouvert pendant ce temps.
+      if (!vocal.current || microCoupe.current || !micro.disponible || occupe || question || document.hidden || demande === "bloque" || demande === "valable") return;
+      manuel.current = false;
+      void micro.demarrer(true);
+    };
+    commencer.current = () => void direPuisEcouter(ACCUEIL);
+  });
+
+  const { finir } = micro;
+  useEffect(() => {
+    if (!conversation || !mainsLibres || vocal.current) return;
+    let perime = false;
+    void sonPermis().then((permis) => {
+      if (perime || vocal.current) return;
+      if (!permis) return setAttendGeste(true);
+      vocal.current = true;
+      commencer.current();
+    });
+    return () => {
+      perime = true;
+    };
+  }, [conversation, mainsLibres]);
+  useEffect(() => {
+    if (!attendGeste) return;
+    const geste = (e: MouseEvent) => {
+      setAttendGeste(false);
+      deverrouiller();
+      vocal.current = true;
+      // Il a déjà choisi : on ne lui récite pas l'accueil.
+      if (!(e.target as Element).closest("button, a, input, select, label")) commencer.current();
+    };
+    window.addEventListener("click", geste, { once: true, capture: true });
+    return () => window.removeEventListener("click", geste, { capture: true });
+  }, [attendGeste]);
+  // Page quittée : ni micro ni voix derrière.
+  useEffect(() => {
+    const quitter = () => {
+      if (!document.hidden) return;
+      finir(false);
+      taire();
+    };
+    document.addEventListener("visibilitychange", quitter);
+    return () => document.removeEventListener("visibilitychange", quitter);
+  }, [finir, taire]);
+
+  const relancer = useRef(() => {});
+  useEffect(() => {
+    relancer.current = () => {
+      if (!vocal.current || document.hidden || relances.current >= RELANCES.length) return;
+      const content = demande === "bloque" || demande === "valable" ? RELANCE_CODE : RELANCES[relances.current];
+      relances.current++;
+      repondre({ content, local: true });
+    };
+  });
+  const calme = !occupe && !question && !attendGeste && cle === null && micro.etat === "repos";
+  useEffect(() => {
+    if (!calme) return;
+    const id = setTimeout(() => relancer.current(), demande ? 25_000 : 9_000);
+    return () => clearTimeout(id);
+  }, [calme, demande, messages.length]);
+
+  function choisir(id: Demande) {
+    const ouvre = demande !== id;
+    relances.current = 0;
+    finir(false);
+    setDemande(ouvre ? id : null);
+    if (ouvre && vocal.current) void lire(GUIDE[id], 0);
+  }
+
+  function basculerVoix() {
+    if (mainsLibres) {
+      vocal.current = false;
+      setAttendGeste(false);
+      finir(false);
+      taire();
+      return choisirMainsLibres(false);
+    }
+    deverrouiller();
+    vocal.current = true;
+    choisirMainsLibres(true);
+    commencer.current();
   }
 
   const bulle = "max-w-[88%] whitespace-pre-line rounded-2xl px-4 py-3 text-[15px] leading-relaxed";
@@ -184,14 +304,24 @@ export default function NouraPortail({
         )}
         {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà optimisée */}
         <img src={NOURA} alt="" className="h-11 w-11 shrink-0 rounded-full border-2 border-brand object-cover" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="text-base font-semibold leading-tight">Noura</h1>
           <p className="truncate text-xs opacity-80">Assistante IA du Wi-Fi {zone}</p>
         </div>
+        {conversation && (
+          <button type="button" onClick={basculerVoix} aria-label={mainsLibres ? "Couper la voix de Noura" : "Activer la voix de Noura"} className="grid h-11 w-11 shrink-0 place-items-center rounded-full">
+            {mainsLibres ? <Volume2 aria-hidden="true" className="h-5 w-5" /> : <VolumeX aria-hidden="true" className="h-5 w-5" />}
+          </button>
+        )}
       </header>
 
-      <div className="mx-auto w-full max-w-lg flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
-        <p className={`${bulle} bg-paper`}>Bonjour, je suis Noura. Comment puis-je vous aider ?</p>
+      <div className="mx-auto w-full max-w-lg flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite" onInput={() => (relances.current = RELANCES.length)}>
+        <p className={`${bulle} bg-paper`}>{ACCUEIL}</p>
+        {attendGeste && (
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <Volume2 aria-hidden="true" className="h-4 w-4" /> Touchez l&apos;écran pour parler avec moi.
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-2">
           {(
             [
@@ -205,7 +335,7 @@ export default function NouraPortail({
               type="button"
               disabled={occupe}
               aria-expanded={demande === id}
-              onClick={() => setDemande(demande === id ? null : id)}
+              onClick={() => choisir(id)}
               className={`${choix} last:col-span-2 ${demande === id ? "border-ink bg-brand" : "border-line bg-paper"} disabled:opacity-50`}
             >
               <Icone aria-hidden="true" className="h-5 w-5 shrink-0" />
@@ -219,7 +349,10 @@ export default function NouraPortail({
             <div className={`${bulle} ${m.role === "user" ? "bg-slate-deep text-paper" : "bg-paper"}`}>
               {m.content || "…"}
               {m.code && <p className="mt-2 rounded-lg bg-clay px-3 py-2 text-center font-mono text-xl font-bold tracking-widest">{m.code}</p>}
-              {m.code && m.loginUrl && (
+              {m.code && m.bloque && (
+                <button type="button" disabled={occupe} onClick={() => void traiterCode(m.code!, false)} className="btn btn-md btn-primary mt-3 w-full">Débloquer</button>
+              )}
+              {m.code && !m.bloque && m.loginUrl && (
                 <a href={lienConnexion(m.loginUrl, m.code)} className="btn btn-md btn-primary mt-3 w-full">Me connecter</a>
               )}
             </div>
@@ -227,7 +360,7 @@ export default function NouraPortail({
         ))}
         {demande === "perdu" && (
           <form onSubmit={ticketPerdu} className="space-y-3 rounded-2xl bg-paper p-4">
-            <button type="button" onClick={memeTelephone} className="btn btn-md btn-primary w-full">Chercher avec ce téléphone</button>
+            <button type="button" onClick={() => void memeTelephone()} className="btn btn-md btn-primary w-full">Chercher avec ce téléphone</button>
             <p className="text-xs text-ink-soft">Ticket papier ou en ligne, déjà utilisé sur ce téléphone.</p>
             <label htmlFor="noura-tel" className="block border-t border-line pt-3 text-sm font-semibold">Ou le numéro de l&apos;achat en ligne</label>
             <div className="flex gap-2">
@@ -244,7 +377,7 @@ export default function NouraPortail({
           <form key={demande} onSubmit={(e) => verifierCode(e, demande === "valable")} className="space-y-3 rounded-2xl bg-paper p-4">
             <label htmlFor="noura-code" className="block text-sm font-semibold">Code écrit sur le ticket</label>
             <input id="noura-code" name="code" required minLength={3} maxLength={32} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} className="field w-full font-mono" />
-            <p className="text-xs text-ink-soft">{demande === "valable" ? "Je réponds oui ou non, et jusqu'à quand." : "S'il est resté attaché à un ancien téléphone, je le détache."}</p>
+            <p className="text-xs text-ink-soft">{demande === "valable" ? "Je réponds oui ou non, et jusqu'à quand." : "Depuis le premier téléphone qui l'a connecté : je déconnecte l'autre appareil. Deux fois par jour au plus."}</p>
             <button className="btn btn-md btn-primary w-full">{demande === "valable" ? "Vérifier" : "Vérifier et débloquer"}</button>
           </form>
         )}

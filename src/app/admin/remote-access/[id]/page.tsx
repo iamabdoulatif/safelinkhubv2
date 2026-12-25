@@ -6,6 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { getVpnTrialStatus } from "@/lib/billing/actions";
+import { listPaidPeriods } from "@/lib/billing/remote-access-authorization-service";
 import { getDb } from "@/lib/db";
 import { routerMikhmonCloudInstances, routerPortForwards } from "@/lib/db/schema";
 import { getRouterForOrg } from "@/lib/org/member-sites";
@@ -34,7 +35,7 @@ export default async function RouterRemoteAccessWorkspace({ params }: PageProps)
 
   after(() => refreshStaleRouters(session.orgId));
 
-  const [forwards, cloudInstance, vpnTrial, replacement] = await Promise.all([
+  const [forwards, cloudInstance, vpnTrial, replacement, paidPeriods] = await Promise.all([
     db
       .select()
       .from(routerPortForwards)
@@ -47,6 +48,7 @@ export default async function RouterRemoteAccessWorkspace({ params }: PageProps)
       .then((rows) => rows[0] ?? null),
     getVpnTrialStatus(),
     getActiveRouterReplacement(router.id),
+    listPaidPeriods(router.id),
   ]);
   const relayHost = getRelayPublicHost(router.relayShard);
   const canReplace =
@@ -114,6 +116,7 @@ export default async function RouterRemoteAccessWorkspace({ params }: PageProps)
             tunnelIp: router.tunnelIp,
             username: router.username,
             relayHost,
+            paidPeriods,
             supportsContainers: supportsContainersFor(router.supportsContainers, router.model),
             mikhmonCloudPreview: `${routerCloudSlug(router.name, router.id)}.${
               process.env.MIKHMON_CLOUD_BASE_DOMAIN ?? "mikhmon.safelinkhub.io"

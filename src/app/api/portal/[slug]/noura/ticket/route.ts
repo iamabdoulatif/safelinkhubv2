@@ -1,5 +1,6 @@
 // « Mon ticket est bloqué » : vérifie un code sur le routeur du client et le
-// détache de l'ancien téléphone si c'est ce qui bloque. Avec « verifier », on
+// rend au premier téléphone qui l'a connecté, ou au client revenu avec une
+// nouvelle adresse MAC, si un autre le retient. Avec « verifier », on
 // répond seulement s'il est valable, sans rien changer.
 import { corsJson } from "@/lib/portal/cors";
 import { debloquerTicket, verifierTicket } from "@/lib/portal/debloquer-ticket";
@@ -28,6 +29,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     return corsJson({ ...r, ok: r.valable === true });
   }
   const etat = await debloquerTicket(ligne.router, code, mac);
-  const contact = ["desactive", "injoignable"].includes(etat) ? ` ${phraseContacts(contactsDuRouteur(ligne.router))}` : "";
-  return corsJson({ etat, ok: etat === "libere" || etat === "valide" || etat === "deja_connecte", texte: PHRASES_TICKET[etat] + contact });
+  const contact = ["desactive", "injoignable", "trop", "pas_premier", "premier_inconnu"].includes(etat) ? ` ${phraseContacts(contactsDuRouteur(ligne.router))}` : "";
+  return corsJson({ etat, ok: etat === "libere" || etat === "libere_retour" || etat === "valide" || etat === "deja_connecte", texte: PHRASES_TICKET[etat] + contact });
 }

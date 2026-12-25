@@ -39,4 +39,9 @@ describe("cadrage de l'assistant", () => {
     ]);
     for (const lien of cites) assert.ok(reelles.has(lien), `page inconnue citée : ${lien}`);
   });
+
+  it("se limite à présenter SafeLinkHub, avec les fonctions publiées", () => {
+    assert.match(buildAssistantSystemPrompt({ locale: "fr", faqs, presentation: ["Vouchers : en quelques secondes."] }), /SEUL rôle[\s\S]*hors de ton rôle[\s\S]*- Vouchers : en quelques secondes\./);
+    assert.match(buildAssistantSystemPrompt({ locale: "en", faqs }), /ONLY role[\s\S]*outside your role/);
+  });
 });

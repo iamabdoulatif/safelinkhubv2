@@ -25,6 +25,12 @@ export function deverrouiller() {
   if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance(""));
 }
 
+/** Peut-elle parler sans attendre un geste ? Beaucoup de navigateurs refusent le son d'une page à peine ouverte. */
+export function sonPermis(): Promise<boolean> {
+  lecteur().src = SILENCE;
+  return lecteur().play().then(() => true, () => false);
+}
+
 /** Apparue seule dans l'auto-setup, elle écrit : ni son ni micro avant un premier geste de l'utilisateur. */
 let eveillee = false;
 export const useEveillee = () => useSyncExternalStore(abonner, () => eveillee, () => false);

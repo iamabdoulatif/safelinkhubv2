@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
-import { codesDuTelephone, derniersJours, jugerTicket, phraseValable } from "./ticket-bloque.ts";
+import { codesDuTelephone, derniersJours, jugerTicket, phraseValable, premierTelephone, retourDuClient } from "./ticket-bloque.ts";
 import { commandeDuReferent, lireDemande, phraseTicketPerdu } from "./ticket-perdu.ts";
 import { masquer, scriptBulle } from "./noura-portail.ts";
 
@@ -109,4 +109,32 @@ test("Noura n'ouvre jamais internet : aucune commande d'accès dans son code", a
   for (const f of [...fichiers, "src/lib/portal/debloquer-ticket.ts", "src/lib/portal/noura-portail.ts", "src/lib/portal/ticket-bloque.ts"]) {
     assert.doesNotMatch(await readFile(f, "utf8"), /active\/login|ip-binding|walled-garden|user\/add|cookie\/add|address-list|payment-lane/, f);
   }
+});
+
+test("un ticket appartient au premier téléphone qui l'a connecté", () => {
+  const vente = (date: string, heure: string, code: string, mac: string) => `${date}-|-${heure}-|-${code}-|-200-|-10.0.0.9-|-${mac}-|-1d-|-01-JOUR-|-vc-1`;
+  const journal = [vente("2026-12-24", "09:00:00", "abc", AUTRE), vente("dec/20/2026", "08:00:00", "abc", MOI.toLowerCase()), vente("2026-12-01", "08:00:00", "abcd", AUTRE), "sauvegarde", undefined];
+  assert.equal(premierTelephone(journal, "abc"), MOI);
+  assert.equal(premierTelephone(journal, "zzz"), "");
+  assert.equal(premierTelephone([vente("2026-12-24", "09:00:00", "abc", "")], "abc"), "");
+});
+
+test("client revenu avec une nouvelle adresse : libéré si l'ancienne est partie", () => {
+  const privee = "DA:11:22:33:44:55", usine = "00:11:22:33:44:55", usine2 = "00:11:22:33:44:66";
+  assert.equal(retourDuClient(privee, [usine], []), true);
+  assert.equal(retourDuClient(usine, [privee], [{ "idle-time": "6m" }]), true);
+  // L'ancienne adresse est encore là : quelqu'un d'autre a le ticket.
+  assert.equal(retourDuClient(privee, [usine], [{ "idle-time": "10s" }]), false);
+  assert.equal(retourDuClient(privee, [usine], [{}]), false);
+  // Deux adresses d'usine : deux appareils différents.
+  assert.equal(retourDuClient(usine, [usine2], []), false);
+  assert.equal(retourDuClient("", [privee], []), false);
+  assert.equal(retourDuClient(privee, [], []), false);
+  assert.equal(lireDemande("je suis revenu et mon code refuse mon téléphone"), "bloque");
+  assert.equal(lireDemande("quelqu'un utilise mon ticket"), "bloque");
+  assert.equal(lireDemande("mon adresse mac a changé"), "bloque");
+  assert.equal(lireDemande("Je suis sorti du quartier, je suis revenu et le wifi ne me reconnaît plus"), "bloque");
+  assert.equal(lireDemande("Laisse-moi entrer, mon adresse a changé"), "bloque");
+  // Une question de réglage reste au modèle.
+  assert.equal(lireDemande("Mon iPhone change d'adresse MAC tout seul, comment éviter ça ?"), null);
 });
