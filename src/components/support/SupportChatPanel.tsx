@@ -647,7 +647,7 @@ export default function SupportChatPanel({
           </button>
         )}
         {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
-        {agent && <img src={NOURA} alt="" width={40} height={40} draggable={false} className="h-10 w-10 shrink-0 rounded-full" />}
+        <img src={NOURA} alt="" width={40} height={40} draggable={false} className="h-10 w-10 shrink-0 rounded-full" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-semibold leading-5 text-ink">{t.title}</p>
           {mini ? (
@@ -742,7 +742,7 @@ export default function SupportChatPanel({
         {agent ? (
           <div className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
-            {!libre && <img src={NOURA} alt={AGENT_UI[locale].portrait} width={72} height={72} className="h-18 w-18 shrink-0 rounded-full" />}
+            {!libre && <img src={NOURA} alt={t.portrait} width={72} height={72} className="h-18 w-18 shrink-0 rounded-full" />}
             {messages.length === 0 && (
               <p className="rounded-2xl rounded-tl-md bg-clay px-4 py-3">
                 <Points />
@@ -751,7 +751,11 @@ export default function SupportChatPanel({
             )}
           </div>
         ) : (
-          <p className="text-ink-soft">{t.intro}</p>
+          <div className="flex items-start gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
+            <img src={NOURA} alt={t.portrait} width={72} height={72} className="h-18 w-18 shrink-0 rounded-full" />
+            <p className="rounded-2xl rounded-tl-md bg-clay px-4 py-3">{t.intro}</p>
+          </div>
         )}
 
         {messages.map((m, i) =>
