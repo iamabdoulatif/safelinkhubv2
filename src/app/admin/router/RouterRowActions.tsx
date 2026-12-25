@@ -3,8 +3,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Loader2, MoreVertical, Pencil, Power } from "lucide-react";
-import { deleteRouter, rebootRouterNow, renameRouter, resetRouterDevice } from "@/lib/mikrotik/actions";
+import { CalendarClock, Loader2, MoreVertical, Pencil, Power, X } from "lucide-react";
+import { deleteRouter, rebootRouterNow, renameRouter, repairRouterTicketDates, resetRouterDevice } from "@/lib/mikrotik/actions";
+import { ActionFeedback, type ActionMessage } from "./FleetActionRow";
 import RouterDangerDialog from "./RouterDangerDialog";
 import RouterLockButton from "@/components/RouterLockButton";
 import type { ActionDestructive } from "@/lib/mikrotik/action-destructive";
@@ -36,6 +37,9 @@ export default function RouterRowActions({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /* Réparation des dates : jusqu'à une minute. Le menu se ferme, le compte
+     rendu attend en bas de l'écran, au nom du routeur. */
+  const [repair, setRepair] = useState<"busy" | ActionMessage | null>(null);
   /* Renommage SUR PLACE : le menu devient un petit formulaire. Pas de dialogue —
      un nom n'est pas une action destructive, il n'a pas à interrompre. */
   const [renaming, setRenaming] = useState(false);
@@ -104,6 +108,16 @@ export default function RouterRowActions({
     setRenaming(false);
     setOpen(false);
     setNotice(`${routerName} → ${name}`);
+    router.refresh();
+  }
+
+  async function repairDates() {
+    setOpen(false);
+    setRepair("busy");
+    const res = await repairRouterTicketDates(routerId).catch(() => ({
+      error: "Réponse perdue. Relancez : ce qui est déjà réparé le reste.",
+    }));
+    setRepair("error" in res ? { kind: "err", text: res.error } : { kind: "ok", text: res.summary });
     router.refresh();
   }
 
@@ -244,6 +258,15 @@ export default function RouterRowActions({
                 <Power aria-hidden="true" className="h-3.5 w-3.5" />
                 {t.reboot}
               </button>
+              <button
+                type="button"
+                disabled={repair === "busy"}
+                onClick={() => void repairDates()}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ink hover:bg-clay disabled:opacity-60"
+              >
+                <CalendarClock aria-hidden="true" className="h-3.5 w-3.5" />
+                {repair === "busy" ? t.ticketExpiryBusy : t.ticketExpiry}
+              </button>
               {canLock && (
                 <div className="border-b border-line-soft pb-1">
                   <RouterLockButton routerId={routerId} locked={locked} variant="menu" />
@@ -270,6 +293,34 @@ export default function RouterRowActions({
                 {t.remove}
               </button>
             </>
+          )}
+        </div>,
+        document.body,
+      )}
+      {repair && createPortal(
+        <div
+          role="status"
+          className="theme-slate fixed inset-x-4 bottom-4 z-50 rounded-xl border border-line bg-paper p-4 text-ink shadow-modal sm:right-auto sm:w-96"
+        >
+          <div className="flex items-start gap-3">
+            <p className="min-w-0 flex-1 truncate text-sm font-semibold">{routerName}</p>
+            {repair !== "busy" && (
+              <button
+                type="button"
+                onClick={() => setRepair(null)}
+                aria-label="Fermer"
+                className="-m-2 grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-clay hover:text-ink"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          {repair === "busy" ? (
+            <p className="mt-1 flex items-center gap-2 text-[13px] text-ink-soft">
+              <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> {t.ticketExpiryBusy}
+            </p>
+          ) : (
+            <ActionFeedback message={repair} />
           )}
         </div>,
         document.body,

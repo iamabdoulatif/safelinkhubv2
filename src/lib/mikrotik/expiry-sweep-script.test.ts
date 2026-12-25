@@ -128,12 +128,12 @@ describe("le correctif est branché, et conserve le planificateur", () => {
     assert.match(src, /"expiry-sweep",?\s*\n?\s*\);/);
   });
 
-  it("le balayage est réparé AVANT les dates, sur la flotte", async () => {
+  it("le balayage est réparé AVANT les dates", async () => {
     /* Réécrire des dates que personne ne lit ne supprimerait toujours rien :
        l'ordre porte le sens du correctif. */
     const src = await readFile(new URL("./actions.ts", import.meta.url), "utf8");
     const bloc = src.slice(
-      src.indexOf("export async function fixAllRoutersTicketExpiryFormat"),
+      src.indexOf("export async function repairRouterTicketDates"),
       src.indexOf("export async function fixRouterExpirySweep"),
     );
     assert.ok(
