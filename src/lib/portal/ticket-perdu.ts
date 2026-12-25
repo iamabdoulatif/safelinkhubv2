@@ -61,9 +61,10 @@ export type Demande = "perdu" | "bloque" | "valable";
 /** Dit ou écrit : la phrase désigne-t-elle un des boutons ? Sinon, le modèle répond. */
 export function lireDemande(texte: string): Demande | null {
   const t = texte.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/adresse mac|mac (a|est|change)/.test(t)) return "bloque";
   if (!/ticket|code|forfait|voucher|pass\b/.test(t) || /achet|acquer|combien|prix|cout/.test(t)) return null;
   if (/perdu|retrouv|oubli|egar|vole|pas (re)?cu|plus mon/.test(t)) return "perdu";
-  if (/bloqu|verrou|(marche|passe|fonctionne|connecte|accepte)( plus| pas)|refus|deja utilise|autre telephone/.test(t)) return "bloque";
+  if (/bloqu|verrou|(marche|passe|fonctionne|connecte|accepte)( plus| pas)|refus|deja utilise|autre (telephone|appareil|personne)|quelqu.?un|attache/.test(t)) return "bloque";
   if (/valable|valide|expir|encore bon|est bon|fini|termine|jusqu|reste/.test(t)) return "valable";
   return null;
 }

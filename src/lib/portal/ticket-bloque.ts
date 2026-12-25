@@ -5,7 +5,9 @@
  *
  * Le propriétaire d'un ticket est le PREMIER téléphone qui l'a connecté. Lui
  * seul peut le faire détacher d'un autre, même si l'autre navigue en ce moment.
+ * Exception : le client revenu avec une nouvelle adresse MAC, voir retourDuClient.
  */
+import { isRandomizedMac } from "@/lib/mikrotik/router-audit-fixes";
 import { isoToMikhmonComment } from "@/lib/mikrotik/ticket-expiry-format";
 import { parseExpiryComment, wallKey, type Wall } from "@/lib/vouchers/reconcile";
 
@@ -73,6 +75,20 @@ export function jugerTicket({
   return { etat: occupe ? "occupe" : "a_liberer", id, delierMac, sessions: autres.map((s) => s[".id"]!) };
 }
 
+/**
+ * Le client est sorti de la zone, puis revenu avec une autre adresse MAC (l'« adresse
+ * privée » des téléphones change seule) : le routeur le prend pour un inconnu. On le
+ * croit s'il a le code, que l'ancienne adresse n'est plus sur le Wi-Fi, et qu'une des
+ * adresses au moins est privée : deux adresses d'usine sont deux appareils.
+ *
+ * `hotes` : les lignes /ip/hotspot/host des anciennes adresses.
+ */
+export function retourDuClient(mac: string, anciennes: string[], hotes: Ligne[]): boolean {
+  if (!mac || anciennes.length === 0) return false;
+  if (hotes.some((h) => secondes(h["idle-time"]) < SILENCE_S)) return false;
+  return [mac, ...anciennes].some(isRandomizedMac);
+}
+
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
 /** Jusqu'à quand : la date n'est écrite sur le ticket qu'à sa première connexion. */
@@ -90,7 +106,7 @@ export function phraseValable(etat: Verdict["etat"] | "injoignable", commentaire
     case "valide": return oui();
     case "deja_connecte": return oui(" Il est connecté sur cet appareil.");
     case "occupe": return oui(" Mais un autre appareil l'utilise en ce moment. Si votre téléphone est le premier à l'avoir connecté, touchez « Mon ticket est bloqué » et je déconnecte l'autre.");
-    case "a_liberer": return oui(" Mais il est resté attaché à un autre téléphone. Si le vôtre est le premier à l'avoir connecté, touchez « Mon ticket est bloqué » et je le libère.");
+    case "a_liberer": return oui(" Mais il est resté attaché à un autre téléphone, ou à l'ancienne adresse du vôtre. Touchez « Mon ticket est bloqué » et je regarde si je peux le libérer.");
     case "termine": return non("Sa durée est finie. Il faut un nouveau forfait.");
     case "epuise": return non("Tout ce qu'il permettait a été consommé. Il faut un nouveau forfait.");
     case "desactive": return non("Le responsable du Wi-Fi l'a désactivé.");
@@ -139,16 +155,18 @@ export function derniersJours(aujourdhui: Date, n: number): string[] {
   }).flat();
 }
 
-export type EtatTicket = Exclude<Verdict["etat"], "a_liberer" | "occupe"> | "libere" | "injoignable" | "trop" | "absent" | "pas_premier" | "premier_inconnu";
+export type EtatTicket = Exclude<Verdict["etat"], "a_liberer" | "occupe"> | "libere" | "libere_retour" | "injoignable" | "trop" | "absent" | "pas_premier" | "premier_inconnu";
 
 export const PHRASES_TICKET: Record<EtatTicket, string> = {
   libere: "C'est réglé : votre téléphone est bien le premier à avoir connecté ce ticket. J'ai déconnecté l'autre appareil. Connectez-vous maintenant avec le même code ; le temps déjà utilisé reste compté.",
+  libere_retour:
+    "C'est réglé. Votre téléphone est revenu avec une nouvelle adresse Wi-Fi, et le ticket était resté attaché à l'ancienne : je l'ai détaché. Reconnectez-vous avec le même code ; le temps déjà utilisé reste compté. Pour l'éviter, désactivez « Adresse privée » (ou « MAC aléatoire ») dans les réglages de ce Wi-Fi.",
   valide: "Ce ticket est bon et rien ne le bloque. Ressaisissez le code en respectant les majuscules et les minuscules.",
   deja_connecte: "Ce ticket est déjà connecté sur cet appareil. Ouvrez une page internet pour vérifier.",
   pas_premier:
-    "Ce ticket a d'abord été connecté sur un autre téléphone : je ne peux le débloquer que depuis celui-là. S'il est bien à vous, montrez-le au responsable du Wi-Fi.",
+    "Ce ticket a d'abord été connecté sur un autre téléphone : je ne peux le débloquer que depuis celui-là. Si c'est le même téléphone et que son adresse vient de changer, attendez cinq minutes et réessayez. Sinon, montrez-le au responsable du Wi-Fi.",
   premier_inconnu:
-    "Je ne retrouve pas le premier téléphone qui a connecté ce ticket, donc je ne peux pas le débloquer moi-même. Montrez-le au responsable du Wi-Fi.",
+    "Je ne retrouve pas le premier téléphone qui a connecté ce ticket, donc je ne peux pas le débloquer moi-même. Si vous venez de revenir sur ce Wi-Fi, réessayez dans cinq minutes. Sinon, montrez-le au responsable du Wi-Fi.",
   absent: "Je ne reconnais pas ce téléphone sur ce Wi-Fi. Reconnectez-vous au Wi-Fi, rouvrez le portail, puis touchez mon visage.",
   termine: "Ce ticket est arrivé à la fin de sa durée. Il faut un nouveau forfait.",
   epuise: "Ce ticket a consommé tout ce qu'il permettait. Il faut un nouveau forfait.",
