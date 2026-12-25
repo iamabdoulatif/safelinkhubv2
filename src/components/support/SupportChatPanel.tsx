@@ -110,6 +110,9 @@ function premiereFois() {
   return true;
 }
 
+/** Voix du site public : sans compte, limitée par adresse. */
+const ADRESSE_SITE = (quoi: "voix" | "parole") => `/api/chat/${quoi}`;
+
 export default function SupportChatPanel({
   open,
   locale,
@@ -135,7 +138,7 @@ export default function SupportChatPanel({
   const [photo, setPhoto] = useState<string | null>(null);
   const v = VOIX_UI[locale];
   const maxChars = agent ? AGENT_MAX_CHARS : MAX_CHARS;
-  const lecture = useLecture(locale);
+  const lecture = useLecture(locale, agent ? undefined : ADRESSE_SITE);
   const { taire } = lecture;
   /** La vérification à lancer après un correctif : toute autre question l'annule. */
   const [aVerifier, setAVerifier] = useState<{ question: string; vocal: boolean } | null>(null);
@@ -159,10 +162,11 @@ export default function SupportChatPanel({
       setError(message);
     },
     (niveau) => dialogRef.current?.style.setProperty("--niveau", String(Math.min(1, niveau * 8))),
+    agent ? undefined : ADRESSE_SITE,
   );
   const { finir } = micro;
   /** Conversation à voix haute : Noura parle, puis le micro se rouvre tout seul. */
-  const libre = agent && mainsLibres && eveillee && micro.disponible;
+  const libre = mainsLibres && eveillee && micro.disponible;
   const photoRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -191,6 +195,12 @@ export default function SupportChatPanel({
   useEffect(() => {
     engager.current = async (perime, ouverture) => {
       const premiere = actuel.current.tours === 0;
+      // Site public : son accueil est déjà écrit en haut du fil, il reste à le dire.
+      if (!agent) {
+        await Promise.resolve(); // laisse se périmer un effet rejoué
+        if (perime() || !actuel.current.libre) return;
+        return premiere ? dire(t.intro, -2) : ecouter();
+      }
       const ecran = formulaireOuvert();
       let texte = "";
       if (ecran && etapeDite.current !== ecran.etape) {
@@ -216,13 +226,13 @@ export default function SupportChatPanel({
   useEffect(() => {
     const ouverture = open && !dejaOuverte.current;
     dejaOuverte.current = open;
-    if (!open || !agent) return;
+    if (!open) return;
     let perime = false;
     void engager.current(() => perime, ouverture);
     return () => {
       perime = true;
     };
-  }, [open, agent, etapeOuverte]);
+  }, [open, etapeOuverte]);
 
   // Onglet quitté : le micro ne reste pas ouvert derrière.
   useEffect(() => {
@@ -365,6 +375,27 @@ export default function SupportChatPanel({
     return () => clearTimeout(id);
   }, [aVerifier, calme]);
 
+  /* L'utilisateur se tait : deux relances, puis elle attend. Jamais pendant une
+     étape de l'auto-setup ni devant un correctif à accepter : l'accord ne vaut
+     que pour la dernière phrase annoncée. */
+  const relances = useRef(0);
+  const relancer = useRef<() => void>(() => {});
+  useEffect(() => {
+    relancer.current = () => {
+      const texte = t.relances[relances.current];
+      if (!texte || document.hidden || formulaireOuvert() || correctifs.current.size > 0) return;
+      relances.current++;
+      const cle = messages.length;
+      setMessages((prev) => [...prev, { role: "assistant", content: texte, annonce: true }]);
+      void dire(texte, cle);
+    };
+  });
+  useEffect(() => {
+    if (!libre || !calme || (agent && messages.length === 0)) return;
+    const id = setTimeout(() => relancer.current(), 9_000);
+    return () => clearTimeout(id);
+  }, [libre, calme, agent, messages.length]);
+
   /** Entoure le bouton ; introuvable, elle le dit. */
   const montrer = useCallback(({ bouton, page }: ShowCard) => {
     void montrerBouton(bouton, reduireIci, page).then((vu) => {
@@ -407,6 +438,7 @@ export default function SupportChatPanel({
     const trimmed = question.trim() || (image ? v.photoSeule : "");
     if (!trimmed || streaming) return;
     aVerifierRef.current = false;
+    relances.current = 0;
     setAVerifier(null);
     cesserDeMontrer();
     const geste = agent && !image && !auto ? gesteDemande(trimmed, fil) : null;
@@ -526,6 +558,7 @@ export default function SupportChatPanel({
       }
 
       setMessages([...historique, { role: "assistant", content: "" }]);
+      let reply = "";
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
 
@@ -533,6 +566,7 @@ export default function SupportChatPanel({
         const { done, value } = await reader.read();
         if (done) break;
         const morceau = decoder.decode(value, { stream: true });
+        reply += morceau;
         setMessages((prev) => {
           const next = [...prev];
           const last = next[next.length - 1];
@@ -540,6 +574,7 @@ export default function SupportChatPanel({
           return next;
         });
       }
+      if (voix && reply.trim()) void dire(reply, historique.length);
     } catch (err) {
       if ((err as Error).name === "AbortError") return;
       // TypeError : réseau coupé ; son message est en anglais et n'aide personne.
@@ -575,11 +610,11 @@ export default function SupportChatPanel({
   );
 
   const vide = !draft.trim() && !photo;
-  const dicter = agent && micro.disponible && micro.etat === "repos" && vide;
+  const dicter = micro.disponible && micro.etat === "repos" && vide;
   const parle = lecture.cle !== null;
   const attend = streaming || micro.etat === "transcription";
   // Avant sa première phrase, elle la prépare.
-  const scene = attend || messages.length === 0 ? "pense" : micro.etat === "ecoute" ? "ecoute" : parle ? "parle" : "pause";
+  const scene = attend || (agent && messages.length === 0) ? "pense" : micro.etat === "ecoute" ? "ecoute" : parle ? "parle" : "pause";
   const SCENES = {
     pense: [micro.etat === "transcription" ? v.transcription : v.reflechit, ""],
     ecoute: [v.ecoute, v.ecouteAide],
@@ -604,7 +639,7 @@ export default function SupportChatPanel({
     taire();
     setError(null);
     vides.current = 0;
-    void micro.demarrer(agent && mainsLibres);
+    void micro.demarrer(mainsLibres);
   }
 
   return (
@@ -656,7 +691,7 @@ export default function SupportChatPanel({
             <p className="chat-extra truncate text-[13px] leading-5 text-ink-soft">{t.subtitle}</p>
           )}
         </div>
-        {agent && !mini && micro.disponible && (
+        {!mini && micro.disponible && (
           <button
             type="button"
             aria-pressed={libre}
@@ -891,19 +926,21 @@ export default function SupportChatPanel({
               className="h-11 w-14 shrink-0 -scale-x-100 rounded-lg object-cover"
             />
           )}
-          <button
-            type="button"
-            aria-pressed={gestes}
-            onClick={() => {
-              setError(null);
-              setGestes(!gestes);
-            }}
-            aria-label={gestes ? v.gestesOff : v.gestesOn}
-            title={gestes ? v.gestesOff : v.gestesOn}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink ${gestes ? "bg-brand" : "hover:bg-paper"}`}
-          >
-            <Hand aria-hidden="true" className="h-5 w-5" />
-          </button>
+          {agent && (
+            <button
+              type="button"
+              aria-pressed={gestes}
+              onClick={() => {
+                setError(null);
+                setGestes(!gestes);
+              }}
+              aria-label={gestes ? v.gestesOff : v.gestesOn}
+              title={gestes ? v.gestesOff : v.gestesOn}
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink ${gestes ? "bg-brand" : "hover:bg-paper"}`}
+            >
+              <Hand aria-hidden="true" className="h-5 w-5" />
+            </button>
+          )}
         </div>
       )}
 

@@ -27,7 +27,7 @@ export default function NouraPortailReglage({ routerId, actif: initial }: { rout
       <div className="min-w-0 flex-1 basis-56">
         <h3 className="text-sm font-semibold text-ink">Noura sur ce portail</h3>
         <p className="mt-0.5 text-xs text-ink-soft">
-          À l&apos;écrit ou à la voix, vos clients retrouvent un ticket perdu, débloquent un ticket attaché à un ancien téléphone et savent s&apos;il est encore valable. Internet reste fermé sans code.
+          À l&apos;écrit ou à la voix, vos clients retrouvent un ticket perdu, reprennent un ticket occupé par un autre téléphone et savent s&apos;il est encore valable. Internet reste fermé sans code.
         </p>
       </div>
       <button type="button" onClick={basculer} disabled={enCours} className={`btn btn-md ${actif ? "btn-outline" : "btn-primary"} inline-flex items-center gap-2`}>

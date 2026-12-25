@@ -67,7 +67,7 @@ export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
         hidden={open}
         onClick={() => {
           // Noura parle la première : le son se débloque dans ce geste, avant même que la conversation soit chargée.
-          if (agent) deverrouiller();
+          deverrouiller();
           ouvrir();
         }}
         aria-label={t.open}

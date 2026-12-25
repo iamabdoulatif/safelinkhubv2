@@ -48,7 +48,14 @@ export async function POST(request: Request) {
   // La FAQ publiée EST la base de connaissances : l'assistant et la page
   // disent alors la même chose, et corriger l'une corrige l'autre.
   const dict = await getDictionary(locale);
-  const system = buildAssistantSystemPrompt({ locale, faqs: dict.content.faqs });
+  const system = buildAssistantSystemPrompt({
+    locale,
+    faqs: dict.content.faqs,
+    presentation: [
+      ...[...dict.content.platformFeatures, ...dict.content.processSteps].map((f) => `${f.title} : ${f.description}`),
+      ...dict.content.hardware.map((h) => `${h.name} : ${h.description}`),
+    ],
+  });
 
   try {
     const stream = await streamMistralChat({
