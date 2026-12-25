@@ -133,4 +133,8 @@ test("client revenu avec une nouvelle adresse : libéré si l'ancienne est parti
   assert.equal(lireDemande("je suis revenu et mon code refuse mon téléphone"), "bloque");
   assert.equal(lireDemande("quelqu'un utilise mon ticket"), "bloque");
   assert.equal(lireDemande("mon adresse mac a changé"), "bloque");
+  assert.equal(lireDemande("Je suis sorti du quartier, je suis revenu et le wifi ne me reconnaît plus"), "bloque");
+  assert.equal(lireDemande("Laisse-moi entrer, mon adresse a changé"), "bloque");
+  // Une question de réglage reste au modèle.
+  assert.equal(lireDemande("Mon iPhone change d'adresse MAC tout seul, comment éviter ça ?"), null);
 });
