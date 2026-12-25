@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  CalendarClock,
   ChevronDown,
   Gauge,
   Globe,
@@ -22,6 +23,7 @@ import {
 import {
   deleteRouter,
   rebootRouterNow,
+  repairRouterTicketDates,
   optimizeRouterWifi,
   optimizeRouterThroughput,
   reconfigureMikhmonSession,
@@ -171,6 +173,19 @@ export default function MaintenancePanel({
           hint: "RouterOS, firmware et paquets, redémarrages vérifiés.",
           cta: "Ouvrir",
           onClick: () => setDialog("update"),
+        },
+      ],
+    },
+    {
+      title: "Tickets",
+      icon: CalendarClock,
+      actions: [
+        {
+          key: "dates",
+          icon: CalendarClock,
+          label: "Réparer les dates d’expiration",
+          hint: "Pour les tickets qui n’expirent jamais. Rien n’est supprimé.",
+          onClick: () => run("dates", () => repairRouterTicketDates(routerId), "Dates vérifiées."),
         },
       ],
     },
@@ -381,8 +396,8 @@ function ActionRow({
             <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" /> En cours…
           </p>
         ) : result ? (
-          <p title={result.text} className={`mt-0.5 line-clamp-2 text-xs ${result.ok ? "text-ok" : "text-err"}`}>
-            {result.ok ? `Fait à ${result.at}` : `${result.at} · ${result.text}`}
+          <p title={result.text} className={`mt-0.5 line-clamp-4 text-xs ${result.ok ? "text-ok" : "text-err"}`}>
+            {result.at} · {result.text}
           </p>
         ) : (
           <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-ink-soft">{action.hint}</p>

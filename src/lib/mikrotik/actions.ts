@@ -1,5 +1,6 @@
 "use server";
 
+import { resumeReparationDates } from "./resume-reparation-dates";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { randomBytes, randomUUID } from "crypto";
@@ -682,107 +683,52 @@ export async function fixAllRoutersMacBoundTickets(): Promise<
   };
 }
 
-/** Budget de temps d'un passage, sous la coupure Cloudflare (~100 s → 524).
- *  Le parc compte des dizaines de routeurs sondés en SÉRIE : sans borne, la
- *  Server Action était tuée en vol et l'opérateur n'apprenait ni ce qui avait
- *  été réparé, ni ce qui restait. On s'arrête proprement et on le dit. */
-const BUDGET_FLOTTE_MS = 70_000;
-
 /**
- * Même réparation, sur TOUT LE PARC de l'organisation (tous les routeurs pour
- * un superadmin).
+ * Répare les dates d'expiration d'UN routeur, en une seule connexion :
+ * balayage, dates des tickets, ventes. Rien n'est supprimé, et une date déjà au
+ * bon format n'est pas retouchée : on peut relancer.
  *
- * Chaque routeur est traité indépendamment : un routeur hors ligne est signalé
- * nommément et n'interrompt pas les autres. Idempotent — relancer après le
- * retour d'un routeur ne retouche que lui, puisqu'une date déjà au bon format
- * n'est plus reconnue comme de l'ISO. C'est cette idempotence qui rend le
- * découpage en plusieurs passages sûr : on relance, on continue.
+ * Remplace le passage sur tout le parc, qui s'arrêtait avant la fin faute de
+ * temps et annonçait des dizaines de routeurs non traités.
  */
-export async function fixAllRoutersTicketExpiryFormat(): Promise<
-  | { error: string }
-  | {
-      success: true;
-      routersScanned: number;
-      found: number;
-      rewritten: number;
-      /** Balayages remis en service — le correctif de fond. */
-      sweepsRepaired: number;
-      /** Ventes réécrites au format MikHmon — revenus de nouveau comptés. */
-      salesRewritten: number;
-      repaired: string[];
-      unreachable: string[];
-      /** Routeurs non traités faute de temps — relancer pour les reprendre. */
-      remaining: number;
-    }
-> {
-  const session = await getSession();
+export async function repairRouterTicketDates(
+  routerId: string,
+): Promise<{ error: string } | { success: true; summary: string }> {
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
-  const fleet = await db
-    .select()
-    .from(routers)
-    .where(isSuperAdmin(session.role) ? isNotNull(routers.id) : eq(routers.orgId, session.orgId));
-  if (fleet.length === 0) return { error: "Aucun routeur enregistré." };
-
-  let found = 0;
-  let rewritten = 0;
-  let sweepsRepaired = 0;
-  let salesRewritten = 0;
-  const repaired: string[] = [];
-  const unreachable: string[] = [];
-  const echeance = Date.now() + BUDGET_FLOTTE_MS;
-  let traites = 0;
-
-  for (const router of fleet) {
-    if (Date.now() > echeance) break;
-    traites++;
-    let client: RouterOSClient;
-    try {
-      client = await connectToRouter(router);
-    } catch {
-      unreachable.push(router.name);
-      continue;
-    }
-    try {
-      /* Le balayage D'ABORD : réécrire des dates que personne ne lit ne
-         supprimerait toujours rien. */
-      const sweep = await repairExpirySweeps(client);
-      sweepsRepaired += sweep.repaired;
-      const res = await rewriteIsoExpiryComments(client);
-      found += res.found;
-      rewritten += res.rewritten;
-      /* L'AFFICHAGE est l'autre moitié de la même panne ISO : ventes/revenus
-         qui n'apparaissent plus dans les rapports. Même passage, même routeur. */
-      const disp = await repairSalesDisplay(client);
-      salesRewritten += disp.rewritten;
-      if (res.rewritten > 0 || sweep.repaired > 0 || disp.rewritten > 0) {
-        const detail = [
-          res.rewritten > 0 ? `${res.rewritten} date(s)` : null,
-          sweep.repaired > 0 ? `${sweep.repaired} balayage(s)` : null,
-          disp.rewritten > 0 ? `${disp.rewritten} vente(s)` : null,
-        ].filter(Boolean).join(", ");
-        repaired.push(`${router.name} (${detail})`);
-      }
-    } catch {
-      unreachable.push(router.name);
-    } finally {
-      client.close();
-    }
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) {
+    return { error: "Routeur introuvable." };
   }
 
-  revalidatePath("/admin/router");
-  return {
-    success: true as const,
-    routersScanned: traites - unreachable.length,
-    found,
-    rewritten,
-    sweepsRepaired,
-    salesRewritten,
-    repaired,
-    unreachable,
-    remaining: fleet.length - traites,
-  };
+  let client: RouterOSClient;
+  try {
+    client = await connectToRouter(router);
+  } catch {
+    return { error: "Routeur injoignable. Réessayez quand il sera en ligne." };
+  }
+  try {
+    /* Le balayage D'ABORD : réécrire des dates que personne ne lit ne
+       supprimerait toujours rien. */
+    const sweep = await repairExpirySweeps(client);
+    const dates = await rewriteIsoExpiryComments(client);
+    const ventes = await repairSalesDisplay(client);
+    revalidatePath(`/admin/router/${routerId}`);
+    return { success: true as const, summary: resumeReparationDates({
+      dates: dates.rewritten,
+      echecs: dates.failed,
+      reconstruites: dates.corrupted,
+      balayages: sweep.repaired,
+      connexions: sweep.onLoginRepaired,
+      ventes: ventes.rewritten,
+    }) };
+  } catch {
+    return { error: "Le routeur a cessé de répondre pendant la réparation. Relancez : ce qui est déjà réparé le reste." };
+  } finally {
+    client.close();
+  }
 }
 
 /**

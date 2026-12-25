@@ -9,6 +9,7 @@ import {
   isoToMikhmonComment,
   profileDurationsSeconds,
 } from "./ticket-expiry-format";
+import { resumeReparationDates } from "./resume-reparation-dates";
 
 describe("reconnaissance des deux formats", () => {
   it("distingue l'ISO de RouterOS 7.24 du format MikHmon", () => {
@@ -112,79 +113,35 @@ describe("le correctif est branché sur le diagnostic", () => {
   });
 });
 
-describe("audit de flotte", () => {
-  const actions = () => readFile(new URL("./actions.ts", import.meta.url), "utf8");
+describe("réparation des dates, routeur par routeur", () => {
+  const lire = (f: string) => readFile(new URL(f, import.meta.url), "utf8");
 
-  it("un routeur hors ligne n'interrompt pas les autres", async () => {
-    /* Sur 36 routeurs, il y en a toujours un injoignable : s'arrêter au premier
-       échec laisserait le reste du parc non réparé sans le dire. */
-    const src = await actions();
-    const bloc = src.slice(
-      src.indexOf("export async function fixAllRoutersTicketExpiryFormat"),
-      src.indexOf("export async function fixRouterTicketExpiryFormat"),
-    );
-    assert.match(bloc, /unreachable\.push\(router\.name\)/);
-    assert.match(bloc, /continue;/, "on passe au routeur suivant");
-    assert.match(bloc, /client\.close\(\)/, "et la connexion est refermée");
+  it("ne touche qu'un routeur du compte, et referme la connexion", async () => {
+    const src = await lire("./actions.ts");
+    const debut = src.indexOf("export async function repairRouterTicketDates");
+    const bloc = src.slice(debut, src.indexOf("\nexport async function", debut + 10));
+    assert.match(bloc, /requireCapability\("routers"\)/);
+    assert.match(bloc, /denyRouterForSession\(router, session\)/);
+    assert.match(bloc, /client\.close\(\)/);
+    assert.doesNotMatch(src, /fixAllRoutersTicketExpiryFormat/, "plus de passage sur tout le parc");
   });
 
-  it("un admin ne balaie QUE son parc, le superadmin tout le parc", async () => {
-    const src = await actions();
-    const bloc = src.slice(src.indexOf("export async function fixAllRoutersTicketExpiryFormat"));
-    assert.match(
-      bloc.slice(0, 1400),
-      /isSuperAdmin\(session\.role\) \? isNotNull\(routers\.id\) : eq\(routers\.orgId, session\.orgId\)/,
-    );
+  it("se lance depuis le menu du routeur et l'onglet Maintenance, plus depuis le parc", async () => {
+    const dossier = "../../app/admin/router/";
+    assert.match(await lire(`${dossier}RouterRowActions.tsx`), /repairRouterTicketDates\(routerId\)/);
+    assert.match(await lire(`${dossier}[id]/MaintenancePanel.tsx`), /repairRouterTicketDates\(routerId\)/);
+    assert.doesNotMatch(await lire(`${dossier}FleetActions.tsx`), /TicketExpiry/);
   });
 
-  it("un passage tient sous la coupure Cloudflare, et dit ce qu'il reste", async () => {
-    /* Le parc est sondé en SÉRIE. Sans borne de temps, la Server Action était
-       tuée à ~100 s (524) et l'opérateur n'apprenait ni ce qui avait été
-       réparé, ni ce qui restait. L'idempotence rend le découpage sûr. */
-    const src = await actions();
-    const bloc = src.slice(
-      src.indexOf("export async function fixAllRoutersTicketExpiryFormat"),
-      src.indexOf("export async function fixRouterTicketExpiryFormat"),
+  it("dit ce qui a été réparé, ou qu'il n'y avait rien à faire", () => {
+    const rien = { dates: 0, echecs: 0, reconstruites: 0, balayages: 0, connexions: 0, ventes: 0 };
+    assert.equal(resumeReparationDates(rien), "Toutes les dates sont déjà au bon format.");
+    assert.equal(
+      resumeReparationDates({ ...rien, dates: 12, reconstruites: 1, ventes: 1 }),
+      "12 dates réparées, dont 1 recalculée d'après la durée du forfait. 1 vente de nouveau visible dans les rapports. Les tickets périmés partiront d'ici 3 minutes.",
     );
-    assert.match(bloc, /if \(Date\.now\(\) > echeance\) break;/);
-    assert.match(bloc, /remaining: fleet\.length - traites/);
-    const budget = src.match(/const BUDGET_FLOTTE_MS = (\d+)_?(\d*)/);
-    const ms = Number((budget?.[1] ?? "0") + (budget?.[2] ?? ""));
-    assert.ok(ms > 0 && ms < 100_000, `budget hors bornes : ${ms} ms`);
-
-    const bouton = await readFile(
-      new URL("../../app/admin/router/TicketExpiryFleetButton.tsx", import.meta.url),
-      "utf8",
-    );
-    assert.match(bouton, /result\.remaining > 0/, "le reste doit être annoncé");
-  });
-
-  it("le bouton de flotte est posé dans les outils du parc", async () => {
-    // Les trois outils de réparation ont quitté la barre du parc pour le
-    // repli « Plus d'actions » (ils occupaient l'écran au même poids que
-    // l'action du quotidien). Ils restent atteignables en un geste, et cette
-    // garantie-là est ce que le contrôle doit vérifier.
-    const outils = await readFile(
-      new URL("../../app/admin/router/FleetActions.tsx", import.meta.url),
-      "utf8",
-    );
-    assert.match(outils, /<TicketExpiryFleetButton t=\{actions\} \/>/);
-
-    const table = await readFile(
-      new URL("../../app/admin/router/RoutersTable.tsx", import.meta.url),
-      "utf8",
-    );
-    assert.match(table, /<FleetActions[^>]*actions=\{actions\}/);
-  });
-
-  it("les deux dictionnaires décrivent le même bouton", async () => {
-    const cles = async (f: string) => {
-      const src = await readFile(new URL(`../i18n/admin/${f}`, import.meta.url), "utf8");
-      return [...src.matchAll(/^ *(ticketExpiry\w*):/gm)].map((m) => m[1]).sort();
-    };
-    const fr = await cles("fr.ts");
-    assert.ok(fr.length >= 5, `clés attendues, trouvées : ${fr.join(", ")}`);
-    assert.deepEqual(fr, await cles("en.ts"));
+    // Un échec ne se cache pas derrière un « tout va bien ».
+    assert.match(resumeReparationDates({ ...rien, echecs: 2 }), /2 dates non réparées/);
   });
 });
 
