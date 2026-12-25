@@ -3,9 +3,8 @@
  * PUR : aucune connexion ici, la décision se teste sans MikroTik. L'exécution
  * est dans debloquer-ticket.ts.
  *
- * Celui qui a le code a le ticket : c'est la règle de tout portail. Une seule
- * chose lui est refusée, prendre la place d'un téléphone qui navigue EN CE
- * MOMENT avec ce code.
+ * Le propriétaire d'un ticket est le PREMIER téléphone qui l'a connecté. Lui
+ * seul peut le faire détacher d'un autre, même si l'autre navigue en ce moment.
  */
 import { isoToMikhmonComment } from "@/lib/mikrotik/ticket-expiry-format";
 import { parseExpiryComment, wallKey, type Wall } from "@/lib/vouchers/reconcile";
@@ -13,8 +12,9 @@ import { parseExpiryComment, wallKey, type Wall } from "@/lib/vouchers/reconcile
 type Ligne = Record<string, string | undefined>;
 
 export type Verdict =
-  | { etat: "inconnu" | "termine" | "desactive" | "epuise" | "occupe" | "deja_connecte" | "valide" }
-  | { etat: "a_liberer"; id: string; delierMac: boolean; sessions: string[] };
+  | { etat: "inconnu" | "termine" | "desactive" | "epuise" | "deja_connecte" | "valide" }
+  /** « occupe » : l'autre téléphone navigue en ce moment ; « a_liberer » : il est parti. */
+  | { etat: "a_liberer" | "occupe"; id: string; delierMac: boolean; sessions: string[] };
 
 /** Un téléphone silencieux depuis ce délai est parti : sa session traîne. */
 const SILENCE_S = 5 * 60;
@@ -65,12 +65,12 @@ export function jugerTicket({
   if (sessions.some((s) => meme(s["mac-address"]))) return { etat: "deja_connecte" };
   const placeLibre = partage === 0 || sessions.length < partage;
   const autres = placeLibre ? [] : sessions.filter((s) => s[".id"]);
-  if (autres.some((s) => secondes(s["idle-time"]) < SILENCE_S)) return { etat: "occupe" };
+  const occupe = autres.some((s) => secondes(s["idle-time"]) < SILENCE_S);
 
   const epingle = user["mac-address"] ?? "";
   const delierMac = epingle !== "" && epingle !== "00:00:00:00:00:00" && !meme(epingle);
   if (!delierMac && autres.length === 0) return { etat: "valide" };
-  return { etat: "a_liberer", id, delierMac, sessions: autres.map((s) => s[".id"]!) };
+  return { etat: occupe ? "occupe" : "a_liberer", id, delierMac, sessions: autres.map((s) => s[".id"]!) };
 }
 
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -89,8 +89,8 @@ export function phraseValable(etat: Verdict["etat"] | "injoignable", commentaire
   switch (etat) {
     case "valide": return oui();
     case "deja_connecte": return oui(" Il est connecté sur cet appareil.");
-    case "occupe": return oui(" Mais un autre appareil l'utilise en ce moment.");
-    case "a_liberer": return oui(" Mais il est resté attaché à un autre téléphone : touchez « Mon ticket est bloqué » et je le détache.");
+    case "occupe": return oui(" Mais un autre appareil l'utilise en ce moment. Si votre téléphone est le premier à l'avoir connecté, touchez « Mon ticket est bloqué » et je déconnecte l'autre.");
+    case "a_liberer": return oui(" Mais il est resté attaché à un autre téléphone. Si le vôtre est le premier à l'avoir connecté, touchez « Mon ticket est bloqué » et je le libère.");
     case "termine": return non("Sa durée est finie. Il faut un nouveau forfait.");
     case "epuise": return non("Tout ce qu'il permettait a été consommé. Il faut un nouveau forfait.");
     case "desactive": return non("Le responsable du Wi-Fi l'a désactivé.");
@@ -110,10 +110,21 @@ const SEP = "-|-";
 export function codesDuTelephone(journal: (string | undefined)[], mac: string): string[] {
   return journal
     .map((nom) => (nom ?? "").split(SEP))
-    .filter((c) => (c[5] ?? "").toUpperCase() === mac && estUnTicket(c[2]))
+    .filter((c) => mac !== "" && (c[5] ?? "").toUpperCase() === mac && estUnTicket(c[2]))
     .map((c) => ({ code: c[2], quand: instant(`${c[0]} ${c[1]}`) ?? 0 }))
     .sort((a, b) => b.quand - a.quand)
     .map((c) => c.code);
+}
+
+/** Le premier téléphone à avoir connecté ce ticket, d'après le même journal ; "" s'il n'y est pas. */
+export function premierTelephone(journal: (string | undefined)[], code: string): string {
+  return (
+    journal
+      .map((nom) => (nom ?? "").split(SEP))
+      .filter((c) => c[2] === code && /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(c[5] ?? ""))
+      .map((c) => ({ mac: c[5].toUpperCase(), quand: instant(`${c[0]} ${c[1]}`) ?? Infinity }))
+      .sort((a, b) => a.quand - b.quand)[0]?.mac ?? ""
+  );
 }
 
 /** Ni un compte d'itinérance (nommé d'après une MAC), ni un accès de paiement. */
@@ -128,18 +139,21 @@ export function derniersJours(aujourdhui: Date, n: number): string[] {
   }).flat();
 }
 
-export type EtatTicket = Exclude<Verdict["etat"], "a_liberer"> | "libere" | "injoignable" | "trop";
+export type EtatTicket = Exclude<Verdict["etat"], "a_liberer" | "occupe"> | "libere" | "injoignable" | "trop" | "absent" | "pas_premier" | "premier_inconnu";
 
 export const PHRASES_TICKET: Record<EtatTicket, string> = {
-  libere: "C'est réglé : j'ai détaché ce ticket de l'ancien téléphone. Vous pouvez vous connecter avec le même code.",
+  libere: "C'est réglé : votre téléphone est bien le premier à avoir connecté ce ticket. J'ai déconnecté l'autre appareil. Connectez-vous maintenant avec le même code ; le temps déjà utilisé reste compté.",
   valide: "Ce ticket est bon et rien ne le bloque. Ressaisissez le code en respectant les majuscules et les minuscules.",
   deja_connecte: "Ce ticket est déjà connecté sur cet appareil. Ouvrez une page internet pour vérifier.",
-  occupe:
-    "Un autre appareil navigue en ce moment avec ce ticket. Coupez son Wi-Fi, attendez cinq minutes, puis redemandez-moi. Si ce n'est pas le vôtre, contactez le responsable du Wi-Fi.",
+  pas_premier:
+    "Ce ticket a d'abord été connecté sur un autre téléphone : je ne peux le débloquer que depuis celui-là. S'il est bien à vous, montrez-le au responsable du Wi-Fi.",
+  premier_inconnu:
+    "Je ne retrouve pas le premier téléphone qui a connecté ce ticket, donc je ne peux pas le débloquer moi-même. Montrez-le au responsable du Wi-Fi.",
+  absent: "Je ne reconnais pas ce téléphone sur ce Wi-Fi. Reconnectez-vous au Wi-Fi, rouvrez le portail, puis touchez mon visage.",
   termine: "Ce ticket est arrivé à la fin de sa durée. Il faut un nouveau forfait.",
   epuise: "Ce ticket a consommé tout ce qu'il permettait. Il faut un nouveau forfait.",
   desactive: "Ce ticket a été désactivé par le responsable du Wi-Fi. Lui seul peut le rétablir.",
   inconnu: "Je ne trouve pas ce code sur ce Wi-Fi. Vérifiez chaque lettre. S'il est bien écrit, le ticket est terminé, ou il vient d'un autre réseau.",
   injoignable: "Je n'arrive pas à interroger la borne Wi-Fi pour le moment. Réessayez dans quelques minutes.",
-  trop: "Ce ticket a déjà été débloqué plusieurs fois. Réessayez dans une heure, ou contactez le responsable du Wi-Fi.",
+  trop: "Ce ticket a déjà été débloqué deux fois aujourd'hui, c'est la limite. Gardez votre code pour vous, et voyez le responsable du Wi-Fi.",
 };

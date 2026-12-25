@@ -14,6 +14,18 @@ const MAX_INDICES = 100;
 export const indices = (routeurs: readonly string[]) =>
   [...new Set([...routeurs.slice(0, 35), ...JARGON, ...MOTS_NOUCHI, ...NOMS_LOCAUX, ...MOTS_NOUCHI_SUITE].map((m) => m.trim().slice(0, 60)).filter(Boolean))].slice(0, MAX_INDICES);
 
+/** Une minute de voix : 500 Ko sur Android, 1 Mo sur iPhone. */
+const MAX_AUDIO = 1_500_000;
+
+/** L'enregistrement reçu d'une page PUBLIQUE, ou null s'il est vide, trop lourd ou d'un autre type. */
+export async function audioRecu(request: Request): Promise<{ audio: File; langue: "fr" | "en" } | null> {
+  if (Number(request.headers.get("content-length")) > MAX_AUDIO + 10_000) return null;
+  const form = await request.formData().catch(() => null);
+  const audio = form?.get("audio");
+  if (!(audio instanceof File) || audio.size === 0 || audio.size > MAX_AUDIO || !/^audio\/(webm|mp4|ogg|mpeg|wav|x-m4a|aac)/.test(audio.type)) return null;
+  return { audio, langue: form?.get("langue") === "en" ? "en" : "fr" };
+}
+
 export async function transcrire(audio: File, langue: "fr" | "en", routeurs: readonly string[] = []): Promise<string> {
   const form = new FormData();
   form.append("model", process.env.MISTRAL_VOICE_MODEL || "voxtral-mini-transcribe-3");

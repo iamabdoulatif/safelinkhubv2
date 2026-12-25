@@ -24,6 +24,29 @@ const EMOTIONS: Record<"fr" | "en", Partial<Record<Ton, string>>> = {
   },
 };
 
+/* Accueils, relances et réponses des boutons sont les mêmes pour tous : la voix
+   n'est payée qu'une fois. ponytail: mémoire du process, 60 phrases (~3 Mo) ;
+   base ou disque si la facture de voix le demande. */
+const dejaDites = new Map<string, Uint8Array<ArrayBuffer>>();
+
+/** Phrase déjà payée, ou null : elle n'a pas à entamer un quota. */
+export function dejaDite(texte: string, langue: "fr" | "en"): Uint8Array<ArrayBuffer> | null {
+  const cle = `${langue}:${texte}`;
+  const son = dejaDites.get(cle);
+  if (!son) return null;
+  dejaDites.delete(cle);
+  dejaDites.set(cle, son);
+  return son;
+}
+
+/** Pour les pages publiques, où les mêmes phrases reviennent à chaque visiteur. */
+export async function parlerEtRetenir(texte: string, langue: "fr" | "en"): Promise<Uint8Array<ArrayBuffer>> {
+  const son = await parler(texte, langue);
+  dejaDites.set(`${langue}:${texte}`, son);
+  if (dejaDites.size > 60) dejaDites.delete(dejaDites.keys().next().value!);
+  return son;
+}
+
 /** La voix de Noura : un texte court → un MP3. */
 export async function parler(texte: string, langue: "fr" | "en", ton?: Ton): Promise<Uint8Array<ArrayBuffer>> {
   const response = await fetch("https://api.mistral.ai/v1/audio/speech", {

@@ -7,8 +7,9 @@ import { contactsDuRouteur, routeurAvecNoura } from "@/lib/portal/noura-portail"
 import { phraseContacts } from "@/lib/portal/ticket-perdu";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 
-const PHRASES: Record<TicketDuTelephone["etat"], string> = {
+const PHRASES: Record<TicketDuTelephone["etat"] | "bloque", string> = {
   trouve: "Je reconnais ce téléphone. Voici le dernier ticket qu'il a utilisé, et il est encore bon :",
+  bloque: "Je reconnais ce téléphone. Voici le dernier ticket qu'il a utilisé, il est encore bon, mais un autre appareil le retient. Touchez « Débloquer ».",
   deja_connecte: "Ce téléphone est déjà connecté au Wi-Fi. Ouvrez une page internet pour vérifier.",
   termine: "Je retrouve les derniers tickets de ce téléphone, mais ils sont terminés. Il faut un nouveau forfait.",
   aucun:
@@ -31,5 +32,5 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 
   const r = await ticketDuTelephone(ligne.router, mac);
   const contact = r.etat === "injoignable" ? ` ${phraseContacts(contactsDuRouteur(ligne.router))}` : "";
-  return corsJson({ etat: r.etat, texte: PHRASES[r.etat] + contact, code: r.etat === "trouve" ? r.code : undefined });
+  return corsJson({ etat: r.etat, texte: PHRASES[r.etat === "trouve" && r.bloque ? "bloque" : r.etat] + contact, ...(r.etat === "trouve" && { code: r.code, bloque: r.bloque }) });
 }

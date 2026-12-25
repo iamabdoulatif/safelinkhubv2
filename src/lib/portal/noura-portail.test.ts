@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
-import { codesDuTelephone, derniersJours, jugerTicket, phraseValable } from "./ticket-bloque.ts";
+import { codesDuTelephone, derniersJours, jugerTicket, phraseValable, premierTelephone } from "./ticket-bloque.ts";
 import { commandeDuReferent, lireDemande, phraseTicketPerdu } from "./ticket-perdu.ts";
 import { masquer, scriptBulle } from "./noura-portail.ts";
 
@@ -109,4 +109,12 @@ test("Noura n'ouvre jamais internet : aucune commande d'accès dans son code", a
   for (const f of [...fichiers, "src/lib/portal/debloquer-ticket.ts", "src/lib/portal/noura-portail.ts", "src/lib/portal/ticket-bloque.ts"]) {
     assert.doesNotMatch(await readFile(f, "utf8"), /active\/login|ip-binding|walled-garden|user\/add|cookie\/add|address-list|payment-lane/, f);
   }
+});
+
+test("un ticket appartient au premier téléphone qui l'a connecté", () => {
+  const vente = (date: string, heure: string, code: string, mac: string) => `${date}-|-${heure}-|-${code}-|-200-|-10.0.0.9-|-${mac}-|-1d-|-01-JOUR-|-vc-1`;
+  const journal = [vente("2026-12-24", "09:00:00", "abc", AUTRE), vente("dec/20/2026", "08:00:00", "abc", MOI.toLowerCase()), vente("2026-12-01", "08:00:00", "abcd", AUTRE), "sauvegarde", undefined];
+  assert.equal(premierTelephone(journal, "abc"), MOI);
+  assert.equal(premierTelephone(journal, "zzz"), "");
+  assert.equal(premierTelephone([vente("2026-12-24", "09:00:00", "abc", "")], "abc"), "");
 });
