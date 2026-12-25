@@ -949,6 +949,8 @@ export const agentExchanges = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     question: text("question").notNull(),
     answer: text("answer").notNull(),
+    /** Apprentissage : une consigne ou un fait (dans `question`), gardé au-delà de 90 jours. */
+    durable: boolean("durable").notNull().default(false),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [index("agent_exchanges_user_created_at_idx").on(t.userId, t.orgId, t.createdAt)],

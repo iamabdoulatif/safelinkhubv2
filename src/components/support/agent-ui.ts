@@ -127,6 +127,8 @@ const ETAPES: Record<string, Record<AssistantUiLocale, string>> = {
   revenus_zones: { fr: "Je fais le point des revenus", en: "Adding up the revenue" },
   mes_demandes: { fr: "Je regarde vos demandes", en: "Checking your requests" },
   relire_memoire: { fr: "Je relis nos échanges", en: "Looking back at our chats" },
+  apprendre: { fr: "Je le retiens", en: "Noting it down" },
+  desapprendre: { fr: "Je l'oublie", en: "Forgetting it" },
   chercher_internet: { fr: "Je cherche sur internet", en: "Searching the web" },
   rechercher_aide: { fr: "Je cherche dans les cours", en: "Searching the guides" },
   signaler_probleme: { fr: "Je transmets à l'équipe", en: "Passing it on to the team" },

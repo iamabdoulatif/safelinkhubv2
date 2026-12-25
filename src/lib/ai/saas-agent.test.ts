@@ -34,8 +34,15 @@ test("fonction demandée, exécutée ici, résultat renvoyé, réponse en texte"
   assert.deepEqual(seen, [["etat_routeurs", { nom: "PBT" }]]);
   assert.equal(reply, "PBT est en ligne.");
   assert.deepEqual(cartes, []);
-  assert.deepEqual(sent[1].messages.map((m) => m.role), ["system", "user", "assistant", "tool"]);
+  // Le rappel de la personne suit toujours les lectures, sans s'accumuler.
+  assert.deepEqual(sent[1].messages.map((m) => m.role), ["system", "user", "assistant", "tool", "system"]);
   assert.deepEqual(sent[1].messages[3], { role: "tool", name: "etat_routeurs", tool_call_id: "t1", content: '{"ok":1}' });
+});
+
+test("la balise d'émotion ne s'affiche pas : elle part à côté, pour la voix", async () => {
+  fakeMistral({ content: "[ton:calme]\nJe comprends." });
+  const fin = await runAgentTurn("x", question, async () => ({ resultat: 1 }));
+  assert.deepEqual([fin.ton, fin.reply], ["calme", "Je comprends."]);
 });
 
 test("une fonction qui échoue ne casse pas la conversation, et la boucle est bornée", async () => {
@@ -45,7 +52,8 @@ test("une fonction qui échoue ne casse pas la conversation, et la boucle est bo
   assert.equal(sent[6].tool_choice, "none");
   // La consigne de conclure n'agit qu'en DERNIER message, et seulement au dernier tour.
   assert.match(sent[6].messages.at(-1)!.content, /Lectures terminées/);
-  assert.equal(sent[5].messages.at(-1)!.role, "tool");
+  assert.equal(sent[5].messages.filter((m) => m.role === "system").length, 2);
+  assert.doesNotMatch(sent[5].messages.at(-1)!.content, /Lectures terminées/);
   assert.match(reply, /\/admin\/support/);
   assert.doesNotMatch(JSON.stringify(sent), /base injoignable/);
 });
@@ -86,8 +94,8 @@ test("les lectures d'un même tour partent ensemble, quatre au plus, et chacune 
     return { resultat: { ok: 1 } };
   });
   assert.equal(pic, 4);
-  assert.deepEqual(sent[1].messages.slice(3).map((m) => m.tool_call_id), ["a", "b", "c", "d", "e"]);
-  assert.match(sent[1].messages.at(-1)!.content, /Pas lu/);
+  assert.deepEqual(sent[1].messages.slice(3, -1).map((m) => m.tool_call_id), ["a", "b", "c", "d", "e"]);
+  assert.match(sent[1].messages.at(-2)!.content, /Pas lu/);
 });
 
 test("chaque correctif cité par la base de dépannage existe", () => {

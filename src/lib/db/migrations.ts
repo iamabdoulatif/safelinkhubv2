@@ -583,9 +583,12 @@ create table if not exists agent_exchanges (
 );
 create index if not exists agent_exchanges_user_created_at_idx on agent_exchanges (user_id, org_id, created_at);
 `.trim() },
+  { id: "0053_agent_exchanges_durable", sql: `
+alter table agent_exchanges add column if not exists durable boolean not null default false;
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0053_portal_customers", sql: `
+  { id: "0054_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,
