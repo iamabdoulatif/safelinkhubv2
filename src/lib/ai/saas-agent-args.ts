@@ -1,6 +1,6 @@
 /** Lecture des arguments écrits par le modèle : jamais supposés bien formés. */
 
-import type { Formulaire } from "./chat-request";
+import type { Ecran, Formulaire } from "./chat-request";
 
 export function readText(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -57,6 +57,24 @@ export function lireRemplissage(formulaire: Formulaire, valeurs: unknown) {
     }
   }
   return { remplies, refus };
+}
+
+/**
+ * Le bouton à montrer. Sur la page ouverte, il doit exister : inventé, le modèle
+ * reçoit la vraie liste. Ailleurs, on ne peut pas le vérifier d'ici ; c'est la
+ * page qui dira, une fois ouverte, si elle le trouve.
+ */
+export function resoudreMontrer(ecran: Ecran | null, voulu: string, page: string): { bouton: string; page?: string } | { erreur: string; boutons?: string[] } {
+  if (!voulu) return { erreur: "Quel bouton ?" };
+  const exact = ecran?.boutons.find((b) => nu(b) === nu(voulu));
+  if (page && page !== ecran?.page) {
+    // « Forfaits » de /admin/packages : le lien du menu est déjà sous ses yeux. Pas pour une fiche : ce serait celle d'un autre routeur.
+    return exact && !page.startsWith("/admin/router/") ? { bouton: exact } : { bouton: voulu, page };
+  }
+  if (!ecran) return { erreur: "Écran inconnu : donne la page où se trouve ce bouton." };
+  const proches = ecran.boutons.filter((b) => nu(voulu) && nu(b).includes(nu(voulu)));
+  const bouton = exact ?? (proches.length === 1 ? proches[0] : undefined);
+  return bouton ? { bouton } : { erreur: `Pas un seul bouton « ${voulu} » sur la page ouverte. Prends-en un de la liste, ou donne la page où il se trouve.`, boutons: ecran.boutons };
 }
 
 /** Une durée qu'on lit d'un coup d'œil ; « 19440 min » ne dit rien à personne. */

@@ -73,6 +73,16 @@ export function parseFormulaire(body: unknown): Formulaire | null {
   return { etape: court(brut.etape, 120), etat: court(brut.etat, 600), champs };
 }
 
+export type Ecran = { page: string; boutons: string[] };
+
+/** La page ouverte et les noms de ses boutons, pour que Noura montre où toucher. Borné comme le formulaire. */
+export function parseEcran(body: unknown): Ecran | null {
+  const brut = (body as { ecran?: { page?: unknown; boutons?: unknown } } | null)?.ecran;
+  if (typeof brut?.page !== "string" || !/^\/admin[\w/-]{0,150}$/.test(brut.page) || !Array.isArray(brut.boutons)) return null;
+  const boutons = brut.boutons.slice(0, 60).flatMap((b) => (typeof b === "string" ? b.replace(/\s+/g, " ").trim().slice(0, 60) : "") || []);
+  return { page: brut.page, boutons: [...new Set(boutons)] };
+}
+
 /**
  * La photo jointe à la DERNIÈRE question, ou à défaut la dernière envoyée : une
  * seule part au modèle, les précédentes ont déjà été décrites dans le fil.

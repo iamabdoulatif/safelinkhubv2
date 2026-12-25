@@ -75,6 +75,11 @@ function lireReduite(): boolean | null {
 }
 /** Fenêtre réduite : le choix de l'utilisateur, ou `null` s'il n'en a pas fait. */
 export const useReduite = () => useSyncExternalStore(abonner, lireReduite, () => null);
+/** Le temps de montrer un bouton : sur cette page seulement, son choix retenu ne change pas. */
+export function reduireIci() {
+  reduite = true;
+  prevenir();
+}
 export function choisirReduite(oui: boolean) {
   reduite = oui;
   try {
