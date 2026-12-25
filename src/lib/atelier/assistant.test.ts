@@ -38,9 +38,9 @@ test("Mobile Money exige le portail ; sans passerelle, c'est un risque", () => {
   assert.ok(checkConfig("mobileMoney", forms(), router, { ...facts, gateways: false }).some((c) => c.level === "risk" && /payer/.test(c.text)));
 });
 
-test("multi-WAN : SSH fermé ou moteur arrêté empêchent d'appliquer", () => {
-  assert.equal(blocks("multiwan", forms(), router, { ...facts, engine: { ready: false, reason: "arrêté" } }).length, 2);
-  assert.deepEqual(blocks("multiwan", forms(), { ...router, services: ["ssh"] }, facts), []);
+test("multi-WAN : un moteur arrêté empêche d'appliquer", () => {
+  assert.equal(blocks("multiwan", forms(), router, { ...facts, engine: { ready: false, reason: "arrêté" } }).length, 1);
+  assert.deepEqual(blocks("multiwan", forms(), { ...router, services: [] }, facts), []);
 });
 
 test("la comparaison ne marque que ce qui change, et ne devine rien", () => {

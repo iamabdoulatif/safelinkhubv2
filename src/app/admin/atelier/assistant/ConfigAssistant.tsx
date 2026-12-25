@@ -234,7 +234,7 @@ const xof = (tr: Tr, n: number) => `${n.toLocaleString(tr.locale)} XOF`;
 /** Le prix se dit avant de commencer, pas à la dernière étape. */
 function priceOf(tr: Tr, type: ConfigType, prices: { full: number; light: number } | null) {
   if (type === "vpn") return tr("Dès {0} par mois et par accès", [xof(tr, Math.min(...REMOTE_ACCESS_SERVICES.map((s) => remoteAccessPriceFcfa(s.id, "monthly"))))]);
-  if (type === "multiwan") return tr("Demande l’accès distant SSH");
+  if (type === "multiwan") return tr("Deux arrivées internet demandées");
   if (!prices) return tr("Prix affiché avant le paiement");
   return prices.full === prices.light ? tr("{0} par routeur", [xof(tr, prices.full)]) : tr("{0} par routeur, {1} avec MikHmon", [xof(tr, prices.light), xof(tr, prices.full)]);
 }

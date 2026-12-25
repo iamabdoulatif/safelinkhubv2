@@ -2,12 +2,12 @@
 
 import { and, desc, eq, ne } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { bridges, routerDualwanJobs, routerPortForwards } from "@/lib/db/schema";
+import { bridges, routerDualwanJobs } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { getRouterForOrg } from "@/lib/org/member-sites";
 import { getAppUrl } from "@/lib/net/app-url";
 import { decryptSecret } from "./crypto";
-import { getRelayPublicHost } from "./relay";
+import { ensureSshTunnelAccess } from "./ssh-tunnel-access";
 import { connectToRouter } from "./router-sync";
 import { removeDualWanConfig } from "./dualwan-remove";
 import { DUALWAN_DEFAULTS, starlinkPair, type DualWanForm } from "./dualwan-defaults";
@@ -17,15 +17,16 @@ import { findPaidAuthorization } from "@/lib/billing/auto-setup-authorization-se
 /**
  * PROVISIONNEMENT DUAL WAN STARLINK — délégué à n8n (docs/n8n/dualwan.md).
  *
- * Contrairement à l'application, n8n fait le travail LUI-MÊME en SSH par le
- * relais : la plateforme lui envoie l'hôte/port public SSH du routeur et le
- * compte RouterOS, puis attend la notification sur
- * /api/internal/n8n/dualwan/<jobId>. D'où deux prérequis : le jeton partagé
- * N8N_INTERNAL_TOKEN et un accès SSH distant actif sur le routeur.
+ * n8n fait le travail LUI-MÊME en SSH, par le tunnel VPN : il tourne sur le
+ * même serveur que la plateforme. Elle lui envoie l'adresse de tunnel du
+ * routeur et son compte RouterOS, puis attend la notification sur
+ * /api/internal/n8n/dualwan/<jobId>. Aucun accès SSH public n'est requis : un
+ * routeur qui sort de l'auto-setup n'en a pas.
  */
 
+// Réseau interne du serveur : le mot de passe du routeur n'en sort pas.
 const WEBHOOK_URL =
-  process.env.N8N_DUALWAN_WEBHOOK_URL ?? "https://latif225.app.n8n.cloud/webhook/slh-dualwan-starlink";
+  process.env.N8N_DUALWAN_WEBHOOK_URL ?? "http://slh-n8n:5678/webhook/slh-dualwan-starlink";
 // Au-delà, un « running » sans callback = n8n a perdu l'exécution (timeout 300 s côté workflow).
 const STALE_MS = 10 * 60 * 1000;
 const IDENT = /^[A-Za-z0-9_.-]+$/;
@@ -69,11 +70,9 @@ export async function readDualWanJobs(routerId: string) {
 /**
  * LE MOTEUR ACCEPTE-T-IL DE TRAVAILLER ?
  *
- * n8n cloud peut recevoir, router et authentifier une demande tout en
- * REFUSANT de lancer l'exécution (quota de l'abonnement épuisé) : le webhook
- * répond alors 500 « There was a problem executing the workflow » et aucune
- * exécution n'est enregistrée. Vu en production le 22/09/2026, seize heures
- * durant, sans la moindre alerte.
+ * n8n peut être arrêté, ou son workflow désactivé (404). L'ancien n8n cloud
+ * recevait même les demandes sans les exécuter (500, quota épuisé) : vu en
+ * production le 22/09/2026, seize heures durant, sans la moindre alerte.
  *
  * L'option dual WAN étant PAYANTE, on ne la propose pas quand la pose ne peut
  * pas partir — sinon le client règle 25 000 XOF pour une configuration qui
@@ -112,7 +111,7 @@ export async function dualWanEngineReady(): Promise<{ ready: boolean; reason?: s
     ? undefined
     : res.status === 0
       ? `le moteur n8n est injoignable (${res.statusText})`
-      : `le moteur n8n n'exécute plus rien (HTTP ${res.status}) — quota de l'abonnement ?`;
+      : `le moteur n8n n'exécute plus rien (HTTP ${res.status}) — workflow dual WAN désactivé ?`;
   sonde = { at: Date.now(), ready: res.ok, reason };
   return { ready: res.ok, reason };
 }
@@ -133,20 +132,6 @@ export async function startDualWan(routerId: string, f: DualWanForm) {
   if (!router.username || !router.passwordEncrypted) return { error: "Identifiants RouterOS absents sur ce routeur." };
 
   const db = getDb();
-  const [ssh] = await db
-    .select()
-    .from(routerPortForwards)
-    .where(
-      and(
-        eq(routerPortForwards.routerId, routerId),
-        eq(routerPortForwards.service, "ssh"),
-        eq(routerPortForwards.status, "active"),
-      ),
-    )
-    .limit(1);
-  if (!ssh) {
-    return { error: "n8n joint le routeur en SSH par le relais : activez d'abord l'accès distant SSH (Accès distant → SSH)." };
-  }
   const [last] = await db
     .select()
     .from(routerDualwanJobs)
@@ -154,6 +139,21 @@ export async function startDualWan(routerId: string, f: DualWanForm) {
     .orderBy(desc(routerDualwanJobs.createdAt))
     .limit(1);
   if (last && !isStale(last)) return { error: "Un provisionnement est déjà en cours sur ce routeur." };
+
+  if (!router.tunnelIp) return { error: "Ce routeur n'a pas de tunnel VPN SafeLinkHub : n8n ne peut pas le joindre." };
+  let sshPort = 22;
+  try {
+    const client = await connectToRouter(router, 20000);
+    try {
+      await ensureSshTunnelAccess(client, undefined, router.username);
+      const [service] = await client.talk(["/ip/service/print", "?name=ssh"]);
+      sshPort = Number(service?.port) || 22;
+    } finally {
+      client.close();
+    }
+  } catch (e) {
+    return { error: `Routeur injoignable : ${e instanceof Error ? e.message : String(e)}` };
+  }
 
   const request = {
     site_name: router.name,
@@ -175,8 +175,8 @@ export async function startDualWan(routerId: string, f: DualWanForm) {
     body: JSON.stringify({
       ...request,
       router_id: routerId,
-      router_host: getRelayPublicHost(router.relayShard),
-      router_port: ssh.publicPort,
+      router_host: router.tunnelIp,
+      router_port: sshPort,
       router_user: router.username,
       router_pass: decryptSecret(router.passwordEncrypted),
       callback_url: `${getAppUrl()}/api/internal/n8n/dualwan/${job.id}`,
