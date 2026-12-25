@@ -137,15 +137,18 @@ export function agentTools(session: SessionPayload, ecran: Ecran | null = null):
       };
     }),
 
-    proposer_correctif: surRouteur(async (routeur, args) => {
+    // Un redémarrage demandé pour un routeur éteint : le dire, plutôt qu'un bouton qui échouera.
+    proposer_correctif: (args) => (args.correctif === "redemarrage" ? enDirect : surRouteur)(async (routeur, args) => {
       if (!can(session.role, "routers")) return refus;
       if (!isRouterFix(args.correctif)) return { resultat: { erreur: "Correctif inconnu.", possibles: Object.keys(ROUTER_FIXES) } };
       const { label, effet } = ROUTER_FIXES[args.correctif];
       return {
         carte: { type: "correctif", routerId: routeur.id, routeur: routeur.name, correctif: args.correctif },
-        resultat: { routeur: routeur.name, bouton: label, effet, etat: "PROPOSÉ, pas appliqué : l'utilisateur doit toucher le bouton sous ta réponse ou dire « oui, applique »." },
+        resultat: args.correctif === "redemarrage"
+          ? { routeur: routeur.name, bouton: label, effet, clients_connectes_maintenant: routeur.activeUsers ?? "inconnu", etat: "PROPOSÉ, pas lancé : l'utilisateur doit toucher « Redémarrer » sous ta réponse ou dire « oui, redémarre »." }
+          : { routeur: routeur.name, bouton: label, effet, etat: "PROPOSÉ, pas appliqué : l'utilisateur doit toucher le bouton sous ta réponse ou dire « oui, applique »." },
       };
-    }),
+    })(args),
 
     async montrer_bouton(args) {
       let page = readText(args.page, 60).replace(/\/$/, "");

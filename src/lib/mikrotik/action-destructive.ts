@@ -13,13 +13,15 @@
  * monter d'interface — ce sont eux qui portent la conséquence.
  */
 
-export type ActionDestructive = "reset" | "delete" | "reinstall";
+export type ActionDestructive = "reset" | "delete" | "reinstall" | "reboot";
 
 export type Consequence = {
   /** Titre du dialogue. Nomme l'action, pas l'objet. */
   titre: string;
   /** Une phrase : ce qui se passe vraiment. */
   resume: string;
+  /** Intitulé de la liste ; « Ce qui est détruit » par défaut. */
+  titreEffets?: string;
   /** Ce qui est détruit, point par point. */
   effets: string[];
   /** Ce qui SURVIT — rassure autant que la liste précédente informe. */
@@ -51,6 +53,23 @@ export function consequenceDe(action: ActionDestructive, nomRouteur: string): Co
       ],
       bouton: "Effacer le routeur",
       exigeLeNom: true,
+    };
+  }
+  if (action === "reboot") {
+    return {
+      titre: "Redémarrer le routeur",
+      resume: `${nomRouteur} s'éteint et se rallume. Le Wi-Fi revient seul dans 2 à 5 minutes.`,
+      titreEffets: "Ce qui est coupé",
+      effets: [
+        "Le Wi-Fi et internet, pour tous les clients de cette zone.",
+        "Les achats de tickets en ligne, le temps du redémarrage.",
+      ],
+      conserve: [
+        "Toute la configuration du routeur.",
+        "Les tickets et l'historique des ventes.",
+      ],
+      bouton: "Redémarrer",
+      exigeLeNom: false,
     };
   }
   if (action === "reinstall") {

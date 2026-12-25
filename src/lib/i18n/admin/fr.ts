@@ -347,6 +347,7 @@ export const adminFr = {
         rename: "Renommer le routeur",
         renameSave: "Enregistrer",
         renameHint: "Le nom est écrit sur le routeur (identité RouterOS), puis sur la plateforme.",
+        reboot: "Redémarrer",
         reset: "Réinitialiser le processus de configuration",
         remove: "Supprimer le routeur",
         resetConfirm: "Réinitialiser ce processus de configuration",

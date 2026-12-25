@@ -338,6 +338,7 @@ export const adminEn: AdminDictionary = {
         rename: "Rename router",
         renameSave: "Save",
         renameHint: "The name is written to the router (RouterOS identity), then to the platform.",
+        reboot: "Restart",
         reset: "Reset setup process",
         remove: "Remove router",
         resetConfirm: "Reset this setup process",

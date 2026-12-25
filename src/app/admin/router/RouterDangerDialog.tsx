@@ -95,7 +95,7 @@ export default function RouterDangerDialog({
 
         <div className="px-5 py-4 sm:px-6">
           <p className="text-xs font-bold uppercase tracking-[0.13em] text-err">
-            Ce qui est détruit
+            {c.titreEffets ?? "Ce qui est détruit"}
           </p>
           <ul className="mt-2 space-y-1.5" role="list">
             {c.effets.map((e) => (

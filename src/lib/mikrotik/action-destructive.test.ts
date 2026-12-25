@@ -30,7 +30,7 @@ describe("ce que la confirmation annonce", () => {
   it("chaque action nomme le routeur visé", () => {
     // On confirme depuis une LIGNE parmi d'autres : le dialogue doit dire
     // laquelle, sinon la confirmation ne confirme rien.
-    for (const a of ["reset", "delete"] as const) {
+    for (const a of ["reset", "delete", "reboot"] as const) {
       assert.match(consequenceDe(a, "HSPT-WIFIRAPIDE").resume, /HSPT-WIFIRAPIDE/);
     }
   });

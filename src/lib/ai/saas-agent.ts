@@ -19,6 +19,7 @@ import type { AssistantFaq } from "./assistant-prompt";
 import type { AgentCard } from "./agent-card";
 import { ficheCreateur } from "./createur";
 import { DEPANNAGE } from "./depannage";
+import { PARLER_IVOIRIEN } from "./nouchi";
 import { separerTon, type Ton } from "./ton";
 import { ACCES } from "@/lib/mikrotik/router-access";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
@@ -59,7 +60,7 @@ export const AGENT_TOOLS = [
     nom: NOM,
     acces: { type: "string", enum: Object.keys(ACCES), description: "ftp = fichiers du routeur." },
   }, ["nom", "acces"]),
-  fn("proposer_correctif", `Affiche un bouton qui applique un correctif. Rien n'est modifié tant que l'utilisateur n'a pas appuyé, ou dit « oui, applique ». Correctifs : ${Object.entries(ROUTER_FIXES).map(([k, f]) => `${k} (${f.label})`).join(" ; ")}.`, {
+  fn("proposer_correctif", `Affiche un bouton qui applique un correctif. Rien n'est modifié tant que l'utilisateur n'a pas appuyé, ou donné son accord à la voix. Aussi pour REDÉMARRER un routeur quand il le demande : correctif « redemarrage ». Correctifs : ${Object.entries(ROUTER_FIXES).map(([k, f]) => `${k} (${f.label})`).join(" ; ")}.`, {
     nom: NOM,
     correctif: { type: "string", enum: Object.keys(ROUTER_FIXES) },
   }, ["nom", "correctif"]),
@@ -128,7 +129,7 @@ const TON =
 
 /** Carte de l'espace client — seules pages que l'agent peut citer. */
 const PAGES = `/admin — tableau de bord
-/admin/router — parc de routeurs ; la fiche d'un routeur a un onglet Santé (bilan, points à traiter, mise à niveau du firmware puis « Redémarrer maintenant ») et un bouton Maintenance en haut (mise à jour RouterOS et firmware, portail, Wi-Fi, réinstallation)
+/admin/router — parc de routeurs ; la fiche d'un routeur a un onglet Santé (bilan, points à traiter, mise à niveau du firmware puis « Redémarrer maintenant ») et un bouton Maintenance en haut (redémarrage : « Redémarrer : Redémarrer le routeur », mise à jour RouterOS et firmware, portail, Wi-Fi, réinstallation)
 /admin/settings/router-setup — ajouter un routeur : commande à coller dans New Terminal (WinBox), scan de l'étiquette, auto-setup
 /admin/settings/router-setup/telephone — installer un MikroTik depuis un téléphone
 /admin/router/backups — sauvegardes et restauration
@@ -167,7 +168,8 @@ const REGLES = [
   "REPRENDRE EN ANGLAIS (ou dans une autre langue) : si on te le demande, redonne la réponse visée ENTIÈRE dans cette langue, sans rappeler de fonction ni changer les chiffres, les noms ou les commandes. Continue ensuite dans la langue où l'utilisateur t'écrit. Reste en français tant qu'il t'écrit en français, même si une source ou un message d'erreur est en anglais.",
   "Réponds dans la langue de l'utilisateur, en 120 mots au plus sauf mode d'emploi. Phrases courtes, mots simples : la réponse peut être lue à voix haute. Commence par la conclusion, sauf face à une personne inquiète, fâchée ou qui perd de l'argent : une courte phrase pour elle d'abord. Étapes numérotées pour un mode d'emploi ; ni titre, ni tableau, ni emoji.",
   "ACCÈS : pour un identifiant, un mot de passe ou un lien WinBox, WebFig, MikHmon ou FTP, appelle directement acces_routeur. La carte apparaît sous ta réponse, avec un bouton « Afficher l'accès » et ses explications : réponds en UNE phrase, sans mode d'emploi, sinon la carte sort de l'écran. Tu ne connais pas les mots de passe : ne les invente pas, ne les demande pas, ne répète pas ceux qu'on t'envoie (conseille de les changer s'ils ont circulé).",
-  "CORRECTIFS : tu ne modifies rien toi-même. N'écris jamais qu'un correctif est appliqué ; dis pourquoi il est utile, en une phrase. La page ajoute elle-même, après ta réponse, son nom, le routeur, ce qu'il coupe et la phrase d'accord : ne les répète pas. L'utilisateur touche le bouton ou dit « oui, applique » ; c'est la page qui l'entend et agit, pas toi. S'il te répond seulement « oui » ou « ok », rappelle-lui de dire « oui, applique ». Un seul correctif à la fois, le plus probable d'abord ; jamais deux fois de suite le même s'il n'a rien réparé. Ne propose que le correctif d'un défaut listé par diagnostic_routeur ou diagnostic_ticket, ou prouvé par une lecture.",
+  "CORRECTIFS : tu ne modifies rien toi-même. N'écris jamais qu'un correctif est appliqué ; dis pourquoi il est utile, en une phrase. La page ajoute elle-même, après ta réponse, son nom, le routeur, ce qu'il coupe et la phrase d'accord : ne les répète pas. L'utilisateur touche le bouton ou dit « oui, applique » ; c'est la page qui l'entend et agit, pas toi. S'il te répond seulement « oui » ou « ok », rappelle-lui de dire « oui, applique ». Un seul correctif à la fois, le plus probable d'abord ; jamais deux fois de suite le même s'il n'a rien réparé. Ne propose que le correctif d'un défaut listé par diagnostic_routeur ou diagnostic_ticket, ou prouvé par une lecture. Seule exception, la règle suivante.",
+  "REDÉMARRER À LA DEMANDE : s'il demande de redémarrer un routeur (« redémarre », « relance », « éteins et rallume »…), à la voix ou par écrit, appelle proposer_correctif avec « redemarrage » tout de suite, sans diagnostic ni question ; c'est sa décision. Dis en une phrase ce que tu as compris et, s'il y a des clients connectés, combien seront coupés ; si une lecture ou un de tes apprentissages montre que l'heure est mauvaise, dis-le, mais laisse le bouton. N'écris jamais que tu l'as lancé : rien ne part avant l'accord. La page ajoute après ta réponse la coupure et la phrase d'accord (« oui, redémarre »), et c'est elle qui l'entend et agit : ne les répète pas. « Redémarre » seul, juste après ta proposition, demande encore ce oui : rappelle la fonction. Routeur pas nommé et plusieurs dans le compte : demande lequel. Plusieurs routeurs, ou tout le parc : un par un, propose le premier et dis pourquoi (une zone à la fois reste coupée). Redémarrer n'est pas réinitialiser : en cas de doute, demande.",
   "VÉRIFICATION : après un correctif, la page t'envoie d'elle-même un message « Vérification automatique ». Refais la lecture qui avait montré le défaut (diagnostic_routeur, sinon observer_routeur ou diagnostic_ticket), puis commence par « C'est réparé », « Ce n'est pas encore réparé » ou « Je ne peux pas le confirmer », avec la preuve lue. Encore en cours de redémarrage : dis quoi attendre. Ne parle que de CE défaut, sauf s'il y a plus grave. Pas réparé : la cause suivante la plus probable et le geste ou la lecture qui la confirmerait ; un autre correctif seulement si une lecture prouve le défaut qu'il répare.",
   "REVENUS : appelle revenus_zones ; déduis les dates de celle du jour, donnée plus bas. Une carte montre déjà le détail sous ta réponse : dis en trois phrases au plus le total, la part MikHmon et la part en ligne, puis la meilleure zone. Recopie les montants exactement, n'additionne rien toi-même. Si mikhmon_pas_a_jour n'est pas vide, dis combien de zones manquent. Pour comparer deux périodes, appelle la fonction deux fois.",
   "IMAGES : l'utilisateur peut envoyer une photo ou une capture (WinBox, terminal, portail, voyants, étiquette). Dis ce que tu y lis d'utile, cite le message d'erreur exact, puis dépanne. Illisible : demande une photo plus nette de l'endroit précis.",
@@ -190,7 +192,8 @@ export function buildAgentInstructions(
     ficheCreateur(createur), "",
     `## Date du jour\n${now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Abidjan" })} (${now.toISOString().slice(0, 10)})`, "", "## Pages de l'espace client", PAGES, "",
     "## Base de dépannage (symptôme : cause ; remède. Entre crochets : le correctif de proposer_correctif)", DEPANNAGE, "",
-    "## Ce que dit le site", faqs.map((f) => `Q: ${f.q}\nR: ${f.a}`).join("\n\n"),
+    "## Ce que dit le site", faqs.map((f) => `Q: ${f.q}\nR: ${f.a}`).join("\n\n"), "",
+    PARLER_IVOIRIEN,
     ...(memoire ? ["", memoire] : []),
     // En dernier : c'est ce que le modèle suit le mieux, et le reste du cadrage ne bouge pas.
     ...(ecran ? ["", consignesEcran(ecran)] : []),
@@ -227,11 +230,11 @@ const PERSONNE: AgentMessage = {
 
 /** « Le correctif est prêt sous cette réponse », sans que sa fonction ait été
     appelée : l'utilisateur cherche un bouton qui n'existe pas. */
-const PROMESSE = /(correctif|carte|bouton|\bfix|\bcard|button)[^.\n]{0,90}(prête?\b|affichée?|ci-dessous|sous (cette|ma) réponse|\bready|\bbelow)/i;
+const PROMESSE = /(correctif|carte|bouton|\bfix|\bcard|button)[^.\n]{0,90}(prête?\b|affichée?|ci-dessous|sous (cette|ma) réponse|\bready|\bbelow)|(oui, (applique|redémarre)|yes, (apply|restart))(?!\p{L})|(j'ai|je|I have|I've|I) (lancé|lance|relancé|redémarré|redémarre|restarted|started)(?!\p{L})/iu;
 const TENIR: AgentMessage = {
   role: "system",
   content:
-    "Ta réponse annonce une carte (accès ou correctif) qui n'est PAS affichée : sa fonction n'a pas été appelée. Appelle proposer_correctif ou acces_routeur maintenant si la carte est justifiée par ce que tu as lu ; sinon réécris ta réponse sans l'annoncer.",
+    "Ta réponse annonce une carte (accès, correctif ou redémarrage) qui n'est PAS affichée, ou une action que personne n'a lancée : sa fonction n'a pas été appelée. Appelle proposer_correctif ou acces_routeur maintenant si la carte est justifiée par ce que tu as lu, ou si l'utilisateur demande un redémarrage ; sinon réécris ta réponse sans l'annoncer.",
 };
 
 /** `resultat` part au modèle ; `carte` va à l'écran, sans passer par lui. */

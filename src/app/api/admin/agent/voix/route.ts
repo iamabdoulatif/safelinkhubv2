@@ -1,12 +1,16 @@
 /** Question parlée → texte (Mistral Voxtral). L'enregistrement n'est pas gardé. */
 
 import { NextResponse } from "next/server";
+import { and, desc, eq } from "drizzle-orm";
 import { getSession } from "@/lib/auth/session";
 import { isMemberRole } from "@/lib/auth/roles";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { isMistralConfigured } from "@/lib/ai/mistral";
 import { transcrire } from "@/lib/ai/transcription";
 import { AGENT_MAX_CHARS } from "@/lib/ai/chat-request";
+import { getDb } from "@/lib/db";
+import { routers } from "@/lib/db/schema";
+import { scopeRoutersClause } from "@/lib/org/member-sites";
 
 /** Une minute de voix : 500 Ko sur Android, 1 Mo sur iPhone. */
 const MAX_AUDIO = 3_000_000;
@@ -31,7 +35,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const texte = (await transcrire(audio, form?.get("langue") === "en" ? "en" : "fr")).slice(0, AGENT_MAX_CHARS);
+    // Un indice, pas une condition : sans la base, on transcrit quand même.
+    const noms = await (async () =>
+      getDb().select({ nom: routers.name }).from(routers).where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session))).orderBy(desc(routers.lastSyncAt)).limit(35)
+    )().catch(() => []);
+    const texte = (await transcrire(audio, form?.get("langue") === "en" ? "en" : "fr", noms.map((r) => r.nom))).slice(0, AGENT_MAX_CHARS);
     return texte
       ? NextResponse.json({ texte })
       : NextResponse.json({ error: "Je n'ai rien entendu. Parlez plus près du micro." }, { status: 422 });
