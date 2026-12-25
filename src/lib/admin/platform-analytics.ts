@@ -43,7 +43,7 @@ function dateValue(value: Date | string): Date {
   return value instanceof Date ? value : new Date(value);
 }
 
-function dayKey(value: Date | string) {
+export function dayKey(value: Date | string) {
   const date = dateValue(value);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
     date.getDate(),

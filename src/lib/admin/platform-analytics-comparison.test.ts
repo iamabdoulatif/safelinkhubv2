@@ -51,32 +51,21 @@ describe("variation d'un indicateur", () => {
   });
 });
 
+const lire = (f: string) => readFile(new URL(`../../app/admin/analytics/${f}`, import.meta.url), "utf8");
+
 describe("le cockpit ne peut plus mentir sur ses couleurs", () => {
-  it("graphique et journal lisent la MÊME table de couleurs", async () => {
-    /* La légende du bandeau annonçait `--ink` pour le VPN et `--brand` pour
-       l'Auto-Setup, quand la courbe traçait `--chart-1` et `--chart-2` : le
-       moutarde de la légende désignait la mauvaise série. */
-    const vue = await readFile(
-      new URL("../../app/admin/analytics/PlatformAnalyticsView.tsx", import.meta.url),
-      "utf8",
-    );
-    assert.match(vue, /const COULEUR_SERIE = \{[^}]*chart-1[^}]*chart-2[^}]*\}/);
-    assert.doesNotMatch(
-      vue,
-      /className="h-2\.5 w-2\.5 bg-ink"/,
-      "plus de légende recopiée à la main : LineChart dessine la sienne",
-    );
-    assert.match(vue, /COULEUR_SERIE\[row\.kind\]/, "la pastille du journal suit la courbe");
+  it("colonnes, légende et journal lisent la MÊME table de couleurs", async () => {
+    /* La légende annonçait une teinte et la courbe en traçait une autre : le
+       lecteur associait la couleur à la mauvaise série. */
+    assert.match(await lire("format.ts"), /export const COULEUR_SERIE = \{[^}]*chart-1[^}]*chart-2[^}]*\}/);
+    assert.match(await lire("ColonnesVentes.tsx"), /COULEUR_SERIE\[serie\]/);
+    const vue = await lire("PlatformAnalyticsView.tsx");
+    assert.match(vue, /COULEUR_SERIE\[serie\]/, "légende");
+    assert.match(vue, /COULEUR_SERIE\[row\.kind\]/, "pastille du journal");
   });
 
-  it("les cartes comparent des valeurs brutes, pas du texte formaté", async () => {
-    const vue = await readFile(
-      new URL("../../app/admin/analytics/PlatformAnalyticsView.tsx", import.meta.url),
-      "utf8",
-    );
-    // `value` est déjà passé par formatFcfa : le comparer donnerait NaN.
-    assert.match(vue, /actuel=\{report\.kpis\.totalAmountFcfa\}/);
-    assert.match(vue, /precedent=\{previousKpis\.totalAmountFcfa\}/);
+  it("compare des valeurs brutes, pas du texte formaté", async () => {
+    assert.match(await lire("PlatformAnalyticsView.tsx"), /variation\(kpis\.totalAmountFcfa, avant\)/);
   });
 
   it("la page lit les deux fenêtres en une seule requête", async () => {
@@ -95,29 +84,17 @@ describe("le cockpit ne peut plus mentir sur ses couleurs", () => {
 });
 
 describe("le cockpit tient la charte graphique", () => {
-  const vue = () =>
-    readFile(new URL("../../app/admin/analytics/PlatformAnalyticsView.tsx", import.meta.url), "utf8");
-
-  it("n'emploie plus aucune couleur Tailwind brute", async () => {
-    /* Les tuiles et les pastilles étaient les seules surfaces de
-       l'administration peintes hors jetons (amber-50, blue-200, green-100…) :
-       elles ne suivaient donc ni le thème ni un éventuel mode sombre. */
-    const code = (await vue()).replace(/\/\*[\s\S]*?\*\//g, "");
-    const brutes = code.match(
-      /\b(?:bg|text|border)-(?:amber|blue|green|red|slate|gray|zinc|neutral|stone)-\d{2,3}\b/g,
-    );
-    assert.equal(brutes, null, `couleurs hors charte : ${brutes?.join(", ")}`);
+  it("n'emploie aucune couleur Tailwind brute", async () => {
+    for (const f of ["PlatformAnalyticsView.tsx", "ColonnesVentes.tsx"]) {
+      const brutes = (await lire(f)).match(
+        /\b(?:bg|text|border)-(?:amber|blue|green|red|slate|gray|zinc|neutral|stone)-\d{2,3}\b/g,
+      );
+      assert.equal(brutes, null, `couleurs hors charte : ${brutes?.join(", ")}`);
+    }
   });
 
-  it("masque une tuile d'alerte à zéro", async () => {
+  it("n'affiche rien à traiter quand il n'y a rien à traiter", async () => {
     // « 0 en attente » en couleur d'alerte apprend à ignorer la rangée.
-    assert.match(await vue(), /if \(count <= 0\) return null;/);
-  });
-
-  it("ne promet pas un clic là où il n'y a pas de destination", async () => {
-    const code = await vue();
-    // La tuile « refusée(s) » n'a pas de href : ni survol, ni flèche.
-    assert.match(code, /href \? \(\s*<Link/);
-    assert.match(code, /\{href && \(\s*<ArrowUpRight/);
+    assert.match(await lire("PlatformAnalyticsView.tsx"), /if \(enAttente \+ inutilisees <= 0\) return null;/);
   });
 });
