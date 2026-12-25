@@ -305,8 +305,8 @@ export default function RemoteAccessPaywallModal({
                   Payer en ligne {formatFcfa(price)} (GeniusPay)
                 </button>
                 <p className="mt-1.5 text-xs text-ink-soft">
-                  Paiement Wave / Orange / MTN / Moov ou carte. L&apos;accès s&apos;ouvre
-                  automatiquement dès le paiement confirmé.
+                  Paiement Wave / Orange / MTN / Moov ou carte. Dès le paiement
+                  confirmé, activez l&apos;interrupteur du service.
                 </p>
               </div>
             )}
@@ -333,7 +333,7 @@ export default function RemoteAccessPaywallModal({
                   Portefeuille : {formatFcfa(balances.walletFcfa)} · Safecoins : ≈{" "}
                   {formatFcfa(balances.safecoinFcfa)}.{" "}
                   {canPayFromBalance
-                    ? "Débité immédiatement (portefeuille en priorité), l’accès s’ouvre aussitôt."
+                    ? "Débité immédiatement (portefeuille en priorité), puis activez le service."
                     : "Solde insuffisant — rechargez, ou payez en ligne / manuellement."}
                 </p>
               </div>

@@ -21,14 +21,43 @@ import { settleIntlPayments } from "./international-settlement";
 
 export type RemoteAccessAuthorizationRow = typeof remoteAccessAuthorizations.$inferSelect;
 
+/**
+ * Paiement à utiliser pour une activation : celui de la durée demandée s'il
+ * existe, sinon le plus récent. Exiger la durée exacte redemandait de payer à
+ * qui avait réglé 12 mois, parce que l'écran revient sur « 1 mois » après le
+ * paiement (HSPT-COUZA, 25/12/2026). C'est la durée PAYÉE qui est ouverte.
+ */
+export function pickPaidAuthorization<T extends { billingPeriod: string }>(
+  rows: T[],
+  requested?: BillingPeriod,
+): (T & { billingPeriod: BillingPeriod }) | null {
+  const valid = rows.filter((row): row is T & { billingPeriod: BillingPeriod } => isBillingPeriod(row.billingPeriod));
+  return valid.find((row) => row.billingPeriod === requested) ?? valid[0] ?? null;
+}
+
+/** Paiements validés et pas encore utilisés d'un routeur : service → durée payée (UI). */
+export async function listPaidPeriods(routerId: string): Promise<Record<string, BillingPeriod>> {
+  const t = remoteAccessAuthorizations;
+  const rows = await getDb()
+    .select({ service: t.service, billingPeriod: t.billingPeriod })
+    .from(t)
+    .where(and(eq(t.routerId, routerId), eq(t.status, "approved"), isNull(t.consumedAt)))
+    .orderBy(desc(t.decidedAt));
+  const paid: Record<string, BillingPeriod> = {};
+  for (const { service, billingPeriod } of rows) {
+    if (!paid[service] && isBillingPeriod(billingPeriod)) paid[service] = billingPeriod;
+  }
+  return paid;
+}
+
 /** Autorisation utilisable : approuvée + non consommée pour ce (routeur, service). */
 export async function findUsableRemoteAccessAuthorization(
   routerId: string,
   service: string,
   billingPeriod?: BillingPeriod,
-): Promise<RemoteAccessAuthorizationRow | null> {
+) {
   const db = getDb();
-  const [row] = await db
+  const rows = await db
     .select()
     .from(remoteAccessAuthorizations)
     .where(
@@ -37,16 +66,15 @@ export async function findUsableRemoteAccessAuthorization(
         eq(remoteAccessAuthorizations.service, service),
         eq(remoteAccessAuthorizations.status, "approved"),
         isNull(remoteAccessAuthorizations.consumedAt),
-        ...(billingPeriod ? [eq(remoteAccessAuthorizations.billingPeriod, billingPeriod)] : []),
       ),
     )
-    .orderBy(desc(remoteAccessAuthorizations.decidedAt))
-    .limit(1);
-  return row ?? null;
+    .orderBy(desc(remoteAccessAuthorizations.decidedAt));
+  return pickPaidAuthorization(rows, billingPeriod);
 }
 
 export type RemoteAccessGateDecision =
-  | { ok: true; reason: "superadmin" | "authorized"; authorizationId?: string }
+  | { ok: true; reason: "superadmin" }
+  | { ok: true; reason: "authorized"; authorizationId: string; billingPeriod: BillingPeriod }
   | { ok: true; reason: "temporary_grant"; grantId: string; expiresAt: Date }
   | { ok: true; reason: "quota"; expiresAt: Date | null }
   | { ok: false; reason: "not_authorized" };
@@ -71,7 +99,7 @@ export async function evaluateRemoteAccessGate(
   if (!auth && (await settleRemoteAccessIntlPayments({ routerId })).result === "paid") {
     auth = await findUsableRemoteAccessAuthorization(routerId, service, billingPeriod);
   }
-  if (auth) return { ok: true, reason: "authorized", authorizationId: auth.id };
+  if (auth) return { ok: true, reason: "authorized", authorizationId: auth.id, billingPeriod: auth.billingPeriod };
   return { ok: false, reason: "not_authorized" };
 }
 

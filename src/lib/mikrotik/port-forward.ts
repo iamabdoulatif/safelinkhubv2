@@ -4,6 +4,7 @@ import { chargeWalletAtomically } from "@/lib/wallet/charge";
 
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import {
@@ -18,7 +19,7 @@ import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session"
 import { denyRouterForSession } from "@/lib/org/member-sites";
 import { getSafecoinAccount } from "@/lib/safecoin/ledger";
 import { chargeVpnActivation } from "@/lib/safecoin/service-charges";
-import { allocatePortForward, getRelayPublicHost, revokePortForward } from "./relay";
+import { allocatePortForward, getRelayPublicHost, publishWebForwards, revokePortForward } from "./relay";
 import { isWebAccessService } from "./remote-access-host";
 import {
   evaluateRemoteAccessGate,
@@ -226,18 +227,28 @@ async function enablePortForwardForRouter(
   }
 
   if (service === "mikhmon" || service === "ssh") {
-    let client: RouterOSClient | null = null;
+    const prepareRouter = async (timeoutMs?: number, attempts?: number) => {
+      let client: RouterOSClient | null = null;
+      try {
+        client = await connectToRouter(router, timeoutMs, attempts);
+        if (service === "mikhmon") await ensureMikhmonTunnelAccess(client);
+        if (service === "ssh") await ensureSshTunnelAccess(client, [], router.username ?? undefined);
+      } finally {
+        client?.close();
+      }
+    };
     try {
-      client = await connectToRouter(router);
-      if (service === "mikhmon") await ensureMikhmonTunnelAccess(client);
-      if (service === "ssh") await ensureSshTunnelAccess(client, [], router.username ?? undefined);
+      // UN essai court : trois essais de 20 s faisaient tourner l'interrupteur
+      // plus d'une minute quand le routeur tardait à répondre.
+      await prepareRouter(8000, 1);
     } catch {
-      // Router is unreachable (offline, tunnel down) — proceed with port
-      // allocation anyway so the forward exists and is usable the moment
-      // the router reconnects. SSH / MikHmon NAT will be applied on the
-      // next successful connection or when the admin retries manually.
-    } finally {
-      client?.close();
+      // Le port est ouvert quand même ; les réglages du routeur sont repris en
+      // arrière-plan, avec tous les essais, sans faire attendre l'exploitant.
+      after(() =>
+        prepareRouter().catch((err) =>
+          console.warn("[port-forward] préparation du routeur impossible", { routerId, service, error: String(err) }),
+        ),
+      );
     }
   }
 
@@ -280,6 +291,8 @@ async function enablePortForwardForRouter(
       expiresAt: isUnlimited ? null : expiresAtOverride ?? expiresAtFor(billingPeriod),
     })
     .returning();
+
+  if (isWebAccessService(service)) await publishWebForwards();
 
   return {
     success: true,
@@ -374,6 +387,9 @@ export async function enablePortForward(
     };
   }
 
+  // La durée ouverte est celle qui a été PAYÉE, pas celle affichée à l'écran.
+  if (gate.reason === "authorized") billingPeriod = gate.billingPeriod;
+
   const superadmin = isSuperAdmin(session.role);
   const quota = getVpnQuotaStatus(quotaFields);
   // A superadmin session is an operational override: it must not inherit the
@@ -410,7 +426,7 @@ export async function enablePortForward(
 
   // Activation réussie via une autorisation manuelle : on la consomme (une par
   // paiement) et on NE débite PAS le wallet (paiement déjà fait hors-app).
-  if (result.success && result.created && gate.reason === "authorized" && gate.authorizationId) {
+  if (result.success && result.created && gate.reason === "authorized") {
     await consumeRemoteAccessAuthorization(gate.authorizationId);
   }
 

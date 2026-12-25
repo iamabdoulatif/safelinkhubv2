@@ -696,6 +696,20 @@ SCRIPT`);
   return { publicPort: Number(match[1]) };
 }
 
+/**
+ * Publie tout de suite les adresses web (WebFig / MikHmon). Sans cet appel, le
+ * relais ne les reprend qu'à son passage chaque minute : l'accès s'affichait
+ * « Public » alors que son adresse ne répondait pas encore.
+ * Au mieux : en cas d'échec, le passage suivant s'en charge.
+ */
+export async function publishWebForwards(): Promise<void> {
+  // ponytail: si un passage est déjà en cours, systemd s'y joint et l'adresse
+  // peut attendre le suivant (fenêtre d'environ 1 s par minute).
+  await runOnRelay("sudo systemctl start slh-nginx-sync.service", 10000).catch((err) =>
+    console.warn("[relay] publication immédiate impossible", String(err)),
+  );
+}
+
 export async function revokePortForward(
   tunnelIp: string,
   targetPort: number,

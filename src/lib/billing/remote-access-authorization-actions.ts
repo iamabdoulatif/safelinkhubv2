@@ -240,7 +240,7 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
   const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "";
   const proto = hdrs.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const origin = host ? `${proto}://${host}` : "";
-  const returnUrl = origin ? `${origin}/admin/remote-access` : undefined;
+  const returnUrl = origin ? `${origin}/admin/remote-access/${router.id}` : undefined;
 
   const description = `Accès distant ${serviceLabel(service)} — ${periodLabel(billingPeriod)} — ${router.name ?? "routeur"}`;
   const payment = intl

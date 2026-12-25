@@ -39,6 +39,8 @@ type RouterRow = {
   supportsContainers?: boolean | null;
   /** Sous-domaine que recevrait l'instance MikHmon hébergée. */
   mikhmonCloudPreview?: string;
+  /** Services déjà payés mais pas encore ouverts → durée payée. */
+  paidPeriods?: Record<string, BillingPeriod>;
 };
 
 type MikhmonMode = "relay" | "cloud";
@@ -312,6 +314,7 @@ function RouterDirectAccess({
 
   const defaultPlan = (service: string): AccessPlan => {
     if (quotaExpiresAt) return "__quota__";
+    if (router.paidPeriods?.[service]) return router.paidPeriods[service];
     return selectedPlans[service] ?? (unlimited ? "__unlimited__" : "monthly");
   };
 
@@ -361,19 +364,28 @@ function RouterDirectAccess({
     setConfirmation({ kind: "enable-all", services: inactive });
   }
 
+  /* L'attente ne s'efface qu'AVEC les données à jour : sinon l'interrupteur
+     repassait sur « Privé » le temps du rechargement, comme si rien n'était fait. */
+  function finish(failure?: string) {
+    startTransition(() => {
+      if (failure) setError(failure);
+      else navRouter.refresh();
+      setPendingService(null);
+    });
+  }
+
   function runEnable(service: string, plan: BillingPeriod) {
     setPendingService(service);
     setError(null);
     startTransition(async () => {
       const res = await enablePortForward(router.id, service, plan, undefined, undefined, mikhmonMode);
-      setPendingService(null);
       // Accès distant payant : ouvrir le paywall au lieu d'afficher l'erreur.
       if (res && "needsAuthorization" in res && res.needsAuthorization) {
+        setPendingService(null);
         setPaywall({ service, period: plan });
         return;
       }
-      if (res?.error) setError(res.error);
-      else navRouter.refresh();
+      finish(res?.error);
     });
   }
 
@@ -382,9 +394,7 @@ function RouterDirectAccess({
     setError(null);
     startTransition(async () => {
       const res = await disablePortForward(forwardId);
-      setPendingService(null);
-      if (res?.error) setError(res.error);
-      else navRouter.refresh();
+      finish(res?.error);
     });
   }
 
@@ -536,7 +546,12 @@ function RouterDirectAccess({
                   </div>
 
                   <div className="flex items-center gap-3">
-                    {!isPublic && (
+                    {!isPublic && !quotaExpiresAt && router.paidPeriods?.[service] ? (
+                      <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-ok-soft px-2.5 text-xs font-semibold text-ok">
+                        <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                        Payé · {BILLING_PERIOD_LABELS[router.paidPeriods[service]]}
+                      </span>
+                    ) : !isPublic && (
                       <select
                         value={defaultPlan(service)}
                         onChange={(e) =>
@@ -591,6 +606,17 @@ function RouterDirectAccess({
                     </span>
                   </div>
                 </div>
+
+                {busy && (
+                  <p role="status" className="mt-2 text-xs text-ink-soft">
+                    {isPublic ? "Fermeture" : "Ouverture"} en cours, gardez cette page ouverte…
+                  </p>
+                )}
+                {!busy && !isPublic && router.paidPeriods?.[service] && (
+                  <p className="mt-2 text-xs text-ink-soft">
+                    Paiement reçu. Activez l&apos;interrupteur pour ouvrir l&apos;accès.
+                  </p>
+                )}
 
                 {forward && address && (
                   <div className="mt-3 flex flex-wrap items-center gap-2">
