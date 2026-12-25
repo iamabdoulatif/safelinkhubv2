@@ -1,6 +1,6 @@
 import { prononcer } from "@/lib/ai/prononciation";
 import type { RouterCard } from "@/lib/ai/agent-card";
-import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
+import { ROUTER_FIXES, type RouterFixKind } from "@/lib/mikrotik/router-fixes";
 import type { AssistantUiLocale } from "./support-chat-ui";
 
 /* Textes de la voix, des photos et des cartes : à part de support-chat-ui.ts,
@@ -56,6 +56,7 @@ export const VOIX_UI = {
     gestesPanne: "Les gestes ne marchent pas sur cet appareil. La voix et les boutons restent là.",
     arrete: "Je m'arrête. Rien de nouveau n'est lancé.",
     applique: "J'applique le correctif",
+    redemarre: "Je lance le redémarrage",
     applique_fait: "C'est appliqué.",
     verifie: "Je relis le routeur dans quelques secondes pour vérifier.",
     demandeVerif: (label: string, routeur: string) => `Vérification automatique : le correctif « ${label} » vient d'être appliqué sur ${routeur}. Relis le routeur et dis-moi si c'est réparé.`,
@@ -113,6 +114,7 @@ export const VOIX_UI = {
     gestesPanne: "Gestures do not work on this device. Voice and buttons still do.",
     arrete: "Stopping. Nothing new is started.",
     applique: "Applying the fix",
+    redemarre: "Restarting the router",
     applique_fait: "It is applied.",
     verifie: "I will read the router again in a few seconds to check.",
     demandeVerif: (label: string, routeur: string) => `Automatic check: the fix “${label}” has just been applied to ${routeur}. Read the router again and tell me whether it is repaired.`,
@@ -214,6 +216,7 @@ export function guetteur({ silence = 1500, attente = 12_000, pas = 50 } = {}) {
  */
 const VERBES = {
   applique: /^(appliqu|apply)/,
+  redemarre: /^(redemarr|reboot|restart)/,
   lance: /^(re)?(lanc|launch|start)/,
   continue: /^continu/,
   enregistre: /^(enregistr|save)/,
@@ -223,9 +226,11 @@ const VERBES = {
 } as const;
 export type Verbe = keyof typeof VERBES;
 const DITS: Record<AssistantUiLocale, Record<Verbe, string>> = {
-  fr: { applique: "oui, applique", lance: "oui, lance", continue: "oui, continue", enregistre: "oui, enregistre", genere: "oui, génère", commence: "oui, commence", connecte: "oui, connecte" },
-  en: { applique: "yes, apply", lance: "yes, start", continue: "yes, continue", enregistre: "yes, save", genere: "yes, generate", commence: "yes, begin", connecte: "yes, connect" },
+  fr: { applique: "oui, applique", redemarre: "oui, redémarre", lance: "oui, lance", continue: "oui, continue", enregistre: "oui, enregistre", genere: "oui, génère", commence: "oui, commence", connecte: "oui, connecte" },
+  en: { applique: "yes, apply", redemarre: "yes, restart", lance: "yes, start", continue: "yes, continue", enregistre: "yes, save", genere: "yes, generate", commence: "yes, begin", connecte: "yes, connect" },
 };
+/** Un redémarrage se confirme par son nom ; tout autre correctif, par « applique ». */
+export const verbeDe = (correctif: RouterFixKind): Verbe => (correctif === "redemarrage" ? "redemarre" : "applique");
 /** Ce qu'il faut dire pour donner son accord. */
 export const phraseAccord = (locale: AssistantUiLocale, verbe: Verbe) => DITS[locale][verbe];
 
@@ -240,6 +245,8 @@ const AUTOUR = new Set(
 /** « Oui » ET le verbe annoncé, sans rien d'autre. `nom` : le routeur visé, qu'on peut redire. */
 export function accord(texte: string, verbe: Verbe, nom = ""): boolean {
   if (texte.includes("?")) return false;
+  // « Oui, le routeur redémarre », « oui, il redémarre » : un constat, pas un ordre. Le verbe vient avant ce qu'il vise.
+  if (verbe === "redemarre" && !/^ ((oui|yes|noura|merci|maintenant|please|s il (te|vous) plait) )*(redemarr|reboot|restart)/.test(mots(texte))) return false;
   const dits = mots(texte).trim().split(" ");
   const permis = new Set(mots(nom).trim().split(" "));
   return (
@@ -261,7 +268,7 @@ export function annoncer(locale: AssistantUiLocale, quoi: string, verbe: Verbe):
 }
 export function annonceCorrectif(locale: AssistantUiLocale, { correctif, routeur }: Extract<RouterCard, { type: "correctif" }>): string {
   const { label, effet } = ROUTER_FIXES[correctif];
-  return annoncer(locale, `${label}, ${locale === "en" ? "on" : "sur"} ${routeur}. ${effet}`, "applique");
+  return annoncer(locale, `${label}, ${locale === "en" ? "on" : "sur"} ${routeur}. ${effet}`, verbeDe(correctif));
 }
 
 export type Geste = "pouce" | "main";

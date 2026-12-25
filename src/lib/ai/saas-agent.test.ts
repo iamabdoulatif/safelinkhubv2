@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { AGENT_TOOLS, buildAgentInstructions, PAGES_CONNUES, parseArgs, runAgentTurn } from "./saas-agent";
 import { ilYa, keywords, lireRemplissage, readHours, readText, resoudreMontrer, trouverRouteur, tunnelMuet } from "./saas-agent-args";
+import { indices } from "./transcription";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 
 type Sent = { messages: { role: string; content: string; tool_call_id?: string }[]; tool_choice: string; tools: { function: { name: string } }[] };
@@ -81,6 +82,18 @@ test("une carte annoncée sans être affichée est réclamée une fois, puis la 
   assert.equal(sent.length, 2);
 });
 
+test("un redémarrage annoncé sans bouton est réclamé, une phrase ordinaire ne l'est pas", async () => {
+  const carte = { type: "correctif" as const, routerId: "r1", routeur: "GARE", correctif: "redemarrage" as const };
+  for (const faux of ["J'ai lancé le redémarrage du routeur GARE.", "Dites « oui, redémarre » pour confirmer.", "Say “yes, restart” to confirm."]) {
+    fakeMistral({ content: faux }, ask("proposer_correctif", "{}"), { content: "41 clients seront coupés." });
+    assert.deepEqual((await runAgentTurn("x", question, async () => ({ resultat: 1, carte }))).cartes, [carte], faux);
+  }
+  sent = [];
+  fakeMistral({ content: "Le routeur redémarre tout seul la nuit ; lequel voulez-vous redémarrer ?" });
+  await runAgentTurn("x", question, async () => ({ resultat: 1 }));
+  assert.equal(sent.length, 1);
+});
+
 test("les lectures d'un même tour partent ensemble, quatre au plus, et chacune reçoit sa réponse", async () => {
   fakeMistral(
     { content: "", tool_calls: ["a", "b", "c", "d", "e"].map((id) => ({ id, function: { name: "diagnostic_routeur", arguments: "{}" } })) },
@@ -112,6 +125,20 @@ test("un routeur nommé à l'oral est retrouvé, un nom ambigu ne l'est pas", ()
   assert.equal(trouverRouteur(parc, "hspt"), null);
   assert.equal(trouverRouteur(parc, ""), null);
   assert.equal(trouverRouteur(parc.slice(0, 1), "")?.name, "HSPT-ADJA");
+});
+
+test("un nom mal écrit par le micro retrouve le routeur qui sonne pareil, sans en confondre deux", () => {
+  const parc = ["GBÊKÊ-WIFI", "KPOUÈBO", "HSPT-DJEKANOU", "BAKERY", "GARE"].map((name) => ({ name }));
+  for (const [dit, vrai] of [["béké", "GBÊKÊ-WIFI"], ["pouebo", "KPOUÈBO"], ["hotspot jekanou", "HSPT-DJEKANOU"], ["Diékanou", "HSPT-DJEKANOU"], ["gare", "GARE"]])
+    assert.equal(trouverRouteur(parc, dit)?.name, vrai, dit);
+  for (const dit of ["marché", "wifi"]) assert.equal(trouverRouteur(parc, dit)?.name ?? null, dit === "wifi" ? "GBÊKÊ-WIFI" : null, dit);
+  assert.equal(trouverRouteur([{ name: "GBÊKÊ" }, { name: "BÉKÉ" }], "bekke"), null);
+});
+
+test("indices du micro : les routeurs du compte d'abord, cent au plus", () => {
+  const liste = indices([...Array.from({ length: 60 }, (_, i) => `ZONE ${i}`), ""]);
+  assert.equal(liste[0], "ZONE 0");
+  assert.ok(liste.length <= 100 && liste.includes("gbonhi") && liste.includes("Adjamé"), String(liste.length));
 });
 
 test("les arguments du modèle ne sont jamais supposés bien formés", () => {

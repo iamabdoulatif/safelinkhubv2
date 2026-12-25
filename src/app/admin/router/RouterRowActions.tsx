@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Loader2, MoreVertical, Pencil } from "lucide-react";
-import { deleteRouter, renameRouter, resetRouterDevice } from "@/lib/mikrotik/actions";
+import { Loader2, MoreVertical, Pencil, Power } from "lucide-react";
+import { deleteRouter, rebootRouterNow, renameRouter, resetRouterDevice } from "@/lib/mikrotik/actions";
 import RouterDangerDialog from "./RouterDangerDialog";
 import RouterLockButton from "@/components/RouterLockButton";
 import type { ActionDestructive } from "@/lib/mikrotik/action-destructive";
@@ -110,8 +110,8 @@ export default function RouterRowActions({
   async function handleConfirm() {
     setPending(true);
     setError(null);
-    const result =
-      confirming === "reset" ? await resetRouterDevice(routerId) : await deleteRouter(routerId);
+    const agir = confirming === "reboot" ? rebootRouterNow : confirming === "reset" ? resetRouterDevice : deleteRouter;
+    const result: { error?: string; message?: string; summary?: string } | undefined = await agir(routerId).catch(() => ({ error: "Réponse perdue. Regardez l'état du routeur avant de recommencer." }));
     setPending(false);
     if (result?.error) {
       setError(result.error);
@@ -120,7 +120,8 @@ export default function RouterRowActions({
     setConfirming(null);
     /* Le message de retour n'est plus jeté dans un `alert()` : il s'affiche
        dans la ligne, où l'exploitant regarde déjà. */
-    if ("message" in result && typeof result.message === "string") setNotice(result.message);
+    const retour = result?.message ?? result?.summary;
+    if (retour) setNotice(retour);
     router.refresh();
   }
 
@@ -231,6 +232,17 @@ export default function RouterRowActions({
               >
                 <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
                 {t.rename}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  setConfirming("reboot");
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ink hover:bg-clay"
+              >
+                <Power aria-hidden="true" className="h-3.5 w-3.5" />
+                {t.reboot}
               </button>
               {canLock && (
                 <div className="border-b border-line-soft pb-1">

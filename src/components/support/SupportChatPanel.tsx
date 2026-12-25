@@ -11,7 +11,7 @@ import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 import type { PretVoix } from "./AgentCards";
 import type { Ton } from "@/lib/ai/ton";
 import { AGENT_MAX_CHARS, MAX_CHARS } from "@/lib/ai/chat-request";
-import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, phraseAccord, sePresenter, VOIX_UI } from "./agent-ui";
+import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, phraseAccord, sePresenter, verbeDe, VOIX_UI } from "./agent-ui";
 import { autreCote, etirer, etirerAuClavier, pousser, reprendreTaille, tailleDOffice, tirer } from "./deplacer";
 import { choisirMainsLibres, choisirReduite, decrireFormulaire, deverrouiller, formulaireOuvert, reduireIci, remplirCases, useEtapeOuverte, useEveillee, useMainsLibres, useReduite } from "./noura-ecran";
 import { cesserDeMontrer, decrireEcran, montrerBouton } from "./montrer";
@@ -383,12 +383,12 @@ export default function SupportChatPanel({
     const dit = dernier?.role === "assistant" ? dernier.content : "";
     const carte = fil.flatMap((m) => m.cartes ?? []).findLast((c) => correctifs.current.has(c));
     const appliquer = carte && correctifs.current.get(carte);
-    if (carte?.type === "correctif" && appliquer && accord(texte, "applique", carte.routeur)) {
+    if (carte?.type === "correctif" && appliquer && accord(texte, verbeDe(carte.correctif), carte.routeur)) {
       const annonce = annonceCorrectif(locale, carte);
       if (!dit.includes(annonce)) return { faire: () => annonce };
       return {
         arme: true,
-        encours: `${v.applique} · ${carte.routeur}`,
+        encours: `${carte.correctif === "redemarrage" ? v.redemarre : v.applique} · ${carte.routeur}`,
         async faire() {
           const { error, summary, needsReboot } = await appliquer();
           return error ?? [summary ?? v.applique_fait, needsReboot && v.redemarrer, aVerifierRef.current ? v.verifie : v.verifier].filter(Boolean).join(" ");
@@ -553,7 +553,7 @@ export default function SupportChatPanel({
   }
 
   /** Sans la voix (pouce levé, bouton de la fenêtre réduite) : vaut l'accord que Noura attend, s'il y en a un. */
-  const verbeAttendu = () => ["applique" as const, formulaireOuvert()?.action?.verbe].find((x) => x && gesteDemande(phraseAccord(locale, x), messages)?.arme);
+  const verbeAttendu = () => ["applique" as const, "redemarre" as const, formulaireOuvert()?.action?.verbe].find((x) => x && gesteDemande(phraseAccord(locale, x), messages)?.arme);
   function confirmer() {
     const verbe = verbeAttendu();
     if (verbe) void ask(phraseAccord(locale, verbe));
@@ -588,7 +588,7 @@ export default function SupportChatPanel({
   } as const;
 
   const dernier = messages.at(-1);
-  const attendAccord = !streaming && dernier?.role === "assistant" && contient(dernier.content, phraseAccord(locale, "applique"));
+  const attendAccord = !streaming && dernier?.role === "assistant" && (["applique", "redemarre"] as const).some((x) => contient(dernier.content, phraseAccord(locale, x)));
   async function oublier() {
     if (!window.confirm(v.oublierSur)) return;
     taire();

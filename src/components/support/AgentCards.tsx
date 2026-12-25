@@ -219,6 +219,7 @@ function CarteCorrectif({
   onVerifier: (carte: Correctif) => void;
 }) {
   const { label, effet } = ROUTER_FIXES[carte.correctif];
+  const redemarrage = carte.correctif === "redemarrage";
   const [attente, setAttente] = useState(false);
   const [fait, setFait] = useState<RouterFixResult | null>(null);
 
@@ -264,16 +265,16 @@ function CarteCorrectif({
           )}
           <button
             type="button"
-            onClick={() => onAsk(`Le correctif « ${label} » est appliqué sur ${carte.routeur}. Vérifie que c'est réparé.`)}
+            onClick={() => onAsk(redemarrage ? `${carte.routeur} vient de redémarrer. Vérifie qu'il est bien revenu en ligne.` : `Le correctif « ${label} » est appliqué sur ${carte.routeur}. Vérifie que c'est réparé.`)}
             className={buttonClass({ variant: "outline" })}
           >
-            Vérifier que c&apos;est réparé
+            {redemarrage ? "Vérifier qu'il est revenu" : "Vérifier que c'est réparé"}
           </button>
         </div>
       ) : (
         <button type="button" onClick={() => appliquer()} disabled={attente} className={buttonClass({ block: true })}>
           {attente && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
-          {attente ? "Application en cours…" : fait ? "Réessayer" : "Appliquer"}
+          {attente ? (redemarrage ? "Envoi du redémarrage…" : "Application en cours…") : fait ? "Réessayer" : redemarrage ? "Redémarrer" : "Appliquer"}
         </button>
       )}
     </section>

@@ -1167,7 +1167,7 @@ export async function rebootRouterNow(routerId: string) {
       (err: unknown) => (err instanceof Error && /permission|policy|not allowed|failure/i.test(err.message) ? err.message : null),
     );
     if (refusal) return { error: `Redémarrage refusé par le routeur (${refusal}). Lancez-le depuis WinBox : System, Reboot.` };
-    return { success: true, summary: "Redémarrage lancé. Le Wi-Fi revient dans 2 à 5 minutes ; demandez ensuite une nouvelle lecture de la mémoire." };
+    return { success: true, summary: "Redémarrage lancé. Le Wi-Fi revient dans 2 à 5 minutes." };
   } finally {
     client.close();
   }

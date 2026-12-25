@@ -20,12 +20,29 @@ export function keywords(question: string): string[] {
 
 const nu = (nom: string) => nom.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** Les routeurs dont le nom contient la demande ; un nom exact l'emporte. Demande vide : tous. */
+/**
+ * Un nom tel qu'il SONNE, pour rapprocher ce que le micro a écrit : gb/b, kp/p,
+ * dj/di/j, ou/w, c/k, lettres doublées et h muets se valent.
+ */
+const son = (nom: string) =>
+  nu(nom)
+    .replace(/hotspot|hspt/g, "").replace(/wifi/g, "")
+    .replace(/gb/g, "b").replace(/kp/g, "p").replace(/dj|di(?=[aeou])|dy|g(?=[ei])/g, "j")
+    .replace(/ph/g, "f").replace(/ch/g, "x").replace(/h/g, "").replace(/gn/g, "ni")
+    .replace(/c(?=[eiy])/g, "s").replace(/qu|q|c/g, "k").replace(/e?au/g, "o").replace(/ou|w/g, "u").replace(/ai|ei/g, "e").replace(/y/g, "i")
+    .replace(/(.)\1+/g, "$1");
+
+/** Les routeurs dont le nom contient la demande ; un nom exact l'emporte, et à défaut un nom qui sonne pareil. Demande vide : tous. */
 export function filtrerRouteurs<T extends { name: string }>(routeurs: readonly T[], demande: string): readonly T[] {
   const voulu = nu(demande);
   if (!voulu) return routeurs;
   const exacts = routeurs.filter((r) => nu(r.name) === voulu);
-  return exacts.length ? exacts : routeurs.filter((r) => nu(r.name).includes(voulu));
+  if (exacts.length) return exacts;
+  const contenus = routeurs.filter((r) => nu(r.name).includes(voulu));
+  const dit = son(demande);
+  if (contenus.length || dit.length < 3) return contenus;
+  const pareils = routeurs.filter((r) => son(r.name) === dit);
+  return pareils.length ? pareils : routeurs.filter((r) => son(r.name).includes(dit));
 }
 
 /**
