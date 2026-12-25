@@ -4,6 +4,7 @@ import { reconcilePortalOrders } from "@/lib/portal/reconcile";
 import { retryAllPendingRoamingBindings } from "@/lib/roaming/pending-binding-retry";
 import { bearerMatches } from "@/lib/auth/bearer";
 import { readStalestMikhmonSales } from "@/lib/sales/zone-revenue";
+import { activatePendingPaidAccesses } from "@/lib/billing/remote-access-authorization-service";
 import { closeExpiredRemoteAccess, remindExpiringRemoteAccess } from "@/lib/remote-access/expiry";
 
 export const maxDuration = 300;
@@ -35,7 +36,11 @@ export async function GET(request: NextRequest) {
       reconcilePortalOrders(),
       retryAllPendingRoamingBindings(),
       // Accès distants arrivés à leur date de fin : fermés (voir expiry.ts).
-      closeExpiredRemoteAccess(),
+      // D'abord les accès payés pas encore ouverts : un accès gratuit qui finit
+      // est prolongé par ce qui est payé, au lieu d'être fermé.
+      activatePendingPaidAccesses()
+        .catch((e) => console.error("[acces-distant] rattrapage", String(e)))
+        .then(async (paid) => ({ paid, ...(await closeExpiredRemoteAccess()) })),
       // … et rappelés par e-mail 7 jours avant.
       remindExpiringRemoteAccess(),
     ]);

@@ -4,9 +4,10 @@ import { chargeWalletAtomically } from "@/lib/wallet/charge";
 // (dashboard) et la garde de enablePortForward.
 // TODO: Remplacer par système de paiement intégré.
 
-import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { after } from "next/server";
+import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { remoteAccessAuthorizations, routerPortForwards } from "@/lib/db/schema";
+import { remoteAccessAuthorizations, routerPortForwards, routers } from "@/lib/db/schema";
 import { isSuperAdmin, type SessionPayload } from "@/lib/auth/session";
 import { getVpnQuotaStatus } from "./vpn-quota";
 import { getRouterVpnQuotaFields } from "./router-vpn-quota";
@@ -15,11 +16,18 @@ import type { RemoteAccessService } from "./remote-access-gate-config";
 import { cumulatedExpiry, type BillingPeriod } from "@/lib/mikrotik/billing-plans";
 import { isBillingPeriod } from "./remote-access-gate-config";
 import { findUsableRemoteAccessGrant } from "@/lib/remote-access/grants";
+import { openForwardForRouter, withForwardLock } from "@/lib/mikrotik/open-forward";
+import { supportsContainersFor } from "@/lib/mikrotik/device-catalog";
+import { editionForRouter, parseEdition } from "@/lib/mikrotik/mikhmon-editions";
+import { normalizeCustomSlug } from "@/lib/mikrotik/mikhmon-cloud-domain";
 import { awardVpnYearlyReferral } from "@/lib/referrals/service";
 import { INTL_PROVIDERS, type IntlProvider } from "./international-providers";
 import { settleIntlPayments } from "./international-settlement";
 
 export type RemoteAccessAuthorizationRow = typeof remoteAccessAuthorizations.$inferSelect;
+
+/** Adresse MikHmon choisie avant de payer, pour ouvrir ce que le client a demandé. */
+export type ActivationChoice = { mode?: "relay" | "cloud"; edition?: "v6" | "v7"; slug?: string };
 
 /**
  * Paiement à utiliser pour une activation : celui de la durée demandée s'il
@@ -168,6 +176,7 @@ export type CreateRemoteAccessAuthorizationInput = {
   routerName: string | null;
   service: RemoteAccessService;
   billingPeriod: BillingPeriod;
+  activation?: ActivationChoice;
   amountFcfa: number;
   paymentMethod: PaymentMethodId;
   proofUrl: string | null;
@@ -193,6 +202,7 @@ export type CreatePendingRemoteAccessPaymentInput = {
   routerName: string | null;
   service: RemoteAccessService;
   billingPeriod: BillingPeriod;
+  activation?: ActivationChoice;
   amountFcfa: number;
 };
 
@@ -252,7 +262,7 @@ export async function approveRemoteAccessPaymentByReference(
   // webhook quel que soit son point d'entrée. Le `pending`-only ci-dessus rend
   // l'appel idempotent, awardReferral l'est aussi.
   if (row) await awardVpnYearlyReferral(row.orgId, row.billingPeriod);
-  if (row) await extendActiveRemoteAccess(row);
+  if (row) activateSoon(row.id);
   return row ?? null;
 }
 
@@ -297,6 +307,7 @@ export async function createApprovedRemoteAccessAuthorization(input: {
   routerName: string | null;
   service: RemoteAccessService;
   billingPeriod: BillingPeriod;
+  activation?: ActivationChoice;
   amountFcfa: number;
   paymentMethod: string;
   adminNote: string;
@@ -313,6 +324,7 @@ export async function createApprovedRemoteAccessAuthorization(input: {
       routerName: input.routerName,
       service: input.service,
       billingPeriod: input.billingPeriod,
+      activation: input.activation,
       amountFcfa: input.amountFcfa,
       paymentMethod: input.paymentMethod,
       proofUrl: null,
@@ -372,7 +384,7 @@ export async function decideRemoteAccessAuthorization(
   // Même prime que par le webhook quand l'admin valide une preuve manuelle.
   if (row && decision === "approved") {
     await awardVpnYearlyReferral(row.orgId, row.billingPeriod);
-    await extendActiveRemoteAccess(row);
+    activateSoon(row.id);
   }
   return row ?? null;
 }
@@ -416,4 +428,103 @@ export async function extendActiveRemoteAccess(row: RemoteAccessAuthorizationRow
     }
     return true;
   });
+}
+
+export type PaidActivation = "extended" | "opened" | "waiting" | "none";
+
+/**
+ * Un paiement validé ouvre son accès TOUT SEUL : prolongation s'il est déjà
+ * ouvert, ouverture sinon. L'autorisation n'est consommée qu'une fois l'accès
+ * créé ; « waiting » (routeur hors ligne, relais muet) est repris par le cron.
+ */
+export async function activatePaidRemoteAccess(id: string): Promise<PaidActivation> {
+  const db = getDb();
+  const t = remoteAccessAuthorizations;
+  const read = async () => (await db.select().from(t).where(eq(t.id, id)).limit(1))[0];
+  const first = await read();
+  if (!first?.routerId) return "none";
+  const { routerId, service } = first;
+
+  return withForwardLock(routerId, service, async () => {
+    const auth = await read();
+    if (!auth || auth.status !== "approved" || auth.consumedAt || !isBillingPeriod(auth.billingPeriod)) return "none";
+    if (await extendActiveRemoteAccess(auth)) return "extended";
+
+    const [open] = await db
+      .select({ id: routerPortForwards.id })
+      .from(routerPortForwards)
+      .where(and(
+        eq(routerPortForwards.routerId, routerId),
+        eq(routerPortForwards.service, service),
+        eq(routerPortForwards.status, "active"),
+      ))
+      .limit(1);
+    if (open) return "none"; // accès sans date de fin : rien à prolonger
+
+    const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+    // La durée ne démarre pas sur un routeur injoignable.
+    if (!router || router.status !== "online") return "waiting";
+
+    // Les jours gratuits restants s'ajoutent à la durée payée.
+    const quota = getVpnQuotaStatus(await getRouterVpnQuotaFields(routerId, router.orgId));
+    const containers = supportsContainersFor(router.supportsContainers, router.model);
+    const choice = (auth.activation ?? {}) as ActivationChoice;
+    const slug = choice.slug ? normalizeCustomSlug(choice.slug) : null;
+    const result = await openForwardForRouter(
+      routerId,
+      service,
+      auth.billingPeriod,
+      false,
+      cumulatedExpiry(quota.free ? quota.expiresAt : null, auth.billingPeriod),
+      null,
+      choice.edition ? parseEdition(choice.edition) : editionForRouter(containers)?.id ?? "v7",
+      slug?.ok ? slug.slug : undefined,
+      // Même défaut que l'écran : conteneur du routeur s'il en a un, sinon hébergé.
+      containers === false ? "cloud" : choice.mode ?? (containers ? "relay" : "cloud"),
+    );
+    if (!result.success) {
+      console.warn("[acces-distant] ouverture automatique à reprendre", { id, service, error: result.error });
+      return "waiting";
+    }
+    await consumeRemoteAccessAuthorization(id);
+    return "opened";
+  });
+}
+
+/** Après la réponse : ouvrir prend plusieurs secondes, le webhook n'attend pas. */
+function activateSoon(id: string): void {
+  const run = () => activatePaidRemoteAccess(id).catch((e) => console.error("[acces-distant] ouverture automatique", { id, error: String(e) }));
+  after(run);
+}
+
+/**
+ * Rattrapage (cron, toutes les 2 min) : paiements validés dont l'accès n'est pas
+ * encore ouvert ou prolongé.
+ * ponytail: 3 ouvertures par passage ; des échecs répétés passent après les
+ * paiements récents, une vraie file si le volume l'exige.
+ */
+export async function activatePendingPaidAccesses(limit = 3) {
+  const t = remoteAccessAuthorizations;
+  const rows = await getDb()
+    .select({ id: t.id })
+    .from(t)
+    .innerJoin(routers, eq(routers.id, t.routerId))
+    .leftJoin(routerPortForwards, and(
+      eq(routerPortForwards.routerId, t.routerId),
+      eq(routerPortForwards.service, t.service),
+      eq(routerPortForwards.status, "active"),
+    ))
+    .where(and(
+      eq(t.status, "approved"),
+      isNull(t.consumedAt),
+      or(
+        isNotNull(routerPortForwards.expiresAt),
+        and(isNull(routerPortForwards.id), eq(routers.status, "online")),
+      ),
+    ))
+    .orderBy(desc(t.decidedAt))
+    .limit(limit);
+  const done: PaidActivation[] = [];
+  for (const { id } of rows) done.push(await activatePaidRemoteAccess(id).catch(() => "waiting" as const));
+  return done;
 }

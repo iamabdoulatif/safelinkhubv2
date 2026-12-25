@@ -1668,6 +1668,8 @@ export const remoteAccessAuthorizations = pgTable("remote_access_authorizations"
   service: text("service").notNull(),
   // Durée demandée : monthly | quarterly | semiannual | yearly.
   billingPeriod: text("billing_period").notNull(),
+  // Adresse MikHmon choisie avant de payer : { mode, edition, slug }.
+  activation: jsonb("activation").$type<{ mode?: "relay" | "cloud"; edition?: "v6" | "v7"; slug?: string }>(),
   amountFcfa: integer("amount_fcfa").notNull(),
   paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay | stripe | binance
   proofUrl: text("proof_url"),
