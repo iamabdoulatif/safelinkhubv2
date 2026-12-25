@@ -13,8 +13,8 @@ import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { AGENT_MAX_CHARS, parseChatImage, parseChatRequest, parseFormulaire } from "@/lib/ai/chat-request";
 import { accueil } from "@/lib/ai/accueil";
 import { estCreateur } from "@/lib/ai/createur";
-import { lireEchanges, oublier, retenir } from "@/lib/ai/memoire";
-import { rappel } from "@/lib/ai/memoire-texte";
+import { lireAcquis, lireEchanges, oublier, retenir } from "@/lib/ai/memoire";
+import { rappel, rappelAcquis } from "@/lib/ai/memoire-texte";
 import { isMistralConfigured, MistralError } from "@/lib/ai/mistral";
 import { buildAgentInstructions, runAgentTurn, type AgentQuestion } from "@/lib/ai/saas-agent";
 import { readText } from "@/lib/ai/saas-agent-args";
@@ -74,13 +74,14 @@ export async function POST(request: Request) {
         }
       };
       try {
-        const [dict, passes] = await Promise.all([
+        const [dict, passes, acquis] = await Promise.all([
           getDictionary("fr"),
           // Sans sa mémoire, elle répond quand même.
           lireEchanges(session, 14).catch((e) => (console.error("[agent mémoire]", e instanceof Error ? e.message : e), [])),
+          lireAcquis(session).catch((e) => (console.error("[agent mémoire]", e instanceof Error ? e.message : e), [])),
         ]);
         const posees = verdict.messages.filter((m) => m.role === "user").map((m) => m.content);
-        const memoire = rappel(passes.reverse(), posees);
+        const memoire = [rappelAcquis(acquis), rappel(passes.reverse(), posees)].filter(Boolean).join("\n\n");
         const fin = await runAgentTurn(
           buildAgentInstructions(dict.content.faqs, new Date(), { formulaire, vocal, createur: estCreateur(session), memoire }),
           questions,

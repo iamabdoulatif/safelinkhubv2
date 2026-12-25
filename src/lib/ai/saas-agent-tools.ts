@@ -20,14 +20,14 @@ import { resolveRange } from "@/lib/dashboard/range";
 import { getZoneRevenue, readMikhmonSales } from "@/lib/sales/zone-revenue";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { chercherInternet, epurer } from "./internet";
-import { lireEchanges } from "./memoire";
-import { dateHeure } from "./memoire-texte";
+import { apprendre, desapprendre, lireAcquis, lireEchanges } from "./memoire";
+import { ACQUIS_MAX_CHARS, dateHeure } from "./memoire-texte";
 import type { ToolExecutor, ToolOutput } from "./saas-agent";
 import { filtrerRouteurs, ilYa, keywords, tunnelMuet, readHours, readText, trouverRouteur } from "./saas-agent-args";
 
 /**
- * Les fonctions de l'agent. Lecture seule, sauf signaler_probleme qui crée une
- * demande au support. Toutes partent de la SESSION, jamais d'un identifiant
+ * Les fonctions de l'agent. Lecture seule, sauf signaler_probleme (demande
+ * au support) et apprendre / desapprendre (sa propre mémoire). Toutes partent de la SESSION, jamais d'un identifiant
  * venu du modèle : même détourné, il ne sort pas du compte de l'utilisateur.
  *
  * `resultat` part chez Mistral : ni mot de passe, ni adresse publique, ni
@@ -259,6 +259,16 @@ export function agentTools(session: SessionPayload): ToolExecutor {
       const echanges = await lireEchanges(session, 6, keywords(readText(args.mots, 200)));
       if (echanges.length === 0) return { note: "Aucun échange retrouvé avec ces mots. Mémoire de 90 jours, effaçable par l'utilisateur." };
       return echanges.map((e) => ({ le: dateHeure(e.le), question: e.question.slice(0, 600), ta_reponse: e.reponse.slice(0, 1200) }));
+    },
+
+    async apprendre(args) {
+      const fait = readText(args.fait, ACQUIS_MAX_CHARS);
+      if (!fait) return { erreur: "Rien à retenir." };
+      return (await apprendre(session, fait)) ? { retenu: fait } : { erreur: "Ta liste est pleine : demande lequel oublier.", apprentissages: await lireAcquis(session) };
+    },
+
+    async desapprendre(args) {
+      return (await desapprendre(session, readText(args.fait, ACQUIS_MAX_CHARS))) ? { oublie: true } : { erreur: "Texte non trouvé : recopie-le exactement.", apprentissages: await lireAcquis(session) };
     },
 
     async signaler_probleme(args) {

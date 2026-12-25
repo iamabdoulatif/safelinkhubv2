@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { masquerSecrets, rappel } from "./memoire-texte";
+import { masquerSecrets, rappel, rappelAcquis } from "./memoire-texte";
 
 test("un mot de passe tapé n'est pas retenu, la question reste lisible", () => {
   assert.equal(masquerSecrets("le mot de passe est Zk9!aa et ça bloque"), "le mot de passe est ••• et ça bloque");
@@ -16,4 +16,12 @@ test("rappel : le passé est daté, sans redire la conversation ouverte", () => 
   assert.doesNotMatch(texte, /PORT/);
   assert.equal(rappel([e("Et PORT ?", "x")], ["Et PORT ?"]), "");
   assert.ok(rappel([e("a", "b".repeat(5000))], []).length < 1100);
+});
+
+test("apprentissages : listés, bornés, et jamais présentés comme un accord", () => {
+  assert.equal(rappelAcquis([]), "");
+  const texte = rappelAcquis(["Ne pas redémarrer GARE le soir", "x".repeat(900)]);
+  assert.match(texte, /^- Ne pas redémarrer GARE le soir$/m);
+  assert.match(texte, /ni l'accord exigé/);
+  assert.ok(texte.length < 700);
 });
