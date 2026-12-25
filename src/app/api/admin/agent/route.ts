@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { isMemberRole } from "@/lib/auth/roles";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
-import { AGENT_MAX_CHARS, parseChatImage, parseChatRequest, parseFormulaire } from "@/lib/ai/chat-request";
+import { AGENT_MAX_CHARS, parseChatImage, parseChatRequest, parseEcran, parseFormulaire } from "@/lib/ai/chat-request";
 import { accueil } from "@/lib/ai/accueil";
 import { estCreateur } from "@/lib/ai/createur";
 import { lireAcquis, lireEchanges, oublier, retenir } from "@/lib/ai/memoire";
@@ -62,6 +62,7 @@ export async function POST(request: Request) {
     i === image?.index ? { role: "user", content: [{ type: "text", text: m.content }, { type: "image_url", image_url: image.url }] } : m,
   );
   const formulaire = parseFormulaire(body);
+  const ecran = parseEcran(body);
   const vocal = (body as { vocal?: unknown }).vocal === true;
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -83,9 +84,9 @@ export async function POST(request: Request) {
         const posees = verdict.messages.filter((m) => m.role === "user").map((m) => m.content);
         const memoire = [rappelAcquis(acquis), rappel(passes.reverse(), posees)].filter(Boolean).join("\n\n");
         const fin = await runAgentTurn(
-          buildAgentInstructions(dict.content.faqs, new Date(), { formulaire, vocal, createur: estCreateur(session), memoire }),
+          buildAgentInstructions(dict.content.faqs, new Date(), { formulaire, ecran, vocal, createur: estCreateur(session), memoire }),
           questions,
-          agentTools(session),
+          agentTools(session, ecran),
           (fonction, args) => envoyer({ etape: fonction, routeur: readText(args.nom, 60) }),
           formulaire,
         );

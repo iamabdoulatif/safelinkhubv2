@@ -447,6 +447,27 @@ body {
   :root:has(.chat-panel[data-volet][open]:not([data-deplace], [data-mini])) .avec-noura { margin-right: calc(var(--noura-l, 22rem) + 1.5rem); }
 }
 :root:has(.chat-panel[data-mini][open]) .avec-noura { padding-bottom: 9rem; }
+/* Le bouton que Noura montre (montrer.ts). Le trait sombre le garde lisible sur fond clair. */
+.theme-slate.noura-cible {
+  position: fixed;
+  inset: auto;
+  z-index: 60;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  pointer-events: none;
+  background: none;
+  border: 3px solid var(--brand);
+  border-radius: 0.875rem;
+  box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 1px var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .noura-cible { animation: noura-cible 1.1s ease-in-out infinite alternate; }
+}
+@keyframes noura-cible {
+  from { scale: 1; }
+  to { scale: 1.04; }
+}
 /* Noura réfléchit ou écrit. Sans animation, les trois points restent lisibles. */
 .chat-points {
   display: inline-flex;

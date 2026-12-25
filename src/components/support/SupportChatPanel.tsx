@@ -6,13 +6,15 @@ import Link from "next/link";
 import { ArrowUp, AudioLines, GripVertical, Hand, ImagePlus, Languages, Loader2, Maximize2, Mic, Minus, Square, Volume2, X } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
 import { parseAssistantBlocks, tokenizeAssistantInline } from "@/lib/ai/assistant-links";
-import type { AgentCard } from "@/lib/ai/agent-card";
+import type { AgentCard, ShowCard } from "@/lib/ai/agent-card";
+import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 import type { PretVoix } from "./AgentCards";
 import type { Ton } from "@/lib/ai/ton";
 import { AGENT_MAX_CHARS, MAX_CHARS } from "@/lib/ai/chat-request";
 import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, phraseAccord, sePresenter, VOIX_UI } from "./agent-ui";
 import { autreCote, etirer, etirerAuClavier, pousser, reprendreTaille, tailleDOffice, tirer } from "./deplacer";
-import { choisirMainsLibres, choisirReduite, decrireFormulaire, deverrouiller, formulaireOuvert, remplirCases, useEtapeOuverte, useEveillee, useMainsLibres, useReduite } from "./noura-ecran";
+import { choisirMainsLibres, choisirReduite, decrireFormulaire, deverrouiller, formulaireOuvert, reduireIci, remplirCases, useEtapeOuverte, useEveillee, useMainsLibres, useReduite } from "./noura-ecran";
+import { cesserDeMontrer, decrireEcran, montrerBouton } from "./montrer";
 import { reduirePhoto } from "./photo";
 import { AGENT_UI, NOURA, UI, type AssistantUiLocale } from "./support-chat-ui";
 import { useGestes } from "./use-gestes";
@@ -35,6 +37,8 @@ type Message = {
   /** Question : photo jointe (data URL), et posée à la voix (la réponse est alors lue). */
   image?: string;
   vocal?: boolean;
+  /** Posée par la page après un correctif, pas par l'utilisateur. */
+  auto?: boolean;
   /** Réponse de l'agent : accès à afficher, correctif à appliquer. */
   cartes?: AgentCard[];
   /** L'émotion de la réponse, pour la voix. */
@@ -92,6 +96,9 @@ const BOUTON_CHAMP = "grid h-11 w-11 shrink-0 place-items-center rounded-full te
    l'auto-setup (.avec-noura), où il faut voir les cases se remplir. */
 const PLEIN_ECRAN = "(max-width: 639px), (max-height: 499px)";
 
+/** Après un correctif : le temps que le Wi-Fi ou le service relancé réponde de nouveau. */
+const DELAI_VERIF_MS = 8_000;
+
 /** Une présentation par visite : la redire à chaque page lasserait. */
 function premiereFois() {
   try {
@@ -130,6 +137,8 @@ export default function SupportChatPanel({
   const maxChars = agent ? AGENT_MAX_CHARS : MAX_CHARS;
   const lecture = useLecture(locale);
   const { taire } = lecture;
+  /** La vérification à lancer après un correctif : toute autre question l'annule. */
+  const [aVerifier, setAVerifier] = useState<{ question: string; vocal: boolean } | null>(null);
   const mainsLibres = useMainsLibres();
   const etapeOuverte = useEtapeOuverte();
   const mini = (useReduite() ?? parcours) && agent;
@@ -337,6 +346,33 @@ export default function SupportChatPanel({
     else correctifs.current.delete(carte);
   }, []);
 
+  const aVerifierRef = useRef(false);
+  const verifier = (carte: AgentCard) => {
+    if (carte.type !== "correctif") return;
+    aVerifierRef.current = true;
+    finir(false);
+    setAVerifier({ question: v.demandeVerif(ROUTER_FIXES[carte.correctif].label, carte.routeur), vocal: libre });
+  };
+  const verifierPret = useRef<() => void>(() => {});
+  useEffect(() => {
+    verifierPret.current = () => aVerifier && void ask(aVerifier.question, { vocal: aVerifier.vocal, auto: true });
+  });
+  // Le temps que le service relancé réponde, sans couper ni Noura ni l'utilisateur.
+  const calme = open && !streaming && !draft && !photo && lecture.cle === null && micro.etat === "repos";
+  useEffect(() => {
+    if (!aVerifier || !calme) return;
+    const id = setTimeout(() => verifierPret.current(), DELAI_VERIF_MS);
+    return () => clearTimeout(id);
+  }, [aVerifier, calme]);
+
+  /** Entoure le bouton ; introuvable, elle le dit. */
+  const montrer = useCallback(({ bouton, page }: ShowCard) => {
+    void montrerBouton(bouton, reduireIci, page).then((vu) => {
+      if (!vu) setMessages((prev) => [...prev, { role: "assistant", content: v.introuvable(bouton, Boolean(page)), annonce: true }]);
+    });
+  }, [v]);
+  useEffect(() => cesserDeMontrer, []);
+
   /**
    * « Oui, applique », « oui, lance » : le geste que cet accord déclenche, ou
    * null si la phrase est une question ordinaire. L'accord ne vaut que pour ce
@@ -355,7 +391,7 @@ export default function SupportChatPanel({
         encours: `${v.applique} · ${carte.routeur}`,
         async faire() {
           const { error, summary, needsReboot } = await appliquer();
-          return error ?? [summary ?? v.applique_fait, needsReboot && v.redemarrer, v.verifier].filter(Boolean).join(" ");
+          return error ?? [summary ?? v.applique_fait, needsReboot && v.redemarrer, aVerifierRef.current ? v.verifie : v.verifier].filter(Boolean).join(" ");
         },
       };
     }
@@ -367,12 +403,15 @@ export default function SupportChatPanel({
     return { arme: annonce, faire: annonce ? faire : () => annoncer(locale, `${libelle}. ${effet ?? ""}`.trim(), verbe) };
   }
 
-  async function ask(question: string, { vocal, image = photo ?? undefined, fil = messages }: { vocal?: boolean; image?: string; fil?: Message[] } = {}) {
+  async function ask(question: string, { vocal, image = photo ?? undefined, fil = messages, auto }: { vocal?: boolean; image?: string; fil?: Message[]; auto?: boolean } = {}) {
     const trimmed = question.trim() || (image ? v.photoSeule : "");
     if (!trimmed || streaming) return;
-    const geste = agent && !image ? gesteDemande(trimmed, fil) : null;
+    aVerifierRef.current = false;
+    setAVerifier(null);
+    cesserDeMontrer();
+    const geste = agent && !image && !auto ? gesteDemande(trimmed, fil) : null;
 
-    const historique: Message[] = [...fil, { role: "user", content: trimmed, image, vocal }];
+    const historique: Message[] = [...fil, { role: "user", content: trimmed, image, vocal, auto }];
     setMessages(historique);
     setDraft("");
     setPhoto(null);
@@ -400,7 +439,7 @@ export default function SupportChatPanel({
         ...(m === avecPhoto ? { image: m.image } : {}),
       })),
       locale,
-      ...(agent ? { vocal: voix, formulaire: decrireFormulaire((verbe) => phraseAccord(locale, verbe)) } : {}),
+      ...(agent ? { vocal: voix, ecran: decrireEcran(), formulaire: decrireFormulaire((verbe) => phraseAccord(locale, verbe)) } : {}),
     });
 
     try {
@@ -413,7 +452,8 @@ export default function SupportChatPanel({
         setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
         if (voix)
           void (async () => {
-            if (await annonce) await dire(reply, cle);
+            // Une vérification suit : on ne rouvre pas le micro entre les deux.
+            if (await annonce) await (aVerifierRef.current ? lecture.lire(reply, cle) : dire(reply, cle));
           })();
         return;
       }
@@ -463,6 +503,8 @@ export default function SupportChatPanel({
         const reply = [fin.reply, ...refus, ...(propose ? [annonceCorrectif(locale, propose)] : coupure)].join("\n\n");
         const cle = actuel.current.tours;
         setMessages((prev) => [...prev, { role: "assistant", content: reply, cartes, ton: fin.ton }]);
+        const aMontrer = cartes?.findLast((c) => c.type === "montrer" && !c.page);
+        if (aMontrer?.type === "montrer") montrer(aMontrer);
         // L'annonce de lecture va à son terme ; coupée par l'utilisateur, la réponse reste écrite.
         if (voix)
           void (async () => {
@@ -713,7 +755,11 @@ export default function SupportChatPanel({
         )}
 
         {messages.map((m, i) =>
-          m.role === "user" ? (
+          m.auto ? (
+            <p key={i} data-question className="text-center text-[13px] leading-5 text-ink-soft">
+              {m.content}
+            </p>
+          ) : m.role === "user" ? (
             <p
               key={i}
               data-question
@@ -757,7 +803,7 @@ export default function SupportChatPanel({
                   </button>
                 )}
               </div>
-              {!!m.cartes?.length && <AgentCards cartes={m.cartes} onAffiche={caler} onNavigate={naviguer} onAsk={ask} onPret={inscrire} />}
+              {!!m.cartes?.length && <AgentCards cartes={m.cartes} onAffiche={caler} onNavigate={naviguer} onAsk={ask} onPret={inscrire} onVerifier={verifier} onMontrer={montrer} />}
             </div>
           ),
         )}
@@ -767,6 +813,10 @@ export default function SupportChatPanel({
             {etape}
             <Points />
           </p>
+        )}
+
+        {aVerifier && !streaming && !dernier?.content.includes(v.verifie) && (
+          <p role="status" className="text-center text-[13px] leading-5 text-ink-soft">{v.verifie}</p>
         )}
 
         {!streaming && !etapeOuverte && !messages.some((m) => m.role === "user") && (
@@ -793,8 +843,8 @@ export default function SupportChatPanel({
               <button
                 type="button"
                 onClick={() => {
-                  const { content, image, vocal } = messages[messages.length - 1];
-                  ask(content, { image, vocal, fil: messages.slice(0, -1) });
+                  const { content, image, vocal, auto } = messages[messages.length - 1];
+                  ask(content, { image, vocal, auto, fil: messages.slice(0, -1) });
                 }}
                 className={buttonClass({ variant: "outline" })}
               >

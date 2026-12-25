@@ -31,5 +31,8 @@ export type FormCard = {
 /** Pages consultées sur internet : l'utilisateur peut vérifier. */
 export type SourcesCard = { type: "sources"; sources: Source[] };
 
+/** Un bouton de la plateforme à montrer, jamais actionné. `page` : il est ailleurs, il faut d'abord y aller. */
+export type ShowCard = { type: "montrer"; bouton: string; page?: string };
+
 /** Ce que l'agent pose sous sa réponse. */
-export type AgentCard = RouterCard | RevenueCard | FormCard | SourcesCard;
+export type AgentCard = RouterCard | RevenueCard | FormCard | SourcesCard | ShowCard;

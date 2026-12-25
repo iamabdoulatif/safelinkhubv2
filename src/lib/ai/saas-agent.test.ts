@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { AGENT_TOOLS, buildAgentInstructions, parseArgs, runAgentTurn } from "./saas-agent";
-import { ilYa, keywords, lireRemplissage, readHours, readText, trouverRouteur, tunnelMuet } from "./saas-agent-args";
+import { AGENT_TOOLS, buildAgentInstructions, PAGES_CONNUES, parseArgs, runAgentTurn } from "./saas-agent";
+import { ilYa, keywords, lireRemplissage, readHours, readText, resoudreMontrer, trouverRouteur, tunnelMuet } from "./saas-agent-args";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 
 type Sent = { messages: { role: string; content: string; tool_call_id?: string }[]; tool_choice: string; tools: { function: { name: string } }[] };
@@ -170,4 +170,17 @@ test("ilYa : minutes, heures, puis jours", () => {
 test("tunnelMuet : silence prolongé ou jamais vu ; relais illisible, on essaie quand même", () => {
   const t = Date.UTC(2026, 11, 24, 12);
   assert.deepEqual([t - 3 * 60_000, t - 11 * 60_000, null, undefined].map((vu) => tunnelMuet(vu, t)), [false, true, true, false]);
+});
+
+test("montrer : un bouton de la page doit exister ; ailleurs, la page est donnée avec lui", () => {
+  const page = { page: "/admin/packages", boutons: ["Nouveau forfait", "Modifier 1 h", "Modifier 24 h"] };
+  assert.deepEqual(resoudreMontrer(page, "nouveau FORFAIT", ""), { bouton: "Nouveau forfait" });
+  assert.deepEqual(resoudreMontrer(page, "Nouveau", "/admin/packages"), { bouton: "Nouveau forfait" });
+  assert.deepEqual(resoudreMontrer(page, "Créer des tickets", "/admin/vouchers"), { bouton: "Créer des tickets", page: "/admin/vouchers" });
+  assert.deepEqual(resoudreMontrer({ page: "/admin", boutons: ["Forfaits"] }, "Forfaits", "/admin/packages"), { bouton: "Forfaits" });
+  assert.deepEqual(resoudreMontrer({ page: "/admin/router/a", boutons: ["Maintenance"] }, "Maintenance", "/admin/router/b"), { bouton: "Maintenance", page: "/admin/router/b" });
+  for (const faux of ["Modifier", "Supprimer tout", "?"]) assert.ok("erreur" in resoudreMontrer(page, faux, ""), faux);
+  assert.ok("erreur" in resoudreMontrer(null, "Santé", ""));
+  assert.ok(PAGES_CONNUES.has("/admin/router/backups") && PAGES_CONNUES.has("/admin") && !PAGES_CONNUES.has("/admin/"));
+  assert.match(buildAgentInstructions([], new Date(), { ecran: page }), /Page ouverte : \/admin\/packages\. .*« Nouveau forfait »/);
 });

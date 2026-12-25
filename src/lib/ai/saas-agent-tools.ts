@@ -22,8 +22,9 @@ import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { chercherInternet, epurer } from "./internet";
 import { apprendre, desapprendre, lireAcquis, lireEchanges } from "./memoire";
 import { ACQUIS_MAX_CHARS, dateHeure } from "./memoire-texte";
-import type { ToolExecutor, ToolOutput } from "./saas-agent";
-import { filtrerRouteurs, ilYa, keywords, tunnelMuet, readHours, readText, trouverRouteur } from "./saas-agent-args";
+import type { Ecran } from "./chat-request";
+import { PAGES_CONNUES, type ToolExecutor, type ToolOutput } from "./saas-agent";
+import { filtrerRouteurs, ilYa, keywords, tunnelMuet, readHours, readText, resoudreMontrer, trouverRouteur } from "./saas-agent-args";
 
 /**
  * Les fonctions de l'agent. Lecture seule, sauf signaler_probleme (demande
@@ -34,7 +35,7 @@ import { filtrerRouteurs, ilYa, keywords, tunnelMuet, readHours, readText, trouv
  * numéro ou code de client. Un accès ou un correctif passe par une `carte`,
  * que seul le navigateur reçoit.
  */
-export function agentTools(session: SessionPayload): ToolExecutor {
+export function agentTools(session: SessionPayload, ecran: Ecran | null = null): ToolExecutor {
   const db = getDb();
   const mine = async () => and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session));
 
@@ -145,6 +146,24 @@ export function agentTools(session: SessionPayload): ToolExecutor {
         resultat: { routeur: routeur.name, bouton: label, effet, etat: "PROPOSÉ, pas appliqué : l'utilisateur doit toucher le bouton sous ta réponse ou dire « oui, applique »." },
       };
     }),
+
+    async montrer_bouton(args) {
+      let page = readText(args.page, 60).replace(/\/$/, "");
+      if (page && !PAGES_CONNUES.has(page)) return { resultat: { erreur: "Page inconnue.", possibles: [...PAGES_CONNUES] } };
+      if (page === "/admin/router" && readText(args.nom, 60)) {
+        const { routeur, erreur } = await routeurNomme(args.nom);
+        if (!routeur) return { resultat: erreur };
+        page = `/admin/router/${routeur.id}`;
+      }
+      const vu = resoudreMontrer(ecran, readText(args.bouton, 60), page);
+      if ("erreur" in vu) return { resultat: vu };
+      return {
+        carte: { type: "montrer", ...vu },
+        resultat: vu.page
+          ? { bouton: vu.bouton, etat: "PAS encore entouré : il est sur une autre page. L'utilisateur touche « Me montrer » sous ta réponse, la page s'ouvre et le bouton y est entouré." }
+          : { bouton: vu.bouton, etat: "entouré à l'écran dès que ta réponse s'affiche" },
+      };
+    },
 
     async revenus_zones(args) {
       const nom = readText(args.nom, 60);
