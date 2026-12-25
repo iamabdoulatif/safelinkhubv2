@@ -3,11 +3,11 @@
 import { choisirReduite } from "./noura-ecran";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Coins, Copy, ExternalLink, Globe, KeyRound, ListChecks, Loader2, Wrench } from "lucide-react";
+import { Check, Coins, Copy, ExternalLink, Globe, KeyRound, ListChecks, Loader2, MousePointerClick, Wrench } from "lucide-react";
 import RouterAdminForm from "@/app/admin/router/[id]/RouterAdminForm";
 import { applyRouterFix, type RouterFixResult } from "@/components/mikrotik/apply-router-fix";
 import { buttonClass } from "@/components/ui/Button";
-import type { AgentCard, FormCard, RevenueCard, RouterCard, SourcesCard } from "@/lib/ai/agent-card";
+import type { AgentCard, FormCard, RevenueCard, RouterCard, ShowCard, SourcesCard } from "@/lib/ai/agent-card";
 import { ACCES } from "@/lib/mikrotik/router-access";
 import { revealRouterAccess } from "@/lib/mikrotik/router-access-actions";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
@@ -24,6 +24,8 @@ export default function AgentCards({
   onNavigate,
   onAsk,
   onPret,
+  onVerifier,
+  onMontrer,
 }: {
   cartes: AgentCard[];
   /** Ce fichier arrive après le texte : le fil se recale une fois la carte là. */
@@ -32,11 +34,16 @@ export default function AgentCards({
   /** Repose une question à l'agent, pour vérifier un correctif appliqué. */
   onAsk: (question: string) => void;
   onPret: PretVoix;
+  /** Correctif passé : la conversation relit le routeur d'elle-même. */
+  onVerifier: (carte: Correctif) => void;
+  onMontrer: (carte: ShowCard) => void;
 }) {
   useEffect(onAffiche, [onAffiche]);
   return cartes.map((c, i) =>
     c.type === "remplissage" ? (
       !!c.bilan?.length && <CarteRemplissage key={i} bilan={c.bilan} onNavigate={onNavigate} />
+    ) : c.type === "montrer" ? (
+      <CarteMontrer key={`${c.page}${c.bouton}`} carte={c} onMontrer={onMontrer} />
     ) : c.type === "sources" ? (
       <CarteSources key={c.sources[0]?.url} carte={c} />
     ) : c.type === "revenus" ? (
@@ -44,7 +51,7 @@ export default function AgentCards({
     ) : c.type === "acces" ? (
       <CarteAcces key={`${c.routerId}${c.acces}`} carte={c} onNavigate={onNavigate} />
     ) : (
-      <CarteCorrectif key={`${c.routerId}${c.correctif}`} carte={c} onNavigate={onNavigate} onAsk={onAsk} onPret={onPret} />
+      <CarteCorrectif key={`${c.routerId}${c.correctif}`} carte={c} onNavigate={onNavigate} onAsk={onAsk} onPret={onPret} onVerifier={onVerifier} />
     ),
   );
 }
@@ -179,18 +186,40 @@ function Valeur({ nom, valeur }: { nom: string; valeur: string }) {
   );
 }
 
+/** Après un redémarrage, le routeur ne répond pas avant plusieurs minutes : la vérification reste à demander. */
+export const verifiable = (carte: Correctif, { needsReboot }: RouterFixResult) => !needsReboot && carte.correctif !== "redemarrage";
+
+function CarteMontrer({ carte, onMontrer }: { carte: ShowCard; onMontrer: (carte: ShowCard) => void }) {
+  const texte = carte.page ? "Ouvrir la page et me montrer" : "Me montrer de nouveau";
+  return (
+    <section aria-label={`Montrer « ${carte.bouton} »`} className={CADRE}>
+      <Entete icone={MousePointerClick} titre={`« ${carte.bouton} »`}>
+        <p className="text-[13px] leading-5 text-ink-soft">Je vous montre où il est. C&apos;est vous qui appuyez.</p>
+      </Entete>
+      {carte.page ? (
+        <Link href={carte.page} onClick={() => onMontrer(carte)} className={buttonClass({ block: true })}>{texte}</Link>
+      ) : (
+        <button type="button" onClick={() => onMontrer(carte)} className={buttonClass({ variant: "outline", block: true })}>{texte}</button>
+      )}
+    </section>
+  );
+}
+
 function CarteCorrectif({
   carte,
   onNavigate,
   onAsk,
   onPret,
+  onVerifier,
 }: {
   carte: Correctif;
   onNavigate: () => void;
   onAsk: (question: string) => void;
   onPret: PretVoix;
+  onVerifier: (carte: Correctif) => void;
 }) {
   const { label, effet } = ROUTER_FIXES[carte.correctif];
+  const redemarrage = carte.correctif === "redemarrage";
   const [attente, setAttente] = useState(false);
   const [fait, setFait] = useState<RouterFixResult | null>(null);
 
@@ -202,6 +231,7 @@ function CarteCorrectif({
     const bilan: RouterFixResult = res ?? { summary: "Correctif appliqué." };
     setAttente(false);
     setFait(bilan);
+    if (!bilan.error && verifiable(carte, bilan)) onVerifier(carte);
     if (bilan.needsAdmin) choisirReduite(false); // réduite, elle cacherait le champ à remplir
     return bilan;
   }
@@ -235,16 +265,16 @@ function CarteCorrectif({
           )}
           <button
             type="button"
-            onClick={() => onAsk(`Le correctif « ${label} » est appliqué sur ${carte.routeur}. Vérifie que c'est réparé.`)}
+            onClick={() => onAsk(redemarrage ? `${carte.routeur} vient de redémarrer. Vérifie qu'il est bien revenu en ligne.` : `Le correctif « ${label} » est appliqué sur ${carte.routeur}. Vérifie que c'est réparé.`)}
             className={buttonClass({ variant: "outline" })}
           >
-            Vérifier que c&apos;est réparé
+            {redemarrage ? "Vérifier qu'il est revenu" : "Vérifier que c'est réparé"}
           </button>
         </div>
       ) : (
         <button type="button" onClick={() => appliquer()} disabled={attente} className={buttonClass({ block: true })}>
           {attente && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
-          {attente ? "Application en cours…" : fait ? "Réessayer" : "Appliquer"}
+          {attente ? (redemarrage ? "Envoi du redémarrage…" : "Application en cours…") : fait ? "Réessayer" : redemarrage ? "Redémarrer" : "Appliquer"}
         </button>
       )}
     </section>

@@ -22,7 +22,8 @@ import { captiveTemplates, routers } from "@/lib/db/schema";
 import { portailAReposer } from "@/lib/captive-templates/portail-a-reposer";
 
 /** À bumper pour re-soigner tout le parc (une passe par routeur). */
-export const PORTAL_FLOW_VERSION = "code-colle-1";
+// noura-1 : la balise de la bulle Noura entre dans login.html.
+export const PORTAL_FLOW_VERSION = "noura-1";
 
 /** Déploiement PROGRESSIF : au plus N re-poses par fenêtre de 10 min. Chaque
  * re-pose ouvre une connexion au routeur (installTemplateOnRouter) ; sans

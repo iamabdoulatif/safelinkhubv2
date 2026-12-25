@@ -1,6 +1,6 @@
 /** Lecture des arguments écrits par le modèle : jamais supposés bien formés. */
 
-import type { Formulaire } from "./chat-request";
+import type { Ecran, Formulaire } from "./chat-request";
 
 export function readText(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -20,12 +20,29 @@ export function keywords(question: string): string[] {
 
 const nu = (nom: string) => nom.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** Les routeurs dont le nom contient la demande ; un nom exact l'emporte. Demande vide : tous. */
+/**
+ * Un nom tel qu'il SONNE, pour rapprocher ce que le micro a écrit : gb/b, kp/p,
+ * dj/di/j, ou/w, c/k, lettres doublées et h muets se valent.
+ */
+const son = (nom: string) =>
+  nu(nom)
+    .replace(/hotspot|hspt/g, "").replace(/wifi/g, "")
+    .replace(/gb/g, "b").replace(/kp/g, "p").replace(/dj|di(?=[aeou])|dy|g(?=[ei])/g, "j")
+    .replace(/ph/g, "f").replace(/ch/g, "x").replace(/h/g, "").replace(/gn/g, "ni")
+    .replace(/c(?=[eiy])/g, "s").replace(/qu|q|c/g, "k").replace(/e?au/g, "o").replace(/ou|w/g, "u").replace(/ai|ei/g, "e").replace(/y/g, "i")
+    .replace(/(.)\1+/g, "$1");
+
+/** Les routeurs dont le nom contient la demande ; un nom exact l'emporte, et à défaut un nom qui sonne pareil. Demande vide : tous. */
 export function filtrerRouteurs<T extends { name: string }>(routeurs: readonly T[], demande: string): readonly T[] {
   const voulu = nu(demande);
   if (!voulu) return routeurs;
   const exacts = routeurs.filter((r) => nu(r.name) === voulu);
-  return exacts.length ? exacts : routeurs.filter((r) => nu(r.name).includes(voulu));
+  if (exacts.length) return exacts;
+  const contenus = routeurs.filter((r) => nu(r.name).includes(voulu));
+  const dit = son(demande);
+  if (contenus.length || dit.length < 3) return contenus;
+  const pareils = routeurs.filter((r) => son(r.name) === dit);
+  return pareils.length ? pareils : routeurs.filter((r) => son(r.name).includes(dit));
 }
 
 /**
@@ -57,6 +74,24 @@ export function lireRemplissage(formulaire: Formulaire, valeurs: unknown) {
     }
   }
   return { remplies, refus };
+}
+
+/**
+ * Le bouton à montrer. Sur la page ouverte, il doit exister : inventé, le modèle
+ * reçoit la vraie liste. Ailleurs, on ne peut pas le vérifier d'ici ; c'est la
+ * page qui dira, une fois ouverte, si elle le trouve.
+ */
+export function resoudreMontrer(ecran: Ecran | null, voulu: string, page: string): { bouton: string; page?: string } | { erreur: string; boutons?: string[] } {
+  if (!voulu) return { erreur: "Quel bouton ?" };
+  const exact = ecran?.boutons.find((b) => nu(b) === nu(voulu));
+  if (page && page !== ecran?.page) {
+    // « Forfaits » de /admin/packages : le lien du menu est déjà sous ses yeux. Pas pour une fiche : ce serait celle d'un autre routeur.
+    return exact && !page.startsWith("/admin/router/") ? { bouton: exact } : { bouton: voulu, page };
+  }
+  if (!ecran) return { erreur: "Écran inconnu : donne la page où se trouve ce bouton." };
+  const proches = ecran.boutons.filter((b) => nu(voulu) && nu(b).includes(nu(voulu)));
+  const bouton = exact ?? (proches.length === 1 ? proches[0] : undefined);
+  return bouton ? { bouton } : { erreur: `Pas un seul bouton « ${voulu} » sur la page ouverte. Prends-en un de la liste, ou donne la page où il se trouve.`, boutons: ecran.boutons };
 }
 
 /** Une durée qu'on lit d'un coup d'œil ; « 19440 min » ne dit rien à personne. */

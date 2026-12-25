@@ -7,7 +7,7 @@ import type { KeyboardEvent, PointerEvent } from "react";
  * c'est le CSS (.chat-panel[data-volet]) qui la garde dans l'écran, clavier
  * sorti ou téléphone tourné.
  */
-function placer(fenetre: HTMLElement, x: number, y: number) {
+export function placer(fenetre: HTMLElement, x: number, y: number) {
   fenetre.dataset.deplace = "";
   fenetre.style.setProperty("--chat-x", `${x}px`);
   fenetre.style.setProperty("--chat-y", `${y - (window.visualViewport?.offsetTop ?? 0)}px`);

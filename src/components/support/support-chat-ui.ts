@@ -7,14 +7,15 @@
  * libellés. La langue se déduit du chemin, exactement comme localeHref. */
 export const UI = {
   fr: {
-    open: "Ouvrir l'assistant SafeLinkHub",
-    close: "Fermer l'assistant",
-    title: "Assistant SafeLinkHub",
-    subtitle: "Offre, tarifs, mise en route.",
+    open: "Parler à Noura, l'assistante SafeLinkHub",
+    close: "Fermer la conversation",
+    title: "Noura",
+    portrait: "Noura, l'assistante SafeLinkHub",
+    subtitle: "Assistante IA de SafeLinkHub",
     placeholder: "Posez votre question…",
     send: "Envoyer",
-    transcript: "Conversation avec l'assistant",
-    intro: "Bonjour ! Je réponds sur SafeLinkHub — offre, tarifs, matériel compatible, mise en route.",
+    transcript: "Conversation avec Noura",
+    intro: "Bonjour, je suis Noura, l'assistante IA de SafeLinkHub. Je réponds sur l'offre, les tarifs, le matériel compatible et la mise en route.",
     suggestions: [
       "Comment démarrer avec SafeLinkHub ?",
       "Quels routeurs sont compatibles ?",
@@ -26,14 +27,15 @@ export const UI = {
     error: "L'assistant est indisponible pour le moment.",
   },
   en: {
-    open: "Open the SafeLinkHub assistant",
-    close: "Close the assistant",
-    title: "SafeLinkHub assistant",
-    subtitle: "Plans, pricing, getting started.",
+    open: "Talk to Noura, the SafeLinkHub assistant",
+    close: "Close the conversation",
+    title: "Noura",
+    portrait: "Noura, the SafeLinkHub assistant",
+    subtitle: "SafeLinkHub AI assistant",
     placeholder: "Ask your question…",
     send: "Send",
-    transcript: "Conversation with the assistant",
-    intro: "Hi! I answer questions about SafeLinkHub — plans, pricing, supported hardware, getting started.",
+    transcript: "Conversation with Noura",
+    intro: "Hi, I'm Noura, the SafeLinkHub AI assistant. I answer questions about plans, pricing, supported hardware and getting started.",
     suggestions: [
       "How do I get started with SafeLinkHub?",
       "Which routers are supported?",
@@ -52,12 +54,6 @@ export type AssistantUiLocale = keyof typeof UI;
 export const AGENT_UI = {
   fr: {
     ...UI.fr,
-    open: "Parler à Noura, l'assistante SafeLinkHub",
-    close: "Fermer la conversation",
-    transcript: "Conversation avec Noura",
-    title: "Noura",
-    subtitle: "Assistante IA de SafeLinkHub",
-    portrait: "Noura, l'assistante SafeLinkHub",
     intro:
       "Akwaba ! Je suis Noura, votre assistante de dépannage SafeLinkHub. Je vous accompagne pour régler vos difficultés et les pannes de toutes vos zones Wi-Fi. Merci de votre confiance : rien ne change sans votre accord. Écrivez, parlez ou envoyez une photo.",
     suggestions: [
@@ -72,12 +68,6 @@ export const AGENT_UI = {
   },
   en: {
     ...UI.en,
-    open: "Talk to Noura, the SafeLinkHub assistant",
-    close: "Close the conversation",
-    transcript: "Conversation with Noura",
-    title: "Noura",
-    subtitle: "SafeLinkHub AI assistant",
-    portrait: "Noura, the SafeLinkHub assistant",
     intro:
       "Akwaba! I'm Noura, your SafeLinkHub troubleshooting assistant. I help you sort out any difficulty and any outage across your Wi-Fi zones. Thank you for your trust: nothing changes without your approval. Type, talk or send a photo.",
     suggestions: [

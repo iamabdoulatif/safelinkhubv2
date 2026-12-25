@@ -1,452 +1,376 @@
 "use client";
 
 import Link from "next/link";
-import {
-  ArrowDownRight,
-  ArrowUpRight,
-  BarChart3,
-  CheckCircle2,
-  CircleAlert,
-  Clock3,
-  Download,
-  Gauge,
-  KeyRound,
-  Minus,
-  RefreshCw,
-  ShieldCheck,
-  UsersRound,
-  WalletCards,
-  Zap,
-} from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowRight, Download } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import Badge, { type BadgeTone } from "@/components/ui/Badge";
+import { Segments } from "@/components/ui/Filters";
+import { Table, Td, Th, Tr } from "@/components/ui/Table";
+import { colonnesVentes } from "@/lib/admin/colonnes-ventes";
 import {
   buildPlatformSalesCsv,
   variation,
   type PlatformAnalyticsReport,
   type PlatformSaleRow,
 } from "@/lib/admin/platform-analytics";
-import { formatFcfa, PAYMENT_METHODS } from "@/lib/billing/auto-setup-gate-config";
-import LineChart from "@/components/charts/LineChart";
+import { PAYMENT_METHODS } from "@/lib/billing/auto-setup-gate-config";
 import { periodLabel, serviceLabel } from "@/lib/billing/remote-access-gate-config";
+import type { AdminDictionary } from "@/lib/i18n/admin/fr";
+import DateRangePicker from "../DateRangePicker";
+import { NUIT } from "../nuit";
+import ColonnesVentes, { nomColonne } from "./ColonnesVentes";
+import { argent, compte, COULEUR_SERIE, dateHeure, nombre, pourcent } from "./format";
 
-const paymentMethodLabels: Record<string, string> = {
-  geniuspay: "GeniusPay",
-  stripe: "Stripe",
-  binance: "Binance Pay",
+const ETROIT = "font-[family-name:var(--font-barlow-etroit)]";
+const PAR_PAGE = 12;
+
+type Ligne = PlatformSaleRow & { day: string };
+type Filtre = "all" | "pending" | "approved" | "unused" | "rejected";
+
+const inutilisee = (row: Ligne) => row.status === "approved" && row.consumedAt === null;
+const FILTRES: Record<Filtre, (row: Ligne) => boolean> = {
+  all: () => true,
+  pending: (row) => row.status === "pending",
+  approved: (row) => row.status === "approved",
+  unused: inutilisee,
+  rejected: (row) => row.status !== "approved" && row.status !== "pending",
 };
 
-function paymentMethodLabel(method: string) {
-  return paymentMethodLabels[method] ?? PAYMENT_METHODS.find((item) => item.id === method)?.label ?? method;
-}
+const ETATS: Record<string, { tone: BadgeTone; label: string }> = {
+  approved: { tone: "ok", label: "Payée" },
+  pending: { tone: "warn", label: "À valider" },
+};
+const etat = (status: string) => ETATS[status] ?? { tone: "err" as const, label: "Refusée" };
 
-function formatDate(value: string | Date) {
-  return new Intl.DateTimeFormat("fr-FR", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
+const CAISSES: Record<string, string> = { geniuspay: "GeniusPay", stripe: "Stripe", binance: "Binance Pay" };
+const caisse = (method: string) =>
+  CAISSES[method] ?? PAYMENT_METHODS.find((item) => item.id === method)?.label ?? method;
 
-function formatDay(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short" }).format(
-    new Date(year, month - 1, day),
-  );
-}
-
-/** Teinte d'une pastille d'état — jetons de la charte, pas de pastels bruts.
- *  Même vocabulaire que les pastilles KYC : aplat plein pour l'état terminal
- *  souhaité, fond d'erreur pour le refus, argile pour l'attente. */
-function statusPill(status: string) {
-  if (status === "approved") return "bg-ok text-white";
-  if (status === "pending") return "bg-clay text-warn";
-  return "bg-err-soft text-err";
-}
-
-function percentLabel(value: number) {
-  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}%`;
-}
-
-/* Couleurs de série — UNE seule définition, lue par le graphique ET par les
-   pastilles du journal. Elles vivaient en double : la légende du bandeau
-   annonçait `--ink` pour le VPN et `--brand` pour l'Auto-Setup, quand la
-   courbe traçait `--chart-1` (ocre) et `--chart-2` (bleu). Le lecteur associait
-   donc le moutarde de la légende à la mauvaise série. */
-const COULEUR_SERIE = { vpn: "var(--chart-1)", auto_setup: "var(--chart-2)" } as const;
+const produit = (row: Ligne) =>
+  row.kind === "auto_setup"
+    ? "Auto-Setup"
+    : ["VPN", row.service && serviceLabel(row.service), row.billingPeriod && periodLabel(row.billingPeriod)]
+        .filter(Boolean)
+        .join(" · ");
 
 /**
- * Ventes VPN et Auto-Setup au fil des jours.
- *
- * Deux séries de barres accolées, dont l'une en `var(--ink)` — la couleur du
- * TEXTE : le mark se confondait avec la typographie environnante. En courbes,
- * chaque service garde sa propre pente et l'écart se lit d'un coup.
+ * Ventes de la plateforme. Même langage que la page Ventes : une bande sombre
+ * qui donne le résultat en une phrase, puis de quoi l'expliquer, puis le détail.
+ * Sans base ni session (page.tsx cherche les données).
  */
-function DailySalesChart({ report }: { report: PlatformAnalyticsReport }) {
-  return (
-    <LineChart
-      labels={report.daily.map((point) => formatDay(point.day))}
-      series={[
-        {
-          key: "vpn",
-          label: "VPN",
-          color: COULEUR_SERIE.vpn,
-          values: report.daily.map((point) => point.vpnAmountFcfa),
-        },
-        {
-          key: "autosetup",
-          label: "Auto-Setup",
-          color: COULEUR_SERIE.auto_setup,
-          values: report.daily.map((point) => point.autoSetupAmountFcfa),
-        },
-      ]}
-      unit="fcfa"
-      ariaLabel="Ventes VPN et Auto-Setup par jour"
-      emptyLabel="Aucune vente sur la période sélectionnée."
-    />
-  );
-}
-
-/**
- * Évolution vs période précédente.
- *
- * Un montant seul ne se lit pas : 240 000 XOF sur un mois, est-ce bien ?
- * La réponse tient dans la comparaison avec le mois d'avant. La flèche ET le
- * texte portent l'information — jamais la seule couleur.
- */
-function DeltaPill({ actuel, precedent }: { actuel: number; precedent: number }) {
-  const v = variation(actuel, precedent);
-  if (!v.comparable) {
-    return (
-      <span className="text-xs text-ink-soft">
-        {actuel > 0 ? "Rien sur la période précédente" : "—"}
-      </span>
-    );
-  }
-  const Fleche = v.sens === "hausse" ? ArrowUpRight : v.sens === "baisse" ? ArrowDownRight : Minus;
-  const teinte =
-    v.sens === "hausse" ? "text-ok" : v.sens === "baisse" ? "text-err" : "text-ink-soft";
-  const signe = v.pourcent > 0 ? "+" : "";
-  return (
-    <span className={`inline-flex items-center gap-1 text-xs font-semibold ${teinte}`}>
-      <Fleche className="h-3.5 w-3.5" aria-hidden="true" />
-      {v.sens === "stable"
-        ? "stable"
-        : `${signe}${v.pourcent.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`}
-      <span className="font-normal text-ink-soft">vs période précédente</span>
-    </span>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  hint,
-  icon: Icon,
-  accent = "yellow",
-  actuel,
-  precedent,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  icon: typeof WalletCards;
-  accent?: "yellow" | "green" | "ink" | "red";
-  /** Valeurs BRUTES comparées — `value` est déjà formaté, donc incomparable. */
-  actuel: number;
-  precedent: number;
-}) {
-  const accents = {
-    yellow: "border-t-brand",
-    green: "border-t-ok",
-    ink: "border-t-ink",
-    red: "border-t-err",
-  } as const;
-  return (
-    <div className={`border border-line border-t-4 bg-paper p-4 ${accents[accent]}`}>
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-soft">{label}</p>
-        <Icon className="h-4 w-4 text-ink-soft" aria-hidden="true" />
-      </div>
-      <p className="mt-3 text-2xl font-bold tabular-nums text-ink">{value}</p>
-      <p className="mt-1 text-xs text-ink-soft">{hint}</p>
-      <p className="mt-2 border-t border-line-soft pt-2">
-        <DeltaPill actuel={actuel} precedent={precedent} />
-      </p>
-    </div>
-  );
-}
-
-/**
- * Tuile « à traiter ». Trois accents seulement, et chacun dit quelque chose :
- * ambre = une décision est attendue de vous, encre = à surveiller sans agir,
- * rouge = une vente perdue. Les pastels bruts d'avant (amber-50, blue-50,
- * red-50) étaient les seules couleurs hors charte de l'administration.
- *
- * `href` absent = aucune destination : la tuile ne prend alors NI le survol NI
- * la flèche, pour ne pas promettre un clic qui ne mène nulle part.
- */
-function AlertTile({
-  count,
-  title,
-  hint,
-  icon: Icon,
-  accent,
-  href,
-}: {
-  count: number;
-  title: string;
-  hint: string;
-  icon: typeof Clock3;
-  accent: "warn" | "ink" | "err";
-  href?: string;
-}) {
-  // Rien à signaler : la tuile disparaît. Une pastille « 0 en attente » en
-  // couleur d'alerte apprend à ignorer la rangée entière.
-  if (count <= 0) return null;
-
-  const bords = { warn: "border-l-warn", ink: "border-l-ink", err: "border-l-err" } as const;
-  const teintes = { warn: "text-warn", ink: "text-ink", err: "text-err" } as const;
-  const contenu = (
-    <>
-      <Icon className={`tile-hover-icon h-5 w-5 shrink-0 ${teintes[accent]}`} aria-hidden="true" />
-      <span className="min-w-0 flex-1">
-        <strong className="block text-sm text-ink">
-          <span className="tabular-nums">{count}</span> {title}
-        </strong>
-        <span className="text-xs text-ink-soft">{hint}</span>
-      </span>
-      {href && (
-        <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
-      )}
-    </>
-  );
-
-  const classe = `flex flex-1 basis-64 items-center gap-3 border border-line border-l-4 bg-paper p-3 rounded-xl ${bords[accent]}`;
-  return href ? (
-    <Link href={href} className={`tile-hover ${classe}`}>
-      {contenu}
-    </Link>
-  ) : (
-    <div className={classe}>{contenu}</div>
-  );
-}
-
 export default function PlatformAnalyticsView({
   report,
   previousKpis,
   rows,
-  rangeLabel,
+  period,
+  picker,
+  datePickerLabels,
 }: {
   report: PlatformAnalyticsReport;
   /** Mêmes indicateurs sur la fenêtre de même durée qui précède. */
   previousKpis: PlatformAnalyticsReport["kpis"];
-  rows: PlatformSaleRow[];
-  rangeLabel: string;
+  rows: Ligne[];
+  /** « du 1er au 25 décembre » */
+  period: string;
+  picker: { from: string; to: string; activePreset: string | null };
+  datePickerLabels: AdminDictionary["dashboard"]["datePicker"];
 }) {
-  const [showAll, setShowAll] = useState(false);
-  const recentRows = useMemo(() => (showAll ? rows : rows.slice(0, 8)), [rows, showAll]);
-  const maxMethodAmount = Math.max(...report.paymentMethods.map((item) => item.amountFcfa), 1);
-  const maxServiceAmount = Math.max(...report.services.map((item) => item.amountFcfa), 1);
+  const [filtre, setFiltre] = useState<Filtre>("all");
+  const [colonne, setColonne] = useState<number | null>(null);
+  const [limite, setLimite] = useState(PAR_PAGE);
+  const journal = useRef<HTMLElement>(null);
+  const { kpis } = report;
+  const colonnes = useMemo(() => colonnesVentes(report.daily), [report.daily]);
 
-  function exportCsv() {
-    const blob = new Blob([buildPlatformSalesCsv(rows)], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `safelinkhub-ventes-${new Date().toISOString().slice(0, 10)}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+  // Une colonne choisie sur une autre période ne veut plus rien dire.
+  const choix = colonne !== null && colonne < colonnes.length ? colonne : null;
+  const duJour = choix === null ? rows : rows.filter((row) => colonnes[choix].days.includes(row.day));
+  const visibles = duJour.filter(FILTRES[filtre]);
+  const options = (
+    [
+      ["all", "Toutes"],
+      ["pending", "À valider"],
+      ["approved", "Payées"],
+      ["unused", "Pas utilisées"],
+      ["rejected", "Refusées"],
+    ] as const
+  )
+    .map(([value, label]) => ({ value, label, count: duJour.filter(FILTRES[value]).length }))
+    .filter((o) => o.value === "all" || o.value === filtre || o.count > 0);
+
+  function filtrer(f: Filtre) {
+    setFiltre(f);
+    setLimite(PAR_PAGE);
+  }
+
+  function exporter() {
+    const url = URL.createObjectURL(new Blob([buildPlatformSalesCsv(rows)], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `safelinkhub-ventes-${picker.from}_${picker.to}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return (
-    <div className="animate-fade-in-up space-y-6">
-      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
-        <div>
-          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-ok">
-            <BarChart3 className="h-4 w-4" aria-hidden="true" /> Cockpit commercial · Superadmin
-          </div>
-          <h1 className="text-ink text-2xl font-semibold tracking-tight">Analyse des ventes</h1>
-          <p className="mt-1 max-w-2xl text-sm text-ink-soft">
-            Suivez les encaissements VPN et Auto-Setup, leur activation et les demandes à traiter.
-          </p>
+    <div className="@container -mx-4 -mb-4 -mt-4 flex min-h-[calc(100dvh-3.5rem)] flex-col font-[family-name:var(--font-barlow)] text-base md:-mx-6 md:-mb-6 lg:-mx-8 lg:-mb-8 lg:-mt-8">
+      <section style={NUIT} className="bg-slate-deep px-4 pb-7 pt-7 text-white @3xl:px-8 @3xl:pb-9 @3xl:pt-10">
+        <h1 className={`${ETROIT} max-w-4xl text-balance text-[34px] font-semibold leading-[1.05] tracking-[-0.015em] @3xl:text-[52px]`}>
+          {kpis.approvedCount > 0 ? `${argent(kpis.totalAmountFcfa)} encaissés` : "Aucune vente encaissée"}
+        </h1>
+        <p className="mt-3 max-w-2xl text-[17px] leading-snug text-[#d5e0d8]">
+          {phrase(kpis, previousKpis.totalAmountFcfa, period, report.daily.length)}
+        </p>
+        <div className="mt-6">
+          <DateRangePicker {...picker} labels={datePickerLabels} />
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={exportCsv}
-            disabled={rows.length === 0}
-            className="btn btn-md btn-secondary inline-flex items-center gap-2"
-          >
-            <Download className="h-4 w-4" aria-hidden="true" /> Exporter le rapport
-          </button>
-          <Link
-            href="/admin/authorizations"
-            className="btn btn-md btn-outline inline-flex items-center gap-2"
-          >
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Autorisations
-          </Link>
-        </div>
-      </div>
+      </section>
 
-      <div className="flex flex-wrap items-center gap-2 border-l-4 border-brand bg-clay px-3 py-2.5 text-xs text-ink-soft">
-        <Gauge className="h-4 w-4 text-ink" aria-hidden="true" />
-        <span className="font-semibold text-ink">Période analysée :</span> {rangeLabel}
-        <span className="text-ink-soft">· seuls les paiements validés alimentent le chiffre d’affaires.</span>
-      </div>
+      <div className="flex-1 bg-paper px-4 pb-12 text-ink @3xl:px-8">
+        <ATraiter
+          enAttente={kpis.pendingCount}
+          inutilisees={kpis.unconsumedApprovedCount}
+          onInutilisees={() => {
+            setColonne(null);
+            filtrer("unused");
+            journal.current?.scrollIntoView({ block: "start" });
+          }}
+        />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard
-          label="Total encaissé"
-          value={formatFcfa(report.kpis.totalAmountFcfa)}
-          hint={`${report.kpis.approvedCount} vente(s) validée(s)`}
-          icon={WalletCards}
-          accent="yellow"
-          actuel={report.kpis.totalAmountFcfa}
-          precedent={previousKpis.totalAmountFcfa}
-        />
-        <MetricCard
-          label="Ventes VPN"
-          value={formatFcfa(report.kpis.vpnAmountFcfa)}
-          hint={`${report.kpis.vpnSalesCount} accès distant(s)`}
-          icon={KeyRound}
-          accent="ink"
-          actuel={report.kpis.vpnAmountFcfa}
-          precedent={previousKpis.vpnAmountFcfa}
-        />
-        <MetricCard
-          label="Auto-Setup"
-          value={formatFcfa(report.kpis.autoSetupAmountFcfa)}
-          hint={`${report.kpis.autoSetupSalesCount} configuration(s)`}
-          icon={Zap}
-          accent="green"
-          actuel={report.kpis.autoSetupAmountFcfa}
-          precedent={previousKpis.autoSetupAmountFcfa}
-        />
-        <MetricCard
-          label="Organisations actives"
-          value={String(report.kpis.activeOrganizations)}
-          hint={`${percentLabel(report.kpis.activationRate)} des ventes activées`}
-          icon={UsersRound}
-          accent="yellow"
-          actuel={report.kpis.activeOrganizations}
-          precedent={previousKpis.activeOrganizations}
-        />
-      </div>
+        {kpis.approvedCount > 0 && (
+          <>
+            <section aria-label="Recettes" className="grid gap-x-14 gap-y-7 pt-8 @4xl:grid-cols-[15rem_minmax(0,1fr)] @4xl:pt-10">
+              {/* La légende du graphique, c'est ce partage : pas de seconde. */}
+              <dl className="grid grid-cols-2 gap-x-6 @4xl:grid-cols-1 @4xl:content-start @4xl:gap-y-7">
+                <Produit
+                  nom="Auto-Setup"
+                  serie="auto_setup"
+                  montant={kpis.autoSetupAmountFcfa}
+                  avant={previousKpis.autoSetupAmountFcfa}
+                  detail={compte(kpis.autoSetupSalesCount, "installation")}
+                />
+                <Produit
+                  nom="VPN"
+                  serie="vpn"
+                  montant={kpis.vpnAmountFcfa}
+                  avant={previousKpis.vpnAmountFcfa}
+                  detail={`${nombre(kpis.vpnSalesCount)} accès distant${kpis.vpnSalesCount > 1 ? "s" : ""}`}
+                />
+              </dl>
+              <ColonnesVentes
+                colonnes={colonnes}
+                choix={choix}
+                onChoix={(i) => {
+                  setColonne(i);
+                  filtrer("all");
+                }}
+              />
+            </section>
 
-      {/* Rangée « à traiter » : en flex plutôt qu'en grille de trois, pour
-          qu'une tuile seule occupe la largeur au lieu de laisser deux
-          cellules vides à côté d'elle. */}
-      <div className="flex flex-wrap gap-3 empty:hidden">
-        <AlertTile
-          count={report.kpis.pendingCount}
-          title="en attente"
-          hint="À valider ou refuser"
-          icon={Clock3}
-          accent="warn"
-          href="/admin/authorizations"
-        />
-        <AlertTile
-          count={report.kpis.unconsumedApprovedCount}
-          title="non activée(s)"
-          hint="Paiements validés à suivre"
-          icon={CircleAlert}
-          accent="ink"
-          href="/admin/vpn-access"
-        />
-        <AlertTile
-          count={report.kpis.rejectedCount}
-          title="refusée(s)"
-          hint="Demandes non encaissées"
-          icon={CircleAlert}
-          accent="err"
-        />
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.8fr)]">
-        <section className="border border-line bg-paper p-4 rounded-xl" aria-labelledby="sales-evolution-title">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 id="sales-evolution-title" className="font-semibold text-ink">Évolution des ventes</h2>
-              <p className="mt-1 text-xs text-ink-soft">Montants validés par jour et par produit</p>
+            <div className="mt-10 grid gap-x-14 gap-y-10 border-t border-line pt-8 @3xl:grid-cols-2 @5xl:grid-cols-3">
+              <Bloc titre="De la demande à l’utilisation">
+                <Barre nom="Demandes" valeur={nombre(kpis.requestCount)} part={1} />
+                <Barre nom="Payées" valeur={nombre(kpis.approvedCount)} note={pourcent(kpis.conversionRate)} part={kpis.approvedCount / kpis.requestCount} />
+                <Barre nom="Utilisées" valeur={nombre(kpis.consumedCount)} note={`${pourcent(kpis.activationRate)} des payées`} part={kpis.consumedCount / kpis.requestCount} />
+              </Bloc>
+              <Bloc titre="Moyens de paiement">
+                {report.paymentMethods.map((m) => (
+                  <Barre key={m.method} nom={caisse(m.method)} valeur={argent(m.amountFcfa)} note={compte(m.count, "vente")} part={m.amountFcfa / Math.max(1, report.paymentMethods[0].amountFcfa)} />
+                ))}
+              </Bloc>
+              <Bloc titre="Accès VPN vendus">
+                {report.services.length === 0 ? (
+                  <li className="text-ink-soft">Aucun sur cette période.</li>
+                ) : (
+                  report.services.map((s) => (
+                    <Barre key={s.service} nom={serviceLabel(s.service)} valeur={argent(s.amountFcfa)} note={compte(s.count, "vente")} part={s.amountFcfa / Math.max(1, report.services[0].amountFcfa)} />
+                  ))
+                )}
+              </Bloc>
             </div>
-            {/* Pas de légende ici : LineChart en dessine déjà une, à partir
-                des couleurs qu'il trace réellement. Celle qui vivait là était
-                recopiée à la main, et fausse. */}
+          </>
+        )}
+
+        <section ref={journal} aria-labelledby="journal" className="mt-10 scroll-mt-20 border-t border-line pt-8">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <h2 id="journal" className={`${ETROIT} text-[28px] font-semibold leading-tight`}>Demandes</h2>
+            {rows.length > 0 && (
+              <button type="button" onClick={exporter} className="btn btn-md btn-outline">
+                <Download aria-hidden="true" className="h-4 w-4" /> Exporter en CSV
+              </button>
+            )}
           </div>
-          {report.kpis.approvedCount > 0 ? (
-            <DailySalesChart report={report} />
+          {rows.length === 0 ? (
+            <p className="mt-2 text-ink-soft">Aucune demande {period}. Élargissez la période.</p>
           ) : (
-            <div className="mt-5 flex h-56 flex-col items-center justify-center border border-dashed border-line bg-clay text-center">
-              <BarChart3 className="h-8 w-8 text-ink-soft" aria-hidden="true" />
-              <p className="mt-3 text-sm font-semibold text-ink">Pas encore de vente validée</p>
-              <p className="mt-1 max-w-sm text-xs text-ink-soft">Les encaissements apparaîtront ici dès qu’une autorisation sera confirmée.</p>
-            </div>
+            <>
+              <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
+                <Segments label="Filtrer par état" value={filtre} onChange={filtrer} options={options} />
+                {choix !== null && (
+                  <button type="button" onClick={() => setColonne(null)} className="min-h-11 text-left text-brand-deep underline underline-offset-4 hover:text-ink">
+                    Seulement {nomColonne(colonnes[choix])}. Tout revoir
+                  </button>
+                )}
+              </div>
+              <p role="status" className="sr-only">{compte(visibles.length, "demande")}</p>
+              <Journal rows={visibles.slice(0, limite)} />
+              {visibles.length > limite && (
+                <button type="button" onClick={() => setLimite(visibles.length)} className="btn btn-md btn-outline mt-4 w-full @3xl:w-auto">
+                  Afficher les {nombre(visibles.length - limite)} autres
+                </button>
+              )}
+            </>
           )}
         </section>
-
-        <section className="border border-line bg-paper p-4 rounded-xl" aria-labelledby="conversion-title">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 id="conversion-title" className="font-semibold text-ink">Qualité du tunnel</h2>
-              <p className="mt-1 text-xs text-ink-soft">De la demande à l’activation</p>
-            </div>
-            <RefreshCw className="h-4 w-4 text-ink-soft" aria-hidden="true" />
-          </div>
-          <div className="mt-6 space-y-5">
-            <div>
-              <div className="flex items-center justify-between text-sm"><span className="text-ink-soft">Conversion validée</span><strong className="tabular-nums text-ink">{percentLabel(report.kpis.conversionRate)}</strong></div>
-              <div className="mt-2 h-2 bg-clay"><div className="h-full bg-brand" style={{ width: `${Math.min(report.kpis.conversionRate, 100)}%` }} /></div>
-              <p className="mt-1 text-xs text-ink-soft">{report.kpis.approvedCount} validée(s) sur {report.kpis.requestCount} demande(s)</p>
-            </div>
-            <div>
-              <div className="flex items-center justify-between text-sm"><span className="text-ink-soft">Activation réalisée</span><strong className="tabular-nums text-ink">{percentLabel(report.kpis.activationRate)}</strong></div>
-              <div className="mt-2 h-2 bg-clay"><div className="h-full bg-ok" style={{ width: `${Math.min(report.kpis.activationRate, 100)}%` }} /></div>
-              <p className="mt-1 text-xs text-ink-soft">{report.kpis.consumedCount} accès utilisés sur {report.kpis.approvedCount} paiement(s)</p>
-            </div>
-          </div>
-          <div className="mt-6 border-t border-line-soft pt-4 text-xs text-ink-soft">
-            <div className="flex items-center justify-between"><span>Demandes suivies</span><strong className="tabular-nums text-ink">{report.kpis.requestCount}</strong></div>
-            <div className="mt-2 flex items-center justify-between"><span>Panier moyen validé</span><strong className="tabular-nums text-ink">{formatFcfa(report.kpis.approvedCount ? Math.round(report.kpis.totalAmountFcfa / report.kpis.approvedCount) : 0)}</strong></div>
-          </div>
-        </section>
       </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="border border-line bg-paper p-4 rounded-xl" aria-labelledby="payment-title">
-          <div className="flex items-center justify-between gap-3"><div><h2 id="payment-title" className="font-semibold text-ink">Moyens de paiement</h2><p className="mt-1 text-xs text-ink-soft">Répartition du chiffre d’affaires validé</p></div><WalletCards className="h-4 w-4 text-ink-soft" aria-hidden="true" /></div>
-          <div className="mt-5 space-y-4">
-            {report.paymentMethods.length === 0 ? <p className="text-sm text-ink-soft">Aucun paiement validé.</p> : report.paymentMethods.map((item) => (
-              <div key={item.method}>
-                <div className="flex items-center justify-between gap-3 text-sm"><span className="font-medium text-ink">{paymentMethodLabel(item.method)}</span><span className="tabular-nums text-ink-soft">{formatFcfa(item.amountFcfa)} · {item.count}</span></div>
-                <div className="mt-1.5 h-1.5 bg-clay"><div className="h-full bg-ink" style={{ width: `${(item.amountFcfa / maxMethodAmount) * 100}%` }} /></div>
-              </div>
-            ))}
-          </div>
-        </section>
-        <section className="border border-line bg-paper p-4 rounded-xl" aria-labelledby="service-title">
-          <div className="flex items-center justify-between gap-3"><div><h2 id="service-title" className="font-semibold text-ink">VPN les plus demandés</h2><p className="mt-1 text-xs text-ink-soft">Services activés sur la période</p></div><KeyRound className="h-4 w-4 text-ink-soft" aria-hidden="true" /></div>
-          <div className="mt-5 space-y-4">
-            {report.services.length === 0 ? <p className="text-sm text-ink-soft">Aucun VPN validé.</p> : report.services.map((item) => (
-              <div key={item.service}>
-                <div className="flex items-center justify-between gap-3 text-sm"><span className="font-medium text-ink">{serviceLabel(item.service)}</span><span className="tabular-nums text-ink-soft">{formatFcfa(item.amountFcfa)} · {item.count}</span></div>
-                <div className="mt-1.5 h-1.5 bg-clay"><div className="h-full bg-brand" style={{ width: `${(item.amountFcfa / maxServiceAmount) * 100}%` }} /></div>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      <section className="overflow-hidden border border-line bg-paper" aria-labelledby="recent-sales-title">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-4 py-4">
-          <div><h2 id="recent-sales-title" className="font-semibold text-ink">Journal des ventes</h2><p className="mt-1 text-xs text-ink-soft">Les demandes VPN et Auto-Setup de {rangeLabel}</p></div>
-          <div className="flex items-center gap-3 text-xs text-ink-soft"><span>{rows.length} ligne(s)</span>{rows.length > 8 && <button type="button" onClick={() => setShowAll((value) => !value)} className="font-semibold text-brand-deep hover:underline">{showAll ? "Réduire" : "Tout afficher"}</button>}</div>
-        </div>
-        {recentRows.length === 0 ? <div className="px-6 py-12 text-center"><CheckCircle2 className="mx-auto h-8 w-8 text-ok" aria-hidden="true" /><p className="mt-3 font-semibold text-ink">Aucune demande sur cette période</p><p className="mt-1 text-sm text-ink-soft">Changez la période ou revenez après une nouvelle vente.</p></div> : (
-          <div className="table-mobile-wrapper"><table className="w-full text-left text-sm"><thead className="border-b border-line-soft bg-clay text-ink-soft"><tr><th className="px-4 py-3 font-medium">Produit</th><th className="px-4 py-3 font-medium">Demandeur / organisation</th><th className="px-4 py-3 font-medium">Montant</th><th className="px-4 py-3 font-medium">État</th><th className="px-4 py-3 font-medium">Date</th></tr></thead><tbody className="divide-y divide-line-soft">{recentRows.map((row) => <tr key={row.id} className="hover:bg-clay/40"><td className="px-4 py-3"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: COULEUR_SERIE[row.kind] }} aria-hidden="true" /><div><p className="font-semibold text-ink">{row.kind === "vpn" ? "VPN" : "Auto-Setup"}</p><p className="text-xs text-ink-soft">{row.kind === "vpn" && row.service ? `${serviceLabel(row.service)} · ${row.billingPeriod ? periodLabel(row.billingPeriod) : ""}` : "Configuration MikroTik"}</p></div></div></td><td className="px-4 py-3"><p className="font-medium text-ink">{row.requesterName}</p><p className="max-w-[230px] truncate text-xs text-ink-soft">{row.orgName} · {row.requesterEmail}</p></td><td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums text-ink">{formatFcfa(row.amountFcfa)}</td><td className="px-4 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusPill(row.status)}`}>{row.status === "approved" ? "Validée" : row.status === "pending" ? "En attente" : "Refusée"}</span></td><td className="whitespace-nowrap px-4 py-3 text-xs text-ink-soft">{formatDate(row.createdAt)}</td></tr>)}</tbody></table></div>
-        )}
-      </section>
     </div>
+  );
+}
+
+/** Le résultat en clair : la période, le nombre, et la comparaison. */
+function phrase(kpis: PlatformAnalyticsReport["kpis"], avant: number, period: string, jours: number) {
+  if (kpis.approvedCount === 0) {
+    return `Rien d’encaissé ${period}${avant > 0 ? `, contre ${argent(avant)} sur les ${jours} jours d’avant` : ""}.`;
+  }
+  const debut = `${compte(kpis.approvedCount, "vente")} ${period}, à ${compte(kpis.activeOrganizations, "client")}, soit ${argent(kpis.totalAmountFcfa / kpis.approvedCount)} en moyenne.`;
+  const v = variation(kpis.totalAmountFcfa, avant);
+  const avantLabel = jours === 1 ? "la veille" : `les ${jours} jours d’avant`;
+  // Rien avant : aucune comparaison plutôt qu'un chiffre inventé.
+  if (!v.comparable) return debut;
+  // « 19 418 % de plus » ne parle à personne : au-delà du triple, on compte en fois.
+  if (v.pourcent >= 200) return `${debut} C’est ${nombre(kpis.totalAmountFcfa / avant)} fois la recette ${jours === 1 ? "de la veille" : `des ${jours} jours d’avant`} (${argent(avant)}).`;
+  if (v.sens === "stable") return `${debut} Autant que ${avantLabel}.`;
+  return `${debut} C’est ${pourcent(Math.abs(v.pourcent))} de ${v.sens === "hausse" ? "plus" : "moins"} que ${avantLabel} (${argent(avant)}).`;
+}
+
+/** Ce qui attend un geste. Rien à faire : rien à l'écran. */
+function ATraiter({ enAttente, inutilisees, onInutilisees }: { enAttente: number; inutilisees: number; onInutilisees: () => void }) {
+  if (enAttente + inutilisees <= 0) return null;
+  const ligne = "group flex min-h-14 w-full items-center gap-3 py-2 text-left";
+  const fleche = <ArrowRight aria-hidden="true" className="ml-auto h-4 w-4 shrink-0 text-ink-soft transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />;
+  return (
+    <ul role="list" aria-label="À traiter" className="divide-y divide-line border-b border-line @3xl:flex @3xl:divide-x @3xl:divide-y-0">
+      {enAttente > 0 && (
+        <li className="@3xl:flex-1 @3xl:pr-6">
+          <Link href="/admin/authorizations" className={ligne}>
+            <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-warn px-2 text-sm font-semibold tabular-nums text-white">{enAttente}</span>
+            <span className="font-medium">{enAttente > 1 ? "demandes attendent" : "demande attend"} votre décision</span>
+            {fleche}
+          </Link>
+        </li>
+      )}
+      {inutilisees > 0 && (
+        <li className="@3xl:flex-1 @3xl:pl-6 @3xl:first:pl-0">
+          <button type="button" onClick={onInutilisees} className={ligne}>
+            <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-line px-2 text-sm font-semibold tabular-nums">{inutilisees}</span>
+            <span className="font-medium">{inutilisees > 1 ? "ventes payées ne sont" : "vente payée n’est"} pas encore {inutilisees > 1 ? "utilisées" : "utilisée"}</span>
+            {fleche}
+          </button>
+        </li>
+      )}
+    </ul>
+  );
+}
+
+function Produit({ nom, serie, montant, avant, detail }: { nom: string; serie: keyof typeof COULEUR_SERIE; montant: number; avant: number; detail: string }) {
+  return (
+    <div>
+      <dt className="flex items-center gap-2 font-medium">
+        <span aria-hidden="true" className="h-3 w-3 rounded-[3px]" style={{ background: COULEUR_SERIE[serie] }} />
+        {nom}
+      </dt>
+      <dd className={`${ETROIT} mt-1 whitespace-nowrap text-[30px] font-semibold leading-none @3xl:text-[36px]`}>{argent(montant)}</dd>
+      <dd className="mt-2 text-[15px] leading-5 text-ink-soft">
+        {detail}
+        <br />
+        {avant > 0 ? `${argent(avant)} avant` : "rien avant"}
+      </dd>
+    </div>
+  );
+}
+
+function Bloc({ titre, children }: { titre: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className={`${ETROIT} text-[21px] font-semibold leading-tight`}>{titre}</h2>
+      <ul role="list" className="mt-4 space-y-4">{children}</ul>
+    </section>
+  );
+}
+
+function Barre({ nom, valeur, note, part }: { nom: string; valeur: string; note?: string; part: number }) {
+  return (
+    <li>
+      <p className="flex items-baseline justify-between gap-4">
+        <span className="min-w-0 truncate">{nom}</span>
+        <span className="shrink-0 tabular-nums">
+          {note && <span className="mr-2 text-[15px] text-ink-soft">{note}</span>}
+          <span className="font-semibold">{valeur}</span>
+        </span>
+      </p>
+      <span aria-hidden="true" className="mt-1.5 block h-2 rounded-r-[3px] bg-slate-deep" style={{ width: `max(3px, ${Math.min(part, 1) * 100}%)` }} />
+    </li>
+  );
+}
+
+function Pastille({ row }: { row: Ligne }) {
+  return <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: COULEUR_SERIE[row.kind] }} />;
+}
+
+/** Liste au doigt, tableau dès qu'il y a la place : jamais de défilement de côté. */
+function Journal({ rows }: { rows: Ligne[] }) {
+  if (rows.length === 0) return <p className="mt-4 text-ink-soft">Aucune demande avec ce filtre.</p>;
+  return (
+    <>
+      <ul role="list" className="mt-3 divide-y divide-line @3xl:hidden">
+        {rows.map((row) => (
+          <li key={row.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 py-3.5">
+            <p className="truncate font-semibold">{row.orgName}</p>
+            <p className="text-right font-semibold tabular-nums">{argent(row.amountFcfa)}</p>
+            <p className="flex min-w-0 items-center gap-2 text-[15px] text-ink-soft">
+              <Pastille row={row} />
+              <span className="truncate">{produit(row)}</span>
+            </p>
+            <p className="justify-self-end"><Badge tone={etat(row.status).tone}>{etat(row.status).label}</Badge></p>
+            <p className="col-span-2 truncate text-[15px] text-ink-soft">
+              {dateHeure(row.createdAt)} · {caisse(row.paymentMethod)}
+              {inutilisee(row) && " · pas encore utilisée"}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <Table className="mt-4 hidden @3xl:block" caption="Demandes VPN et Auto-Setup">
+        <thead>
+          <tr>
+            <Th>Client</Th>
+            <Th>Produit</Th>
+            <Th>Date</Th>
+            <Th>Paiement</Th>
+            <Th>État</Th>
+            <Th numeric>Montant</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <Tr key={row.id}>
+              <Td>
+                <p className="max-w-64 truncate font-semibold">{row.orgName}</p>
+                <p className="max-w-64 truncate text-[13px] text-ink-soft" title={row.requesterEmail}>{row.requesterName}, {row.requesterEmail}</p>
+              </Td>
+              <Td>
+                <span className="flex items-center gap-2"><Pastille row={row} />{produit(row)}</span>
+              </Td>
+              <Td className="whitespace-nowrap tabular-nums text-ink-soft">{dateHeure(row.createdAt)}</Td>
+              <Td className="text-ink-soft">{caisse(row.paymentMethod)}</Td>
+              <Td>
+                <Badge tone={etat(row.status).tone}>{etat(row.status).label}</Badge>
+                {inutilisee(row) && <span className="mt-0.5 block text-[13px] text-ink-soft">pas encore utilisée</span>}
+              </Td>
+              <Td numeric className="whitespace-nowrap font-semibold">{argent(row.amountFcfa)}</Td>
+            </Tr>
+          ))}
+        </tbody>
+      </Table>
+    </>
   );
 }

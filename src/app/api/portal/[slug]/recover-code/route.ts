@@ -1,18 +1,22 @@
-// Endpoint PUBLIC « J'ai déjà payé — retrouver mon code ». Un client dont le
-// paiement mobile money s'est terminé sur le téléphone (navigateur jamais revenu
-// afficher le code) saisit son numéro : on retrouve sa dernière commande, on
-// confirme/honore si besoin, et on renvoie le code. Le code part de toute façon
-// à ce numéro par SMS — le révéler à son propriétaire ne divulgue rien de plus.
-// Rate-limité par IP. Aucune session.
+// Endpoint PUBLIC « J'ai déjà payé — retrouver mon code » (page /portal/recover
+// et Noura). Le client saisit le numéro de l'achat, on retrouve son dernier
+// ticket payé et on confirme/honore si besoin.
+//
+// CONNAÎTRE UN NUMÉRO N'EST PAS UNE PREUVE : n'importe qui prenait le ticket
+// d'un autre en tapant son numéro. Le code n'est donc AFFICHÉ qu'au téléphone
+// qui a acheté (même adresse MAC que la commande) ou à qui présente la commande
+// elle-même (identifiant impossible à deviner). Pour tous les autres, il part
+// par SMS ou WhatsApp au numéro de l'achat. Rate-limité par IP. Aucune session.
 
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { organizations, portalOrders } from "@/lib/db/schema";
-import { recoverLatestPortalCode } from "@/lib/portal/fulfill";
+import { organizations, portalOrders, routers } from "@/lib/db/schema";
+import { normalizeMac, recoverLatestPortalCode, renvoyerCode } from "@/lib/portal/fulfill";
+import { contactsDuRouteur } from "@/lib/portal/noura-portail";
 import { buildRouterLoginUrl } from "@/lib/portal/router-login-url";
 import { corsJson, corsPreflight } from "@/lib/portal/cors";
 import { getOrgDial } from "@/lib/portal/org-dial";
-import { sanitizeClientDial, toInternational } from "@/lib/portal/otp";
+import { maskPhone, sanitizeClientDial, toInternational } from "@/lib/portal/otp";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 
 export function OPTIONS() {
@@ -53,33 +57,43 @@ export async function POST(
   const recovered = await recoverLatestPortalCode(org.id, phone);
   if (!recovered.found) {
     return corsJson(
-      { found: false, error: "Aucune commande trouvée pour ce numéro (dernières 24 h)." },
+      { found: false, error: "Aucun achat en ligne trouvé pour ce numéro." },
       { status: 404 },
     );
   }
-
   if (!recovered.ready) {
-    return corsJson({
-      found: true,
-      ready: false,
-      pendingPayment: recovered.pendingPayment,
-    });
+    return corsJson({ found: true, ready: false, pendingPayment: recovered.pendingPayment });
   }
 
-  // Routeur cible pour l'auto-connexion.
+  const commun = { found: true, ready: true, packageName: recovered.packageName };
+  // Un ticket terminé : le dire, plutôt que renvoyer un code qui sera refusé.
+  if (recovered.expiresAt && recovered.expiresAt.getTime() < Date.now()) {
+    return corsJson({ ...commun, expired: true });
+  }
+
   const [order] = await db
-    .select({ routerId: portalOrders.routerId })
+    .select({ routerId: portalOrders.routerId, mac: portalOrders.mac })
     .from(portalOrders)
     .where(eq(portalOrders.id, recovered.orderId))
     .limit(1);
+  const mac = normalizeMac(String(body.mac ?? ""));
+  const preuve = body.orderId === recovered.orderId || (mac !== "" && mac === order?.mac);
+  if (preuve) {
+    return corsJson({
+      ...commun,
+      code: recovered.code,
+      loginUrl: order?.routerId ? await buildRouterLoginUrl(order.routerId) : null,
+    });
+  }
 
-  return corsJson({
-    found: true,
-    ready: true,
-    code: recovered.code,
-    orderId: recovered.orderId,
-    packageName: recovered.packageName,
-    smsSent: recovered.smsSent,
-    loginUrl: order?.routerId ? await buildRouterLoginUrl(order.routerId) : null,
-  });
+  const renvoi = await renvoyerCode(recovered.orderId);
+  if (renvoi.envoye) return corsJson({ ...commun, ...renvoi, phone: maskPhone(phone) });
+  const [router] = order?.routerId
+    ? await db
+        .select({ portalSupportWhatsapp: routers.portalSupportWhatsapp, portalSupportPhone: routers.portalSupportPhone })
+        .from(routers)
+        .where(eq(routers.id, order.routerId))
+        .limit(1)
+    : [];
+  return corsJson({ ...commun, ...renvoi, support: router && contactsDuRouteur(router) });
 }

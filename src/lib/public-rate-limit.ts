@@ -29,6 +29,15 @@ const PUBLIC_SUBMISSION_MAX_ATTEMPTS: Record<PublicSubmissionBucket, number> = {
   portal_order: 150,
   portal_payment: 400,
   portal_sms: 30,
+  // Assistante du portail. Conversation facturée ; vérification qui ouvre une
+  // connexion au routeur (et freine qui essaierait des codes au hasard).
+  portal_noura: 120,
+  portal_ticket: 120,
+  portal_voix: 90,
+  portal_parole: 200,
+  // Comptés par NUMÉRO et par TICKET, pas par IP.
+  portal_renvoi: 3,
+  portal_liberer: 3,
   auth_email: 10,
 };
 const PUBLIC_SUBMISSION_PRUNE_AFTER_HOURS = 24;
@@ -45,6 +54,12 @@ export type PublicSubmissionBucket =
   | "portal_order"
   | "portal_payment"
   | "portal_sms"
+  | "portal_noura"
+  | "portal_ticket"
+  | "portal_voix"
+  | "portal_parole"
+  | "portal_renvoi"
+  | "portal_liberer"
   | "auth_email";
 
 type PublicSubmissionRateLimitResult =

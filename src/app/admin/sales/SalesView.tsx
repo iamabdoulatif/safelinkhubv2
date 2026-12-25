@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import DateRangePicker from "../DateRangePicker";
+import { NUIT } from "../nuit";
 import { salesCsv } from "@/lib/sales/summary";
 import type { VueVentes } from "@/lib/sales/grille";
 import type { AdminDictionary } from "@/lib/i18n/admin";
@@ -12,19 +13,6 @@ type Mode = "zone" | "package" | "gateway";
 
 const ETROIT = "font-[family-name:var(--font-barlow-etroit)]";
 const PAR_PAGE = 50;
-
-/* La bande sombre réemploie les composants clairs de l'admin (sélecteur de
-   dates, champs) : on retourne leurs jetons au lieu de les redessiner. */
-const NUIT = {
-  "--ink": "#ffffff",
-  "--ink-soft": "#c3d2c8",
-  "--paper": "#24462f",
-  "--clay": "#2c5438",
-  "--line": "#3b5e47",
-  "--line-soft": "#0d2415",
-  "--line-strong": "#7d9c86",
-  colorScheme: "dark",
-} as CSSProperties;
 
 /** Plus la case est claire, plus elle a rapporté (part de la plus forte case). */
 function teinte(part: number): { background: string; color: string } {

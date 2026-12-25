@@ -9,7 +9,8 @@ import { buttonClass } from "@/components/ui/Button";
 import { LockedBadge, MeterCell, StatusBadge } from "./RouterBadges";
 import RouterThumb from "@/components/RouterThumb";
 import RouterRowActions from "./RouterRowActions";
-import { FleetActions } from "./FleetActions";
+import { FleetToolsPanel, FleetToolsToggle } from "./FleetActions";
+import SyncAllButton from "./SyncAllButton";
 import { FleetAttention } from "./FleetAttention";
 import { FleetPulse } from "./FleetPulse";
 import { RouterCard } from "./RouterCard";
@@ -80,6 +81,7 @@ export default function RoutersTable({
 
   const [filter, setFilter] = useState<StatusFilter>(initialFilter);
   const [query, setQuery] = useState(initialQuery);
+  const [toolsOpen, setToolsOpen] = useState(false);
   // La page est liée au couple filtre/recherche : en changer repart de la page 1, sans effet.
   const pageKey = `${filter}|${query}`;
   const [pageState, setPageState] = useState({ key: pageKey, page: 0 });
@@ -147,7 +149,7 @@ export default function RoutersTable({
     <div className="space-y-4 sm:space-y-5">
       {/* En-tête : titre à gauche, actions à droite — la disposition de toutes
           les pages de l'administration. UNE action principale (lier un
-          MikroTik), les actions de parc repliées dans un menu. */}
+          MikroTik) ; les outils du parc se déplient juste dessous. */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           {backHref && (
@@ -169,15 +171,21 @@ export default function RoutersTable({
           <p className="mt-1 text-sm text-ink-soft">{description ?? table.description}</p>
         </div>
         {showFleetActions && (
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
-            <FleetActions t={fleet} actions={actions} table={table} />
-            <Link href="/admin/settings/router-setup?new=1" className={buttonClass({ variant: "primary" })}>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
+            <SyncAllButton t={actions} />
+            <FleetToolsToggle open={toolsOpen} onToggle={() => setToolsOpen((o) => !o)} label={fleet.tools} />
+            <Link
+              href="/admin/settings/router-setup?new=1"
+              className={buttonClass({ variant: "primary", className: "order-first col-span-2 sm:order-none" })}
+            >
               <Link2 aria-hidden="true" className="h-4 w-4" />
               {table.linkMikrotik}
             </Link>
           </div>
         )}
       </div>
+
+      {showFleetActions && <FleetToolsPanel open={toolsOpen} t={fleet} actions={actions} table={table} />}
 
       {health.total > 0 && <FleetPulse health={health} t={fleet} table={table} />}
 

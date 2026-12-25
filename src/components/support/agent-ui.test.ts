@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PAROLE_MAX_CHARS } from "@/lib/ai/parole";
 import { ROUTER_FIXES, type RouterFixKind } from "@/lib/mikrotik/router-fixes";
-import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, langueDe, phraseAccord, sePresenter, phrases, type Verbe } from "./agent-ui";
+import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, langueDe, phraseAccord, verbeDe, sePresenter, phrases, type Verbe } from "./agent-ui";
 
 test("la réponse lue à voix haute ne contient ni Markdown ni adresse, et garde IP et versions entières", () => {
   assert.deepEqual(
@@ -59,8 +59,15 @@ test("accord parlé : la phrase demandée passe, avec ses politesses et le nom d
   for (const dit of ["Oui, applique.", "oui applique", "Oui, appliquez le correctif.", "Applique, oui !", "Oui, applique-le sur HSPT ADJA, merci.", "Yes, apply it."])
     assert.ok(accord(dit, "applique", "HSPT-ADJA"), dit);
   assert.ok(accord("Oui, lancez l'auto-setup maintenant.", "lance"));
-  for (const verbe of ["applique", "lance", "continue", "enregistre", "genere", "commence", "connecte"] as Verbe[])
+  for (const verbe of ["applique", "redemarre", "lance", "continue", "enregistre", "genere", "commence", "connecte"] as Verbe[])
     for (const locale of ["fr", "en"] as const) assert.ok(accord(phraseAccord(locale, verbe), verbe), `${locale} ${verbe}`);
+});
+
+test("redémarrer : la phrase demandée passe ; un constat, une autre zone ou « applique » ne lancent rien", () => {
+  for (const dit of ["Oui, redémarre.", "Redémarre, oui !", "Oui, redémarrez le routeur Gbêkê maintenant.", "Oui, redémarrer.", "Yes, restart it.", "Oui Noura, redémarre s'il te plaît."])
+    assert.ok(accord(dit, "redemarre", "GBÊKÊ"), dit);
+  for (const dit of ["Redémarre.", "Oui.", "Oui, applique.", "Oui, le routeur redémarre.", "Oui, il redémarre.", "Oui, Gbêkê redémarre.", "Oui, redémarre GARE.", "Oui, redémarre ce soir.", "Oui, ne redémarre pas.", "Oui, redémarre ?"])
+    assert.ok(!accord(dit, "redemarre", "GBÊKÊ"), dit);
 });
 
 test("accord parlé : un « ok », un bruit, un refus, une question ou un autre routeur ne déclenchent rien", () => {
@@ -76,10 +83,10 @@ test("l'annonce nomme l'action, le routeur et la coupure, et ne finit jamais par
   for (const locale of ["fr", "en"] as const)
     for (const correctif of Object.keys(ROUTER_FIXES) as RouterFixKind[]) {
       const annonce = annonceCorrectif(locale, { type: "correctif", routerId: "r1", routeur: "GARE", correctif });
-      for (const attendu of [ROUTER_FIXES[correctif].label, "GARE", ROUTER_FIXES[correctif].effet, phraseAccord(locale, "applique")]) assert.ok(annonce.includes(attendu));
+      for (const attendu of [ROUTER_FIXES[correctif].label, "GARE", ROUTER_FIXES[correctif].effet, phraseAccord(locale, verbeDe(correctif))]) assert.ok(annonce.includes(attendu));
       // Un micro rouvert trop tôt n'entend que la fin de l'annonce : aucune fin n'est un accord.
       const dits = annonce.split(" ");
-      for (let i = 0; i < dits.length; i++) assert.ok(!accord(dits.slice(i).join(" "), "applique", "GARE"), dits.slice(i).join(" "));
+      for (let i = 0; i < dits.length; i++) assert.ok(!accord(dits.slice(i).join(" "), verbeDe(correctif), "GARE"), dits.slice(i).join(" "));
     }
   assert.ok(contient(annoncer("fr", "Lancer.", "lance"), "Oui lance"));
   assert.ok(!contient("Oui, lancement prévu.", "oui, lance"));

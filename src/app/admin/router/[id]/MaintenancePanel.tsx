@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  CalendarClock,
   ChevronDown,
   Gauge,
   Globe,
@@ -11,6 +12,7 @@ import {
   LayoutTemplate,
   Loader2,
   PackageOpen,
+  Power,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -20,6 +22,8 @@ import {
 } from "lucide-react";
 import {
   deleteRouter,
+  rebootRouterNow,
+  repairRouterTicketDates,
   optimizeRouterWifi,
   optimizeRouterThroughput,
   reconfigureMikhmonSession,
@@ -59,7 +63,7 @@ export default function MaintenancePanel({
   const [pending, start] = useTransition();
   const [running, setRunning] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, Result>>({});
-  const [dialog, setDialog] = useState<"update" | "downgrade" | "reset" | "reinstall" | "delete" | "mikhmon" | null>(null);
+  const [dialog, setDialog] = useState<"update" | "downgrade" | "reset" | "reboot" | "reinstall" | "delete" | "mikhmon" | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [mikhmon, setMikhmon] = useState<{
     password: string | null;
@@ -120,11 +124,14 @@ export default function MaintenancePanel({
         router.refresh();
         return;
       }
-      const res = await reinstallMikhmonContainer(routerId);
+      const cle = dialog === "reboot" ? "reboot" : "reinstall";
+      const res: { error?: string; summary?: string } | undefined = await (cle === "reboot" ? rebootRouterNow(routerId) : reinstallMikhmonContainer(routerId)).catch(() => ({
+        error: "Réponse perdue. Regardez l'état du routeur avant de recommencer.",
+      }));
       if (res?.error) return setDialogError(res.error);
       setDialog(null);
       const at = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-      setResults((prev) => ({ ...prev, reinstall: { ok: true, text: res?.summary ?? "Réinstallation lancée.", at } }));
+      setResults((prev) => ({ ...prev, [cle]: { ok: true, text: res?.summary ?? "Réinstallation lancée.", at } }));
       router.refresh();
     });
   }
@@ -134,6 +141,17 @@ export default function MaintenancePanel({
       title: "Réseau",
       icon: Wifi,
       actions: [
+        {
+          key: "reboot",
+          icon: Power,
+          label: "Redémarrer le routeur",
+          hint: "Wi-Fi coupé 2 à 5 minutes. Rien n'est effacé.",
+          cta: "Redémarrer",
+          onClick: () => {
+            setDialogError(null);
+            setDialog("reboot");
+          },
+        },
         {
           key: "wifi",
           icon: Gauge,
@@ -155,6 +173,19 @@ export default function MaintenancePanel({
           hint: "RouterOS, firmware et paquets, redémarrages vérifiés.",
           cta: "Ouvrir",
           onClick: () => setDialog("update"),
+        },
+      ],
+    },
+    {
+      title: "Tickets",
+      icon: CalendarClock,
+      actions: [
+        {
+          key: "dates",
+          icon: CalendarClock,
+          label: "Réparer les dates d’expiration",
+          hint: "Pour les tickets qui n’expirent jamais. Rien n’est supprimé.",
+          onClick: () => run("dates", () => repairRouterTicketDates(routerId), "Dates vérifiées."),
         },
       ],
     },
@@ -261,7 +292,7 @@ export default function MaintenancePanel({
         <h3 className="text-[15px] font-semibold tracking-tight text-ink">
           Entretien
         </h3>
-        <p className="mt-1 text-sm text-ink-soft">Gestes courants. Seule la mise à jour redémarre le routeur.</p>
+        <p className="mt-1 text-sm text-ink-soft">Gestes courants. Le redémarrage et la mise à jour coupent le Wi-Fi quelques minutes.</p>
       </header>
 
       {/* Une plaque, un domaine par bande : le libellé à gauche sur grand
@@ -304,7 +335,7 @@ export default function MaintenancePanel({
         </ul>
       </details>
 
-      {(dialog === "reinstall" || dialog === "delete") && (
+      {(dialog === "reinstall" || dialog === "delete" || dialog === "reboot") && (
         <RouterDangerDialog
           action={dialog}
           routerName={routerName}
@@ -365,8 +396,8 @@ function ActionRow({
             <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" /> En cours…
           </p>
         ) : result ? (
-          <p title={result.text} className={`mt-0.5 line-clamp-2 text-xs ${result.ok ? "text-ok" : "text-err"}`}>
-            {result.ok ? `Fait à ${result.at}` : `${result.at} · ${result.text}`}
+          <p title={result.text} className={`mt-0.5 line-clamp-4 text-xs ${result.ok ? "text-ok" : "text-err"}`}>
+            {result.at} · {result.text}
           </p>
         ) : (
           <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-ink-soft">{action.hint}</p>
