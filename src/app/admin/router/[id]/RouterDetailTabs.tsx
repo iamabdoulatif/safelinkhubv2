@@ -13,7 +13,6 @@ import DualWanPanel from "./DualWanPanel";
 import WanStealthPanel from "./WanStealthPanel";
 import MultiwanPremiumPanel from "./MultiwanPremiumPanel";
 import TrafficHistoryPanel from "./TrafficHistoryPanel";
-import TicketDiagnosisPanel from "./TicketDiagnosisPanel";
 import MaintenancePanel from "./MaintenancePanel";
 import { useTr } from "@/lib/i18n/phrases/client";
 
@@ -144,7 +143,6 @@ export default function RouterDetailTabs({
                   </p>
                 )}
                 <MaintenancePanel routerId={routerId} routerName={routerName} online={online} />
-                {online && <TicketDiagnosisPanel routerId={routerId} />}
               </div>
             ) : !online ? (
               <p className="rounded-2xl border border-line bg-paper px-5 py-8 text-center text-sm text-ink-soft">
