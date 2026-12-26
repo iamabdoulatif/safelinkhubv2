@@ -620,4 +620,19 @@ create table if not exists noura_incidents (
 create unique index if not exists noura_incidents_open_idx on noura_incidents (router_id, kind) where closed_at is null;
 create index if not exists noura_incidents_kind_idx on noura_incidents (kind, closed_at);
 `.trim() },
+  // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
+  // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
+  { id: "0057_portal_customers", sql: `
+create table if not exists portal_customers (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organizations(id) on delete cascade,
+  phone text not null,
+  first_name text not null,
+  last_name text not null,
+  email text not null,
+  created_at timestamp not null default now(),
+  updated_at timestamp not null default now(),
+  unique (org_id, phone)
+);
+`.trim() },
 ];
