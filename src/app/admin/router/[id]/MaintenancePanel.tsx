@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   CalendarClock,
+  CalendarX,
   ChevronDown,
   Gauge,
   Globe,
@@ -33,6 +34,7 @@ import {
 } from "@/lib/mikrotik/actions";
 import { reinstallMikhmonContainer } from "@/lib/mikrotik/container-setup";
 import { reposerPortailRouteur } from "@/lib/captive-templates/actions";
+import ExpiredTicketsDialog from "./ExpiredTicketsDialog";
 import RouterDangerDialog from "../RouterDangerDialog";
 import MikhmonCredentialsDialog from "./MikhmonCredentialsDialog";
 import RouterOsDowngradeDialog from "./RouterOsDowngradeDialog";
@@ -65,10 +67,11 @@ export default function MaintenancePanel({
   const [pending, start] = useTransition();
   const [running, setRunning] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, Result>>({});
-  const [dialog, setDialog] = useState<"update" | "downgrade" | "reset" | "reboot" | "reinstall" | "delete" | "mikhmon" | null>(null);
+  const [dialog, setDialog] = useState<"update" | "downgrade" | "reset" | "reboot" | "reinstall" | "delete" | "mikhmon" | "expires" | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   /** Le routeur a une clé non ext4 : le prochain clic vaut accord pour l'effacer. */
   const [effacerCle, setEffacerCle] = useState(false);
+  const [compteAdmin, setCompteAdmin] = useState(false);
   const [mikhmon, setMikhmon] = useState<{
     password: string | null;
     loading: boolean;
@@ -118,7 +121,7 @@ export default function MaintenancePanel({
     });
   }
 
-  function confirmDanger() {
+  function confirmDanger(admin?: { username: string; password: string }) {
     setDialogError(null);
     start(async () => {
       if (dialog === "delete") {
@@ -129,10 +132,11 @@ export default function MaintenancePanel({
         return;
       }
       const cle = dialog === "reboot" ? "reboot" : "reinstall";
-      const res: { error?: string; summary?: string; usbToErase?: boolean } | undefined = await (cle === "reboot" ? rebootRouterNow(routerId) : reinstallMikhmonContainer(routerId, effacerCle)).catch(() => ({
+      const res: { error?: string; summary?: string; usbToErase?: boolean; needsAdmin?: boolean } | undefined = await (cle === "reboot" ? rebootRouterNow(routerId, admin) : reinstallMikhmonContainer(routerId, effacerCle)).catch(() => ({
         error: tr("Réponse perdue. Regardez l'état du routeur avant de recommencer."),
       }));
       setEffacerCle(res?.usbToErase === true);
+      setCompteAdmin(res?.needsAdmin === true);
       if (res?.error) return setDialogError(res.error);
       setDialog(null);
       const at = new Date().toLocaleTimeString(tr.locale, { hour: "2-digit", minute: "2-digit" });
@@ -191,6 +195,14 @@ export default function MaintenancePanel({
           label: tr("Réparer les dates d’expiration"),
           hint: tr("Pour les tickets qui n’expirent jamais. Rien n’est supprimé."),
           onClick: () => run("dates", () => repairRouterTicketDates(routerId), tr("Dates vérifiées.")),
+        },
+        {
+          key: "expires",
+          icon: CalendarX,
+          label: tr("Nettoyer les tickets expirés"),
+          hint: tr("Affiche d’abord la liste. Rien n’est supprimé sans votre appui."),
+          cta: tr("Voir"),
+          onClick: () => setDialog("expires"),
         },
       ],
     },
@@ -348,8 +360,10 @@ export default function MaintenancePanel({
           pending={pending}
           error={dialogError}
           confirmLabel={dialog === "reinstall" && effacerCle ? tr("Effacer la clé et réinstaller") : undefined}
-          onConfirm={confirmDanger}
+          onAdmin={compteAdmin ? confirmDanger : undefined}
+          onConfirm={() => confirmDanger()}
           onClose={() => {
+            setCompteAdmin(false);
             setDialog(null);
             setDialogError(null);
           }}
@@ -368,6 +382,19 @@ export default function MaintenancePanel({
           onReset={resetMikhmon}
           onClose={() => {
             if (!mikhmon.resetting) setDialog(null);
+          }}
+        />
+      )}
+      {dialog === "expires" && (
+        <ExpiredTicketsDialog
+          routerId={routerId}
+          routerName={routerName}
+          onClose={() => setDialog(null)}
+          onDone={(text) => {
+            setDialog(null);
+            const at = new Date().toLocaleTimeString(tr.locale, { hour: "2-digit", minute: "2-digit" });
+            setResults((prev) => ({ ...prev, expires: { ok: true, text, at } }));
+            router.refresh();
           }}
         />
       )}

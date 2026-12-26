@@ -25,6 +25,7 @@ import {
   setRouterBandwidthCap as setBandwidthCap,
 } from "./router-throughput";
 import { auditRouter } from "./router-audit";
+import { isRightsRefusal } from "./router-update";
 import { ensureMikhmonLocalAccess } from "./mikhmon-local-access";
 import { isResetMode, resetCommand, resetModeSpec, type ResetMode } from "./routeros-reset";
 import { describeApiPortVerdict, probeApiPortWith } from "./api-port-probe";
@@ -32,6 +33,8 @@ import { openRouterTunnel } from "./relay";
 import {
   ensureApiGroupPolicy,
   apiGroupPolicyCommand,
+  grantPolicies,
+  REQUIRED_API_GROUP_POLICIES,
   rewriteIsoExpiryComments,
   repairExpirySweeps,
   repairOwnerSweep,
@@ -52,7 +55,7 @@ import { getOrgWalledGardenDisabledHosts } from "./walled-garden-config";
 import { resolveMikhmonContainerAddress } from "./mikhmon-tunnel-access";
 import { createVpnInstall } from "./vpn-install";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
-import { expiredTickets, removeExpiredTickets } from "./expired-tickets";
+import { expiredTickets, previewExpiredTickets, removeExpiredTickets } from "./expired-tickets";
 import { grosFichiers, installerMenage } from "./menage";
 import { writeMikhmonSession } from "./mikhmon-session";
 import { repostMikhmonSession } from "./mikhmon-session-repost";
@@ -1058,6 +1061,26 @@ export async function fixRouterTicketExpiryFormat(routerId: string) {
   }
 }
 
+/** La liste de ce que purgeRouterExpiredTickets supprimerait. Lecture seule. */
+export async function listRouterExpiredTickets(routerId: string) {
+  const session = await requireCapability("routers");
+  if (!session) return { error: "Non authentifié." };
+
+  const db = getDb();
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) return { error: "Routeur introuvable." };
+
+  const client = await connectToRouter(router).catch(() => null);
+  if (!client) return { error: "Routeur injoignable : il doit être en ligne pour lire ses tickets." };
+  try {
+    return (await previewExpiredTickets(client)) ?? { error: "L'horloge du routeur est fausse : la liste ne serait pas fiable. Remettez-le à l'heure, puis recommencez." };
+  } catch {
+    return { error: "Le routeur n'a pas rendu la liste. Réessayez." };
+  } finally {
+    client.close();
+  }
+}
+
 /**
  * Supprime les tickets dont la date est passée (voir expired-tickets.ts). La
  * date est relue sur le routeur au moment du clic : ce que l'agent a compté
@@ -1124,8 +1147,18 @@ export async function installRouterMenage(routerId: string) {
   }
 }
 
-/** Redémarre le routeur, seul geste qui vide vraiment sa mémoire vive. */
-export async function rebootRouterNow(routerId: string) {
+/**
+ * Redémarre le routeur, seul geste qui vide vraiment sa mémoire vive.
+ *
+ * Le compte de service n'a pas toujours le droit « reboot » (« not enough
+ * permissions (9) ») : il se l'accorde, puis recommence sur une connexion
+ * neuve. S'il ne le peut pas, `admin` — le compte du routeur, saisi une fois,
+ * jamais enregistré — le lui donne pour de bon.
+ */
+export async function rebootRouterNow(
+  routerId: string,
+  admin?: { username: string; password: string },
+): Promise<{ error?: string; summary?: string; success?: true; needsAdmin?: true }> {
   const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
@@ -1133,23 +1166,56 @@ export async function rebootRouterNow(routerId: string) {
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
   if (!router || (await denyRouterForSession(router, session))) return { error: "Routeur introuvable." };
 
-  const client = await connectToRouter(router).catch(() => null);
-  if (!client) return { error: "Routeur injoignable : il doit être en ligne pour redémarrer." };
-  try {
-    const containers = await client.talk(["/container/print", "=.proplist=root-dir"], 20_000).catch(() => []);
-    if (containers.some((c) => /^\/?tmp\//.test(c["root-dir"] ?? ""))) {
-      return { error: "MikHmon est installé en mémoire vive : un redémarrage l'effacerait. Appliquez d'abord « Déplacer sur la flash »." };
+  /** null = parti : accepté, le routeur coupe la liaison sans répondre ; un refus arrive tout de suite. */
+  const tenter = async (): Promise<{ error: string; droits?: true } | null> => {
+    const client = await connectToRouter(router).catch(() => null);
+    if (!client) return { error: "Routeur injoignable : il doit être en ligne pour redémarrer." };
+    try {
+      const containers = await client.talk(["/container/print", "=.proplist=root-dir"], 20_000).catch(() => []);
+      if (containers.some((c) => /^\/?tmp\//.test(c["root-dir"] ?? ""))) {
+        return { error: "MikHmon est installé en mémoire vive : un redémarrage l'effacerait. Appliquez d'abord « Déplacer sur la flash »." };
+      }
+      const refusal = await client.talk(["/system/reboot"], 8_000).then(
+        () => null,
+        (err: unknown) => (err instanceof Error && /permission|policy|not allowed|failure/i.test(err.message) ? err : null),
+      );
+      if (!refusal) return null;
+      return { error: `Redémarrage refusé par le routeur (${refusal.message}). Lancez-le depuis WinBox : System, Reboot.`, ...(isRightsRefusal(refusal) ? { droits: true as const } : {}) };
+    } finally {
+      client.close();
     }
-    // Un refus arrive tout de suite ; accepté, le routeur coupe la liaison sans répondre.
-    const refusal = await client.talk(["/system/reboot"], 8_000).then(
-      () => null,
-      (err: unknown) => (err instanceof Error && /permission|policy|not allowed|failure/i.test(err.message) ? err.message : null),
-    );
-    if (refusal) return { error: `Redémarrage refusé par le routeur (${refusal}). Lancez-le depuis WinBox : System, Reboot.` };
-    return { success: true, summary: "Redémarrage lancé. Le Wi-Fi revient dans 2 à 5 minutes." };
-  } finally {
-    client.close();
+  };
+
+  let echec = await tenter();
+  if (echec?.droits) {
+    const donneur = admin?.username.trim()
+      ? { ...router, username: admin.username.trim(), passwordEncrypted: encryptSecret(admin.password) }
+      : router;
+    const client = await connectToRouter(donneur).catch(() => null);
+    if (!client) {
+      return admin
+        ? { needsAdmin: true, error: "Connexion refusée. Vérifiez l'identifiant et le mot de passe du compte administrateur du routeur." }
+        : { error: "Routeur injoignable : il doit être en ligne pour redémarrer." };
+    }
+    try {
+      const droits = await grantPolicies(client, router.username ?? "", admin ? [...REQUIRED_API_GROUP_POLICIES, "reboot"] : ["reboot"]);
+      if (droits === "refuse") {
+        return {
+          needsAdmin: true,
+          error: admin
+            ? "Ce compte n'a pas le droit de modifier les permissions. Prenez celui du groupe « full »."
+            : "Il manque au compte SafeLinkHub le droit de redémarrer ce routeur. Tapez le compte administrateur du routeur, une seule fois : ce droit sera gardé.",
+        };
+      }
+    } catch (err) {
+      return { error: `Droit de redémarrer non accordé${err instanceof Error ? ` : ${err.message}` : ""}.` };
+    } finally {
+      client.close();
+    }
+    echec = await tenter();
   }
+  if (echec) return { error: echec.error };
+  return { success: true, summary: "Redémarrage lancé. Le Wi-Fi revient dans 2 à 5 minutes." };
 }
 
 /**

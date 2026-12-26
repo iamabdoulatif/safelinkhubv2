@@ -31,7 +31,26 @@ export function expiredTickets(users: readonly Row[], clock: Row | undefined, no
 
 export async function readExpiredTickets(client: RouterOSClient, timeoutMs = 60_000): Promise<Row[] | null> {
   const [clock] = await client.talk(["/system/clock/print", "=.proplist=date,time"], timeoutMs);
-  return expiredTickets(await client.talk(["/ip/hotspot/user/print", "=.proplist=.id,name,comment,dynamic,default"], timeoutMs), clock);
+  return expiredTickets(await client.talk(["/ip/hotspot/user/print", "=.proplist=.id,name,profile,comment,dynamic,default"], timeoutMs), clock);
+}
+
+export type ExpiredPreview = {
+  total: number;
+  connectes: number;
+  /** Les plus anciens d'abord. `fin` : heure du routeur, écrite comme de l'UTC. */
+  tickets: { nom: string; forfait: string; fin: string; connecte: boolean }[];
+};
+const MAX_APERCU = 200;
+
+/** Ce que removeExpiredTickets supprimerait maintenant, sans rien toucher. */
+export async function previewExpiredTickets(client: RouterOSClient): Promise<ExpiredPreview | null> {
+  const expired = await readExpiredTickets(client);
+  if (!expired) return null;
+  const actifs = new Set((await client.talk(["/ip/hotspot/active/print", "=.proplist=user"], 60_000)).map((r) => r.user));
+  const tickets = expired
+    .map((u) => ({ nom: u.name, forfait: u.profile ?? "", fin: wallToDate(toWall(u.comment)!).toISOString(), connecte: actifs.has(u.name) }))
+    .sort((a, b) => a.fin.localeCompare(b.fin));
+  return { total: tickets.length, connectes: tickets.filter((t) => t.connecte).length, tickets: tickets.slice(0, MAX_APERCU) };
 }
 
 /**
