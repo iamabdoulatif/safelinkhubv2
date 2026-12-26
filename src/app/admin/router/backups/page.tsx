@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { backupScope } from "@/lib/mikrotik/backup-scope";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { getDb } from "@/lib/db";
 import { routerRestoreJobs, routers } from "@/lib/db/schema";
@@ -28,7 +29,7 @@ export default async function RouterBackupsPage() {
 
   const [backups, orgRouters] = session
     ? await Promise.all([
-        listOrgBackups(session.orgId),
+        listOrgBackups(session),
         db
           .select({ id: routers.id, name: routers.name, status: routers.status, model: routers.model })
           .from(routers)
@@ -57,7 +58,7 @@ export default async function RouterBackupsPage() {
         .from(routerRestoreJobs)
         .where(
           and(
-            eq(routerRestoreJobs.orgId, session.orgId),
+            eq(routerRestoreJobs.orgId, session.orgId), await backupScope(session, routerRestoreJobs.targetRouterId),
             eq(routerRestoreJobs.status, "running"),
             sql`${routerRestoreJobs.updatedAt} > now() - interval '120 seconds'`,
           ),

@@ -1115,7 +1115,7 @@ export async function provisionHotspotStack(
       /* best-effort */
     }
   };
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   if (!opts.hotspotAddress.trim()) return { error: "L'adresse du hotspot est requise." };

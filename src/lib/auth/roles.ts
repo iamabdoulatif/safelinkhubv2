@@ -76,7 +76,7 @@ export function isMemberRole(role: string | undefined): boolean {
 }
 
 export function can(role: string | undefined, capability: Capability): boolean {
-  if (!role) return false;
+  if (!isMemberRole(role)) return false;
   const accordees = CAPACITES[role as AnyRole];
   return accordees ? accordees.includes(capability) : false;
 }

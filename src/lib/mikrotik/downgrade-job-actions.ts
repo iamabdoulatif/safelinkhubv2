@@ -4,7 +4,8 @@ import { after } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerRestoreJobs, routers } from "@/lib/db/schema";
-import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
+import { denyRouterForSession } from "@/lib/org/member-sites";
+import { getSession, requireCapability } from "@/lib/auth/session";
 import { connectToRouter } from "./router-sync";
 import type { RouterOSClient } from "./client";
 import {
@@ -53,7 +54,7 @@ async function ownedRouter(
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
-  return router && (router.orgId === session.orgId || isSuperAdmin(session.role)) ? router : null;
+  return router && !(await denyRouterForSession(router, session)) ? router : null;
 }
 
 export async function startRouterOsDowngradeJob(routerId: string, targetVersion: string) {

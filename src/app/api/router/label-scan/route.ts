@@ -48,10 +48,10 @@ export async function POST(request: NextRequest) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const text = await ocrLabelImage(bytes, file.type);
     const label = parseMikrotikLabel(text);
-    return Response.json({ label });
-  } catch (error) {
+    return Response.json({ label }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch {
     return Response.json(
-      { error: error instanceof Error ? error.message : "Échec de l'analyse de l'image." },
+      { error: "Échec de l'analyse de l'image." },
       { status: 500 },
     );
   }

@@ -18,7 +18,7 @@ import TransactionsView from "./TransactionsView";
 export default async function TransactionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; type?: string; page?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; type?: string; page?: string; group?: string }>;
 }) {
   const [session, locale, dict, params] = await Promise.all([getSession(), getLocale(), getAdminDict(), searchParams]);
   const t = dict.finance.transactions;
@@ -66,6 +66,8 @@ export default async function TransactionsPage({
       datePickerLabels={dict.dashboard.datePicker}
       category={category}
       salesOnly={salesOnly}
+      grid={dict.finance.sales.grid}
+      group={params.group}
       page={Number(params.page) || 1}
       csvHref={csvHref}
     />

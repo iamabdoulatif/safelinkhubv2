@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, useTransition, type CSSProperties } from "react";
+import FinanceGrid from "../_finance/FinanceGrid";
 import DateRangePicker from "../DateRangePicker";
 import { NUIT } from "../nuit";
 import { salesCsv } from "@/lib/sales/summary";
@@ -53,6 +54,9 @@ export default function SalesView({
 }) {
   const [mode, setMode] = useState<Mode>("zone");
   const [choix, setChoix] = useState<{ ligne: string | null; col: number | null }>({ ligne: null, col: null });
+  const periodTransition = useTransition();
+  const [pending] = periodTransition;
+  const [detailGroup, setDetailGroup] = useState("");
   const [limite, setLimite] = useState(PAR_PAGE);
   const bande = useRef<HTMLDivElement>(null);
   const defilant = useRef<HTMLDivElement>(null);
@@ -104,6 +108,7 @@ export default function SalesView({
   }
 
   function exporter() {
+    if (pending) return;
     // BOM UTF-8 pour qu'Excel lise les accents.
     const url = URL.createObjectURL(new Blob([`﻿${salesCsv(visibles)}`], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
@@ -124,7 +129,7 @@ export default function SalesView({
         <p className="mt-3 max-w-2xl text-[17px] leading-snug text-[#d5e0d8]">{vue.text}</p>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-          <DateRangePicker from={picker.from} to={picker.to} activePreset={picker.activePreset} labels={datePickerLabels} />
+          <DateRangePicker {...picker} labels={datePickerLabels} periodTransition={periodTransition} loadingLabel={t.loading} />
           {gateways.length > 1 || gateway ? (
             <nav aria-label={t.gatewayFilter} className="flex flex-wrap gap-x-5">
               {[{ label: t.allGateways, slug: null as string | null, count: 0 }, ...gateways].map((g) => (
@@ -306,7 +311,7 @@ export default function SalesView({
                 </button>
               )}
               {visibles.length > 0 && (
-                <button type="button" onClick={exporter} className="min-h-11 text-brand-deep underline underline-offset-4 hover:text-ink">
+                <button type="button" disabled={pending} onClick={exporter} className="disabled:cursor-wait disabled:opacity-50 min-h-11 text-brand-deep underline underline-offset-4 hover:text-ink">
                   {t.exportCsv} ({compte(visibles.length)})
                 </button>
               )}
@@ -317,83 +322,57 @@ export default function SalesView({
             {visibles.length === 0 ? (
               <p className="mt-1 text-ink-soft">{t.none}</p>
             ) : (
-              <>
-                {/* Sous 768 px : sept colonnes sépareraient le forfait de son prix. */}
-                <ul role="list" className="@3xl:hidden">
-                  {visibles.slice(0, limite).map((v) => (
-                    <li key={v.id} className="border-b border-line py-3">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="min-w-0 truncate font-semibold">{v.packageName}</span>
-                        <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">{argent(v.priceCents)}</span>
-                      </div>
-                      <p className="mt-0.5 flex justify-between gap-3 text-[15px]">
-                        <span className="min-w-0 truncate">{v.routerName ?? t.unknownZone}</span>
-                        <span className="shrink-0 text-ink-soft">{v.when}</span>
-                      </p>
-                      <p className="mt-0.5 flex justify-between gap-3 text-[15px] text-ink-soft">
-                        <span className="min-w-0 truncate tabular-nums">
-                          {(v.customerName || v.customerEmail) && (
-                            <span className="mr-3 font-medium text-ink">{v.customerName || v.customerEmail}</span>
-                          )}
-                          {v.phone}
-                          {v.username !== v.phone && <span className="ml-3 font-medium text-ink">{v.username}</span>}
-                        </span>
-                        <span className="shrink-0">{v.gateway}</span>
-                      </p>
-                      {v.paymentReference && <p className="mt-0.5 truncate font-mono text-xs text-ink-soft">{v.paymentReference}</p>}
-                    </li>
-                  ))}
-                </ul>
-
-                <table className="hidden w-full text-left tabular-nums @3xl:table">
-                  <thead>
-                    <tr className="border-b border-line text-[15px] text-ink-soft">
-                      {[t.when, t.zone, t.package, t.customer, t.code, t.gateway].map((h) => (
-                        <th key={h} scope="col" className="pb-2 pr-4 font-normal">{h}</th>
-                      ))}
-                      <th scope="col" className="pb-2 text-right font-normal">{t.paid}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibles.slice(0, limite).map((v) => (
-                      <tr key={v.id} className="border-b border-line text-[15px] hover:bg-clay">
-                        <td className="whitespace-nowrap py-2 pr-4">{v.when}</td>
-                        <td className="py-2 pr-4">{v.routerName ?? t.unknownZone}</td>
-                        <td className="whitespace-nowrap py-2 pr-4">{v.packageName}</td>
-                        <td className="whitespace-nowrap py-2 pr-4">
-                          {v.customerName || v.customerEmail ? (
-                            <>
-                              <span className="block">{v.customerName || v.customerEmail}</span>
-                              <span className="block text-xs text-ink-soft">{v.phone}</span>
-                            </>
-                          ) : (
-                            v.phone
-                          )}
-                        </td>
-                        <td className="py-2 pr-4 font-medium">{v.username === v.phone ? "—" : v.username}</td>
-                        <td className="py-2 pr-4">
-                          {v.gateway}
-                          {v.paymentReference && (
-                            <span title={v.paymentReference} className="block max-w-[9rem] truncate font-mono text-xs text-ink-soft">
-                              {v.paymentReference}
-                            </span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap py-2 text-right font-semibold">{argent(v.priceCents)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {visibles.length > limite && (
-                  <button
-                    type="button"
-                    onClick={() => setLimite(limite + PAR_PAGE)}
-                    className="mt-3 min-h-11 text-brand-deep underline underline-offset-4 hover:text-ink"
-                  >
-                    {t.showMore}
-                  </button>
-                )}
-              </>
+              <FinanceGrid
+                title={t.detail}
+                count={compte}
+                labels={t}
+                rows={visibles}
+                rowKey={(v) => v.id}
+                page={1}
+                pageSize={limite}
+                group={detailGroup}
+                groupings={[
+                  { id: "day", label: t.day, key: (v) => v.dayKey, name: (v) => v.dayLabel },
+                  { id: "zone", label: t.zone, key: (v) => v.routerId, name: (v) => v.routerName ?? t.unknownZone },
+                  { id: "package", label: t.package, key: (v) => v.packageName, name: (v) => v.packageName },
+                  { id: "gateway", label: t.gateway, key: (v) => v.gateway, name: (v) => v.gateway },
+                ]}
+                navigation={{
+                  view: JSON.stringify([picker.from, picker.to, gateway, mode, ligne, col]),
+                  onGroup: setDetailGroup,
+                  onMore: () => setLimite((n) => n + PAR_PAGE),
+                  moreLabel: detailGroup ? t.moreGrouped : t.showMore,
+                }}
+                columns={[
+                  { label: t.package, cell: (v) => v.packageName },
+                  { label: t.when, cell: (v) => v.when },
+                  { label: t.zone, cell: (v) => v.routerName ?? t.unknownZone },
+                  // Fiche client (nom/email) saisie à la 1re commande : affichée
+                  // au-dessus du numéro quand elle existe.
+                  { label: t.customer, cell: (v) => (
+                    v.customerName || v.customerEmail ? (
+                      <>
+                        <span className="block">{v.customerName || v.customerEmail}</span>
+                        <span className="block text-xs text-ink-soft">{v.phone}</span>
+                      </>
+                    ) : (
+                      v.phone
+                    )
+                  ) },
+                  { label: t.code, cell: (v) => v.username === v.phone ? "—" : v.username },
+                  { label: t.gateway, cell: (v) => (
+                    <>
+                      {v.gateway}
+                      {v.paymentReference && <span className="block font-mono text-xs">{v.paymentReference}</span>}
+                    </>
+                  ) },
+                ]}
+                amount={(v) => v.priceCents}
+                amountLabel={t.paid}
+                format={argent}
+                total={revenu}
+                totalLabel={choisi || gateway ? t.selection : t.periodGross}
+              />
             )}
           </div>
         </section>

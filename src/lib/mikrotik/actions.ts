@@ -4,11 +4,11 @@ import { resumeReparationDates } from "./resume-reparation-dates";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { randomBytes, randomUUID } from "crypto";
-import { eq, count, isNotNull } from "drizzle-orm";
+import { and, eq, count, isNotNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers, organizations } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
-import { denyRouterForSession } from "@/lib/org/member-sites";
+import { denyRouterForSession, scopeRoutersClause } from "@/lib/org/member-sites";
 import { getAppUrl } from "@/lib/net/app-url";
 import { RouterOSClient } from "./client";
 import { encryptSecret } from "./crypto";
@@ -633,7 +633,7 @@ export async function fixAllRoutersMacBoundTickets(): Promise<
       unreachable: string[];
     }
 > {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -641,7 +641,7 @@ export async function fixAllRoutersMacBoundTickets(): Promise<
     .select()
     .from(routers)
     .where(
-      isSuperAdmin(session.role) ? isNotNull(routers.id) : eq(routers.orgId, session.orgId),
+      isSuperAdmin(session.role) ? isNotNull(routers.id) : and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)),
     );
   if (fleet.length === 0) return { error: "Aucun routeur enregistré." };
 
@@ -2331,13 +2331,13 @@ export async function fixRouterMikhmonLocalAccess(routerId: string) {
 export async function fixAllRoutersMikhmonLocalAccess(): Promise<
   { error: string } | { success: true; routersScanned: number; opened: string[]; already: string[]; unreachable: string[] }
 > {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
   const fleet = await db
     .select()
     .from(routers)
-    .where(isSuperAdmin(session.role) ? isNotNull(routers.id) : eq(routers.orgId, session.orgId));
+    .where(isSuperAdmin(session.role) ? isNotNull(routers.id) : and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)));
   if (fleet.length === 0) return { error: "Aucun routeur enregistré." };
 
   const opened: string[] = [];

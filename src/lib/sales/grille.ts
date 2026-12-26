@@ -5,6 +5,7 @@
  * serveur : recalculé dans le navigateur, un exploitant en Europe verrait ses
  * ventes changer de jour.
  */
+import { toParam } from "@/lib/dashboard/range";
 import type { AdminDictionary } from "@/lib/i18n/admin";
 import type { PaidSale, SalesZone } from "./paid-orders";
 
@@ -124,6 +125,8 @@ export function vueVentes({
     sales: sales.map((s) => ({
       ...s,
       when: quand(s.createdAt),
+      dayKey: toParam(s.createdAt),
+      dayLabel: jourMoisAn(s.createdAt),
       col: Math.max(0, debuts.findLastIndex((d) => d <= s.createdAt)),
     })),
     silent: muettes.map((z) => ({

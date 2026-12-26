@@ -30,3 +30,9 @@ describe("portée de l'assistant", () => {
     assert.equal(readPath("/vpn").locale, "fr");
   });
 });
+
+it("le préfixe anglais ne fait pas réapparaître le bouton public sur les pages exclues", () => {
+  for (const path of ["/en/auth/register", "/en/auth/login", "/en/portal/pay", "/en/admin"]) {
+    assert.deepEqual(readPath(path), { locale: "en", hidden: true });
+  }
+});

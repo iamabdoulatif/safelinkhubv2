@@ -39,17 +39,25 @@ export const MENAGE_SOURCE = `:local cle do={
   :local nt 0
   :local nc 0
   :local np 0
-  :foreach i in=[/ip hotspot user find where dynamic=no and comment~"^(20[0-9][0-9]-[0-9][0-9]-|[a-z][a-z][a-z]/[0-9][0-9]/20)"] do={
+  :foreach i in=[/ip hotspot user find where dynamic=no and disabled=no and comment~"^(20[0-9][0-9]-[0-9][0-9]-|[a-z][a-z][a-z]/[0-9][0-9]/20)"] do={
     :if ($nt < 2000) do={
       :do {
-        :local k [$cle [/ip hotspot user get $i comment]]
+        :local note [:tostr [/ip hotspot user get $i comment]]
+        :local n [:len $note]
+        :local k 0
+        :if (($n = 19 or $n = 20) and [:pick $note ($n - 6) ($n - 5)] = ":" and [:pick $note ($n - 3) ($n - 2)] = ":") do={ :set k [$cle $note] }
         :if ([:typeof $k] = "num" and $k > 20200101 and $k < $auj) do={
           :local code [/ip hotspot user get $i name]
           :if ([:len [/ip hotspot active find where user=$code]] = 0) do={
-            /ip hotspot user remove $i
-            /ip hotspot cookie remove [find where user=$code]
-            :set nt ($nt + 1)
-            :if (($nt / 25) * 25 = $nt) do={ :delay 200ms }
+            /ip hotspot user set $i disabled=yes
+            :if ([:len [/ip hotspot active find where user=$code]] = 0 and [:tostr [/ip hotspot user get $i comment]] = $note) do={
+              /ip hotspot user remove $i
+              /ip hotspot cookie remove [find where user=$code]
+              :set nt ($nt + 1)
+              :if (($nt / 25) * 25 = $nt) do={ :delay 200ms }
+            } else={
+              /ip hotspot user set $i disabled=no
+            }
           }
         }
       } on-error={}

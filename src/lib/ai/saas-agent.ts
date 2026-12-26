@@ -20,6 +20,7 @@ import type { AgentCard } from "./agent-card";
 import { ficheCreateur } from "./createur";
 import { DEPANNAGE } from "./depannage";
 import { PARLER_IVOIRIEN } from "./nouchi";
+import { officialDestinations } from "./assistant-links";
 import { separerTon, type Ton } from "./ton";
 import { ACCES } from "@/lib/mikrotik/router-access";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
@@ -325,7 +326,7 @@ export async function runAgentTurn(
       const { texte, ton } = separerTon(text);
       return {
         ton,
-        reply: texte || "Je n'ai pas pu répondre. Reformulez, ou écrivez à l'équipe depuis /admin/support.",
+        reply: officialDestinations(texte) || "Je n'ai pas pu répondre. Reformulez, ou écrivez à l'équipe depuis /admin/support.",
         cartes: [...cartes.values()],
       };
     }
