@@ -17,7 +17,13 @@ test("le ménage ne touche ni aux ventes, ni au stock, ni aux connectés", () =>
   const filtre = new RegExp(/comment~"([^"]+)"/.exec(MENAGE_SOURCE)![1]);
   for (const date of ["aug/24/2026 20:15:40", "2026-08-24 20:15:40"]) assert.match(date, filtre);
   for (const autre of ["vc-123-08.24.25-lot", "up-123-08.24.25", "", "payé le 2025-01-01", "2025 clients"]) assert.doesNotMatch(autre, filtre);
-  assert.ok(MENAGE_SOURCE.indexOf("hotspot active find") < MENAGE_SOURCE.indexOf("hotspot user remove"));
+  // Fermer l'entrée, puis revérifier session et échéance : une connexion ou un renouvellement entre-temps annule le retrait.
+  const ordre = ["hotspot active find", "disabled=yes", "hotspot active find", "get $i comment", "hotspot user remove", "disabled=no\n"];
+  ordre.reduce((depuis, bout) => {
+    const ou = MENAGE_SOURCE.indexOf(bout, depuis);
+    assert.ok(ou > 0, bout);
+    return ou + bout.length;
+  }, MENAGE_SOURCE.indexOf(":local code"));
 });
 
 test("les gros fichiers sont nommés, les petits et les dossiers non", () => {

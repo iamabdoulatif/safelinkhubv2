@@ -18,8 +18,42 @@ export type AssistantToken =
 
 /* Seules les rubriques qui existent : une commande RouterOS (« /ip/hotspot »,
    « /system/reboot ») a la même forme qu'un chemin, et devenait un lien mort. */
+export const OFFICIAL_SITE = "https://safelinkhub.io";
 const MOTIF =
-  /https:\/\/(?:www\.)?safelinkhub\.io[^\s<>()"']*|\/(?:admin|auth|vpn|services|formations|blog|contact|en)(?![a-z0-9_-])[a-z0-9/-]*/gi;
+  /https:\/\/(?:www\.)?safelinkhub\.io[^\s<>()"'\x60*«»]*|\/(?:admin|auth|vpn|services|formations|blog|contact|en)(?![a-z0-9_-])[a-z0-9/-]*/gi;
+
+// Ne réécrire que les rubriques publiques connues, sans paramètre ni redirection.
+// Le domaine doit être entier. Ni sous-domaine arbitraire, ni port, ni identifiant.
+const PUBLIC_DESTINATION =
+  /(^|[\s([<«“"’'\x60*])((?:(?:https?:)?\/\/)?(?:www\.)?safelinkhub\.(?:io|com))?(\/(?:(?:en\/)?(?:services|vpn|formations|blog|contact)|en|auth\/(?:login|register))\/?|\/)?(?=$|[\s)>\]»”"'\x60*]|[.,;:!?]+(?=$|[\s)>\]»”"'\x60*]))/gi;
+
+export function officialDestinations(text: string): string {
+  return text.replace(PUBLIC_DESTINATION, (match, before, host, path) =>
+    host || (path && path !== "/") ? before + OFFICIAL_SITE + (path || "").toLowerCase() : match,
+  );
+}
+
+/** Conserver le mot en cours jusqu'à la prochaine séparation, même entre deux événements SSE. */
+export function officialStream(source: ReadableStream<Uint8Array>) {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let pending = "";
+  return source.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      pending += decoder.decode(chunk, { stream: true });
+      let end = pending.length;
+      while (end && !/\s/u.test(pending[end - 1])) end--;
+      if (end > 0) {
+        controller.enqueue(encoder.encode(officialDestinations(pending.slice(0, end))));
+        pending = pending.slice(end);
+      }
+      if (pending.length > 8192) throw new Error("Mot trop long");
+    },
+    flush(controller) {
+      controller.enqueue(encoder.encode(officialDestinations(pending + decoder.decode())));
+    },
+  }));
+}
 
 /** Ponctuation de fin de phrase collée au lien — elle n'en fait pas partie. */
 function ebarbe(brut: string): { lien: string; reste: string } {
@@ -36,11 +70,13 @@ export function tokenizeAssistantText(texte: string): AssistantToken[] {
     /* Le chemin interne doit COMMENCER un mot : sans cette garde, « /vpn » de
        https://evil.example/vpn devenait un lien vers notre propre site. Testé
        ici et non par (?<=…), qui empêche Safari < 16.4 de lire tout le fichier. */
-    if (trouve[0][0] === "/" && debut > 0 && !/[\s(]/.test(texte[debut - 1])) continue;
+    if (debut > 0 && !/[\s(«“"’'<]/.test(texte[debut - 1])) continue;
     if (debut > curseur) jetons.push({ kind: "text", value: texte.slice(curseur, debut) });
 
     const { lien, reste } = ebarbe(trouve[0]);
-    if (lien.length > 1) {
+    const interne = lien.startsWith("/");
+    const officiel = /^https:\/\/(?:www\.)?safelinkhub\.io(?:[/?#]|$)/i.test(lien) && !lien.includes("\\");
+    if (lien.length > 1 && (interne || officiel)) {
       jetons.push({ kind: "link", value: lien, href: lien });
     } else {
       jetons.push({ kind: "text", value: lien });

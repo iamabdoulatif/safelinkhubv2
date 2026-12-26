@@ -6,6 +6,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerBackups, routerRestoreJobs, routers } from "@/lib/db/schema";
 import { getSession, requireCapability } from "@/lib/auth/session";
+import { backupScope } from "@/lib/mikrotik/backup-scope";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { installTemplateOnRouter } from "@/lib/captive-templates/actions";
 import { installTemplateForOrg } from "@/lib/captive-templates/install-on-router";
@@ -130,7 +131,7 @@ export async function restoreBackup(
   const [backup] = await db
     .select({ id: routerBackups.id })
     .from(routerBackups)
-    .where(and(eq(routerBackups.id, backupId), eq(routerBackups.orgId, session.orgId)))
+    .where(and(eq(routerBackups.id, backupId), eq(routerBackups.orgId, session.orgId), await backupScope(session, routerBackups.routerId)))
     .limit(1);
   if (!backup) return { error: "Sauvegarde introuvable." };
 
@@ -190,7 +191,7 @@ export async function startRestoreJob(backupId: string, targetRouterId: string, 
   const [backup] = await db
     .select({ id: routerBackups.id })
     .from(routerBackups)
-    .where(and(eq(routerBackups.id, backupId), eq(routerBackups.orgId, session.orgId)))
+    .where(and(eq(routerBackups.id, backupId), eq(routerBackups.orgId, session.orgId), await backupScope(session, routerBackups.routerId)))
     .limit(1);
   if (!backup) return { error: "Sauvegarde introuvable." };
 
@@ -427,7 +428,7 @@ export async function cancelRestoreJob(jobId: string) {
     .where(
       and(
         eq(routerRestoreJobs.id, jobId),
-        eq(routerRestoreJobs.orgId, session.orgId),
+        eq(routerRestoreJobs.orgId, session.orgId), await backupScope(session, routerRestoreJobs.targetRouterId),
         eq(routerRestoreJobs.status, "running"),
       ),
     )
@@ -455,7 +456,7 @@ export async function getRestoreJob(jobId: string) {
       updatedAt: routerRestoreJobs.updatedAt,
     })
     .from(routerRestoreJobs)
-    .where(and(eq(routerRestoreJobs.id, jobId), eq(routerRestoreJobs.orgId, session.orgId)))
+    .where(and(eq(routerRestoreJobs.id, jobId), eq(routerRestoreJobs.orgId, session.orgId), await backupScope(session, routerRestoreJobs.targetRouterId)))
     .limit(1);
   if (!job) return { error: "Job de restauration introuvable." };
 
@@ -483,7 +484,7 @@ export async function scanTargetForRestore(backupId: string, targetRouterId: str
   const [backup] = await db
     .select({ id: routerBackups.id })
     .from(routerBackups)
-    .where(and(eq(routerBackups.id, backupId), eq(routerBackups.orgId, session.orgId)))
+    .where(and(eq(routerBackups.id, backupId), eq(routerBackups.orgId, session.orgId), await backupScope(session, routerBackups.routerId)))
     .limit(1);
   if (!backup) return { error: "Sauvegarde introuvable." };
 
@@ -504,7 +505,7 @@ export async function deleteBackup(backupId: string) {
   const db = getDb();
   await db
     .delete(routerBackups)
-    .where(and(eq(routerBackups.id, backupId), eq(routerBackups.orgId, session.orgId)));
+    .where(and(eq(routerBackups.id, backupId), eq(routerBackups.orgId, session.orgId), await backupScope(session, routerBackups.routerId)));
 
   revalidatePath(PAGE);
   return { success: true as const };
@@ -513,5 +514,5 @@ export async function deleteBackup(backupId: string) {
 export async function getOrgBackups() {
   const session = await getSession();
   if (!session) return [];
-  return listOrgBackups(session.orgId);
+  return listOrgBackups(session);
 }

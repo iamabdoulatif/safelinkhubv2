@@ -5,8 +5,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
 import { organizations, routerReplacements, routers, vpnAccessAuditEvents } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
-import { denyRouterForSession } from "@/lib/org/member-sites";
+import { requireCapability, isSuperAdmin } from "@/lib/auth/session";
+import { denyRouterForSession, scopeRoutersClause } from "@/lib/org/member-sites";
 import { getAppUrl } from "@/lib/net/app-url";
 import { encryptSecret } from "./crypto";
 import { API_USERNAME, INSTALL_TOKEN_TTL_MS, hashToken } from "./install-token";
@@ -24,7 +24,7 @@ function replacementUrl(origin: string, slug: string, method: ReplacementTunnelM
 }
 
 async function sourceForSession(routerId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." as const };
   const db = getDb();
   const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
@@ -72,6 +72,7 @@ export async function startRouterReplacement(routerId: string, replacementName: 
     .insert(routers)
     .values({
       orgId: router.orgId,
+      siteId: router.siteId,
       name,
       model: router.model,
       apiPort: 8728,
@@ -110,12 +111,28 @@ export async function startRouterReplacement(routerId: string, replacementName: 
   return { success: true as const, replacementId: replacement.id, replacementRouterId: replacementRouter.id, ...command };
 }
 
+async function replacementAllowed(
+  replacement: typeof routerReplacements.$inferSelect,
+  session: NonNullable<Awaited<ReturnType<typeof requireCapability>>>,
+) {
+  if (isSuperAdmin(session.role)) return true;
+  if (replacement.orgId !== session.orgId) return false;
+  const scope = await scopeRoutersClause(session);
+  if (scope === undefined) return true;
+  for (const id of [replacement.sourceRouterId, replacement.replacementRouterId]) {
+    const [row] = await getDb().select({ id: routers.id }).from(routers)
+      .where(and(eq(routers.id, id), eq(routers.orgId, session.orgId), scope)).limit(1);
+    if (!row) return false;
+  }
+  return true;
+}
+
 export async function retryRouterReplacement(replacementId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
   const [replacement] = await db.select().from(routerReplacements).where(eq(routerReplacements.id, replacementId)).limit(1);
-  if (!replacement || (replacement.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!replacement || !(await replacementAllowed(replacement, session))) {
     return { error: "Reprise introuvable." };
   }
   if (!canRetryReplacement(replacement.status)) return { error: "Cette reprise ne peut pas être relancée." };
@@ -146,11 +163,11 @@ export async function retryRouterReplacement(replacementId: string) {
 }
 
 export async function cancelRouterReplacement(replacementId: string) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
   const [replacement] = await db.select().from(routerReplacements).where(eq(routerReplacements.id, replacementId)).limit(1);
-  if (!replacement || (replacement.orgId !== session.orgId && !isSuperAdmin(session.role))) return { error: "Reprise introuvable." };
+  if (!replacement || !(await replacementAllowed(replacement, session))) return { error: "Reprise introuvable." };
   if (!(replacement.status === "pending" || replacement.status === "installing" || replacement.status === "failed")) {
     return { error: "Cette reprise est déjà terminée." };
   }

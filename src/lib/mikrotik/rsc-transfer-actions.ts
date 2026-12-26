@@ -11,7 +11,8 @@ import { after } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers, routerRestoreJobs } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { denyRouterForSession } from "@/lib/org/member-sites";
+import { requireCapability } from "@/lib/auth/session";
 import { connectToRouter } from "./router-sync";
 import {
   planifierTransfert,
@@ -85,12 +86,12 @@ export async function planifierTransfertRsc(routerId: string, rsc: string) {
   const binaire = refuserSiBinaire(rsc);
   if (binaire) return { error: binaire };
 
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
   const [routeur] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!routeur || (routeur.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!routeur || (await denyRouterForSession(routeur, session))) {
     return { error: "Routeur introuvable." };
   }
 
@@ -131,12 +132,12 @@ export async function demarrerTransfertRscJob(routerId: string, rsc: string) {
   const binaire = refuserSiBinaire(rsc);
   if (binaire) return { error: binaire };
 
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
   const [routeur] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
-  if (!routeur || (routeur.orgId !== session.orgId && !isSuperAdmin(session.role))) {
+  if (!routeur || (await denyRouterForSession(routeur, session))) {
     return { error: "Routeur introuvable." };
   }
 

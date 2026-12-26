@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, usePathname } from "next/navigation";
-import { useTransition } from "react";
+import { useOptimistic, useTransition } from "react";
 import type { AdminDictionary } from "@/lib/i18n/admin/fr";
 
 function toParam(d: Date) {
@@ -21,19 +21,28 @@ export default function DateRangePicker({
   to,
   activePreset,
   labels,
+  periodTransition,
+  loadingLabel,
 }: {
   from: string;
   to: string;
   activePreset: string | null;
   labels: AdminDictionary["dashboard"]["datePicker"];
+  /** Partagée avec les exports qui doivent attendre le résultat de la navigation. */
+  periodTransition?: ReturnType<typeof useTransition>;
+  loadingLabel?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [pending, startTransition] = useTransition();
+  const localTransition = useTransition();
+  const [pending, startTransition] = periodTransition ?? localTransition;
+  const [dates, setDates] = useOptimistic({ from, to });
 
   function apply(nextFrom: string, nextTo: string) {
     if (!nextFrom || !nextTo) return;
     startTransition(() => {
+      // Deux champs modifiés rapidement doivent composer la dernière période demandée.
+      if (periodTransition) setDates({ from: nextFrom, to: nextTo });
       router.replace(`${pathname}?from=${nextFrom}&to=${nextTo}`, { scroll: false });
     });
   }
@@ -80,9 +89,9 @@ export default function DateRangePicker({
         <input
           type="date"
           name="from"
-          value={from}
-          max={to}
-          onChange={(e) => apply(e.target.value, to)}
+          value={dates.from}
+          max={dates.to}
+          onChange={(e) => apply(e.target.value, dates.to)}
           className="field h-9 w-auto px-2.5 text-[13px] tabular-nums sm:h-9"
         />
       </label>
@@ -91,12 +100,13 @@ export default function DateRangePicker({
         <input
           type="date"
           name="to"
-          value={to}
-          min={from}
-          onChange={(e) => apply(from, e.target.value)}
+          value={dates.to}
+          min={dates.from}
+          onChange={(e) => apply(dates.from, e.target.value)}
           className="field h-9 w-auto px-2.5 text-[13px] tabular-nums sm:h-9"
         />
       </label>
+      {pending && loadingLabel && <span role="status" className="text-sm font-medium">{loadingLabel}</span>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { openBackup } from "@/lib/mikrotik/backup-envelope";
 import { NextRequest } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
@@ -49,7 +50,12 @@ export async function GET(
     return new Response("Fetch token has expired", { status: 403 });
   }
 
-  const bytes = Buffer.from(backup.data, "base64");
+  let bytes;
+  try {
+    bytes = Buffer.from(openBackup(backup.data, org.id, "binary"), "base64");
+  } catch {
+    return new Response("Sauvegarde indisponible", { status: 500 });
+  }
   return new Response(bytes, {
     status: 200,
     headers: {
