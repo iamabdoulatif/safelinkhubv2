@@ -120,7 +120,7 @@ export default function LabelScanButton({ onResult }: { onResult: (label: Mikrot
       {error && <p className="mt-2 text-sm text-err">{error}</p>}
 
       {stream && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-[#12301D]/70 p-4" role="dialog" aria-modal="true" aria-label="Photo de l'étiquette">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-deep/70 p-4" role="dialog" aria-modal="true" aria-label="Photo de l'étiquette">
           <div className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-paper shadow-modal">
             <div className="flex items-center justify-between border-b border-line-soft px-4 py-3">
               <p className="text-sm font-semibold text-ink">Cadrez l&apos;étiquette, texte net et sans reflet</p>

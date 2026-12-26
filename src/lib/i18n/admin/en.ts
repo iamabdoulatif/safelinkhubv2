@@ -1,3 +1,4 @@
+import { atelierEn } from "./atelier.ts";
 /* Traduction anglaise du tableau de bord. Typée AdminDictionary : une clé
  * oubliée ou mal orthographiée est une erreur de compilation. */
 import type { AdminDictionary } from "./fr";
@@ -13,6 +14,9 @@ export const adminEn: AdminDictionary = {
     },
     links: {
       dashboard: "Dashboard",
+      atelier: "Workshop",
+      wifiSpace: "WiFi Zone space",
+      enterpriseSpace: "Business space",
       routers: "Routers",
       backups: "Backups",
       remoteAccess: "Remote access",
@@ -49,6 +53,9 @@ export const adminEn: AdminDictionary = {
       notifications: "WhatsApp notifications",
       uiKit: "UI kit",
     },
+    spacesLabel: "Spaces",
+    spaces: { wifi: "WiFi Zone", enterprise: "Business", network: "Network" },
+    simpleMenu: "Simple menu",
     breadcrumb: "Breadcrumb",
     openMenu: "Open menu",
     closeMenu: "Close menu",
@@ -57,8 +64,53 @@ export const adminEn: AdminDictionary = {
     backToLanding: "SafeLinkHub — back to the landing page",
     pendingBadge: (n) => `${n} pending authorisation request${n > 1 ? "s" : ""}`,
   },
+  atelier: atelierEn,
   dashboard: {
     title: "Dashboard",
+    now: {
+      headline: (online: number, clients: string) =>
+        online === 0
+          ? "No zone in service"
+          : `${online} zone${online > 1 ? "s" : ""} in service, ${clients} client${clients === "1" ? "" : "s"} connected`,
+      detail: (total: number, sites: number) =>
+        `${total} WiFi zone${total > 1 ? "s" : ""} registered${sites ? `, ${sites} site${sites > 1 ? "s" : ""}` : ""}`,
+      clients: (n: number) => `${n} client${n > 1 ? "s" : ""}`,
+      offline: "Offline",
+      seen: (ago: string) => `Seen ${ago}`,
+      configuring: "To install",
+      more: (n: number) => `See ${n} more`,
+      all: "All routers",
+      traffic: "Throughput, last 24 hours",
+      trafficAria: "Combined download and upload throughput, hour by hour",
+      down: "Download",
+      up: "Upload",
+      trafficEmpty: "No throughput reading in the last 24 hours.",
+      emptyTitle: "Link your first MikroTik",
+      emptyText: "The assistant guides you: pick the router, back it up, set it up, check, then install once you agree.",
+      emptyCta: "Start the assistant",
+      emptyWorkshop: "Explore the Workshop",
+    },
+    money: { title: "Your revenue" },
+    activity: {
+      title: "Recent activity",
+      empty: "Nothing yet. Backups, outages and remote access will be logged here.",
+      offline: "Router offline",
+      backup: "Backup saved",
+      restored: "Restore completed",
+      restoreFailed: "Restore interrupted",
+      access: "Remote access used",
+      linked: "Router added",
+    },
+    advice: {
+      title: "What to do next",
+      unsaved: (n: number) => `${n} router${n > 1 ? "s" : ""} without a backup for 7 days`,
+      unsavedCta: "Back up",
+      pending: (n: number) => `${n} installation${n > 1 ? "s" : ""} to finish`,
+      pendingCta: "Resume",
+      gateway: "No payment gateway is active: your customers cannot pay online",
+      gatewayCta: "Activate",
+      none: "All in order. Nothing is waiting for you.",
+    },
     datePicker: { "7d": "7 days", "30d": "30 days", month: "This month", from: "From", to: "to", group: "Date range" },
     offline: {
       count: (n) => `${n} router${n > 1 ? "s" : ""} offline`,
@@ -127,7 +179,6 @@ export const adminEn: AdminDictionary = {
       expenses: "Expenses per month",
       topups: "Top-ups per month",
       routers: "Routers linked per month",
-      month: "Month",
     },
     recent: {
       title: "Recent payments",

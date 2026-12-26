@@ -18,8 +18,8 @@ export type MapDevice = {
 
 // Teintes de la charte (globals.css --ok / --err / --ink), en dur : Leaflet dessine en SVG hors des classes Tailwind.
 const OK = "#15803D";
-const ERR = "#C2410C";
-const INK = "#10160F";
+const ERR = "#C8102E";
+const INK = "#17121C";
 
 const located = (z: MapZone): z is MapZone & { lat: number; lng: number } => z.lat !== null && z.lng !== null;
 const hhmm = (iso: string) =>

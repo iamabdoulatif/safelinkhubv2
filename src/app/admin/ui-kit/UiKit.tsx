@@ -16,13 +16,13 @@ import ExpenseRow from "../expenses/ExpenseRow";
 const COLORS: { group: string; use: string; items: { name: string; token: string; hex: string; dark?: boolean }[] }[] = [
   {
     group: "Marque",
-    use: "Le lime pour l’action principale et la page courante. Le vert profond pour les bandeaux.",
+    use: "L’orange pour agir et dire « vous êtes ici », toujours sous un texte noir. Le noir pour la structure. Le violet pour l’aide.",
     items: [
-      { name: "Lime", token: "bg-brand", hex: "#D6F344" },
-      { name: "Vert profond", token: "bg-slate-deep", hex: "#12301D", dark: true },
-      { name: "Vert encre", token: "bg-brand-deep", hex: "#3F6212", dark: true },
-      { name: "Vert gris", token: "bg-slate-deep-soft", hex: "#A9BFB0" },
-      { name: "Encre", token: "bg-ink", hex: "#10160F", dark: true },
+      { name: "Orange", token: "bg-brand", hex: "#FF6A13" },
+      { name: "Noir", token: "bg-slate-deep", hex: "#17121C", dark: true },
+      { name: "Orange encre", token: "bg-brand-deep", hex: "#B23A00", dark: true },
+      { name: "Lilas gris", token: "bg-slate-deep-soft", hex: "#B8AFC4" },
+      { name: "Violet", token: "bg-info", hex: "#5B2BD6", dark: true },
     ],
   },
   {
@@ -30,9 +30,9 @@ const COLORS: { group: string; use: string; items: { name: string; token: string
     use: "Réservées aux badges, aux voyants et aux messages. Toujours pleines, texte blanc dessus.",
     items: [
       { name: "Sain", token: "bg-ok", hex: "#15803D", dark: true },
-      { name: "À surveiller", token: "bg-warn", hex: "#B45309", dark: true },
-      { name: "En panne", token: "bg-err", hex: "#C2410C", dark: true },
-      { name: "Information", token: "bg-info", hex: "#1D4ED8", dark: true },
+      { name: "À surveiller", token: "bg-warn", hex: "#8A5A00", dark: true },
+      { name: "En panne", token: "bg-err", hex: "#C8102E", dark: true },
+      { name: "Conseil", token: "bg-info", hex: "#5B2BD6", dark: true },
     ],
   },
   {
@@ -40,8 +40,8 @@ const COLORS: { group: string; use: string; items: { name: string; token: string
     use: "Le papier porte le contenu, l’argile le fond et le survol, la ligne sépare.",
     items: [
       { name: "Papier", token: "bg-paper", hex: "#FFFFFF" },
-      { name: "Argile", token: "bg-clay", hex: "#F3F6EF" },
-      { name: "Ligne", token: "bg-line", hex: "#E2E7DC" },
+      { name: "Argile", token: "bg-clay", hex: "#F5F3F7" },
+      { name: "Ligne", token: "bg-line", hex: "#E4E0E9" },
     ],
   },
 ];

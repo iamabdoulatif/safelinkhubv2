@@ -3,6 +3,7 @@
 import { and, eq, gte, lte, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { expenses, walletTransactions, routers } from "@/lib/db/schema";
+import { isOfflineRouter } from "@/app/admin/router/fleet-health";
 import { getPaidSales } from "@/lib/sales/paid-orders";
 
 export type DashboardRange = { from: Date; to: Date };
@@ -119,7 +120,8 @@ export async function getDashboardData(
   // n'aide personne, « TOFESSO, MAMBA et SHIA sont tombés » envoie quelqu'un
   // sur le bon site. Le nom vient de la requête déjà exécutée.
   const routersOffline = orgRouters
-    .filter((r) => r.status !== "online")
+    // Un routeur en cours d'installation n'est pas tombé : il n'a pas encore démarré.
+    .filter((r) => isOfflineRouter(r.status))
     .map((r) => r.name)
     .sort((a, b) => a.localeCompare(b, "fr"));
 

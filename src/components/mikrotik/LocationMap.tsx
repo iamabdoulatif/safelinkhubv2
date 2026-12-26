@@ -28,8 +28,8 @@ import { SITE_GEO } from "@/lib/site/contact";
 
 const PIN = `
 <svg width="30" height="30" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <path d="M12 22s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z" fill="#10160F" stroke="#D6F344" stroke-width="1.6"/>
-  <circle cx="12" cy="11" r="2.6" fill="#D6F344"/>
+  <path d="M12 22s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z" fill="#17121C" stroke="#FF6A13" stroke-width="1.6"/>
+  <circle cx="12" cy="11" r="2.6" fill="#FF6A13"/>
 </svg>`;
 
 export default function LocationMap({

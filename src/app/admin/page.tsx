@@ -1,6 +1,7 @@
 import { getSession, isSuperAdmin } from "@/lib/auth/session";
 import { can } from "@/lib/auth/roles";
 import { getDashboardData } from "@/lib/dashboard/queries";
+import { getNetworkNow } from "@/lib/dashboard/reseau";
 import { resolveRange } from "@/lib/dashboard/range";
 import { getMonthlySeries } from "@/lib/dashboard/monthly";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
@@ -40,12 +41,17 @@ export default async function DashboardPage({
   // Périmètre par site : le compte/la courbe routeurs ne portent que sur les
   // agences du membre restreint (undefined = non restreint).
   const routerScope = session ? await scopeRoutersClause(session) : undefined;
-  const [data, monthly] = session
+  const [data, monthly, network] = session
     ? await Promise.all([
         getDashboardData(session.orgId, { from, to: toEnd }, routerScope),
         getMonthlySeries(session.orgId, now, undefined, routerScope),
+        // Un relevé illisible ne doit pas priver de tout le tableau de bord.
+        getNetworkNow(session.orgId, now, routerScope).catch((e) => {
+          console.error("[tableau-de-bord] état du réseau illisible", e);
+          return null;
+        }),
       ])
-    : [null, null];
+    : [null, null, null];
   // Réservé au superadmin : la répartition porte sur TOUS les comptes du SaaS,
   // pas sur ceux d'une organisation. L'exposer à un admin ordinaire lui
   // montrerait le portefeuille clients de la plateforme.
@@ -97,6 +103,8 @@ export default async function DashboardPage({
   return (
     <DashboardView
       kpis={data?.kpis ?? null}
+      network={network}
+      now={now.getTime()}
       monthly={monthly}
       daily={data?.daily ?? []}
       recentSales={data?.recentSales ?? []}

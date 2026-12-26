@@ -1,14 +1,14 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { LayoutDashboard, PanelLeftOpen, type LucideIcon } from "lucide-react";
+import { PanelLeftOpen, type LucideIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
-import { dashboard, type NavDict, type NavGroup } from "./admin-nav";
+import { LogoMark } from "./landing/Logo";
+import { topLinks, type NavDict, type NavGroup } from "./admin-nav";
 
 const ITEM =
   "relative flex w-full flex-col items-center gap-1 rounded-xl px-0.5 py-2 text-center text-[11px] font-medium leading-tight transition-colors";
-const ON = "bg-brand font-semibold text-ink";
+const ON = "bg-brand font-semibold text-slate-deep";
 const OFF = "text-ink-soft hover:bg-clay hover:text-ink";
 
 /** Pose le menu volant à hauteur de son bouton ; s'il ne tient pas dessous, il
@@ -61,23 +61,26 @@ export default function NavRail({
   children: ReactNode;
 }) {
   return (
-    <aside className="sticky top-0 hidden h-dvh w-24 shrink-0 flex-col self-start border-r border-line bg-paper lg:flex">
+    <aside className="console-nuit sticky top-0 hidden h-dvh w-24 shrink-0 flex-col self-start border-r border-line bg-paper lg:flex">
       <Link
         href="/"
         aria-label={nav.backToLanding}
         className="flex h-14 shrink-0 items-center justify-center border-b border-line"
       >
-        <Image src="/safelinkhub-mark-light.svg" alt="" width={84} height={82} className="h-8 w-8" />
+        <LogoMark dark className="h-8 w-8" />
       </Link>
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-1.5 py-3">
-        <Link
-          href={dashboard.href}
-          aria-current={isActive(dashboard.href) ? "page" : undefined}
-          className={`${ITEM} ${isActive(dashboard.href) ? ON : OFF}`}
-        >
-          <Contenu icon={LayoutDashboard} label={nav.links[dashboard.key]} />
-        </Link>
+        {topLinks.map(({ href, key, icon }) => (
+          <Link
+            key={href}
+            href={href}
+            aria-current={isActive(href) ? "page" : undefined}
+            className={`${ITEM} ${isActive(href) ? ON : OFF}`}
+          >
+            <Contenu icon={icon} label={nav.links[key]} />
+          </Link>
+        ))}
 
         {groups.map(({ key, icon, links }) => {
           const badge = key === "superadmin" ? pending : 0;
@@ -112,7 +115,7 @@ export default function NavRail({
                         aria-current={isActive(link.href) ? "page" : undefined}
                         onClick={(event) => event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover()}
                         className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors ${
-                          isActive(link.href) ? "bg-brand font-semibold text-ink" : "text-ink-soft hover:bg-clay hover:text-ink"
+                          isActive(link.href) ? "bg-brand font-semibold text-slate-deep" : "text-ink-soft hover:bg-clay hover:text-ink"
                         }`}
                       >
                         {nav.links[link.key]}

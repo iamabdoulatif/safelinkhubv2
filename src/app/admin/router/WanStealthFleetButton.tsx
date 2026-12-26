@@ -155,7 +155,7 @@ function WanStealthDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[60] overflow-y-auto bg-[#12301D]/55 p-3 sm:p-6"
+      className="fixed inset-0 z-[60] overflow-y-auto bg-slate-deep/55 p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="stealth-titre"
