@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   filterAndSortClients,
+  groupByColumn,
   normalizeSearch,
+  portfolioInitials,
   summarizePortfolios,
   type PortfolioSort,
 } from "./client-portfolio-browser";
@@ -81,5 +83,33 @@ describe("filtre rapide « avec routeurs hors ligne »", () => {
   });
   it("désactivé = comportement inchangé", () => {
     assert.equal(filterAndSortClients(clients, "", "name", { onlyOffline: false }).length, 3);
+  });
+});
+
+describe("tableau par état", () => {
+  it("range chaque organisation dans une seule colonne", () => {
+    const groups = groupByColumn([
+      mk("Tout coupé", 2, 0, 2),
+      mk("Moitié", 2, 1, 1),
+      mk("Coupé et config", 2, 0, 1),
+      mk("Config", 2, 1, 0),
+      mk("Sain", 2, 2, 0),
+      mk("Vide", 0, 0, 0),
+    ]);
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, v.map((c) => c.name)])),
+      {
+        offline: ["Tout coupé"],
+        partial: ["Moitié", "Coupé et config"],
+        configuring: ["Config"],
+        online: ["Sain"],
+        empty: ["Vide"],
+      },
+    );
+  });
+  it("tire les initiales du nom utile", () => {
+    assert.equal(portfolioInitials("Organisation de Abdoul karim"), "AK");
+    assert.equal(portfolioInitials("NEBIE-SERVICES"), "NS");
+    assert.equal(portfolioInitials("Kirowoza"), "KI");
   });
 });
