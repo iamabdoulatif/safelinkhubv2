@@ -622,7 +622,7 @@ export const en: Dictionary = {
       directions: "Directions",
       title: "Map",
       show: "Show map",
-      privacy: "The map loads from Google. Nothing is sent until you open it.",
+      privacy: "The map loads from OpenStreetMap. Nothing is sent until you open it.",
     },
   },
   boutique: {

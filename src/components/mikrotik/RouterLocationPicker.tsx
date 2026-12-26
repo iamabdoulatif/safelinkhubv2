@@ -3,7 +3,9 @@
 import { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import { Crosshair, ExternalLink, Loader2, MapPin, Search } from "lucide-react";
+import { osmPointUrl } from "@/lib/geo/osm";
 import type { GeoPlace } from "@/lib/geo/geocode";
+import { useTr } from "@/lib/i18n/phrases/client";
 /* Chargé seulement quand l'opérateur ouvre la carte : Leaflet et sa feuille de
    style ne pèsent pas sur la page d'enregistrement de tous les autres.
    `ssr: false` parce que Leaflet touche `window` dès son import. */
@@ -21,7 +23,7 @@ const LocationMap = dynamic(() => import("./LocationMap"), {
  *      Plus juste que n'importe quel pointage sur une carte.
  *   2. Recherche d'adresse — pour enregistrer une zone depuis le bureau.
  *   3. Coordonnées à la main — le repli qui marche toujours : on colle ce que
- *      Google Maps affiche. Sans lui, un géocodeur muet bloquerait la saisie.
+ *      une carte affiche. Sans lui, un géocodeur muet bloquerait la saisie.
  *
  * Les quatre lignes d'adresse restent MODIFIABLES après remplissage
  * automatique : le géocodage inverse se trompe régulièrement sur les rues
@@ -59,6 +61,7 @@ export type LocationInitiale = {
 };
 
 export default function RouterLocationPicker({ initial }: { initial?: LocationInitiale }) {
+  const tr = useTr();
   // Une localisation déjà posée revient telle quelle : on corrige un quartier
   // mal deviné sans avoir à tout resaisir.
   const [latitude, setLatitude] = useState(initial?.latitude ?? "");
@@ -107,7 +110,7 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
 
   function maPosition() {
     if (!("geolocation" in navigator)) {
-      setNote("Cet appareil ne partage pas sa position. Saisissez les coordonnées à la main.");
+      setNote(tr("Cet appareil ne partage pas sa position. Saisissez les coordonnées à la main."));
       return;
     }
     setOccupe("position");
@@ -122,9 +125,9 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
         try {
           const places = await interroger(`lat=${coords.latitude}&lon=${coords.longitude}`);
           if (places[0]) appliquer(places[0]);
-          else setNote("Position enregistrée. Aucune adresse trouvée : complétez les champs.");
+          else setNote(tr("Position enregistrée. Aucune adresse trouvée : complétez les champs."));
         } catch {
-          setNote("Position enregistrée. Adresse non retrouvée : complétez les champs.");
+          setNote(tr("Position enregistrée. Adresse non retrouvée : complétez les champs."));
         } finally {
           setOccupe("");
         }
@@ -133,8 +136,8 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
         setOccupe("");
         setNote(
           erreur.code === erreur.PERMISSION_DENIED
-            ? "Position refusée par le navigateur. Cherchez l'adresse ou saisissez les coordonnées."
-            : "Position indisponible. Cherchez l'adresse ou saisissez les coordonnées.",
+            ? tr("Position refusée par le navigateur. Cherchez l'adresse ou saisissez les coordonnées.")
+            : tr("Position indisponible. Cherchez l'adresse ou saisissez les coordonnées."),
         );
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
@@ -174,9 +177,9 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
     try {
       const places = await interroger(`q=${encodeURIComponent(recherche)}`);
       setResultats(places);
-      if (places.length === 0) setNote("Aucun résultat. Essayez « quartier, commune » ou les coordonnées.");
+      if (places.length === 0) setNote(tr("Aucun résultat. Essayez « quartier, commune » ou les coordonnées."));
     } catch {
-      setNote("Service de carte indisponible. Saisissez l'adresse et les coordonnées à la main.");
+      setNote(tr("Service de carte indisponible. Saisissez l'adresse et les coordonnées à la main."));
     } finally {
       setOccupe("");
     }
@@ -211,10 +214,9 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
       <div className="flex items-start gap-2">
         <MapPin aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-brand-deep" />
         <div className="min-w-0">
-          <p className="text-sm font-medium text-ink">Localisation de la zone</p>
+          <p className="text-sm font-medium text-ink">{tr("Localisation de la zone")}</p>
           <p className="mt-0.5 text-xs text-ink-soft">
-            Facultatif, mais c&apos;est ce qui permet d&apos;envoyer un technicien à la bonne
-            adresse et de situer la zone sur la carte du parc.
+            {tr("Facultatif, mais c'est ce qui permet d'envoyer un technicien à la bonne adresse et de situer la zone sur la carte du parc.")}
           </p>
         </div>
       </div>
@@ -233,7 +235,7 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
           ) : (
             <Crosshair aria-hidden="true" className="h-3.5 w-3.5" />
           )}
-          Utiliser ma position
+          {tr("Utiliser ma position")}
         </button>
         <div className="flex w-full min-w-0 gap-2 sm:flex-1">
           <input
@@ -247,7 +249,7 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
                 void chercher();
               }
             }}
-            placeholder="Adresse ou lieu — « angré cocody »"
+            placeholder={tr("Adresse ou lieu — « angré cocody »")}
             className={`${inputClass} min-w-0 flex-1`}
           />
           <button
@@ -261,7 +263,7 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
             ) : (
               <Search aria-hidden="true" className="h-3.5 w-3.5" />
             )}
-            Chercher
+            {tr("Chercher")}
           </button>
         </div>
       </div>
@@ -286,7 +288,7 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
 
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div>
-          <label className={labelClass}>Latitude</label>
+          <label className={labelClass}>{tr("Latitude")}</label>
           <input
             name="latitude"
             value={latitude}
@@ -297,7 +299,7 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
           />
         </div>
         <div>
-          <label className={labelClass}>Longitude</label>
+          <label className={labelClass}>{tr("Longitude")}</label>
           <input
             name="longitude"
             value={longitude}
@@ -307,10 +309,10 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
             className={`${inputClass} font-mono`}
           />
         </div>
-        {champ("street", "Rue", "330 Rue Nicolas Amenin")}
-        {champ("neighbourhood", "Quartier", "Attécoubé")}
-        {champ("commune", "Commune", "Abidjan")}
-        {champ("country", "Pays", "Côte d'Ivoire")}
+        {champ("street", tr("Rue"), "330 Rue Nicolas Amenin")}
+        {champ("neighbourhood", tr("Quartier"), "Attécoubé")}
+        {champ("commune", tr("Commune"), "Abidjan")}
+        {champ("country", tr("Pays"), "Côte d'Ivoire")}
       </div>
 
       <div className="mt-3">
@@ -322,8 +324,7 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
               onPick={poserEpingle}
             />
             <p className="mt-1.5 text-xs text-ink-soft">
-              Touchez la carte pour poser l&apos;épingle, ou faites-la glisser. L&apos;adresse se
-              met à jour toute seule ; corrigez-la si elle se trompe.
+              {tr("Touchez la carte pour poser l'épingle, ou faites-la glisser. L'adresse se met à jour toute seule ; corrigez-la si elle se trompe.")}
             </p>
           </>
         ) : (
@@ -336,17 +337,17 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
             className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line-soft bg-paper px-3 py-2 text-xs font-semibold text-ink hover:bg-clay"
           >
             <MapPin aria-hidden="true" className="h-3.5 w-3.5" />
-            {situe ? "Vérifier sur la carte" : "Placer sur la carte"}
+            {situe ? tr("Vérifier sur la carte") : tr("Placer sur la carte")}
           </button>
         )}
         {situe && (
           <a
-            href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}
+            href={osmPointUrl(latitude, longitude)}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-1 inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-brand-deep hover:underline"
           >
-            Ouvrir dans Google Maps
+            {tr("Ouvrir dans OpenStreetMap")}
             <ExternalLink aria-hidden="true" className="h-3 w-3" />
           </a>
         )}
