@@ -6,6 +6,8 @@ import { getSession } from "@/lib/auth/session";
 import { isMemberRole } from "@/lib/auth/roles";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { isMistralConfigured } from "@/lib/ai/mistral";
+import { lireAcquis } from "@/lib/ai/memoire";
+import { motsAppris } from "@/lib/ai/memoire-texte";
 import { transcrire } from "@/lib/ai/transcription";
 import { AGENT_MAX_CHARS } from "@/lib/ai/chat-request";
 import { getDb } from "@/lib/db";
@@ -36,10 +38,10 @@ export async function POST(request: Request) {
 
   try {
     // Un indice, pas une condition : sans la base, on transcrit quand même.
-    const noms = await (async () =>
+    const [noms, acquis] = await Promise.all([(async () =>
       getDb().select({ nom: routers.name }).from(routers).where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session))).orderBy(desc(routers.lastSyncAt)).limit(35)
-    )().catch(() => []);
-    const texte = (await transcrire(audio, form?.get("langue") === "en" ? "en" : "fr", noms.map((r) => r.nom))).slice(0, AGENT_MAX_CHARS);
+    )().catch(() => []), lireAcquis(session).catch(() => [])]);
+    const texte = (await transcrire(audio, form?.get("langue") === "en" ? "en" : "fr", noms.map((r) => r.nom), motsAppris(acquis))).slice(0, AGENT_MAX_CHARS);
     return texte
       ? NextResponse.json({ texte })
       : NextResponse.json({ error: "Je n'ai rien entendu. Parlez plus près du micro." }, { status: 422 });

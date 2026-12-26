@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   const session = await getSession();
   if (!session || !isMemberRole(session.role)) return NextResponse.json({ error: "Connectez-vous." }, { status: 401 });
   const langue = new URL(request.url).searchParams.get("langue") === "en" ? "en" : "fr";
-  return NextResponse.json({ texte: await accueil(session, langue) }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(await accueil(session, langue), { headers: { "Cache-Control": "no-store" } });
 }
 
 /** « Effacer sa mémoire » : tous les échanges de cet utilisateur, tout de suite. */

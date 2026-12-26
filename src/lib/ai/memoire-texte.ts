@@ -29,6 +29,9 @@ ${autres.map((e) => `- ${dateHeure(e.le)} — Question : ${couper(e.question, 20
 export const MAX_ACQUIS = 30;
 export const ACQUIS_MAX_CHARS = 200;
 
+/** « Mot : « Djékanou » = … » : un mot corrigé une fois devient un indice pour la transcription suivante. */
+export const motsAppris = (faits: readonly string[]) => faits.flatMap((f) => f.match(/^\s*mot\s*:\s*[«"“]\s*([^»"”]{2,40}?)\s*[»"”]/i)?.[1] ?? []);
+
 /** Ses apprentissages. Un texte retenu ne vaut jamais accord : il ne passe pas devant les règles. */
 export function rappelAcquis(faits: readonly string[]): string {
   if (faits.length === 0) return "";
