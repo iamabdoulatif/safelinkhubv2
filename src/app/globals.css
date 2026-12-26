@@ -1540,8 +1540,49 @@ html {
   accent-color: var(--brand-deep);
 }
 .console ::selection { background: #D5F43B; color: #102F20; }
-.console :is(h1, h2, h3) { text-wrap: balance; }
-.console p { text-wrap: pretty; }
+
+/* Échelle des textes de la console. Les utilitaires Tailwind (text-sm, text-lg…)
+   lisent ces variables : le RÔLE (titre de page, section, paragraphe) règle la
+   taille, sans toucher aux pages. Paliers : 30 · 20 · 18 · 16 · 15 · 13.
+   Boutons, tableaux et filtres gardent 14 px : seuls leurs interlignes respirent. */
+.console {
+  --text-xs--line-height: 1.125rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base--line-height: 1.625rem;
+}
+.console :is(h1, h2, h3) { font-weight: 600; text-wrap: balance; }
+.console h1 {
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+  --tracking-tight: -0.02em;
+}
+.console h2 {
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.625rem;
+  --text-base: 1.125rem;
+  --text-base--line-height: 1.5rem;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5rem;
+  --tracking-tight: -0.015em;
+}
+.console h3 {
+  --text-sm: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+}
+.console p {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5rem;
+  text-wrap: pretty;
+}
+/* Présentation sous le titre de page : une ligne lisible, jamais toute la largeur. */
+.console :not(.text-center) > h1 + p { max-width: 65ch; }
+@media (min-width: 768px) {
+  .console h1 { --text-2xl: 1.875rem; --text-2xl--line-height: 2.25rem; }
+}
 
 /* Menu vert forêt : les composants clairs (menu du compte, langue, liens) gardent
    leurs classes, seuls leurs jetons se retournent. L'élément actif reste

@@ -453,7 +453,7 @@ export default function BackupsManager({
             if (rows.length === 0) return null;
             return (
               <div key={key}>
-                <h2 className="text-[15px] font-semibold text-ink">
+                <h2 className="text-sm font-semibold text-ink">
                   {title} <span className="ml-1 font-normal tabular-nums text-ink-soft">{rows.length}</span>
                 </h2>
                 <ul role="list" className="@container mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper">

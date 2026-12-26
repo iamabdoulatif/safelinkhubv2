@@ -150,7 +150,7 @@ export default function LiveStatus({
         </div>
 
         <div className="border-t border-line px-5 py-5 md:px-6 lg:border-l lg:border-t-0">
-          <h3 className="text-[15px] font-semibold text-ink">{tr("Accès au routeur")}</h3>
+          <h3 className="text-sm font-semibold text-ink">{tr("Accès au routeur")}</h3>
           <ul className="mt-2 divide-y divide-line">
             {tunnel && (
               <li className="flex min-h-14 items-center gap-3 py-2">

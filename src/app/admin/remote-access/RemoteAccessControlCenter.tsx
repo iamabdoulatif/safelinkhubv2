@@ -201,7 +201,7 @@ function RowDetail({
   return (
     <div className="grid gap-6 border-t border-line-soft bg-clay px-4 py-5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:px-5">
       <div className="min-w-0">
-        <h3 className="text-[13px] font-semibold text-ink">Adresses</h3>
+        <h3 className="text-sm font-semibold text-ink">Adresses</h3>
         {forwards.length === 0 ? (
           <p className="mt-2 text-sm text-ink-soft">Aucun accès ouvert sur ce routeur.</p>
         ) : (
@@ -237,7 +237,7 @@ function RowDetail({
 
       <div className="min-w-0 space-y-5">
         <div>
-          <h3 className="text-[13px] font-semibold text-ink">Liaison</h3>
+          <h3 className="text-sm font-semibold text-ink">Liaison</h3>
           <dl className="mt-2 space-y-1.5 text-sm">
             <div className="flex justify-between gap-4 md:justify-start">
               <dt className="shrink-0 text-ink-soft md:w-28">Tunnel</dt>
@@ -254,7 +254,7 @@ function RowDetail({
         </div>
         {router.auditEvents.length > 0 && (
           <div>
-            <h3 className="text-[13px] font-semibold text-ink">Activité récente</h3>
+            <h3 className="text-sm font-semibold text-ink">Activité récente</h3>
             <ul className="mt-2 space-y-1.5 text-sm">
               {router.auditEvents.map((event) => (
                 <li key={event.id} className="flex flex-wrap justify-between gap-x-4 md:justify-start">

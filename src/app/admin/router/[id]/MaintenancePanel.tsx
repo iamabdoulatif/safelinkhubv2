@@ -291,7 +291,7 @@ export default function MaintenancePanel({
       {online && (
       <>
       <header>
-        <h3 className="text-[15px] font-semibold tracking-tight text-ink">
+        <h3 className="text-sm font-semibold tracking-tight text-ink">
           {tr("Entretien")}
         </h3>
         <p className="mt-1 text-sm text-ink-soft">{tr("Gestes courants. Le redémarrage et la mise à jour coupent le Wi-Fi quelques minutes.")}</p>

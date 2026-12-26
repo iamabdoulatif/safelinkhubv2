@@ -219,7 +219,7 @@ export default function MultiwanPremiumPanel({
               className="min-w-0 space-y-4 disabled:opacity-70"
             >
               <section className="rounded-xl border border-line bg-paper p-4 sm:p-5">
-                <h3 className="mb-4 text-xs font-bold uppercase tracking-wider text-ink-soft">
+                <h3 className="mb-4 text-sm font-semibold text-ink">
                   {tr("Configuration des connexions")}
                 </h3>
                 <label className="block text-sm font-semibold">
@@ -320,7 +320,7 @@ export default function MultiwanPremiumPanel({
                 </div>
               </section>
               <section className="rounded-xl border border-line bg-paper p-4 sm:p-5">
-                <h3 className="mb-4 text-xs font-bold uppercase tracking-wider text-ink-soft">
+                <h3 className="mb-4 text-sm font-semibold text-ink">
                   {tr("Interfaces et passerelles")}
                 </h3>
                 <div className="space-y-3">

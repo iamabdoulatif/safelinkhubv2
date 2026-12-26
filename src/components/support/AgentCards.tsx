@@ -127,17 +127,17 @@ function CarteAcces({ carte, onNavigate }: { carte: Acces; onNavigate: () => voi
             <Valeur nom="Identifiant" valeur={vu.identifiant} />
             {vu.motDePasse && <Valeur nom="Mot de passe" valeur={vu.motDePasse} />}
           </dl>
-          {!vu.motDePasse && <p className="text-sm leading-5 text-ink-soft">{acces.inconnu}</p>}
-          {vu.usine && <p className="text-sm leading-5 text-ink-soft">C&apos;est le mot de passe de l&apos;étiquette ; il a pu être changé depuis.</p>}
+          {!vu.motDePasse && <p className="text-sm text-ink-soft">{acces.inconnu}</p>}
+          {vu.usine && <p className="text-sm text-ink-soft">C&apos;est le mot de passe de l&apos;étiquette ; il a pu être changé depuis.</p>}
           {!vu.adresse && (
-            <p className="text-sm leading-5 text-ink">
+            <p className="text-sm text-ink">
               L&apos;accès à distance n&apos;est pas ouvert.{" "}
               <Link href={`/admin/remote-access/${carte.routerId}`} onClick={onNavigate} className="font-medium text-brand-deep underline underline-offset-2">
                 L&apos;activer
               </Link>
             </p>
           )}
-          {acces.local && <p className="text-sm leading-5 text-ink-soft">{acces.local}</p>}
+          {acces.local && <p className="text-sm text-ink-soft">{acces.local}</p>}
           <div className="flex flex-wrap gap-2">
             {vu.lien?.startsWith("https://") && (
               <a href={vu.lien} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
@@ -156,7 +156,7 @@ function CarteAcces({ carte, onNavigate }: { carte: Acces; onNavigate: () => voi
           Afficher l&apos;accès
         </button>
       )}
-      {erreur && <p role="alert" className="text-sm leading-5 text-err">{erreur}</p>}
+      {erreur && <p role="alert" className="text-sm text-err">{erreur}</p>}
     </section>
   );
 }
@@ -246,10 +246,10 @@ function CarteCorrectif({
   return (
     <section aria-label={`${label}, ${carte.routeur}`} className={CADRE}>
       <Entete icone={Wrench} titre={label}><LienRouteur carte={carte} onNavigate={onNavigate} /></Entete>
-      {!reussi && <p className="text-sm leading-5 text-ink-soft">{effet}</p>}
+      {!reussi && <p className="text-sm text-ink-soft">{effet}</p>}
       <div role="status" className="empty:hidden">
         {fait && (
-          <p className={`rounded-xl px-3 py-2.5 text-sm leading-5 text-ink ${reussi ? "bg-ok-soft" : "bg-err-soft"}`}>
+          <p className={`rounded-xl px-3 py-2.5 text-sm text-ink ${reussi ? "bg-ok-soft" : "bg-err-soft"}`}>
             {fait.error ?? fait.summary ?? "Correctif appliqué."}
           </p>
         )}

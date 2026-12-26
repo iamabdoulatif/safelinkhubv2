@@ -693,7 +693,7 @@ function RouterDirectAccess({
           <dl className="mt-2 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line-soft sm:grid-cols-4 lg:grid-cols-7">
             {details.map(([label, value]) => (
               <div key={label} className="min-w-0 bg-paper px-3 py-2.5">
-                <dt className="text-[11px] text-ink-soft">{label}</dt>
+                <dt className="text-xs text-ink-soft">{label}</dt>
                 <dd className="mt-0.5 truncate font-mono text-xs text-ink" title={String(value)}>
                   {value}
                 </dd>

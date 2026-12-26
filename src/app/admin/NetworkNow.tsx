@@ -179,7 +179,7 @@ export function AdviceList({ network, noGateway, t }: { network: NetworkNow; noG
     <ul role="list" className="mt-2 divide-y divide-info/15">
       {items.map((i) => (
         <li key={i.href} className="flex items-center justify-between gap-3 py-3">
-          <p className="min-w-0 text-sm leading-5 text-ink">{i.text}</p>
+          <p className="min-w-0 text-sm text-ink">{i.text}</p>
           <Link href={i.href} className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-info hover:underline">
             {i.cta}
           </Link>

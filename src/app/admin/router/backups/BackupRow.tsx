@@ -44,7 +44,7 @@ export default function BackupRow({
       <div className="flex min-w-0 items-center gap-3">
         <RouterThumb model={row.model} size={44} />
         <div className="min-w-0">
-          <h3 className="truncate text-[15px] font-semibold text-ink">{row.name}</h3>
+          <h3 className="truncate text-sm font-semibold text-ink">{row.name}</h3>
           <p className="truncate text-[13px] text-ink-soft">
             {hardwareLabel(row.model, row.rosVersion)}
             {!row.online && row.routerId && " · hors ligne"}

@@ -33,7 +33,7 @@ export function FleetActionRow({
 }) {
   return (
     <li className="p-4 sm:p-5">
-      <p className="flex items-center gap-2 text-sm font-semibold leading-5 text-ink">
+      <p className="flex items-center gap-2 text-sm font-semibold text-ink">
         <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-deep" />
         {title}
       </p>

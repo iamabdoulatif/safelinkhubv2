@@ -194,7 +194,7 @@ export default async function BillingPage({
       <section className="rounded-xl border border-line bg-paper p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
+            <h2 className="text-base font-semibold text-ink">
               Portefeuille XOF
             </h2>
             <p
@@ -267,7 +267,7 @@ export default async function BillingPage({
           </p>
         )}
 
-        <h3 className="mt-6 border-t border-line-soft pt-4 text-xs font-semibold uppercase tracking-wide text-ink-soft">
+        <h3 className="mt-6 border-t border-line-soft pt-4 text-sm font-semibold text-ink">
           Mouvements
         </h3>
         <WalletTransactions

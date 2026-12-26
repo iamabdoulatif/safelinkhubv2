@@ -118,7 +118,7 @@ export default function MikhmonCredentialsDialog({
                 </button>
                 {confirming && !resetting && (
                   <div className="mt-3 rounded-lg border border-err/35 bg-paper p-3">
-                    <p className="text-sm leading-5 text-ink">{tr("Le mot de passe sera remplacé par ")}<strong>1234</strong>{tr(". Voulez-vous continuer ?")}</p>
+                    <p className="text-sm text-ink">{tr("Le mot de passe sera remplacé par ")}<strong>1234</strong>{tr(". Voulez-vous continuer ?")}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button type="button" onClick={() => setConfirming(false)} className="rounded-full border border-line px-3 py-1.5 text-xs font-bold text-ink-soft hover:bg-clay">{tr("Annuler")}</button>
                       <button type="button" onClick={onReset} className="rounded-full bg-err px-3 py-1.5 text-xs font-bold text-white hover:opacity-90">{tr("Restaurer 1234")}</button>
