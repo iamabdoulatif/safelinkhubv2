@@ -130,7 +130,10 @@ export default function AutoSetupInstallStep({
   routerId,
   hotspotBridge,
   savedHotspotNames,
+  embedded = false,
 }: {
+  /** Montré dans l'assistant de l'Atelier, qui a déjà son titre d'étape. */
+  embedded?: boolean;
   onBack: () => void;
   routerId: string;
   hotspotBridge: { gatewayIp: string; subnetBits: number } | null;
@@ -375,6 +378,9 @@ export default function AutoSetupInstallStep({
 
     return () => {
       cancelled = true;
+      // Remonté aussitôt (mode strict) : sans ça, l'écran se croyait déjà lancé et
+      // restait sur « Confirmation du paiement ». Le serveur rend le même job.
+      startedRef.current = false;
       if (recheckTimer !== null) window.clearInterval(recheckTimer);
     };
     // routerId/hotspotBridge stables pour la durée de vie du composant.
@@ -452,8 +458,8 @@ export default function AutoSetupInstallStep({
   );
 
   return (
-    <div className="mt-6 sm:mt-8">
-      <h2 className="text-lg font-semibold tracking-tight text-ink">Étape 4 : Installation</h2>
+    <div className={embedded ? undefined : "mt-6 sm:mt-8"}>
+      <h2 className="text-lg font-semibold tracking-tight text-ink">{embedded ? "Installation" : "Étape 4 : Installation"}</h2>
       <p className="mt-1 max-w-3xl text-sm text-ink-soft">
         La configuration saisie à l&apos;étape précédente s&apos;installe automatiquement sur le
         routeur dès que le paiement est confirmé.

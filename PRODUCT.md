@@ -27,7 +27,7 @@ Un gérant sans formation réseau installe, vend et dépanne lui-même ; un tech
 
 ## Brand Commitments
 - Nom : SafeLinkHub, en un mot. Logo « Hub Badge » conservé.
-- Couleurs de la console : noir, orange, violet, rouge, chacune avec un métier. Interface claire.
+- Couleurs de la console : vert forêt, vert citron, noir graphite, gris ivoire et blanc, chacune avec un métier ; rouge et ambre réservés aux états. Interface claire.
 - Noura garde son nom, son visage et dit qu'elle est une IA.
 
 ## Evidence on Hand

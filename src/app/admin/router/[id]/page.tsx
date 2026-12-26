@@ -1,14 +1,19 @@
 import { dernierContact } from "@/lib/mikrotik/dernier-contact";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Clock, Router as RouterIcon, Users, Cpu, MemoryStick } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import RouterThumb from "@/components/RouterThumb";
+import { getRouterJournal } from "@/lib/dashboard/journal";
+import { listRouterServices } from "@/lib/mikrotik/router-services";
 import { getDb } from "@/lib/db";
-import { bridges } from "@/lib/db/schema";
+import { bridges, routerPortForwards, routerTrafficSamples } from "@/lib/db/schema";
 import { getSession, isSuperAdmin } from "@/lib/auth/session";
 import { getRouterForOrg } from "@/lib/org/member-sites";
 import SerialLockPanel from "./SerialLockPanel";
 import SerialBlockedNotice from "@/components/mikrotik/SerialBlockedNotice";
 import HeaderActions from "./HeaderActions";
+import LiveStatus from "./LiveStatus";
 import LiveSync from "../LiveSync";
 import { linkTypeLabel } from "@/lib/mikrotik/link-usage";
 import RouterDetailTabs from "./RouterDetailTabs";
@@ -39,17 +44,6 @@ function timeAgo(date: Date | null) {
 /** Vrai au-delà de 15 min sans relevé : les compteurs racontent le passé. */
 function isStale(date: Date | null) {
   return !date || Date.now() - date.getTime() > 15 * 60 * 1000;
-}
-
-/** Jauge fine sous un pourcentage : la couleur ne parle qu'au-delà du normal. */
-function Meter({ value }: { value: number }) {
-  const pct = Math.max(0, Math.min(100, value));
-  const tone = pct >= 85 ? "bg-err" : pct >= 65 ? "bg-warn" : "bg-ink";
-  return (
-    <div aria-hidden="true" className="mt-3 h-1 overflow-hidden rounded-full bg-clay">
-      <div className={`h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} />
-    </div>
-  );
 }
 
 // Le test de débit (server action « speedTestRouter » de cette page) attend la
@@ -100,44 +94,60 @@ export default async function RouterDetailPage({
   const vuLe = dernierContact(router);
   const staleSync = isStale(vuLe);
   const configured = routerBridges.length > 0 || Boolean(router.lastAutoSetupConfig);
-  const hotspotBridges = routerBridges.filter((b) => b.hotspotEnabled).length;
-  const pppoeBridges = routerBridges.filter((b) => !b.hotspotEnabled).length;
 
-  const cpu = Number(router.cpuLoad ?? 0);
-  const ram = Math.round(Number(router.memoryUsage ?? 0));
-  const metrics: { label: string; value: string; unit?: string; meter?: number; hint: string; icon: typeof Users }[] = [
-    {
-      label: "Utilisateurs actifs",
-      value: String(router.activeUsers ?? 0),
-      hint: `${hotspotBridges} hotspot · ${pppoeBridges} PPPoE`,
-      icon: Users,
-    },
-    {
-      label: "Uptime",
-      value: formatUptime(router.uptimeSeconds ?? 0),
-      hint: `synchro ${timeAgo(vuLe)}`,
-      icon: Clock,
-    },
-    {
-      label: "Charge CPU",
-      value: String(cpu),
-      unit: "%",
-      meter: cpu,
-      hint: "processeur",
-      icon: Cpu,
-    },
-    {
-      label: "Mémoire",
-      value: String(ram),
-      unit: "%",
-      meter: ram,
-      hint: "RAM utilisée",
-      icon: MemoryStick,
-    },
+  const [forwards, journal, [lastSample]] = await Promise.all([
+    db.select().from(routerPortForwards).where(and(eq(routerPortForwards.routerId, router.id), eq(routerPortForwards.status, "active"))),
+    getRouterJournal(router.id),
+    db.select({ payload: routerTrafficSamples.payload }).from(routerTrafficSamples).where(eq(routerTrafficSamples.routerId, router.id)).orderBy(desc(routerTrafficSamples.measuredAt)).limit(1),
+  ]);
+  const services = await listRouterServices(router, forwards);
+  // Un débit de la veille n'est pas « en ce moment ».
+  const links = lastSample && !isStale(new Date(lastSample.payload.at)) ? lastSample.payload.links : [];
+  const rate = (key: "rxMbps" | "txMbps") => {
+    const known = links.map((l) => l[key]).filter((n): n is number => n !== null);
+    return known.length ? `${known.reduce((x, y) => x + y, 0).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mb/s` : "Non relevé";
+  };
+  const numbers = [
+    // Tombé, le routeur garde en base son dernier compte : ces clients n'y sont plus.
+    { label: "Clients connectés", value: online ? String(router.activeUsers ?? 0) : "0" },
+    { label: "Allumé depuis", value: online ? formatUptime(router.uptimeSeconds ?? 0) : "Hors ligne", live: "uptime" as const },
+    { label: "Débit descendant", value: rate("rxMbps") },
+    { label: "Débit montant", value: rate("txMbps") },
+    { label: "RouterOS", value: online ? "Lecture" : "Non lu", live: "version" as const },
+  ];
+  const tabHref = (key: string) => `/admin/router/${router.id}?tab=${key}`;
+  const uses: { title: string; links: [string, string][] }[] = [
+    { title: "Surveiller", links: [["Trafic et coupures", tabHref("history")], ["Consommation par client", tabHref("usage")], ["Matériel en détail", tabHref("resources")]] },
+    { title: "Configurer", links: [["Assistant guidé", `/admin/atelier/assistant?router=${router.id}`], ["Portail et réseau", tabHref("services")], ["Filtrer des sites", tabHref("filter")], ["Deux arrivées internet", tabHref("multiwan")]] },
+    { title: "Servir les clients", links: [["Générer des tickets", "/admin/vouchers"], ["Forfaits et prix", "/admin/packages"], ["Roaming entre zones", "/admin/roaming"]] },
+    { title: "Entretenir", links: [["Mises à jour et réparations", tabHref("diagnostic")], ["Sauvegardes", "/admin/router/backups"], ["Accès à distance", `/admin/remote-access/${router.id}`]] },
   ];
 
   const overview = (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <div className="space-y-10">
+      <section aria-labelledby="usages-titre">
+        <h2 id="usages-titre" className="text-base font-semibold text-ink">Que voulez-vous faire ?</h2>
+        <div className="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-4">
+          {uses.map((u) => (
+            <div key={u.title}>
+              <h3 className="border-b border-line pb-2 text-[15px] font-semibold text-ink">{u.title}</h3>
+              <ul className="mt-1">
+                {u.links.map(([label, href]) => (
+                  <li key={label}>
+                    <Link href={href} scroll={!href.includes("?tab=")} className="group flex min-h-11 items-center justify-between gap-2 text-sm text-ink-soft hover:text-ink">
+                      {label}
+                      <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+      <div className="space-y-4">
       <section className="rounded-2xl border border-line bg-paper p-5">
         <h3 className="text-[15px] font-semibold tracking-tight text-ink">Connexion</h3>
         <dl className="mt-3 divide-y divide-line-soft text-sm">
@@ -183,10 +193,10 @@ export default async function RouterDetailPage({
       </section>
 
       <section className="rounded-2xl border border-line bg-paper p-5">
-        <h3 className="text-[15px] font-semibold tracking-tight text-ink">Bridges provisionnés</h3>
+        <h3 className="text-[15px] font-semibold tracking-tight text-ink">Réseaux du routeur</h3>
         {routerBridges.length === 0 ? (
           <p className="mt-2 text-sm text-ink-soft">
-            Aucun bridge pour l&apos;instant : l&apos;onglet «&nbsp;Services&nbsp;» définit la topologie.
+            Aucun réseau pour l&apos;instant : l&apos;assistant guidé en crée un.
           </p>
         ) : (
           <ul className="mt-2 divide-y divide-line-soft text-sm">
@@ -210,20 +220,36 @@ export default async function RouterDetailPage({
           </ul>
         )}
       </section>
+      </div>
+
+      <section className="rounded-2xl border border-line bg-paper p-5">
+        <h3 className="text-[15px] font-semibold tracking-tight text-ink">Dernières opérations</h3>
+        {journal.length === 0 ? (
+          <p className="mt-2 text-sm text-ink-soft">Rien pour l&apos;instant : sauvegardes, installations et accès s&apos;inscriront ici.</p>
+        ) : (
+          <ol className="mt-2 divide-y divide-line-soft text-sm">
+            {journal.map((j) => (
+              <li key={j.id} className="py-2.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className={`font-medium ${j.failed ? "text-err" : "text-ink"}`}>{j.title}</span>
+                  <time dateTime={new Date(j.at).toISOString()} className="shrink-0 text-[13px] text-ink-soft">{timeAgo(new Date(j.at))}</time>
+                </div>
+                {j.detail && <p className="mt-0.5 line-clamp-2 text-[13px] text-ink-soft">{j.detail}</p>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+      </div>
     </div>
   );
 
   return (
     <div className="animate-fade-in-up">
       {/* En-tête : qui est ce routeur, dans quel état, et le geste du quotidien. */}
-      <header className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+      <header className="flex flex-col gap-5">
         <div className="flex min-w-0 items-center gap-4">
-          <span
-            aria-hidden="true"
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-slate-deep text-brand md:h-14 md:w-14"
-          >
-            <RouterIcon className="h-6 w-6" />
-          </span>
+          <RouterThumb model={router.model} size={64} className="rounded-2xl" />
           <div className="min-w-0">
             <h1 className="truncate text-2xl font-semibold tracking-tight text-ink md:text-[28px] md:leading-9">
               {router.name}
@@ -258,7 +284,7 @@ export default async function RouterDetailPage({
           </div>
         </div>
         <LiveSync routerId={router.id} />
-        <HeaderActions routerId={router.id} syncedLabel={timeAgo(vuLe)} stale={staleSync} />
+        <HeaderActions routerId={router.id} routerName={router.name} online={online} />
       </header>
 
       {!online && router.serialBlocked && (
@@ -271,30 +297,18 @@ export default async function RouterDetailPage({
         </div>
       )}
 
-      {/* Instruments : une seule plaque, cloisonnée au filet, plutôt que quatre cartes. */}
-      <dl className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line xl:grid-cols-4">
-        {metrics.map(({ label, value, unit, meter, hint, icon: Icon }) => (
-          <div key={label} className="bg-paper px-4 py-4 md:px-5 md:py-5">
-            <dt className="flex items-center gap-1.5 text-xs font-medium text-ink-soft">
-              <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-              {label}
-            </dt>
-            <dd
-              className={`mt-2.5 text-[26px] font-semibold leading-none tracking-tight tabular-nums md:text-[30px] ${
-                staleSync ? "text-ink-soft" : "text-ink"
-              }`}
-            >
-              {value}
-              {unit && <span className="ml-0.5 text-base font-medium text-ink-soft">{unit}</span>}
-            </dd>
-            {meter !== undefined && <Meter value={meter} />}
-            <dd className="mt-2 truncate text-xs text-ink-soft">{hint}</dd>
-          </div>
-        ))}
-      </dl>
+      <LiveStatus
+        routerId={router.id}
+        online={online}
+        cpu={!online || router.cpuLoad === null ? null : Math.round(Number(router.cpuLoad))}
+        memory={!online || router.memoryUsage === null ? null : Math.round(Number(router.memoryUsage))}
+        numbers={numbers}
+        tunnel={isTunnelMethod(router.connectionMethod) ? `Tunnel ${tunnelLabel(router.connectionMethod)}` : null}
+        services={services}
+      />
       {staleSync && (
         <p role="status" className="mt-2 text-xs font-medium text-warn">
-          Compteurs relevés {timeAgo(vuLe)} : actualisez pour des valeurs fraîches.
+          Dernière réponse du routeur : {timeAgo(vuLe)}.
         </p>
       )}
 

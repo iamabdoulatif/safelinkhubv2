@@ -70,7 +70,7 @@
 
   /* Verts profonds des bandeaux Slate. Déclarés ici pour que les utilitaires
      Tailwind résolvent partout ; seule la landing (.theme-slate) les emploie. */
-  --slate-deep:      #12301D;
+  --slate-deep:      #102F20;
   --slate-deep-line: #24462F;
   --slate-deep-soft: #A9BFB0;
 
@@ -821,9 +821,9 @@ html {
 .theme-slate {
   /* Neutres froids : blanc pur, bande alternée vert-gris très clair */
   --paper:      #FFFFFF;
-  --clay:       #F3F6EF;
-  --ink:        #10160F;
-  --ink-soft:   #5A625A;
+  --clay:       #F3F4EF;
+  --ink:        #080B09;
+  --ink-soft:   #6B716C;
   /* Bordures FINES et claires : en Slate le trait sépare, il ne cadre pas.
      Les composants passent donc de border-2 à border. */
   --line:       #E2E7DC;
@@ -831,12 +831,12 @@ html {
 
   /* Marque : le surligneur lime de Slate. --brand est l'aplat (texte noir
      dessus, jamais blanc) ; --brand-deep est le vert ENCRE, seul utilisable
-     en texte sur fond clair — #D6F344 ne tient que 1,25:1 sur blanc. */
-  --brand:      #D6F344;
-  --brand-deep: #3F6212;
+     en texte sur fond clair — #D5F43B ne tient que 1,25:1 sur blanc. */
+  --brand:      #D5F43B;
+  --brand-deep: #102F20;
 
   /* Vert profond des bandeaux et du pied de page */
-  --slate-deep:      #12301D;
+  --slate-deep:      #102F20;
   --slate-deep-line: #24462F;
   --slate-deep-soft: #A9BFB0;
 
@@ -845,7 +845,7 @@ html {
      commercial sortaient en brun, seule surface des écrans à ignorer le vert
      du produit.
 
-     Série 1 = le vert de marque. PAS le lime #D6F344 : mesuré à 1,25:1 sur
+     Série 1 = le vert de marque. PAS le lime #D5F43B : mesuré à 1,25:1 sur
      blanc, il disparaît en trait de 2 px (il reste parfait en APLAT — c'est
      lui que portent les barres des histogrammes).
 
@@ -904,7 +904,7 @@ html {
   color: #10160F;
   border: 1px solid #C5E23A;
 }
-.theme-slate .slate-btn-primary:hover { background: #CDE94A; }
+.theme-slate .slate-btn-primary:hover { background: #C6E530; }
 .theme-slate .slate-btn-dark {
   background: var(--slate-deep);
   color: #FFFFFF;
@@ -1492,15 +1492,15 @@ html {
 
 /* ════════════════════════════════════════════════════════════
    CONSOLE — identité de l'administration (DESIGN.md)
-   Chaque couleur a UN métier :
-     noir    = la structure (menu, filtres choisis, totaux) ;
-     orange  = agir, ou « vous êtes ici » — toujours sous un texte noir ;
-     violet  = l'aide : Noura, conseils, parcours guidés ;
-     rouge   = alerte et gestes irréversibles, rien d'autre.
-   Le vert ne reste que pour dire « en ligne / fait ».
-   Le site public, la connexion et le portail captif gardent leur peau.
-   Contrastes mesurés sur blanc : ink-soft 6,9 · brand-deep 6,0 · info 7,6 ·
-   err 5,9 · warn 5,9 · ok 5,0 ; encre sur orange 6,4.
+   Palette officielle, chaque couleur a UN métier :
+   · vert forêt #102F20 : navigation, boutons, identité ;
+   · vert citron #D5F43B : sélection, repères, survol. En aplat seulement,
+     sous un texte forêt (11,6:1) : en texte sur blanc il ne tient que 1,25:1 ;
+   · noir graphite #080B09 : texte et panneaux premium ;
+   · gris ivoire #F3F4EF : fonds secondaires ; gris #6B716C : textes seconds.
+   Le rouge et l'ambre ne servent QUE d'états (panne, à surveiller).
+   Contrastes sur blanc : ink-soft 5,0 · ok 5,4 · err 6,6 · warn 5,9 ;
+   ink-soft sur ivoire 4,5.
    ════════════════════════════════════════════════════════════ */
 .console {
   --radius-xl: 0.75rem;
@@ -1508,30 +1508,30 @@ html {
   --radius-3xl: 1.25rem;
 
   --paper:       #FFFFFF;
-  --clay:        #F5F3F7;
-  --ink:         #17121C;
-  --ink-soft:    #5D5566;
-  --line:        #E4E0E9;
-  --line-soft:   #EFECF2;
-  --line-strong: #8B8494;
+  --clay:        #F3F4EF;
+  --ink:         #080B09;
+  --ink-soft:    #6B716C;
+  --line:        #E1E4DC;
+  --line-soft:   #ECEEE8;
+  --line-strong: #7F867F;
 
-  --brand:       #FF6A13;
-  --brand-deep:  #B23A00;
+  --brand:       #D5F43B;
+  --brand-deep:  #102F20;
 
-  --slate-deep:      #17121C;
-  --slate-deep-line: #352D40;
-  --slate-deep-soft: #B8AFC4;
+  --slate-deep:      #102F20;
+  --slate-deep-line: #2A5540;
+  --slate-deep-soft: #B5C4BA;
 
-  --ok:   #15803D;  --ok-soft:   #EFFAF3;
+  --ok:   #1E7A46;  --ok-soft:   #EDF7F0;
   --warn: #8A5A00;  --warn-soft: #FFF7DB;
-  --err:  #C8102E;  --err-soft:  #FFF0F1;
-  --info: #5B2BD6;  --info-soft: #F3EEFF;
+  --err:  #B42318;  --err-soft:  #FDF1EF;
+  --info: #3F4A43;  --info-soft: #F3F4EF;
 
-  /* Couple validé : daltonisme ΔE 31, contraste ≥ 4,3:1 sur blanc. */
-  --chart-1: #D9480F;
-  --chart-2: #5B2BD6;
+  /* Couple validé : daltonisme ΔE 18, vision normale 20,6, contraste ≥ 3:1. */
+  --chart-1: #0E6E3C;
+  --chart-2: #8A9E00;
 
-  --slh-accent: #FF6A13;
+  --slh-accent: #D5F43B;
 
   --font-instrument-sans: "Onest", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
   --font-syne: var(--font-instrument-sans);
@@ -1539,28 +1539,44 @@ html {
   font-family: var(--font-instrument-sans);
   accent-color: var(--brand-deep);
 }
-.console ::selection { background: #FFD9C2; color: #17121C; }
+.console ::selection { background: #D5F43B; color: #102F20; }
 .console :is(h1, h2, h3) { text-wrap: balance; }
 
-/* Menu noir : les composants clairs (menu du compte, langue, liens) gardent
+/* Menu vert forêt : les composants clairs (menu du compte, langue, liens) gardent
    leurs classes, seuls leurs jetons se retournent. L'élément actif reste
-   orange sous texte noir (text-slate-deep, qui ne bascule pas). */
+   citron sous texte forêt (text-slate-deep, qui ne bascule pas). */
 .console .console-nuit {
-  --paper:       #17121C;
-  --clay:        #2A2333;
-  --ink:         #F8F5FB;
-  --ink-soft:    #B8AFC4;
-  --line:        #352D40;
-  --line-soft:   #2A2333;
-  --line-strong: #7B7088;
-  --brand-deep:  #FF8A47;
-  --err:         #FF7A8A;
-  --chart-1:     #FF8A47;
-  --chart-2:     #B79CFF;
+  --paper:       #102F20;
+  --clay:        #1B4230;
+  --ink:         #FFFFFF;
+  --ink-soft:    #B5C4BA;
+  --line:        #2A5540;
+  --line-soft:   #1B4230;
+  --line-strong: #6E9080;
+  --brand-deep:  #D5F43B;
+  --ok:          #6FCF97;
+  --err:         #FF9A8F;
+  --chart-1:     #D5F43B;
+  --chart-2:     #5FB383;
   color-scheme: dark;
   color: var(--ink);
 }
-.console .console-nuit :focus-visible { outline-color: #FF8A47; }
+.console .console-graphite {
+  --paper:     #080B09;
+  --clay:      #1A201C;
+  --line:      #2B332D;
+  --line-soft: #1A201C;
+  --ink-soft:  #A9B2AB;
+}
+/* Le vert forêt porte l'action ; le citron répond au survol. Sur fond sombre,
+   le forêt disparaîtrait : l'action y passe en citron. */
+.console .btn-primary { background: var(--slate-deep); color: #FFFFFF; border-color: var(--slate-deep); }
+.console .btn-primary:hover:not(:disabled),
+.console .console-nuit .btn-primary { background: #D5F43B; color: #102F20; border-color: #D5F43B; }
+.console .console-nuit .btn-primary:hover:not(:disabled) { background: #FFFFFF; border-color: #FFFFFF; }
+.console .btn-secondary { background: var(--clay); color: var(--ink); border-color: var(--line); }
+.console .btn-secondary:hover:not(:disabled) { background: var(--line); }
+.console .console-nuit :focus-visible { outline-color: #D5F43B; }
 
 /* Attente : la forme de ce qui arrive, plutôt qu'une roue. */
 .squelette {

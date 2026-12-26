@@ -55,7 +55,7 @@ export default async function WifiSpacePage() {
       </header>
 
       <section aria-labelledby="wifi-chaine" className="mt-6 rounded-2xl border border-line bg-paper">
-        <h2 id="wifi-chaine" className="px-5 pt-5 font-semibold text-ink">{t.wifi.chain}</h2>
+        <h2 id="wifi-chaine" className="border-b border-line px-5 py-4 font-semibold text-ink">{t.wifi.chain}</h2>
         <ol className="grid divide-line max-lg:divide-y lg:grid-cols-4 lg:divide-x">
           {chain.map((step) => {
             const allowed = !step.need || can(session.role, step.need);
@@ -67,7 +67,7 @@ export default async function WifiSpacePage() {
                 </p>
                 <p className="mt-1 text-sm text-ink-soft">{step.text}</p>
                 {allowed && (
-                  <Link href={step.href} className="mt-3 inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-brand-deep hover:underline">
+                  <Link href={step.href} className="mt-auto inline-flex min-h-11 items-center gap-1.5 self-start pt-3 text-sm font-semibold text-brand-deep hover:underline">
                     {step.cta}
                     <ArrowRight aria-hidden="true" className="h-4 w-4" />
                   </Link>

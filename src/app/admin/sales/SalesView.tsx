@@ -17,12 +17,12 @@ const PAR_PAGE = 50;
 /** Plus la case est claire, plus elle a rapporté (part de la plus forte case). */
 function teinte(part: number): { background: string; color: string } {
   const [seuilFond, encre] =
-    part > 0.8 ? ["#FFD3B8", "#17121C"]
-    : part > 0.5 ? ["#FFAB78", "#17121C"]
-    : part > 0.33 ? ["#FF8A47", "#17121C"]
-    : part > 0.18 ? ["#E8590C", "#17121C"]
-    : part > 0.09 ? ["#A8430C", "#ffffff"]
-    : ["#5E2F1E", "#ffffff"];
+    part > 0.8 ? ["#D5F43B", "#080B09"]
+    : part > 0.5 ? ["#B4D435", "#080B09"]
+    : part > 0.33 ? ["#8FB43A", "#080B09"]
+    : part > 0.18 ? ["#5C9A4C", "#080B09"]
+    : part > 0.09 ? ["#2A6240", "#ffffff"]
+    : ["#1B4230", "#ffffff"];
   return { background: seuilFond, color: encre };
 }
 

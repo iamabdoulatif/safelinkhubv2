@@ -61,7 +61,7 @@ export default function NetworkNowPanel({ network, now, t, locale }: { network: 
   const { fleet, traffic } = network;
   if (fleet.length === 0) {
     return (
-      <section className="console-nuit rounded-2xl bg-paper px-5 py-8 sm:px-8 sm:py-10">
+      <section className="console-nuit console-graphite rounded-2xl bg-paper px-5 py-8 sm:px-8 sm:py-10">
         <h2 className="text-2xl font-semibold tracking-tight">{t.emptyTitle}</h2>
         <p className="mt-2 max-w-xl text-sm leading-6 text-ink-soft">{t.emptyText}</p>
         <div className="mt-6 flex flex-wrap gap-3">
@@ -82,7 +82,7 @@ export default function NetworkNowPanel({ network, now, t, locale }: { network: 
   const measured = traffic.some((h) => h.down !== null);
 
   return (
-    <section className="console-nuit rounded-2xl bg-paper p-4 sm:p-6">
+    <section className="console-nuit console-graphite rounded-2xl bg-paper p-4 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div>
           <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">

@@ -3,102 +3,77 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, Loader2, Pencil, RefreshCw, Wrench } from "lucide-react";
-import { refreshRouterStats, speedTestRouter } from "@/lib/mikrotik/actions";
+import { Activity, DatabaseBackup, Loader2, Power, SlidersHorizontal, Stethoscope } from "lucide-react";
+import Button, { buttonClass } from "@/components/ui/Button";
+import { plainError } from "@/lib/atelier/assistant";
+import { rebootRouterNow, speedTestRouter } from "@/lib/mikrotik/actions";
+import { useRouterBackup } from "@/lib/mikrotik/use-router-backup";
+import RouterDangerDialog from "../RouterDangerDialog";
 import { openRouterTab } from "./RouterDetailTabs";
 
-/**
- * Barre d'actions de la fiche routeur : une action primaire (« Tester le
- * débit », la question du quotidien, qui ne casse rien), deux secondaires, et
- * la fraîcheur de la synchro avec son bouton. L'entretien et tout ce qui
- * détruit vivent dans l'onglet Santé, loin des gestes bénins.
- */
-const BTN =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-deep disabled:cursor-not-allowed disabled:opacity-60";
-const PRIMARY = `${BTN} bg-ink text-paper hover:bg-slate-deep`;
-const SECONDARY = `${BTN} border border-line bg-paper text-ink hover:border-ink`;
+type Notice = { ok: boolean; text: string } | null;
 
-type Notice = { kind: "ok" | "err"; text: string } | null;
-
-export default function HeaderActions({
-  routerId,
-  syncedLabel,
-  stale,
-}: {
-  routerId: string;
-  /** « il y a 13 min » — la fraîcheur que « Actualiser » rafraîchit. */
-  syncedLabel: string;
-  /** Synchro trop ancienne pour se fier aux compteurs. */
-  stale: boolean;
-}) {
+/** Les gestes du quotidien. Le redémarrage coupe les clients : il se confirme. */
+export default function HeaderActions({ routerId, routerName, online }: { routerId: string; routerName: string; online: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [running, setRunning] = useState<"refresh" | "speed" | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  const [rebooting, setRebooting] = useState(false);
+  const [rebootError, setRebootError] = useState<string | null>(null);
+  const backup = useRouterBackup(routerId, () => {
+    setNotice({ ok: true, text: "Sauvegarde enregistrée." });
+    router.refresh();
+  });
+  const busy = pending || backup.running;
 
-  function run(key: "refresh" | "speed", task: () => Promise<{ error?: string | null; summary?: string } | undefined | null>, okText: string) {
+  function speedTest() {
     setNotice(null);
-    setRunning(key);
     start(async () => {
-      try {
-        const res = await task();
-        setNotice(res?.error ? { kind: "err", text: res.error } : { kind: "ok", text: res?.summary ?? okText });
-      } catch {
-        setNotice({ kind: "err", text: "L’opération a échoué. Réessayez." });
-      }
-      setRunning(null);
+      const res = await speedTestRouter(routerId).catch(() => ({ error: "Le test a échoué. Réessayez." }));
+      setNotice("error" in res && res.error ? { ok: false, text: plainError(res.error) } : { ok: true, text: ("summary" in res && res.summary) || "Test de débit terminé." });
+    });
+  }
+
+  function reboot() {
+    setRebootError(null);
+    start(async () => {
+      const res = await rebootRouterNow(routerId).catch(() => ({ error: "Réponse perdue. Regardez l’état du routeur avant de recommencer." }));
+      if (res && "error" in res && res.error) return setRebootError(res.error);
+      setRebooting(false);
+      setNotice({ ok: true, text: "Redémarrage lancé. Le WiFi revient dans 2 à 5 minutes." });
       router.refresh();
     });
   }
 
+  const message = backup.error !== null ? { ok: false, text: plainError(backup.error || null) } : notice;
   return (
-    <div className="flex w-full flex-col gap-2 xl:w-auto xl:items-end">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => run("refresh", () => refreshRouterStats(routerId), "Compteurs actualisés.")}
-          aria-label={`Actualiser les compteurs (synchro ${syncedLabel})`}
-          className={`mr-auto inline-flex h-10 items-center gap-2 rounded-full px-2 text-xs transition-colors hover:text-ink xl:mr-1 ${stale ? "font-semibold text-warn" : "text-ink-soft"}`}
-        >
-          <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${running === "refresh" ? "animate-spin motion-reduce:animate-none" : ""}`} />
-          <span aria-live="polite">Synchro {syncedLabel}</span>
-        </button>
-
-        <Link href="/admin/settings/router-setup" className={SECONDARY} aria-label="Modifier le routeur">
-          <Pencil aria-hidden="true" className="h-4 w-4" />
-          <span className="hidden sm:inline">Modifier</span>
+    <div className="flex w-full flex-col gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <Button className="max-sm:col-span-2" onClick={() => openRouterTab("diagnostic")}>
+          <Stethoscope aria-hidden="true" className="h-4 w-4" />
+          Diagnostiquer
+        </Button>
+        <Link href={`/admin/atelier/assistant?router=${routerId}`} className={buttonClass({ variant: "outline" })}>
+          <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+          Configurer
         </Link>
-
-        <button type="button" onClick={() => openRouterTab("diagnostic")} className={`${SECONDARY} flex-1 sm:flex-none`}>
-          <Wrench aria-hidden="true" className="h-4 w-4" />
-          Maintenance
-        </button>
-
-        <button
-          type="button"
-          disabled={pending}
-          title="Mesure le débit descendant réel du WAN (téléchargement de test ~40 Mo, jusqu'à 1 min)"
-          onClick={() => run("speed", () => speedTestRouter(routerId), "Test de débit terminé.")}
-          className={`${PRIMARY} flex-1 sm:flex-none`}
-        >
-          {running === "speed" ? (
-            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-          ) : (
-            <Activity aria-hidden="true" className="h-4 w-4" />
-          )}
-          {running === "speed" ? "Test en cours…" : "Tester le débit"}
-        </button>
+        <Button variant="outline" disabled={!online || busy} aria-busy={backup.running} onClick={() => { setNotice(null); void backup.save(); }}>
+          {backup.running ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <DatabaseBackup aria-hidden="true" className="h-4 w-4" />}
+          {backup.running ? "Copie en cours" : "Sauvegarder"}
+        </Button>
+        <Button variant="outline" disabled={!online || busy} title="Télécharge environ 40 Mo sur le routeur, jusqu’à une minute" onClick={speedTest}>
+          {pending && !rebooting ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Activity aria-hidden="true" className="h-4 w-4" />}
+          {pending && !rebooting ? "Test en cours" : "Tester le débit"}
+        </Button>
+        <Button variant="outline" disabled={!online || busy} onClick={() => { setRebootError(null); setRebooting(true); }}>
+          <Power aria-hidden="true" className="h-4 w-4" />
+          Redémarrer
+        </Button>
       </div>
-
-      {notice && (
-        <p
-          role={notice.kind === "err" ? "alert" : "status"}
-          className={`max-w-xl text-xs font-medium xl:text-right ${notice.kind === "err" ? "text-err" : "text-ok"}`}
-        >
-          {notice.text}
-        </p>
-      )}
+      <div aria-live="polite">
+        {message && <p role={message.ok ? undefined : "alert"} className={`max-w-xl text-sm font-medium ${message.ok ? "text-ok" : "text-err"}`}>{message.text}</p>}
+      </div>
+      {rebooting && <RouterDangerDialog action="reboot" routerName={routerName} pending={pending} error={rebootError} onConfirm={reboot} onClose={() => setRebooting(false)} />}
     </div>
   );
 }

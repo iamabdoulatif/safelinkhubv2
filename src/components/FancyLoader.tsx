@@ -215,7 +215,8 @@ export function ButtonLoader({
   };
 
   return (
-    <div
+    <span
+      aria-hidden="true"
       className={cn(
         "inline-block rounded-full border-transparent animate-spin",
         s[size],

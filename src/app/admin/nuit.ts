@@ -4,11 +4,11 @@ import type { CSSProperties } from "react";
    dates, champs) : on retourne leurs jetons au lieu de les redessiner. */
 export const NUIT = {
   "--ink": "#ffffff",
-  "--ink-soft": "#B8AFC4",
-  "--paper": "#2A2333",
-  "--clay": "#352D40",
-  "--line": "#453A54",
-  "--line-soft": "#0E0A12",
-  "--line-strong": "#8B7F9A",
+  "--ink-soft": "#A9B2AB",
+  "--paper": "#1A201C",
+  "--clay": "#2B332D",
+  "--line": "#3A443D",
+  "--line-soft": "#050705",
+  "--line-strong": "#7F8C83",
   colorScheme: "dark",
 } as CSSProperties;
