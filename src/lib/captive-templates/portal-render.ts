@@ -32,7 +32,7 @@ export async function buildPortalVars(opts: {
   // Branding scopé au routeur (saisi dans l'auto-setup), prioritaire champ par
   // champ sur celui du modèle.
   let routerBranding:
-    | { portalSupportWhatsapp: string | null; portalSupportPhone: string | null; portalVendors: unknown }
+    | { portalSupportWhatsapp: string | null; portalSupportPhone: string | null; portalVendors: unknown; portalNoura: boolean }
     | undefined;
   if (routerId) {
     const [row] = await getDb()
@@ -40,6 +40,7 @@ export async function buildPortalVars(opts: {
         portalSupportWhatsapp: routers.portalSupportWhatsapp,
         portalSupportPhone: routers.portalSupportPhone,
         portalVendors: routers.portalVendors,
+        portalNoura: routers.portalNoura,
         orgId: routers.orgId,
       })
       .from(routers)
@@ -77,6 +78,7 @@ export async function buildPortalVars(opts: {
     slug,
     routerId,
     serial,
+    noura: routerBranding?.portalNoura,
     countryIso2: iso2,
     dialCode,
     accountLogin: template.packageAccountLogin,

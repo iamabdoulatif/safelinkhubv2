@@ -3,7 +3,8 @@ import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 import { codesDuTelephone, derniersJours, jugerTicket, phraseValable, premierTelephone, retourDuClient } from "./ticket-bloque.ts";
 import { commandeDuReferent, lireDemande, phraseTicketPerdu } from "./ticket-perdu.ts";
-import { masquer, scriptBulle } from "./noura-portail.ts";
+import { RETIRER_BULLE, scriptBulle } from "./bulle.ts";
+import { masquer } from "./noura-portail.ts";
 
 const MOI = "AA:AA:AA:AA:AA:AA";
 const AUTRE = "BB:BB:BB:BB:BB:BB";
@@ -56,6 +57,9 @@ test("bulle : script valide, et rien n'est injectable depuis l'adresse", () => {
   const js = scriptBulle("https://exemple.test", 'a"</script>', "id");
   assert.doesNotThrow(() => new Function(js));
   assert.ok(!js.includes("</script>"));
+  assert.doesNotThrow(() => new Function(RETIRER_BULLE));
+  // Le téléphone n'a pas encore internet : la photo voyage avec la bulle.
+  assert.match(js, /i\.src = "data:image\/webp;base64,/);
 });
 
 test("ticket perdu : la preuve d'achat vient de nos pages, et chaque refus dit quoi faire", () => {
