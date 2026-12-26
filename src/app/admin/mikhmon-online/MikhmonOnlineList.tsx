@@ -785,7 +785,7 @@ export default function MikhmonOnlineConsole({
           />
         </div>
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <div role="group" aria-label="Filtrer par emplacement de MikHmon" className="inline-flex gap-1 rounded-full bg-line-soft p-1">
+          <div role="group" aria-label="Filtrer par emplacement de MikHmon" className="inline-flex gap-1 rounded-full bg-clay p-1">
             {(
               [
                 ["all", "Tous", routers.length],

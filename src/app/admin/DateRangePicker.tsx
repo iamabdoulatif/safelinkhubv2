@@ -58,7 +58,7 @@ export default function DateRangePicker({
       aria-label={labels.group}
     >
       {/* Même contrôle segmenté que les filtres du parc de routeurs. */}
-      <div className="inline-flex gap-1 rounded-full bg-line-soft p-1">
+      <div className="inline-flex gap-1 rounded-full bg-clay p-1">
         {PRESETS.map((p) => (
           <button
             key={p.key}
