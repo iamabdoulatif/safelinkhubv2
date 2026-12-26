@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   uuid,
@@ -957,6 +958,32 @@ export const agentExchanges = pgTable(
   },
   (t) => [index("agent_exchanges_user_created_at_idx").on(t.userId, t.orgId, t.createdAt)],
 );
+
+/** Veille de Noura : ce qu'elle retient de chaque routeur d'un relevé à l'autre. */
+export const nouraSuivi = pgTable("noura_suivi", {
+  routerId: uuid("router_id").primaryKey().references(() => routers.id, { onDelete: "cascade" }),
+  etat: jsonb("etat").$type<import("../ai/veille").Suivi>().notNull(),
+});
+
+/** Un incident par routeur et par genre à la fois. `advice` : l'avis de Mistral, rendu par n8n. */
+export const nouraIncidents = pgTable("noura_incidents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  routerId: uuid("router_id").notNull().references(() => routers.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  measures: jsonb("measures").$type<Record<string, number | string>>().notNull(),
+  advice: jsonb("advice").$type<import("../ai/veille").Avis>(),
+  attempts: integer("attempts").notNull().default(0),
+  claimedAt: timestamp("claimed_at"),
+  // Dernier correctif appliqué pendant l'incident : sert à juger s'il l'a résolu.
+  fix: text("fix"),
+  fixedAt: timestamp("fixed_at"),
+  openedAt: timestamp("opened_at").notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at").notNull().defaultNow(),
+  closedAt: timestamp("closed_at"),
+}, (t) => [
+  uniqueIndex("noura_incidents_open_idx").on(t.routerId, t.kind).where(sql`${t.closedAt} is null`),
+  index("noura_incidents_kind_idx").on(t.kind, t.closedAt),
+]);
 
 export const mikhmonDailySales = pgTable(
   "mikhmon_daily_sales",

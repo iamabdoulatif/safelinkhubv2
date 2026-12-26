@@ -48,6 +48,9 @@ export const AGENT_TOOLS = [
   fn("etat_routeurs", "État réel des routeurs du compte : en ligne ou non, dernière synchronisation, utilisateurs connectés, charge, MikHmon, Wi-Fi. À appeler pour toute question sur un routeur.", {
     nom: { type: "string", description: "Nom (ou partie du nom) d'un routeur ; vide pour tous." },
   }),
+  fn("incidents_reseau", "Ce que ta veille a repéré : pannes en cours et récentes (routeur muet, coupures ou redémarrages répétés, processeur, mémoire, MikHmon arrêté), avec un avis déjà préparé. À appeler pour « analyse mon réseau », « quoi de neuf », ou quand l'utilisateur répond à un point de ton accueil.", {
+    nom: { type: "string", description: "Nom d'un routeur ; vide pour tous." },
+  }),
   fn("diagnostic_routeur", "Bilan de santé EN DIRECT d'un routeur : une vingtaine de contrôles, un score, les défauts trouvés et le correctif de chacun. À appeler en premier pour toute panne d'un routeur en ligne. 10 à 30 secondes.", { nom: NOM }, ["nom"]),
   fn("observer_routeur", `Lit EN DIRECT une partie du routeur, pour prouver ou écarter une cause. Sujets : ${Object.entries(SUJETS).map(([k, v]) => `${k} (${v})`).join(" ; ")}.`, {
     nom: NOM,
