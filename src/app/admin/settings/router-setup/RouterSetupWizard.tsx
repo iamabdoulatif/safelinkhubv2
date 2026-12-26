@@ -7,6 +7,7 @@ import AutoSetupStep from "./AutoSetupStep";
 import AutoSetupInstallStep from "./AutoSetupInstallStep";
 import RouterResetButton from "./RouterResetButton";
 import StepIndicator from "./StepIndicator";
+import { hardwareLabel } from "@/app/admin/router/backups/backup-fleet";
 import NouraGuide from "@/components/support/NouraGuide";
 
 type SavedBridge = {
@@ -30,12 +31,14 @@ const STEP_TRANSITION_MS = 550;
 export default function RouterSetupWizard({
   routerId,
   routerName,
+  routerModel,
   initialBridges,
   savedHotspotNames,
   initialStep = 2,
 }: {
   routerId: string;
   routerName: string;
+  routerModel: string | null;
   initialBridges: SavedBridge[];
   savedHotspotNames: { serverName: string | null };
   // "?etape=3" : revenir directement sur la configuration automatique —
@@ -133,7 +136,7 @@ export default function RouterSetupWizard({
           </div>
 
           <div className="mt-4">
-            <TopologyBuilder routerId={routerId} initialBridges={initialBridges} onSuivant={() => goToStep(3)} />
+            <TopologyBuilder routerId={routerId} device={`${routerName} • ${hardwareLabel(routerModel, null)}`} initialBridges={initialBridges} onSuivant={() => goToStep(3)} />
           </div>
 
           <div className="mt-6 flex justify-end">

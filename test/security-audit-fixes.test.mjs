@@ -50,10 +50,10 @@ test("isAdminRole accepts admin and superadmin, rejects everything else", async 
   assert.match(source, /export function isSuperAdmin/);
 });
 
-test("package actions require admin session and validate finite numeric fields", async () => {
+test("package actions require the packages capability and validate finite numeric fields", async () => {
   const source = await readFile(new URL("../src/lib/packages/actions.ts", import.meta.url), "utf8");
 
-  assert.match(source, /requireAdminSession/);
+  assert.match(source, /requireCapability\("packages"\)/);
   assert.match(source, /Number\.isFinite\(durationValue\)/);
   assert.match(source, /Number\.isFinite\(price\)/);
   assert.match(source, /Number\.isFinite\(uploadMbps\)/);
@@ -63,7 +63,7 @@ test("package actions require admin session and validate finite numeric fields",
 test("voucher generation verifies package ownership before insert", async () => {
   const source = await readFile(new URL("../src/lib/vouchers/actions.ts", import.meta.url), "utf8");
 
-  assert.match(source, /requireAdminSession/);
+  assert.match(source, /requireCapability\("tickets"\)/);
   assert.match(source, /eq\(packages\.orgId, session\.orgId\)/);
   assert.match(source, /Forfait introuvable/);
 });

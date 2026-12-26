@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Plus } from "lucide-react";
-import { and, count, eq, gte } from "drizzle-orm";
+import { and, count, eq, gte, isNull, or } from "drizzle-orm";
 import { buttonClass } from "@/components/ui/Button";
 import { can } from "@/lib/auth/roles";
 import { getSession } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { packages, vouchers } from "@/lib/db/schema";
+import { packages, routers, vouchers } from "@/lib/db/schema";
 import { getDashboardData } from "@/lib/dashboard/queries";
 import { getAdminDict } from "@/lib/i18n/admin";
 import { HTML_LANG } from "@/lib/i18n/config";
 import { getLocale } from "@/lib/i18n/server";
-import { scopeRoutersClause } from "@/lib/org/member-sites";
+import { scopeRoutersClause, scopeVouchersClause } from "@/lib/org/member-sites";
 import ModuleGrid from "../atelier/ModuleGrid";
 import { boardText } from "../atelier/text";
 
@@ -25,10 +25,13 @@ export default async function WifiSpacePage() {
   const now = new Date();
   const from = new Date(now.getFullYear(), now.getMonth(), 1);
   const db = getDb();
+  const scope = await scopeRoutersClause(session);
   const [data, [plans], [codes]] = await Promise.all([
-    getDashboardData(session.orgId, { from, to: now }, await scopeRoutersClause(session)),
-    db.select({ n: count() }).from(packages).where(eq(packages.orgId, session.orgId)),
-    db.select({ n: count() }).from(vouchers).where(and(eq(vouchers.orgId, session.orgId), gte(vouchers.createdAt, from))),
+    getDashboardData(session.orgId, { from, to: now }, scope),
+    db.select({ n: count() }).from(packages).leftJoin(routers, eq(packages.routerId, routers.id))
+      // Un forfait global vaut aussi pour les sites du membre.
+      .where(and(eq(packages.orgId, session.orgId), scope && or(isNull(packages.routerId), scope))),
+    db.select({ n: count() }).from(vouchers).where(and(eq(vouchers.orgId, session.orgId), await scopeVouchersClause(session), gte(vouchers.createdAt, from))),
   ]);
   const { kpis } = data;
   const nf = new Intl.NumberFormat(HTML_LANG[locale]);

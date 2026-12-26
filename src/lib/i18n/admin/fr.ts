@@ -114,6 +114,8 @@ export const adminFr = {
     },
     advice: {
       title: "À faire ensuite",
+      offline: (n: number) => `${n} routeur${n > 1 ? "s" : ""} à remettre en ligne`,
+      offlineCta: "Diagnostiquer",
       unsaved: (n: number) => `${n} routeur${n > 1 ? "s" : ""} sans sauvegarde depuis 7 jours`,
       unsavedCta: "Sauvegarder",
       pending: (n: number) => `${n} installation${n > 1 ? "s" : ""} à terminer`,
@@ -169,6 +171,7 @@ export const adminFr = {
       grossHint: (range: string) => `sur ${range}`,
       net: "Revenu net",
       netHint: "après commissions et dépenses",
+      netHintSales: "après commissions",
       sales: "Paiements",
       salesHint: "sur la période",
       commissions: "Commissions",

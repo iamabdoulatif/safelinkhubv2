@@ -20,6 +20,7 @@ import {
   RESELLER_QUOTA,
   RESELLER_SETUP_FEE_CENTS,
 } from "@/lib/billing/reseller";
+import { AUTO_SETUP_FEE_CENTS } from "@/lib/billing/auto-setup-pricing";
 import { generateStrongPasswordExample } from "@/lib/auth/password-strength";
 import Turnstile from "@/components/auth/Turnstile";
 import PasswordStrengthMeter from "@/components/PasswordStrengthMeter";
@@ -228,10 +229,11 @@ export default function RegisterForm({
                 {t.reseller}
               </span>
               <span className="mt-1 block text-xs leading-5 text-ink-soft">
-                {/* Un SEUL nœud texte par montant : ce Next avale l'espace
-                    entre {expr} et le texte adjacent au rendu serveur — d'où
-                    « 40 000XOF » sinon. Même contournement que Pricing.tsx. */}
-                {`${t.resellerDetail} Pack ${fmtFcfa(RESELLER_PACK_FCFA)} / an: ${RESELLER_QUOTA} installations at ${fmtFcfa(RESELLER_SETUP_FEE_CENTS)} instead of ${fmtFcfa(10000)}.`}
+                {t.resellerDetail
+                  .replace("{pack}", fmtFcfa(RESELLER_PACK_FCFA))
+                  .replace("{quota}", String(RESELLER_QUOTA))
+                  .replace("{fee}", fmtFcfa(RESELLER_SETUP_FEE_CENTS))
+                  .replace("{normal}", fmtFcfa(AUTO_SETUP_FEE_CENTS.hotspotOnly))}
               </span>
               <span className="mt-1.5 block text-xs font-semibold text-brand-deep">
                 {t.resellerPayment}

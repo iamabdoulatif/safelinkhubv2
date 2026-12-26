@@ -9,7 +9,8 @@ export const ROUTER_FIELDS = {
   status: routers.status,
   connectionMethod: routers.connectionMethod,
   tunnelIp: routers.tunnelIp,
-  activeUsers: routers.activeUsers,
+  /** Coupé, le dernier compte relevé ne dit plus rien : personne n'est connecté. */
+  activeUsers: sql<number>`case when ${routers.status} = 'online' then coalesce(${routers.activeUsers}, 0) else 0 end`.mapWith(routers.activeUsers),
   cpuLoad: routers.cpuLoad,
   memoryUsage: routers.memoryUsage,
   uptimeSeconds: routers.uptimeSeconds,

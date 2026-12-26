@@ -5,8 +5,8 @@ import { dataCapLabel } from "@/lib/mikrotik/voucher-data-cap";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { packages, routers } from "@/lib/db/schema";
-import { requireAdminSession } from "@/lib/auth/session";
-import { scopeRoutersClause } from "@/lib/org/member-sites";
+import { requireAdminSession, requireCapability } from "@/lib/auth/session";
+import { denyPackageForSession, scopeRoutersClause } from "@/lib/org/member-sites";
 
 /** Forfaits actifs de l'organisation — utilisé par l'auto-setup routeur
  * pour pré-remplir les profils voucher sans les ressaisir à la main.
@@ -16,7 +16,7 @@ import { scopeRoutersClause } from "@/lib/org/member-sites";
  * que ceux-là ; sinon on retombe sur les forfaits legacy globaux (routerId
  * null). Sans routerId (appelant historique) : tous les forfaits de l'org. */
 export async function listActivePackages(routerId?: string) {
-  const session = await requireAdminSession();
+  const session = await requireCapability("packages");
   if (!session) return [];
   const db = getDb();
   const columns = {
@@ -69,8 +69,8 @@ export async function listOrgRouters() {
 }
 
 export async function createPackage(_prevState: unknown, formData: FormData) {
-  const session = await requireAdminSession();
-  if (!session) return { error: "Not authenticated." };
+  const session = await requireCapability("packages");
+  if (!session) return { error: "Votre rôle ne permet pas de gérer les forfaits." };
 
   const name = String(formData.get("name") ?? "").trim();
   // Zone WiFi : forfait rattaché à un MikroTik précis, ou "" = global (routerId
@@ -118,6 +118,8 @@ export async function createPackage(_prevState: unknown, formData: FormData) {
       .limit(1);
     if (!router) return { error: "Routeur invalide." };
     routerId = router.id;
+  } else if (await denyPackageForSession(null, session)) {
+    return { error: "Choisissez un routeur de vos sites : un forfait global vaut pour tout le parc." };
   }
 
   await db.insert(packages).values({
@@ -150,8 +152,8 @@ export async function createPackage(_prevState: unknown, formData: FormData) {
  * dans le même geste, sinon la comptabilité et l'encaissement divergent.
  */
 export async function updatePackagePrice(_prevState: unknown, formData: FormData) {
-  const session = await requireAdminSession();
-  if (!session) return { error: "Non authentifié." };
+  const session = await requireCapability("packages");
+  if (!session) return { error: "Votre rôle ne permet pas de gérer les forfaits." };
 
   const packageId = String(formData.get("packageId") ?? "");
   const raw = String(formData.get("priceCents") ?? "").replace(/\s/g, "");
@@ -168,6 +170,9 @@ export async function updatePackagePrice(_prevState: unknown, formData: FormData
     .where(and(eq(packages.id, packageId), eq(packages.orgId, session.orgId)))
     .limit(1);
   if (!pkg) return { error: "Forfait introuvable." };
+  if (await denyPackageForSession(pkg.routerId, session)) {
+    return { error: "Ce forfait dépasse les sites qui vous sont attribués." };
+  }
   if (pkg.priceCents === priceCents) {
     return { success: true, summary: `Tarif déjà à ${priceCents.toLocaleString("fr-FR")} F.` };
   }
@@ -254,17 +259,18 @@ export async function updatePackagePrice(_prevState: unknown, formData: FormData
 }
 
 export async function togglePackageStatus(packageId: string) {
-  const session = await requireAdminSession();
+  const session = await requireCapability("packages");
   if (!session) return;
 
   const db = getDb();
   const [pkg] = await db
-    .select({ active: packages.active, orgId: packages.orgId })
+    .select({ active: packages.active, orgId: packages.orgId, routerId: packages.routerId })
     .from(packages)
     .where(eq(packages.id, packageId))
     .limit(1);
 
   if (!pkg || pkg.orgId !== session.orgId) return;
+  if (await denyPackageForSession(pkg.routerId, session)) return;
 
   await db
     .update(packages)
@@ -284,8 +290,8 @@ export async function togglePackageStatus(packageId: string) {
  * est la seule lecture honnête d'un ticket déjà payé.
  */
 export async function updatePackageDataCap(_prevState: unknown, formData: FormData) {
-  const session = await requireAdminSession();
-  if (!session) return { error: "Non authentifié." };
+  const session = await requireCapability("packages");
+  if (!session) return { error: "Votre rôle ne permet pas de gérer les forfaits." };
 
   const packageId = String(formData.get("packageId") ?? "");
   if (!packageId) return { error: "Forfait introuvable." };
@@ -308,6 +314,9 @@ export async function updatePackageDataCap(_prevState: unknown, formData: FormDa
     .where(and(eq(packages.id, packageId), eq(packages.orgId, session.orgId)))
     .limit(1);
   if (!pkg) return { error: "Forfait introuvable." };
+  if (await denyPackageForSession(pkg.routerId, session)) {
+    return { error: "Ce forfait dépasse les sites qui vous sont attribués." };
+  }
 
   await db.update(packages).set({ dataCapMb }).where(eq(packages.id, packageId));
   revalidatePath("/admin/packages");

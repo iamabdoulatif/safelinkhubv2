@@ -6,8 +6,11 @@ import { createPackage } from "@/lib/packages/actions";
 
 export default function CreatePackageModal({
   routers,
+  allowGlobal,
 }: {
   routers: { id: string; name: string }[];
+  /** Faux pour un membre limité à des sites : il choisit forcément un routeur. */
+  allowGlobal: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [state, formAction, pending] = useActionState(createPackage, undefined);
@@ -115,10 +118,10 @@ export default function CreatePackageModal({
                 </label>
                 <select
                   name="routerId"
-                  defaultValue=""
+                  defaultValue={allowGlobal ? "" : routers[0]?.id}
                   className="field w-full"
                 >
-                  <option value="">Tous les routeurs (global)</option>
+                  {allowGlobal && <option value="">Tous les routeurs (global)</option>}
                   {routers.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.name}

@@ -12,8 +12,8 @@ import {
   routers,
   vouchers,
 } from "@/lib/db/schema";
-import { requireAdminSession } from "@/lib/auth/session";
-import { scopeRoutersClause } from "@/lib/org/member-sites";
+import { requireAdminSession, requireCapability } from "@/lib/auth/session";
+import { routerScopeForSession, scopeRoutersClause } from "@/lib/org/member-sites";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import type { RouterOSClient } from "@/lib/mikrotik/client";
 import {
@@ -380,8 +380,12 @@ export async function setRoamingGroupActive(_prevState: unknown, formData: FormD
  * and propagates it back to every group member.
  */
 export async function generateRoamingVouchers(_prevState: unknown, formData: FormData) {
-  const session = await requireAdminSession();
-  if (!session) return { error: "Non authentifié." };
+  const session = await requireCapability("tickets");
+  if (!session) return { error: "Votre rôle ne permet pas de gérer les tickets." };
+  // Le code est posé sur TOUTES les zones du groupe, donc au-delà des sites du membre.
+  if ((await routerScopeForSession(session)).restricted) {
+    return { error: "Un ticket roaming vaut sur plusieurs sites : demandez à un membre sans limite de site." };
+  }
 
   const groupId = String(formData.get("groupId") ?? "");
   const offerId = String(formData.get("offerId") ?? "");

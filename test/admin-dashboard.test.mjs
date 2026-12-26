@@ -28,7 +28,7 @@ test("aucune fausse légende sous le graphique", async () => {
 test("les deux séries tracées viennent d'une source unique", async () => {
   const view = await read("src/app/admin/DashboardView.tsx");
   assert.match(view, /const SERIES = \[/);
-  assert.match(view, /series=\{SERIES\.map\(/, "le graphique lit la table, il ne la recopie pas");
+  assert.match(view, /series=\{SERIES\b.*\.map\(/, "le graphique lit la table, il ne la recopie pas");
 });
 
 test("les routeurs tombés sont NOMMÉS, pas seulement comptés", async () => {

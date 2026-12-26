@@ -50,7 +50,7 @@ export function OrganizationFocusPanel({ focus }: { focus: OrganizationFocus }) 
                   <div className="min-w-0">
                     <p className="text-[15px] font-medium text-ink [overflow-wrap:anywhere]">{router.name}</p>
                     <p className="text-[13px] leading-5 text-ink-soft">
-                      {status.label} · {router.activeUsers ?? 0} {pluralize(router.activeUsers ?? 0, "utilisateur actif", "utilisateurs actifs")} · {router.model ?? "Modèle non renseigné"}
+                      {status.label}{router.status === "online" && ` · ${router.activeUsers ?? 0} ${pluralize(router.activeUsers ?? 0, "utilisateur actif", "utilisateurs actifs")}`} · {router.model ?? "Modèle non renseigné"}
                     </p>
                   </div>
                 </div>

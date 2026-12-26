@@ -5,10 +5,12 @@
 web
 
 ## Users
-- Gérants de zones WiFi (hotspots) qui vendent des tickets, souvent seuls et sur téléphone.
-- Opérateurs WISP et petits FAI qui surveillent un parc de routeurs MikroTik sur plusieurs sites.
-- Intégrateurs et revendeurs qui installent des routeurs chez leurs clients.
-- Membres à droits réduits : éditeur, agent de vente, lecteur.
+- Gérant de zone WiFi (administrateur de son compte), souvent seul et sur téléphone, sans formation réseau : il installe son routeur, vend des tickets, suit ses recettes et dépanne.
+- Opérateur WISP ou petit FAI : il surveille un parc de routeurs MikroTik sur plusieurs sites et repère vite ce qui est en panne.
+- Technicien ou intégrateur : il installe des routeurs MikroTik chez ses clients. Le « compte revendeur » lui donne des installations à prix réduit ; ce n'est pas un vendeur de tickets.
+- Membres de l'équipe, chacun avec son compte et un seul rôle. Administrateur : accès complet, y compris membres, facturation et réglages. Éditeur : routeurs, forfaits et tickets. Agent de vente : tickets seulement. Lecteur : consultation, aucune écriture. Hors administrateur, un membre peut être limité aux routeurs de certains sites ; sans site attribué, il voit tout le parc. La suppression définitive des tickets reste réservée à l'administrateur ; l'éditeur et l'agent de vente archivent et restaurent.
+- Agent de terrain : il vend des forfaits en espèces et touche une commission, sans accès à la console. À ne pas confondre avec le membre « agent de vente ».
+- Client WiFi final, sur le portail captif : il achète, retrouve ou débloque son ticket au téléphone, sans internet avant d'avoir un code.
 
 ## Product Purpose
 Relier les routeurs MikroTik, la vente d'accès Internet et l'argent encaissé dans un même centre de contrôle.
@@ -22,12 +24,15 @@ Un gérant sans formation réseau installe, vend et dépanne lui-même ; un tech
 
 ## Capabilities and Constraints
 - Réel : liaison des routeurs (WireGuard, OpenVPN, API), installation automatique du hotspot, forfaits, tickets, ventes, portail captif, sauvegarde et restauration, accès distant, roaming, MikHmon, multi-WAN, supervision, assistante Noura.
+- Aussi réel : retraits des gains (soumis à approbation), Safecoin (crédit interne de services, jamais présenté comme une cryptomonnaie), sites et membres, formations et blog publics.
+- Boutique d'équipement : annoncée, pas encore ouverte.
 - Pas encore réel : WiFi entreprise (802.1X), éditeur de VLAN, bâtiments et étages, inventaire des switches et points d'accès, éditeur de pare-feu, VPN entre sites, caméras IP, rapports Telegram. L'interface les annonce « à intégrer » et ne simule rien.
 - Français et anglais dans la console.
 
 ## Brand Commitments
 - Nom : SafeLinkHub, en un mot. Logo « Hub Badge » conservé.
 - Couleurs de la console : vert forêt, vert citron, noir graphite, gris ivoire et blanc, chacune avec un métier ; rouge et ambre réservés aux états. Interface claire.
+- Voix : directe, compétente, accessible. Phrases courtes, bénéfice d'abord, aucun jargon gratuit.
 - Noura garde son nom, son visage et dit qu'elle est une IA.
 
 ## Evidence on Hand

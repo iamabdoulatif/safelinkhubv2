@@ -344,6 +344,7 @@ function InterfaceTile({
 }
 
 function RouterDeviceCard({
+  device,
   ports,
   assignedElsewhere,
   draftPorts,
@@ -351,6 +352,7 @@ function RouterDeviceCard({
   onSelectPort,
   registerPortRef,
 }: {
+  device: string;
   ports: Port[] | null;
   assignedElsewhere: Set<string>;
   draftPorts: string[];
@@ -366,7 +368,7 @@ function RouterDeviceCard({
             M
           </span>
           <span className="rounded bg-clay px-2.5 py-1.5 text-sm text-ink-soft">
-            hAP ax lite v7.19.4 (stable) • uptime 6m6s
+            {device}
           </span>
         </div>
         <span className="text-sm text-ink-soft">
@@ -395,6 +397,7 @@ function RouterDeviceCard({
 
 function TopologyCanvas({
   routerId,
+  device,
   ports,
   initialBridges,
   assignedElsewhere,
@@ -408,6 +411,7 @@ function TopologyCanvas({
   formAction,
 }: {
   routerId: string;
+  device: string;
   ports: Port[] | null;
   initialBridges: SavedBridge[];
   assignedElsewhere: Set<string>;
@@ -618,6 +622,7 @@ function TopologyCanvas({
           ) : (
             <>
               <RouterDeviceCard
+                device={device}
                 ports={ports}
                 assignedElsewhere={assignedElsewhere}
                 draftPorts={draftPorts}
@@ -672,10 +677,13 @@ function TopologyCanvas({
 
 export default function TopologyBuilder({
   routerId,
+  device,
   initialBridges,
   onSuivant,
 }: {
   routerId: string;
+  /** Nom et modèle réels, tels que le routeur les a donnés. */
+  device: string;
   initialBridges: SavedBridge[];
   onSuivant: () => void;
 }) {
@@ -925,6 +933,7 @@ export default function TopologyBuilder({
 
       <TopologyCanvas
         routerId={routerId}
+        device={device}
         ports={ports}
         initialBridges={initialBridges}
         assignedElsewhere={assignedElsewhere}

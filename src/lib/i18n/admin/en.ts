@@ -108,6 +108,8 @@ export const adminEn: AdminDictionary = {
     },
     advice: {
       title: "What to do next",
+      offline: (n: number) => `${n} router${n > 1 ? "s" : ""} to bring back online`,
+      offlineCta: "Diagnose",
       unsaved: (n: number) => `${n} router${n > 1 ? "s" : ""} without a backup for 7 days`,
       unsavedCta: "Back up",
       pending: (n: number) => `${n} installation${n > 1 ? "s" : ""} to finish`,
@@ -160,6 +162,7 @@ export const adminEn: AdminDictionary = {
       grossHint: (range: string) => `over ${range}`,
       net: "Net revenue",
       netHint: "after commissions and expenses",
+      netHintSales: "after commissions",
       sales: "Payments",
       salesHint: "over the period",
       commissions: "Commissions",

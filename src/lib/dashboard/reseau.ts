@@ -23,7 +23,7 @@ export type NetworkNow = {
   siteCount: number;
   traffic: TrafficHour[];
   activity: Activity[];
-  /** Routeurs en ligne sans aucune sauvegarde des 7 derniers jours. */
+  /** Routeurs installés sans aucune sauvegarde des 7 derniers jours, éteints compris. */
   unsaved: number;
 };
 
@@ -33,6 +33,11 @@ const HOUR = 3_600_000;
 export function orderFleet(cells: FleetCell[]): FleetCell[] {
   const rank = (c: FleetCell) => (c.status === "online" ? 2 : c.status === "pending" || c.status === "installing" ? 1 : 0);
   return [...cells].sort((a, b) => rank(a) - rank(b) || b.clients - a.clients || a.name.localeCompare(b.name, "fr"));
+}
+
+/** Un routeur éteint compte aussi : sa copie vieillit comme les autres. */
+export function countUnsaved(rows: { id: string; status: string }[], savedIds: Set<string | null>): number {
+  return rows.filter((r) => r.status !== "pending" && r.status !== "installing" && !savedIds.has(r.id)).length;
 }
 
 /** 24 cases horaires, trous compris : une heure sans relevé reste vide. */
@@ -133,7 +138,7 @@ export async function getNetworkNow(orgId: string, now: Date, scope?: SQL): Prom
     siteCount: siteRows[0]?.n ?? 0,
     traffic: fillHours(trafficRows, now.getTime()),
     activity: activity.sort((a, b) => b.at - a.at).slice(0, 7),
-    unsaved: rows.filter((r) => r.status === "online" && !savedIds.has(r.id)).length,
+    unsaved: countUnsaved(rows, savedIds),
   };
 }
 

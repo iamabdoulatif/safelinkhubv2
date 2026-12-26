@@ -161,6 +161,7 @@ export default async function RouterSetupPage({
           <RouterSetupWizard
             routerId={router!.id}
             routerName={router!.name}
+            routerModel={router!.model}
             initialBridges={routerBridges.map((b) => ({
               id: b.id,
               name: b.name,

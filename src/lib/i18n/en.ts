@@ -222,10 +222,10 @@ export const en: Dictionary = {
       price: "Free",
       priceNote: "Nothing to pay at sign-up",
       cta: "Create an account",
-      points: (setup: string, container: string) => [
+      points: (setup: string, container: string, trialDays: number) => [
         `Installation at ${setup} — ${container} with container`,
         "First router installed free of charge",
-        "10 days of remote access included",
+        `${trialDays} days of remote access included`,
         "Mobile money billing and unlimited vouchers",
       ],
     },
