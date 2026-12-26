@@ -148,3 +148,27 @@ test("veille : l'écho de Noura ne la coupe pas, un « stop » bref oui", () => 
   const stop = veille();
   assert.ok([...pendant(2000, 0.004), ...voix(400)].map((n) => stop(n)).includes("parle"));
 });
+
+test("voix FR et EN sans lecture brute des destinations publiques", () => {
+  for (const label of ["la page indiquée", "the page shown"]) {
+    for (const host of ["", "safelinkhub.com", "safelinkhub.io", "https://safelinkhub.com", "HTTP://WWW.SAFELINKHUB.IO", "SafeLinkHub point com", "SafeLinkHub dot io"]) {
+      for (const path of ["/services", "/auth/register", "/en/services"]) {
+        assert.deepEqual(phrases(host + path, label), [label]);
+      }
+    }
+    assert.deepEqual(phrases("[Services](https://safelinkhub.com/services)", label), ["Services"]);
+  }
+});
+
+test("filtrer un lien laisse au moins une prise de parole et garde le texte autour", () => {
+  for (const [label, before, after] of [
+    ["la page indiquée", "Rendez-vous sur", "pour commencer"],
+    ["the page shown", "Go to", "to get started"],
+  ]) {
+    for (const url of ["safelinkhub.com/services", "https://safelinkhub.io/auth/register", "/en/services"]) {
+      assert.deepEqual(blocs(phrases(url, label)), [label]);
+      const speech = blocs(phrases([before, url, after].join(" "), label));
+      assert.deepEqual(speech, [[before, label, after].join(" ")]);
+    }
+  }
+});

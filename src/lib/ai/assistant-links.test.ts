@@ -76,3 +76,38 @@ describe("mise en forme des réponses", () => {
     assert.equal(tokenizeAssistantInline("[x](javascript:alert)").some((j) => j.kind === "link"), false);
   });
 });
+
+describe("destinations publiques", () => {
+  it("normalise les hôtes exacts et les chemins publics avant affichage", async () => {
+    const { officialDestinations } = await import("./assistant-links");
+    for (const host of ["", "safelinkhub.com", "www.safelinkhub.io", "https://safelinkhub.com", "http://SafeLinkHub.IO", "//safelinkhub.com"]) {
+      for (const path of ["/services", "/en/services", "/auth/register"]) {
+        const target = "https://safelinkhub.io" + path;
+        const fixed = officialDestinations("Voir (" + host + path + ").");
+        assert.equal(fixed, "Voir (" + target + ").");
+        assert.deepEqual(liens(fixed), [target]);
+        assert.equal(officialDestinations(fixed), fixed);
+      }
+    }
+  });
+
+  it("ne transforme pas un autre hôte ou une destination ambiguë en lien officiel", async () => {
+    const { officialDestinations } = await import("./assistant-links");
+    for (const raw of ["https://safelinkhub.io.example.invalid/services", "https://safelinkhub.io@other.invalid/auth/register",
+      "https://safelinkhub.io:9000/services", "prefixsafelinkhub.com/services", "https://other.invalid/services",
+      "safelinkhub.com/auth/register?next=elsewhere", "safelinkhub.com/unknown", "a@safelinkhub.com"]) {
+      assert.equal(officialDestinations(raw), raw);
+      assert.deepEqual(liens(raw), []);
+      assert.ok(!tokenizeAssistantInline("[ici](" + raw + ")").some(j => j.kind === "link"));
+    }
+  });
+
+  it("conserve les accents et filtre même les domaines découpés octet par octet", async () => {
+    const { officialStream } = await import("./assistant-links");
+    const stream = new ReadableStream<Uint8Array>({ start(c) {
+      for (const b of new TextEncoder().encode("Créez un compte sur safelinkhub.com/auth/register. See /en/services")) c.enqueue(Uint8Array.of(b));
+      c.close();
+    } });
+    assert.equal(await new Response(officialStream(stream)).text(), "Créez un compte sur https://safelinkhub.io/auth/register. See https://safelinkhub.io/en/services");
+  });
+});

@@ -1,11 +1,14 @@
 "use server";
 
+import { encodeBackup } from "./backup-envelope";
+
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations, routers, routerUploadedBackups } from "@/lib/db/schema";
-import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
+import { denyRouterForSession } from "@/lib/org/member-sites";
+import { getSession, type SessionPayload, requireCapability } from "@/lib/auth/session";
 import { getAppUrl } from "@/lib/net/app-url";
 import { RouterOSClient } from "./client";
 import { connectToRouter } from "./router-sync";
@@ -49,7 +52,7 @@ export async function uploadRouterBackup(formData: FormData) {
       fileName: file.name || "sauvegarde.backup",
       sizeBytes: inspection.sizeBytes,
       encrypted: inspection.encrypted,
-      data: Buffer.from(buf).toString("base64"),
+      data: encodeBackup(Buffer.from(buf).toString("base64"), session.orgId, "binary"),
     })
     .returning({ id: routerUploadedBackups.id });
 
@@ -92,7 +95,8 @@ export async function deleteUploadedBackup(id: string) {
   return { success: true as const };
 }
 
-async function loadUploadedAndTarget(uploadedId: string, targetRouterId: string, orgId: string, role: string) {
+async function loadUploadedAndTarget(uploadedId: string, targetRouterId: string, session: SessionPayload) {
+  const { orgId } = session;
   const db = getDb();
   const [uploaded] = await db
     .select()
@@ -106,7 +110,7 @@ async function loadUploadedAndTarget(uploadedId: string, targetRouterId: string,
     .from(routers)
     .where(eq(routers.id, targetRouterId))
     .limit(1);
-  if (!target || (target.orgId !== orgId && !isSuperAdmin(role))) {
+  if (!target || (await denyRouterForSession(target, session))) {
     return { error: "Routeur cible introuvable." as const };
   }
   return { uploaded, target };
@@ -120,7 +124,7 @@ export async function scanUploadedBackupRestore(uploadedId: string, targetRouter
   const session = await getSession();
   if (!session) return { error: "Non authentifié." };
 
-  const loaded = await loadUploadedAndTarget(uploadedId, targetRouterId, session.orgId, session.role);
+  const loaded = await loadUploadedAndTarget(uploadedId, targetRouterId, session);
   if ("error" in loaded) return { error: loaded.error };
   const { uploaded, target } = loaded;
 
@@ -189,7 +193,7 @@ export async function restoreUploadedBackup(
     sourceRouterOsVersion?: string;
   } = {},
 ) {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   // Le volet « même appareil » se tranche sans le routeur ; le volet version
@@ -197,7 +201,7 @@ export async function restoreUploadedBackup(
   const sameDevice = binaryBackupRestoreGuard({ sameDeviceConfirmed: opts.sameDeviceConfirmed === true });
   if (!sameDevice.ok) return { error: sameDevice.error };
 
-  const loaded = await loadUploadedAndTarget(uploadedId, targetRouterId, session.orgId, session.role);
+  const loaded = await loadUploadedAndTarget(uploadedId, targetRouterId, session);
   if ("error" in loaded) return { error: loaded.error };
   const { uploaded, target } = loaded;
 

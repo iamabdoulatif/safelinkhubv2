@@ -12,6 +12,7 @@
  * se teste comme n'importe quelle donnée.
  */
 
+import { OFFICIAL_SITE } from "./assistant-links";
 import { SITE_PHONE_DISPLAY } from "@/lib/site/contact";
 
 export type AssistantLocale = "fr" | "en";
@@ -84,6 +85,9 @@ export function buildAssistantSystemPrompt({
 
   return [
     regles.join("\n"),
+    locale === "en"
+      ? "Use only " + OFFICIAL_SITE + " followed by a listed path. Never guess another domain. Refer to pages by name when speaking."
+      : "Utilise uniquement " + OFFICIAL_SITE + " suivi d’un chemin de la liste. Ne devine aucun autre domaine. À l’oral, nomme les pages.",
     "",
     locale === "en" ? "## What you know for sure" : "## Ce que tu sais avec certitude",
     ...presentation.map((p) => `- ${p}`),

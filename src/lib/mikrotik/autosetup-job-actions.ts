@@ -4,7 +4,8 @@ import { after } from "next/server";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerRestoreJobs, routers } from "@/lib/db/schema";
-import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
+import { denyRouterForSession } from "@/lib/org/member-sites";
+import { getSession, requireCapability } from "@/lib/auth/session";
 import { getAutoSetupGateStatus } from "@/lib/billing/auto-setup-authorization-actions";
 import { provisionHotspotStack, type HotspotStackOptions } from "./container-setup";
 import { getOrgDial } from "@/lib/portal/org-dial";
@@ -105,11 +106,11 @@ async function ownedRouter(
   session: NonNullable<Awaited<ReturnType<typeof getSession>>>,
 ) {
   const [router] = await getDb()
-    .select({ id: routers.id, orgId: routers.orgId, lastAutoSetupConfig: routers.lastAutoSetupConfig })
+    .select({ id: routers.id, orgId: routers.orgId, siteId: routers.siteId, lastAutoSetupConfig: routers.lastAutoSetupConfig })
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
-  return router && (router.orgId === session.orgId || isSuperAdmin(session.role)) ? router : null;
+  return router && !(await denyRouterForSession(router, session)) ? router : null;
 }
 
 async function enqueue(

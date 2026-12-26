@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import { deverrouiller, useOuvertureNoura } from "./noura-ecran";
@@ -19,15 +19,48 @@ const SupportChatPanel = dynamic(() => import("./SupportChatPanel"), { ssr: fals
 /** Le chemin dit la langue, et dit aussi où l'assistant n'a rien à faire. */
 export function readPath(pathname: string): { locale: AssistantUiLocale; hidden: boolean } {
   const english = pathname === "/en" || pathname.startsWith("/en/");
+  const route = english ? pathname.slice(3) : pathname;
   return {
     locale: english ? "en" : "fr",
     /* Ni dans l'administration (on y travaille, on n'y découvre pas le
        produit), ni sur le portail captif, ni sur les écrans de connexion. */
-    hidden:
-      pathname.startsWith("/admin") ||
-      pathname.startsWith("/portal") ||
-      pathname.startsWith("/auth"),
+    hidden: /^\/(?:admin|portal|auth)(?:\/|$)/.test(route),
   };
+}
+
+/**
+ * Le bouton public n'apparaît que si l'assistant est configuré sur le serveur.
+ * Une fois disponible, on ne redemande plus : une panne passagère au réveil du
+ * téléphone ferait disparaître le bouton, et chaque page un appel de plus.
+ */
+function usePublicAvailability(enabled: boolean) {
+  const [available, setAvailable] = useState(false);
+  const chercher = enabled && !available;
+  useEffect(() => {
+    if (!chercher) return;
+    const controller = new AbortController();
+    async function check() {
+      if (document.hidden) return;
+      try {
+        const response = await fetch("/api/chat", {
+          cache: "no-store", credentials: "omit", redirect: "error",
+          signal: controller.signal,
+        });
+        if (response.ok && (await response.json())?.available === true) setAvailable(true);
+      } catch {
+        // Hors ligne : nouvel essai à la minute ou au retour sur la page.
+      }
+    }
+    void check();
+    const essai = setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      controller.abort();
+      clearInterval(essai);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [chercher]);
+  return available;
 }
 
 /** L'auto-setup : Noura y apparaît d'elle-même, à toutes les étapes. */
@@ -51,7 +84,8 @@ export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
   const ouvrir = useCallback(() => setChoix(true), []);
   useOuvertureNoura(Boolean(agent), ouvrir);
 
-  if (hidden) return null;
+  const available = usePublicAvailability(!agent && !hidden && !open);
+  if (hidden || (!agent && !open && !available)) return null;
   const t = agent ? AGENT_UI[locale] : UI[locale];
 
   return (

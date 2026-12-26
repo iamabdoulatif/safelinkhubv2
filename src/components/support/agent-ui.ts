@@ -164,8 +164,9 @@ export function etapeAgent(locale: AssistantUiLocale, fonction?: string, routeur
 export function phrases(texte: string, laPage: string): string[] {
   return prononcer(
     texte
-    .replace(/https?:\/\/\S+/g, laPage)
-    .replace(/(^|[\s(])\/(?:admin|vpn|services|formations|blog|contact)[\w/-]*/g, `$1${laPage}`)
+    .replace(/\[([^\]\n]+)\]\([^()\s]+\)/g, "$1")
+    .replace(/(?:https?:\/\/|\/\/|(?:www\.)?safelinkhub\s*(?:\.|\bpoint\b|\bdot\b)\s*(?:io|com)\b)[^\s)»]*/gi, laPage)
+    .replace(/(^|[\s(«])\/(?:admin|auth|vpn|services|formations|blog|contact|en)\b[\w/-]*/gi, (_, before) => before + laPage)
     .replace(/[*`#_]+/g, "")
     .replace(/^\s*[-•]\s+/gm, "")
     .replace(/\bF\s?CFA\b/g, "francs CFA"),

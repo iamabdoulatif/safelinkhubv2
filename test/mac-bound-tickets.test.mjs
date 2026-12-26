@@ -70,8 +70,12 @@ test("la correction est disponible par routeur ET sur tout le parc", async () =>
 
   assert.match(source, /export async function fixRouterMacBoundTickets\(routerId: string\)/);
   assert.match(source, /export async function fixAllRoutersMacBoundTickets\(\)/);
-  // Isolation multi-tenant : un admin ne balaie que son organisation.
-  assert.match(source, /isSuperAdmin\(session\.role\) \? isNotNull\(routers\.id\) : eq\(routers\.orgId, session\.orgId\)/);
+  // Chaque action de parc vérifie le rôle, l'organisation et les sites.
+  for (const name of ["fixAllRoutersMacBoundTickets", "fixAllRoutersMikhmonLocalAccess"]) {
+    const body = source.split("export async function " + name + "()")[1].split("export async function")[0];
+    assert.match(body, /await requireCapability\("routers"\)/);
+    assert.match(body, /isSuperAdmin\(session\.role\) \? isNotNull\(routers\.id\) : and\(eq\(routers\.orgId, session\.orgId\), await scopeRoutersClause\(session\)\)/);
+  }
   // Un routeur hors ligne est nommé et n'interrompt pas les autres.
   assert.match(source, /unreachable\.push\(router\.name\)/);
   assert.match(source, /continue;/);

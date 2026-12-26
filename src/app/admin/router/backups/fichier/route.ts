@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     .limit(1);
   if (!copy) return new Response("Aucune copie de ce routeur.", { status: 404 });
   const file = `${copy.name.replace(/[^\w-]+/g, "-")}-${copy.at.toISOString().slice(0, 10)}.json`;
-  return new Response(JSON.stringify(decodeSnapshot(copy.payload), null, 2), {
+  return new Response(JSON.stringify(decodeSnapshot(copy.payload, session.orgId), null, 2), {
     headers: { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="${file}"`, "cache-control": "private, no-store" },
   });
 }
