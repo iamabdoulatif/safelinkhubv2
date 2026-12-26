@@ -27,7 +27,8 @@ import {
   HOTSPOT_POOL_NAME,
 } from "./constants";
 import { ROUTER_SETUP_PROFILE } from "./router-setup-profile";
-import { scenarioLabel, type DeploymentScenario } from "./device-catalog";
+import { scenarioLabel, usbToErase, type DeploymentScenario } from "./device-catalog";
+import { diskLabelFor } from "./provisioning-commands";
 import { writeMikhmonSession } from "./mikhmon-session";
 import { SESSION_A_REPOSER } from "./mikhmon-session-repost";
 import { getOrCreateMikhmonAdminPassword } from "./mikhmon-admin-password";
@@ -198,7 +199,12 @@ type RunFn = (words: string[], label: string, timeoutMs?: number) => Promise<Run
 type DockerProvisionResult = {
   status: "ready" | "pending" | "skipped" | "failed";
   message?: string;
+  /** Arrêt avant tout effacement : l'accord de l'exploitant manque. */
+  usbToErase?: { slot: string; fs: string };
 };
+
+const accordEffacementUsb = ({ slot, fs }: { slot: string; fs: string }) =>
+  `La clé ${slot} n'est pas en ext4 (${fs || "format inconnu"}) : MikHmon exige de l'effacer entièrement. Rien n'a été effacé. Donnez votre accord pour l'effacer, ou retirez-la si elle contient des fichiers.`;
 
 /**
  * The DOCKERS bridge + MIKHMON veth + container engine + MikHmon
@@ -221,6 +227,8 @@ async function provisionDockerStack(
     supportsContainers: boolean;
     mikhmonModel?: MikhmonModel;
     hasUsbStorage: boolean;
+    /** Accord de l'exploitant pour EFFACER une clé qui n'est pas en ext4. */
+    formatUsb?: boolean;
     hasLargeOnboardStorage?: boolean;
     // eMMC enterprise (CCR/CRS) : disque interne, jamais tmpfs (scénario 3).
     hasEmmcStorage?: boolean;
@@ -426,8 +434,9 @@ async function provisionDockerStack(
       // sinon une clé DÉJÀ en ext4 est vue comme non formatée et on relance un
       // `/disk/format-drive` inutile qui EFFACERAIT son contenu. Le verify
       // post-format plus bas lit déjà `?? fs` : on aligne le garde dessus.
-      const usbFsBefore = usbDisk?.["file-system"] ?? usbDisk?.fs;
-      if (usbDisk && usbFsBefore !== "ext4") {
+      const aEffacer = usbToErase(disks);
+      if (aEffacer && !opts.formatUsb) return { status: "failed", usbToErase: aEffacer, message: accordEffacementUsb(aEffacer) };
+      if (usbDisk && aEffacer) {
         // Target the disk by its .id via =numbers=, like every other
         // action-on-an-item in this file (/container/start, /ip/service/set…).
         // format-drive does NOT take =slot= as a selector (that is only a
@@ -436,7 +445,7 @@ async function provisionDockerStack(
         // fix in the install-vpn bootstrap script.
         // RouterOS 7.25 a renommé la commande en /disk/format (format-drive
         // n'y existe plus) ; les versions antérieures n'ont que format-drive.
-        const formatArgs = [`=numbers=${usbDisk[".id"]}`, "=file-system=ext4"];
+        const formatArgs = [`=numbers=${usbDisk[".id"]}`, "=file-system=ext4", `=label=${diskLabelFor(opts.mikhmonSession?.hotspotName)}`];
         const formatted = await client
           .talk(["/disk/format", ...formatArgs], 60000)
           .then(() => true, () => false);
@@ -920,6 +929,8 @@ export type HotspotStackOptions = {
   // callers that never set this keep their previous behavior.
   identity?: string;
   mikhmonModel?: MikhmonModel;
+  // Accord donné pour CETTE installation d'effacer une clé non ext4 ; jamais enregistré.
+  formatUsb?: boolean;
   hasUsbStorage: boolean; // ax2 / hAP ax lite have none; some boards take a USB stick
   // True on boards with enough onboard flash (RB4011, etc.) to skip both
   // USB and tmpfs and use a plain "disk1" Files directory instead. Ignored
@@ -2197,6 +2208,7 @@ export async function provisionHotspotStack(
       supportsContainers: opts.supportsContainers,
       mikhmonModel: opts.mikhmonModel,
       hasUsbStorage: opts.hasUsbStorage,
+      formatUsb: opts.formatUsb,
       hasLargeOnboardStorage: opts.hasLargeOnboardStorage,
       hasEmmcStorage: opts.hasEmmcStorage,
       hotspotAddress: opts.hotspotAddress,
@@ -2223,7 +2235,7 @@ export async function provisionHotspotStack(
       (containerSetup.status === "failed" || containerSetup.status === "skipped")
     ) {
       return {
-        error: `MikHmon n'a pas pu être installé : ${containerSetup.message ?? "le routeur a refusé une commande de conteneur."}`,
+        error: `MikHmon n'a pas pu être installé : ${containerSetup.message ?? "le routeur a refusé une commande de conteneur."}${containerSetup.usbToErase ? " L'accord se coche à l'étape 3 de l'auto-setup." : ""}`,
         log,
       };
     }
@@ -2605,7 +2617,8 @@ export async function provisionHotspotStack(
       client.talk(["/system/reboot"]).catch(() => {});
     }
 
-    const persistableOpts = { ...opts, reboot: undefined };
+    // L'accord d'effacer une clé ne vaut qu'une fois : rejoué, il effacerait une autre clé.
+    const persistableOpts = { ...opts, reboot: undefined, formatUsb: undefined };
     delete persistableOpts.bridgeName;
 
     // Branding portail scopé au routeur (saisi dans l'auto-setup) : on ne
@@ -2719,7 +2732,7 @@ export async function provisionHotspotStack(
  * scratch. reboot is forced off — a quick repair shouldn't bounce the
  * router unless the admin explicitly re-runs the full wizard.
  */
-export async function reinstallMikhmonContainer(routerId: string) {
+export async function reinstallMikhmonContainer(routerId: string, formatUsb = false) {
   const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
@@ -2774,7 +2787,9 @@ export async function reinstallMikhmonContainer(routerId: string) {
         supportsContainers: true,
         mikhmonModel: mikhmonModel((router.lastAutoSetupConfig as HotspotStackOptions | null)?.mikhmonModel).id,
         hasUsbStorage: false, // redétecté en direct sur l'appareil
+        formatUsb: formatUsb === true,
       });
+      if (installed.usbToErase) return { error: installed.message, usbToErase: true as const };
       if (installed.status === "failed") {
         // « could not create root directory /usb1/… » ne dit RIEN d'exploitable
         // tant qu'on ignore l'état de la clé. On joint donc l'inventaire des

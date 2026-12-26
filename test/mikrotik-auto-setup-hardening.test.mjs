@@ -323,6 +323,13 @@ test("« Réinstaller MikHmon » installe quand il n'y a plus de conteneur", asy
   assert.doesNotMatch(body, /catch \{\s*\/\* arrière-plan/);
 });
 
+test("sans accord, l'auto-setup s'arrête avant d'effacer la clé, et l'accord n'est pas rejoué", async () => {
+  const source = await readFile(new URL("../src/lib/mikrotik/container-setup.ts", import.meta.url), "utf8");
+  const stop = source.indexOf("if (aEffacer && !opts.formatUsb) return");
+  assert.ok(stop > 0 && stop < source.indexOf('"/disk/format"'));
+  assert.match(source, /persistableOpts = \{ \.\.\.opts, reboot: undefined, formatUsb: undefined \}/);
+});
+
 test("une clé non formatée arrête l'installation en le disant", async () => {
   const source = await readFile(
     new URL("../src/lib/mikrotik/container-setup.ts", import.meta.url),

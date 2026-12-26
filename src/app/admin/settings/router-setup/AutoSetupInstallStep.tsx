@@ -81,6 +81,7 @@ type Snapshot = {
   ssid?: string;
   dnsName?: string;
   hasUsbStorage?: boolean;
+  formatUsb?: boolean;
   skipMikhmon?: boolean;
   mikhmonModel?: MikhmonModel;
   installCaptivePortal?: boolean;
@@ -233,6 +234,7 @@ export default function AutoSetupInstallStep({
           : [],
         mikhmonModel: mikhmonIncluded ? mikhmonModel(snapshot.mikhmonModel).id : undefined,
         hasUsbStorage: snapshot.hasUsbStorage ?? false,
+        formatUsb: snapshot.formatUsb === true,
         hasLargeOnboardStorage: device?.hasLargeOnboardStorage ?? false,
         hasEmmcStorage: device?.hasEmmcStorage ?? false,
         routerSupportsContainers: device?.supportsContainers,

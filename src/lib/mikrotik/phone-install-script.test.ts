@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { it } from "node:test";
+import { usbToErase } from "./device-catalog";
 import {
   DEVICE_MODE_UNLOCK_COMMAND,
   diskLabelFor,
@@ -43,17 +45,20 @@ it("la ligne New Terminal range le script du téléphone tel quel, puis le lance
   assert.equal(unescaped, phoneInstallScript(inner));
 });
 
-// Essayé sur RouterOS 7.25.2 (CHR + disque vierge) : formaté en ext4 au nom
-// de la zone au 1er passage, laissé intact au 2e.
-it("clé USB / microSD : formatée en ext4 au nom de la zone, avant tout le reste, jamais si déjà ext4", () => {
-  const script = phoneInstallScript(':put "INSTALL"', "Zone Médina Wifi");
-  assert.ok(script.includes('/disk/format $d file-system=ext4 label="Zone-Medina-Wifi"'));
-  assert.ok(script.includes("/disk/format-drive $d")); // RouterOS < 7.25
-  assert.ok(script.indexOf("/disk/format ") < script.indexOf(DEVICE_MODE_UNLOCK_COMMAND));
-  assert.ok(script.indexOf(':if ($fs = "ext4")') < script.indexOf("/disk/format "));
-  assert.ok(script.indexOf(":delay 15s") < script.indexOf("/disk/format "));
-  // Les `$` RouterOS restent intacts : pas d'interpolation JavaScript parasite.
-  assert.ok(script.includes(':local s [/disk/get $d slot]'));
+it("clé USB / microSD : la commande d'installation n'efface jamais rien", async () => {
+  assert.doesNotMatch(phoneInstallScript(':put "INSTALL"'), /\/disk\b/);
+  // Le script importé ensuite tourne sans écran : personne pour donner l'accord.
+  const vpn = await readFile("src/app/api/router/v1/[slug]/scripts/install-vpn/route.ts", "utf8");
+  assert.doesNotMatch(vpn, /disk\s*\/?\s*format/);
+});
+
+it("clé à effacer : tout sauf ext4, format illisible compris", () => {
+  assert.equal(usbToErase([{ slot: "usb1", fs: "ext4" }]), null); // 7.19
+  assert.equal(usbToErase([{ slot: "usb1", "file-system": "ext4" }]), null);
+  assert.equal(usbToErase([{ slot: "disk1", fs: "vfat" }, { slot: "tmp", type: "tmpfs" }]), null);
+  assert.deepEqual(usbToErase([{ slot: "usb2", "file-system": "", fs: "exfat" }]), { slot: "usb2", fs: "exfat" });
+  assert.deepEqual(usbToErase([{ slot: "usb1" }]), { slot: "usb1", fs: "" });
+  assert.deepEqual(usbToErase([{ slot: "usb1", fs: "-" }]), { slot: "usb1", fs: "" }); // clé vierge, 7.25.2
 });
 
 it("nom de volume : 16 caractères, sans accent ni espace, repli sans nom", () => {
@@ -66,6 +71,6 @@ it("nom de volume : 16 caractères, sans accent ni espace, repli sans nom", () =
 it("avertissement écrit selon le modèle détecté", () => {
   assert.match(removableMediaNotice("hAP ax3"), /^hAP ax³ : une clé USB .* nécessaire/);
   assert.match(removableMediaNotice("RB4011iGS+"), /aucune clé nécessaire/);
-  assert.match(removableMediaNotice(null), /^La commande FORMATE/);
-  for (const m of ["hAP ax3", "RB4011iGS+", null]) assert.match(removableMediaNotice(m), /contenu est effacé/);
+  assert.match(removableMediaNotice(null), /^Cette commande n'efface rien/);
+  for (const m of ["hAP ax3", "RB4011iGS+", null]) assert.match(removableMediaNotice(m), /demandera votre accord avant de l'effacer/);
 });
