@@ -20,6 +20,7 @@ import {
   startMikhmonContainer,
   upgradeRouterFirmware,
 } from "@/lib/mikrotik/actions";
+import { noterCorrectif } from "@/lib/ai/veille-actions";
 import { repairTicketPortal } from "@/lib/mikrotik/serial-transfer-actions";
 import type { RouterFixKind } from "@/lib/mikrotik/router-fixes";
 
@@ -53,8 +54,13 @@ const ACTIONS: Record<
 };
 
 /** Chaque action revérifie elle-même la session, le rôle et le routeur. */
-export const applyRouterFix = (
+export const applyRouterFix = async (
   routerId: string,
   kind: RouterFixKind,
   admin?: { username: string; password: string },
-) => ACTIONS[kind](routerId, admin);
+) => {
+  const bilan = await ACTIONS[kind](routerId, admin);
+  // Sans attendre : une note perdue ne doit ni retarder ni faire échouer le correctif.
+  if (bilan && !bilan.error && !bilan.needsAdmin) void noterCorrectif(routerId, kind).catch(() => {});
+  return bilan;
+};

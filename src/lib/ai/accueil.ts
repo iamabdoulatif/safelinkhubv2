@@ -4,6 +4,8 @@ import { routers } from "@/lib/db/schema";
 import type { SessionPayload } from "@/lib/auth/session";
 import { dernierContact } from "@/lib/mikrotik/dernier-contact";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
+import { ajouterPoints, type Genre } from "./veille";
+import { lireIncidents } from "./veille-incidents";
 import { estCreateur } from "./createur";
 
 type Langue = "fr" | "en";
@@ -47,14 +49,17 @@ export function relancesCompagnie(langue: Langue, heure: number): string[] {
 }
 
 export async function accueil(session: SessionPayload, langue: Langue): Promise<{ texte: string; relances?: string[] }> {
+  const perimetre = and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session));
   const rows = await getDb()
     .select({ nom: routers.name, status: routers.status, lastSyncAt: routers.lastSyncAt, offlineAlertedAt: routers.offlineAlertedAt })
     .from(routers)
-    .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
+    .where(perimetre)
     .orderBy(routers.name);
   const maintenant = new Date();
   const heure = Number(maintenant.toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Africa/Abidjan" }));
-  const texte = texteAccueil(
+  // La veille n'est qu'un plus : sans elle, Noura salue quand même.
+  const incidents = await lireIncidents(perimetre, true).catch(() => []);
+  const bilan = texteAccueil(
     rows.map((r) => {
       const vu = dernierContact(r);
       return { nom: r.nom, statut: r.status, vuIlYaMs: vu ? maintenant.getTime() - vu.getTime() : null };
@@ -62,6 +67,7 @@ export async function accueil(session: SessionPayload, langue: Langue): Promise<
     langue,
     heure,
   );
+  const texte = ajouterPoints(bilan, incidents.map((i) => ({ nom: i.nom, genre: i.incident.kind as Genre })), langue);
   // « Bonjour ! » → « Bonjour Aboulatif ! »
   return estCreateur(session) ? { texte: texte.replace(/ ?!/, " Aboulatif$&"), relances: relancesCompagnie(langue, heure) } : { texte };
 }

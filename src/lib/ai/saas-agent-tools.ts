@@ -20,6 +20,8 @@ import { resolveRange } from "@/lib/dashboard/range";
 import { getZoneRevenue, readMikhmonSales } from "@/lib/sales/zone-revenue";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { chercherInternet, epurer } from "./internet";
+import { estGenre, GENRES } from "./veille";
+import { lireIncidents } from "./veille-incidents";
 import { apprendre, desapprendre, lireAcquis, lireEchanges } from "./memoire";
 import { ACQUIS_MAX_CHARS, dateHeure } from "./memoire-texte";
 import type { Ecran } from "./chat-request";
@@ -209,6 +211,21 @@ export function agentTools(session: SessionPayload, ecran: Ecran | null = null):
   };
 
   const tools: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {
+    async incidents_reseau(args) {
+      const { routeur, erreur } = readText(args.nom, 60) ? await routeurNomme(args.nom) : {};
+      if (erreur) return erreur;
+      const vus = await lireIncidents(routeur ? eq(routers.id, routeur.id) : await mine());
+      return {
+        note: vus.length ? "Constats mesurés par la veille, toutes les 5 minutes environ. « avis » est une hypothèse, pas une preuve : vérifie en direct avant de conclure." : "Aucun incident en cours, ni terminé depuis 7 jours.",
+        incidents: vus.map(({ nom, incident: i }) => ({
+          routeur: nom, constat: estGenre(i.kind) ? GENRES[i.kind].fr : i.kind, mesures: i.measures,
+          commence_il_y_a: ilYa(i.openedAt), etat: i.closedAt ? `terminé il y a ${ilYa(i.closedAt)}` : "en cours",
+          correctif_applique: i.fix && i.fixedAt ? `${i.fix}, il y a ${ilYa(i.fixedAt)}` : undefined,
+          avis: i.advice ?? "pas encore rendu",
+        })),
+      };
+    },
+
     async etat_routeurs(args) {
       const nom = readText(args.nom, 60);
       const lire = (perimetre?: SQL) => db
