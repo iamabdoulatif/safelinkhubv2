@@ -781,7 +781,7 @@ export default function AutoSetupInstallStep({
               <section className="flex flex-col gap-2 rounded-xl border border-line bg-paper p-5">
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
                   <Split aria-hidden="true" className="h-4 w-4 text-brand-deep" />
-                  {dualStatus ? tr("Double WAN") : "Ensuite, automatiquement : double WAN"}
+                  {dualStatus ? tr("Partage de charge") : tr("Ensuite, automatiquement : partage de charge")}
                 </h3>
                 <p className="text-xs text-ink-soft">
                   {tr(dualPair.label)}{tr(" · répartition ")}{tr(dualPair.ratio)}
@@ -792,24 +792,24 @@ export default function AutoSetupInstallStep({
                 {dualStatus?.phase === "running" && (
                   <p className="flex items-center gap-2 text-sm text-ink-soft">
                     <StepIcon state="busy" />
-                    {tr("Envoi de la répartition PCC au routeur…")}
+                    {tr("Envoi du partage de charge au routeur…")}
                   </p>
                 )}
                 {dualStatus?.phase === "started" && (
                   <p className="text-sm text-ink-soft">
-                    <span className="font-semibold text-ok">{tr("Répartition PCC lancée.")}</span>{tr(" Suivez son application dans la fiche routeur, onglet")}{" "}
-                    <Link href={`/admin/router/${routerId}?tab=services`} className="font-semibold text-brand-deep underline">
-                      {tr("Configurer les services")}
+                    <span className="font-semibold text-ok">{tr("Partage de charge lancé.")}</span>{tr(" Suivez son application dans la fiche routeur, onglet")}{" "}
+                    <Link href={`/admin/router/${routerId}?tab=multiwan`} className="font-semibold text-brand-deep underline">
+                      {tr("Partage de charge")}
                     </Link>
                     .
                   </p>
                 )}
                 {dualStatus?.phase === "error" && (
                   <p className="text-sm text-warn">
-                    {tr("Le double WAN n'a pas pu démarrer automatiquement : ")}{tr(dualStatus.message)}{" "}
+                    {tr("Le partage de charge n'a pas pu démarrer automatiquement : ")}{tr(dualStatus.message)}{" "}
                     {tr("Vous pourrez le lancer depuis la fiche routeur, onglet")}{" "}
-                    <Link href={`/admin/router/${routerId}?tab=services`} className="font-semibold underline">
-                      {tr("Configurer les services")}
+                    <Link href={`/admin/router/${routerId}?tab=multiwan`} className="font-semibold underline">
+                      {tr("Partage de charge")}
                     </Link>
                     .
                   </p>

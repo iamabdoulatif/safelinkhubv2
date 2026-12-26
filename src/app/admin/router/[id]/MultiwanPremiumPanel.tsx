@@ -175,7 +175,7 @@ export default function MultiwanPremiumPanel({
         <div>
           <h2 className="flex items-center gap-2 text-xl font-bold text-ink">
             <GitFork className="h-5 w-5 text-brand-deep" aria-hidden="true" />
-            Multi-WAN Premium
+            {tr("Partage de charge Premium")}
           </h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-ink-soft">
             {tr("Répartissez les connexions entre 2 à 6 fournisseurs et préparez le basculement vers un lien de secours. Script personnalisé pour ce routeur, sans installation automatique.")}
@@ -249,7 +249,7 @@ export default function MultiwanPremiumPanel({
                     }
                   >
                     <option value="routed">
-                      {tr("LAN routé · répartition PCC + secours")}
+                      {tr("LAN routé · partage de charge + secours")}
                     </option>
                     <option value="hotspot">
                       {tr("Hotspot · basculement de secours")}
@@ -445,7 +445,7 @@ export default function MultiwanPremiumPanel({
                         {config.version} · {tr(MODES[config.failover].label)} ·{" "}
                         {config.network === "hotspot"
                           ? "basculement Hotspot"
-                          : tr("répartition PCC")}
+                          : tr("partage de charge")}
                         .
                       </p>
                       <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-ink-soft">

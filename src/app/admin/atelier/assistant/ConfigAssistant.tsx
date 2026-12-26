@@ -17,6 +17,7 @@ import ResultStep from "./ResultStep";
 import SettingsStep, { HOTSPOT_PARTS, type Template } from "./SettingsStep";
 import { StepRail, StepTitle, STEPS } from "./StepFrame";
 import { useDualWan } from "./useDualWan";
+import ChoiceCards from "@/components/ui/ChoiceCards";
 import { useTr } from "@/lib/i18n/phrases/client";
 import type { Tr } from "@/lib/i18n/phrases/translate";
 
@@ -24,7 +25,7 @@ const TYPES: { type: ConfigType; icon: LucideIcon; title: string; text: string; 
   { type: "hotspot", icon: Wifi, title: "Hotspot simple", text: "Vos clients se connectent avec un ticket.", changes: "Réseau, WiFi, portail, MikHmon" },
   { type: "mobileMoney", icon: Banknote, title: "Hotspot avec Mobile Money", text: "Vos clients achètent leur forfait sur le portail.", changes: "Comme le hotspot simple, avec le paiement vérifié" },
   { type: "vpn", icon: KeyRound, title: "VPN et accès à distance", text: "Ouvrir Winbox, WebFig, SSH ou MikHmon de partout.", changes: "Une adresse publique par accès, rien d’autre" },
-  { type: "multiwan", icon: Split, title: "Deux arrivées internet", text: "Répartir la charge et basculer si l’une tombe.", changes: "Routes et répartition, hotspot conservé" },
+  { type: "multiwan", icon: Split, title: "Partage de charge", text: "Deux connexions internet se partagent les clients et se relaient en cas de panne.", changes: "Routes et répartition, hotspot conservé" },
   { type: "enterpriseWifi", icon: Building2, title: "WiFi entreprise", text: "Un identifiant par employé.", changes: "" },
   { type: "vlan", icon: Network, title: "VLAN et segmentation", text: "Séparer bureaux, invités et caméras.", changes: "" },
 ];
@@ -241,28 +242,29 @@ function TypeStep({ type, prices, onPick }: { type: ConfigType | null; prices: {
   return (
     <>
       <StepTitle title={tr("Que voulez-vous mettre en place ?")}>{tr("Chaque choix dit ce qu’il change sur le routeur et ce qu’il coûte.")}</StepTitle>
-      <div role="radiogroup" aria-labelledby="etape-titre" className="grid gap-3 md:grid-cols-2">
-        {TYPES.map(({ type: key, icon: Icon, title, text, changes }) => {
+      <ChoiceCards
+        name="type"
+        aria-labelledby="etape-titre"
+        className="md:grid-cols-2"
+        value={type}
+        onChange={onPick}
+        options={TYPES.map(({ type: key, icon, title, text, changes }) => {
           const ready = isReadyType(key);
-          const on = key === type;
-          return (
-            <label
-              key={key}
-              className={`flex gap-3.5 rounded-xl border p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-deep ${ready ? (on ? "cursor-pointer border-ink bg-clay" : "cursor-pointer border-line hover:border-ink") : "border-dashed border-line"}`}
-            >
-              <input type="radio" name="type" className="sr-only" disabled={!ready} checked={on} onChange={() => onPick(key)} />
-              <Icon aria-hidden="true" className={`mt-0.5 h-5 w-5 shrink-0 ${ready ? "text-brand-deep" : "text-ink-soft"}`} />
-              <span className="min-w-0 flex-1 text-sm">
-                <span className="block text-base font-semibold text-ink">{tr(title)}</span>
-                <span className="mt-0.5 block text-ink-soft">{tr(text)}</span>
-                <span className="mt-1 block text-[13px] text-ink-soft">{ready ? <><span className="font-medium text-ink">{tr("Change :")}</span> {tr(changes)}</> : tr("À intégrer, pas encore utilisable")}</span>
-                {ready && <span className="mt-2 block font-medium tabular-nums text-ink">{priceOf(tr, key, prices)}</span>}
-              </span>
-              <span aria-hidden="true" className={`mt-1 h-4 w-4 shrink-0 rounded-full ${on ? "border-[5px] border-ink" : ready ? "border border-line-strong" : ""}`} />
-            </label>
-          );
+          return {
+            value: key,
+            icon,
+            title: tr(title),
+            text: (
+              <>
+                {tr(text)}
+                <span className="mt-1 block text-[13px]">{ready ? <><span className="font-medium text-ink">{tr("Change :")}</span> {tr(changes)}</> : tr("À intégrer, pas encore utilisable")}</span>
+              </>
+            ),
+            meta: ready && priceOf(tr, key, prices),
+            disabled: !ready,
+          };
         })}
-      </div>
+      />
     </>
   );
 }

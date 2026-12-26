@@ -64,7 +64,7 @@ export async function getRouterJournal(routerId: string, limit = 8): Promise<Jou
   return [
     ...backups.map((b) => ({ id: b.id, at: b.at.getTime(), title: "Sauvegarde enregistrée" })),
     ...jobs.flatMap((j) => jobEntry(j) ?? []),
-    ...wans.map((w) => ({ id: w.id, at: w.at.getTime(), title: w.status === "error" ? "Multi-WAN interrompu" : "Multi-WAN lancé", failed: w.status === "error" })),
+    ...wans.map((w) => ({ id: w.id, at: w.at.getTime(), title: w.status === "error" ? "Partage de charge interrompu" : "Partage de charge lancé", failed: w.status === "error" })),
     ...accesses.map((a) => ({ id: a.id, at: a.at.getTime(), title: ACCESS[a.action] ?? (a.action.startsWith("serial_") ? "Numéro de série transféré" : "Accès à distance modifié") })),
   ]
     .sort((a, b) => b.at - a.at)

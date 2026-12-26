@@ -217,7 +217,7 @@ export async function startDualWanAfterAutoSetup(routerId: string, cas: DualWanF
     if (!auth || !dualWanPaidFor(getAutoSetupGateConfig(), auth)) {
       return {
         error:
-          "L'option dual WAN n'est pas payée pour ce routeur : reprenez l'étape 3 et réglez le tarif avec l'option.",
+          "L'option Partage de charge n'est pas payée pour ce routeur : reprenez l'étape 3 et réglez le tarif avec l'option.",
       };
     }
   }

@@ -86,6 +86,7 @@ Cadres à 1 rem, champs à 0,75 rem, boutons et filtres en pilule. Pas de carte 
 
 - **Boutons** : `Button` et `buttonClass` (`src/components/ui/Button.tsx`), une seule action pleine par zone.
 - **Filtres** : `Segments`, `SearchField` (`src/components/ui/Filters.tsx`).
+- **Choix en cartes** : `ChoiceCards` (`src/components/ui/ChoiceCards.tsx`), quand chaque option mérite une phrase ou un prix.
 - **Assistant en étapes** : `StepRail`, `StepTitle` (`src/app/admin/atelier/assistant/StepFrame.tsx`).
 - **Module de l'Atelier** : `ModuleGrid` ; une fonction sans service derrière est marquée « À intégrer ».
 - **État du moment** : `LiveStatus`, jauges qui nomment leur niveau et accès réellement vérifiés.

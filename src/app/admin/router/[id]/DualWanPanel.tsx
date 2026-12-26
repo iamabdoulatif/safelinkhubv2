@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { Loader2, Split, X } from "lucide-react";
 import { clearDualWanJobs, deleteDualWanJob, readDualWanJobs, removeDualWan, startDualWan } from "@/lib/mikrotik/dualwan-actions";
 import { DUALWAN_DEFAULTS, type DualWanForm } from "@/lib/mikrotik/dualwan-defaults";
+import { Field, Input, Select } from "@/components/ui/Field";
 import { useTr } from "@/lib/i18n/phrases/client";
 
 type Jobs = NonNullable<Awaited<ReturnType<typeof readDualWanJobs>>["jobs"]>;
@@ -25,8 +26,6 @@ const STATUS_LABEL: Record<Job["status"], string> = {
   removed: "Retirée",
   removed_dry_run: "Retrait simulé",
 };
-
-const input = "mt-1 w-full border border-line bg-paper px-3 py-2 text-sm text-ink rounded-lg";
 
 /** Reconstitue le formulaire depuis la demande mémorisée (snake_case du webhook). */
 function formOf(r: Record<string, unknown>, dryRun: boolean): DualWanForm {
@@ -54,7 +53,7 @@ function JobRow({ job, onApply, onRemove, busy }: { job: Job; onApply: (form: Du
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-bold text-ink">
           {job.status === "removed" || job.status === "removed_dry_run"
-            ? tr("retrait de la config dual WAN{0}{1}", [job.request.dry_run ? " · simulation" : "", job.request.return_to_bridge ? tr(" · WAN2 remis dans {0}", [String(job.request.return_to_bridge)]) : ""])
+            ? tr("retrait du partage de charge{0}{1}", [job.request.dry_run ? " · simulation" : "", job.request.return_to_bridge ? tr(" · WAN2 remis dans {0}", [String(job.request.return_to_bridge)]) : ""])
             : `${String(job.request.mode)} · ${CAS_LABEL[job.request.cas as DualWanForm["cas"]] ?? String(job.request.cas)}${job.request.dry_run ? " · simulation" : ""}`}
         </span>
         <span className="flex items-center gap-2">
@@ -106,7 +105,7 @@ function JobRow({ job, onApply, onRemove, busy }: { job: Job; onApply: (form: Du
 }
 
 /**
- * Dual WAN Starlink (PCC + failover) : la plateforme ne touche pas au
+ * Partage de charge Starlink (dual WAN : PCC + failover) : la plateforme ne touche pas au
  * routeur, elle passe la commande au workflow n8n qui sauvegarde, applique
  * et rappelle. Simulation cochée par défaut : on lit le plan avant d'écrire.
  */
@@ -162,11 +161,11 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
     start(async () => {
       const bridge = removeBridge ? form.lanInterface.trim() : "";
       if (removeBridge && !bridge) return setMsg({ ok: false, text: tr("Indiquez l'interface LAN (bridge) pour y remettre le port WAN2.") });
-      if (!form.dryRun && !window.confirm(tr("Retirer la configuration dual WAN de ce routeur ? PCC, routes, tables, NAT WAN2, client DHCP WAN2 seront supprimés{0}. WAN1 reste en service.", [bridge ? tr(", et {0} remis dans {1}", [form.wan2Interface, bridge]) : ""]))) return;
+      if (!form.dryRun && !window.confirm(tr("Retirer le partage de charge de ce routeur ? PCC, routes, tables, NAT WAN2, client DHCP WAN2 seront supprimés{0}. WAN1 reste en service.", [bridge ? tr(", et {0} remis dans {1}", [form.wan2Interface, bridge]) : ""]))) return;
       setMsg(null);
       const res = await removeDualWan(routerId, { wan2Interface: form.wan2Interface, returnWan2ToBridge: bridge, dryRun: form.dryRun });
       if (res.error) setMsg({ ok: false, text: res.error });
-      else setMsg({ ok: true, text: form.dryRun ? tr("Retrait simulé — ce qui serait retiré est dans l'historique.") : tr("Configuration dual WAN retirée — détail dans l'historique.") });
+      else setMsg({ ok: true, text: form.dryRun ? tr("Retrait simulé — ce qui serait retiré est dans l'historique.") : tr("Partage de charge retiré — détail dans l'historique.") });
       await refresh();
     });
 
@@ -177,56 +176,58 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
   };
 
   return (
-    <section className="mt-6 border border-line bg-paper p-4 rounded-xl">
-      <h3 className="flex items-center gap-2 text-base font-bold text-ink">
-        <Split aria-hidden="true" className="h-5 w-5" />{tr(" Dual WAN Starlink (n8n)")}
-      </h3>
-      <p className="mt-1 text-sm text-ink-soft">
-        {tr("Deux Starlink sur E1/E2 : répartition PCC selon les débits + bascule automatique. Le workflow n8n sauvegarde d'abord (/export), n'applique que ce qui manque (rejouable), puis vérifie. Nécessite un accès distant SSH actif sur ce routeur.")}
+    <section className="rounded-xl border border-line bg-paper p-4 md:p-5">
+      <h2 className="flex items-center gap-2 text-lg font-semibold text-ink">
+        <Split aria-hidden="true" className="h-5 w-5 text-brand-deep" />{tr("Partage de charge Starlink")}
+      </h2>
+      <p className="mt-1 max-w-prose text-sm text-ink-soft">
+        {tr("Deux antennes Starlink se partagent les clients selon leur débit ; si l'une tombe, l'autre prend le relais. La configuration est sauvegardée avant toute écriture. Demande un accès distant SSH actif sur ce routeur.")}
       </p>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="text-xs font-bold text-ink-soft">Mode</span>
-          <select value={form.mode} onChange={(e) => set("mode", e.target.value as DualWanForm["mode"])} className={input}>
-            <option value="complet">{tr("Complet — routeur neuf ou réinitialisé")}</option>
-            <option value="complement">{tr("Complément — hotspot/UniWAN déjà en place")}</option>
-          </select>
-        </label>
-        <label className="block">
-          <span className="text-xs font-bold text-ink-soft">Kits</span>
-          <select value={form.cas} onChange={(e) => set("cas", e.target.value as DualWanForm["cas"])} className={input}>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Field id="dw-cas" label={tr("Antennes")}>
+          <Select value={form.cas} onChange={(e) => set("cas", e.target.value as DualWanForm["cas"])}>
             {(Object.keys(CAS_LABEL) as DualWanForm["cas"][]).map((c) => (
               <option key={c} value={c}>{CAS_LABEL[c]}</option>
             ))}
-          </select>
-        </label>
-        <label className="block sm:col-span-2">
-          <span className="text-xs font-bold text-ink-soft">{tr("Interface LAN (bridge du hotspot)")}{form.mode === "complet" ? tr(" — optionnel, sinon la liste LAN") : ""}</span>
-          <input value={form.lanInterface} onChange={(e) => set("lanInterface", e.target.value)} placeholder={tr("bridge-LAN, HOTSPOT…")} className={input} />
-        </label>
-        <label className="block">
-          <span className="text-xs font-bold text-ink-soft">{tr("Interface WAN1")}</span>
-          <input value={form.wan1Interface} onChange={(e) => set("wan1Interface", e.target.value)} className={input} />
-        </label>
-        <label className="block">
-          <span className="text-xs font-bold text-ink-soft">{tr("Interface WAN2")}</span>
-          <input value={form.wan2Interface} onChange={(e) => set("wan2Interface", e.target.value)} className={input} />
-        </label>
-        <label className="block">
-          <span className="text-xs font-bold text-ink-soft">{tr("Débit WAN1 (Mbit/s)")}</span>
-          <input type="number" min={1} value={form.wan1Mbps} onChange={(e) => set("wan1Mbps", e.target.value === "" ? "" : Number(e.target.value))} placeholder={tr("selon le kit")} className={input} />
-        </label>
-        <label className="block">
-          <span className="text-xs font-bold text-ink-soft">{tr("Débit WAN2 (Mbit/s)")}</span>
-          <input type="number" min={1} value={form.wan2Mbps} onChange={(e) => set("wan2Mbps", e.target.value === "" ? "" : Number(e.target.value))} placeholder={tr("selon le kit")} className={input} />
-        </label>
-        <label className="flex items-center gap-2 text-sm text-ink sm:col-span-2">
-          <input type="checkbox" checked={form.detachWan2FromBridge} onChange={(e) => set("detachWan2FromBridge", e.target.checked)} />
+          </Select>
+        </Field>
+        <Field id="dw-mode" label="Mode">
+          <Select value={form.mode} onChange={(e) => set("mode", e.target.value as DualWanForm["mode"])}>
+            <option value="complet">{tr("Complet — routeur neuf ou réinitialisé")}</option>
+            <option value="complement">{tr("Complément — hotspot/UniWAN déjà en place")}</option>
+          </Select>
+        </Field>
+        <Field id="dw-lan" label={tr("Interface LAN (bridge du hotspot)")} hint={form.mode === "complet" ? tr("Facultatif : sinon, la liste LAN du routeur.") : undefined}>
+          <Input value={form.lanInterface} onChange={(e) => set("lanInterface", e.target.value)} placeholder={tr("bridge-LAN, HOTSPOT…")} />
+        </Field>
+      </div>
+
+      <details className="mt-4 text-sm">
+        <summary className="w-fit cursor-pointer font-medium text-ink">{tr("Ports et débits")} <span className="font-normal text-ink-soft">({form.wan1Interface || "WAN1"}, {form.wan2Interface || "WAN2"})</span></summary>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Field id="dw-wan1" label={tr("Interface WAN1")}>
+            <Input value={form.wan1Interface} onChange={(e) => set("wan1Interface", e.target.value)} />
+          </Field>
+          <Field id="dw-wan2" label={tr("Interface WAN2")}>
+            <Input value={form.wan2Interface} onChange={(e) => set("wan2Interface", e.target.value)} />
+          </Field>
+          <Field id="dw-debit1" label={tr("Débit WAN1 (Mbit/s)")}>
+            <Input type="number" min={1} value={form.wan1Mbps} onChange={(e) => set("wan1Mbps", e.target.value === "" ? "" : Number(e.target.value))} placeholder={tr("selon le kit")} />
+          </Field>
+          <Field id="dw-debit2" label={tr("Débit WAN2 (Mbit/s)")}>
+            <Input type="number" min={1} value={form.wan2Mbps} onChange={(e) => set("wan2Mbps", e.target.value === "" ? "" : Number(e.target.value))} placeholder={tr("selon le kit")} />
+          </Field>
+        </div>
+      </details>
+
+      <div className="mt-4 flex flex-col gap-2 text-sm text-ink">
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={form.detachWan2FromBridge} onChange={(e) => set("detachWan2FromBridge", e.target.checked)} />
           {tr("Sortir le port WAN2 du bridge s'il y est encore (ether2 d'usine → renommé)")}
         </label>
-        <label className="flex items-center gap-2 text-sm text-ink sm:col-span-2">
-          <input type="checkbox" checked={form.dryRun} onChange={(e) => set("dryRun", e.target.checked)} />
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={form.dryRun} onChange={(e) => set("dryRun", e.target.checked)} />
           {tr("Simulation seulement (rien n'est écrit sur le routeur)")}
         </label>
       </div>
@@ -236,7 +237,7 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
           type="button"
           onClick={() => launch()}
           disabled={pending || running}
-          className="inline-flex items-center gap-2 bg-brand px-4 py-2 text-sm font-semibold text-slate-deep rounded-lg disabled:opacity-60"
+          className="btn btn-md btn-primary"
         >
           {pending || running ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
           {form.dryRun ? tr("Simuler") : tr("Provisionner")}
@@ -244,8 +245,8 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
         {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-err"}`}>{tr(msg.text)}</p>}
       </div>
 
-      <details className="mt-4 border border-line bg-clay p-3 rounded-lg text-sm">
-        <summary className="cursor-pointer font-bold text-ink">{tr("Retirer la configuration dual WAN")}</summary>
+      <details className="mt-5 border-t border-line pt-4 text-sm">
+        <summary className="cursor-pointer font-medium text-ink">{tr("Retirer le partage de charge")}</summary>
         <p className="mt-2 text-ink-soft">
           {tr("Défait ce que le workflow a posé (repéré par ses commentaires et marques, jamais par numéro) : PCC, marques de routage, sondes et routes, tables to-WAN*, liste d'exclusion, NAT et client DHCP de WAN2, liste WAN. Le client DHCP WAN1 retrouve ses réglages, NAT WAN1, FastTrack et DNS restent. Rejouable sans doublon.")}
         </p>

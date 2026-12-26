@@ -23,7 +23,7 @@ Un gérant sans formation réseau installe, vend et dépanne lui-même ; un tech
 - Une action sur un routeur peut couper des clients payants : prévenir, sauvegarder, demander l'accord.
 
 ## Capabilities and Constraints
-- Réel : liaison des routeurs (WireGuard, OpenVPN, API), installation automatique du hotspot, forfaits, tickets, ventes, portail captif, sauvegarde et restauration, accès distant, roaming, MikHmon, multi-WAN, supervision, assistante Noura.
+- Réel : liaison des routeurs (WireGuard, OpenVPN, API), installation automatique du hotspot, forfaits, tickets, ventes, portail captif, sauvegarde et restauration, accès distant, roaming, MikHmon, partage de charge, supervision, assistante Noura.
 - Aussi réel : retraits des gains (soumis à approbation), Safecoin (crédit interne de services, jamais présenté comme une cryptomonnaie), sites et membres, formations et blog publics.
 - Boutique d'équipement : annoncée, pas encore ouverte.
 - Pas encore réel : WiFi entreprise (802.1X), éditeur de VLAN, bâtiments et étages, inventaire des switches et points d'accès, éditeur de pare-feu, VPN entre sites, caméras IP, rapports Telegram. L'interface les annonce « à intégrer » et ne simule rien.

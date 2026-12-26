@@ -123,7 +123,7 @@ export default async function RouterDetailPage({
   const tabHref = (key: string) => `/admin/router/${router.id}?tab=${key}`;
   const uses: { title: string; links: [string, string][] }[] = [
     { title: tr("Surveiller"), links: [[tr("Trafic et coupures"), tabHref("history")], [tr("Consommation par client"), tabHref("usage")], [tr("Matériel en détail"), tabHref("resources")]] },
-    ...(canManage ? [{ title: tr("Configurer"), links: [[tr("Portail et réseau"), tabHref("services")], [tr("Filtrer des sites"), tabHref("filter")], [tr("Deux arrivées internet"), tabHref("multiwan")]] as [string, string][] }] : []),
+    ...(canManage ? [{ title: tr("Configurer"), links: [[tr("Portail et réseau"), tabHref("services")], [tr("Filtrer des sites"), tabHref("filter")], [tr("Partage de charge"), tabHref("multiwan")]] as [string, string][] }] : []),
     { title: tr("Servir les clients"), links: [[tr("Générer des tickets"), "/admin/vouchers"], [tr("Forfaits et prix"), "/admin/packages"], [tr("Roaming entre zones"), "/admin/roaming"]] },
     { title: tr("Entretenir"), links: [[tr("Mises à jour et réparations"), tabHref("diagnostic")], [tr("Sauvegardes"), "/admin/router/backups"]] },
   ];

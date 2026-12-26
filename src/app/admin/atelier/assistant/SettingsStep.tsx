@@ -341,7 +341,7 @@ function PortalSettings({ form, templates, onChange }: { form: HotspotForm; temp
 export const HOTSPOT_PARTS = ["Réseau", "Tarifs", "Page et contact"] as const;
 const PART_TITLES = ["Nommer et brancher le réseau", "Fixer les tarifs", "Préparer la page de connexion"];
 
-const TITLES: Partial<Record<ConfigType, string>> = { vpn: "Choisir les accès à distance", multiwan: "Décrire vos deux arrivées internet" };
+const TITLES: Partial<Record<ConfigType, string>> = { vpn: "Choisir les accès à distance", multiwan: "Décrire vos deux connexions" };
 
 export default function SettingsStep({ type, forms, router, templates, part, onPart, onChange }: { type: ConfigType; forms: Forms; router: AssistantRouter; templates: Template[]; part: number; onPart: (p: number) => void; onChange: (f: Forms) => void }) {
   const tr = useTr();
