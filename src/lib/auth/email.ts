@@ -37,22 +37,22 @@ export function layout(
 ): string {
   /* Couleurs de la peau Slate, RECOPIÉES EN DUR — un client de messagerie ne
      lit ni variable CSS ni feuille externe, tout doit tenir en style inline.
-     Elles suivent globals.css : --brand #D6F344, --brand-deep #3F6212,
-     --slate-deep #12301D, --ink #10160F. Le moutarde #E0A82E qui traînait ici
+     Elles suivent globals.css : --brand #D5F43B, --brand-deep et
+     --slate-deep #102F20, --ink #080B09. Le moutarde #E0A82E qui traînait ici
      venait de l'ancienne direction, abandonnée depuis que toute l'application
      est en Slate. Un test relit globals.css pour qu'elles ne divergent plus. */
-  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#10160F;background:#FFFFFF">
-    <p style="margin:0 0 20px;font-size:15px;font-weight:bold;letter-spacing:-0.03em;color:#12301D">SafeLink<span style="color:#3F6212">Hub</span></p>
-    <h1 style="font-size:20px;margin:0 0 16px;color:#10160F">${title}</h1>
+  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#080B09;background:#FFFFFF">
+    <p style="margin:0 0 20px;font-size:15px;font-weight:bold;letter-spacing:-0.03em;color:#102F20">SafeLink<span style="color:#102F20">Hub</span></p>
+    <h1 style="font-size:20px;margin:0 0 16px;color:#080B09">${title}</h1>
     ${bodyHtml}
     <p style="margin:24px 0">
-      <a href="${ctaUrl}" style="display:inline-block;background:#D6F344;color:#10160F;font-weight:bold;text-decoration:none;padding:12px 24px;border:1px solid #12301D;border-radius:6px">${ctaLabel}</a>
+      <a href="${ctaUrl}" style="display:inline-block;background:#D5F43B;color:#080B09;font-weight:bold;text-decoration:none;padding:12px 24px;border:1px solid #102F20;border-radius:6px">${ctaLabel}</a>
     </p>
-    <p style="font-size:13px;color:#5A6B5E;margin:16px 0 0">${english ? "If the button does not work, copy and paste this link into your browser:" : "Si le bouton ne fonctionne pas, copiez-collez ce lien dans votre navigateur&nbsp;:"}<br>
-      <a href="${ctaUrl}" style="color:#3F6212">${ctaUrl}</a>
+    <p style="font-size:13px;color:#6B716C;margin:16px 0 0">${english ? "If the button does not work, copy and paste this link into your browser:" : "Si le bouton ne fonctionne pas, copiez-collez ce lien dans votre navigateur&nbsp;:"}<br>
+      <a href="${ctaUrl}" style="color:#102F20">${ctaUrl}</a>
     </p>
-    <hr style="border:none;border-top:1px solid #E2E7DC;margin:24px 0">
-    <p style="font-size:12px;color:#5A6B5E;margin:0">${english ? "SafeLinkHub — run your routers, sales and remote access." : "SafeLinkHub — pilotez vos routeurs, ventes et accès distants."}</p>
+    <hr style="border:none;border-top:1px solid #E1E4DC;margin:24px 0">
+    <p style="font-size:12px;color:#6B716C;margin:0">${english ? "SafeLinkHub — run your routers, sales and remote access." : "SafeLinkHub — pilotez vos routeurs, ventes et accès distants."}</p>
   </div>`;
 }
 

@@ -39,7 +39,7 @@ export function CockpitSection({ dict }: { dict: Dictionary }) {
       />
       <div aria-hidden="true" className="absolute inset-0 bg-slate-deep/60" />
       <div className="relative mx-auto max-w-6xl px-5 sm:px-8">
-        <p className="font-mono text-xs uppercase tracking-[0.3em] text-[#D6F344]">{t.eyebrow}</p>
+        <p className="font-mono text-xs uppercase tracking-[0.3em] text-[#D5F43B]">{t.eyebrow}</p>
         <h2 className="mt-4 max-w-3xl text-balance text-3xl font-semibold tracking-tight sm:text-5xl">{t.title}</h2>
         <p className="mt-5 max-w-2xl text-lg leading-relaxed text-white/65">{t.lead}</p>
         <ul role="list" className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 lg:grid-cols-3">
@@ -47,13 +47,13 @@ export function CockpitSection({ dict }: { dict: Dictionary }) {
             const Icon = VENDOR_ICONS[i] ?? Activity;
             return (
               <li key={v.name} className="reveal lift bg-slate-deep/90 p-6 sm:p-7">
-                <Icon aria-hidden="true" className="h-5 w-5 text-[#D6F344]" />
+                <Icon aria-hidden="true" className="h-5 w-5 text-[#D5F43B]" />
                 <p className="mt-5 text-lg font-semibold">{v.name}</p>
                 <p className="text-sm text-white/50">{v.role}</p>
                 <ul role="list" className="mt-5 space-y-2 text-sm text-white/75">
                   {v.points.map((p) => (
                     <li key={p} className="flex items-center gap-2.5">
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#D6F344]" />
+                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#D5F43B]" />
                       {p}
                     </li>
                   ))}

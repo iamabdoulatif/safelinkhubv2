@@ -131,8 +131,8 @@ export async function connectRouter(_prevState: unknown, formData: FormData) {
     return {
       error:
         err instanceof Error
-          ? `Could not connect to router: ${err.message}`
-          : "Could not connect to router.",
+          ? `Le routeur ne répond pas : ${err.message}`
+          : "Le routeur ne répond pas.",
     };
   } finally {
     client.close();

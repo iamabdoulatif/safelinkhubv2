@@ -25,7 +25,7 @@ export function Table({
 }) {
   return (
     <div
-      className={`overflow-x-auto rounded-xl border border-line bg-paper ${className}`}
+      className={`relative overflow-x-auto rounded-xl border border-line bg-paper ${className}`}
       role={scrollLabel ? "region" : undefined}
       aria-label={scrollLabel}
       tabIndex={scrollLabel ? 0 : undefined}

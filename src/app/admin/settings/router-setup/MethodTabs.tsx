@@ -28,7 +28,7 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
   return (
     <div>
       <div className="flex justify-center">
-        <div role="group" aria-label="Méthode de connexion" className="flex w-full flex-col gap-1 rounded-2xl bg-line-soft p-1 sm:w-auto sm:flex-row sm:rounded-full">
+        <div role="group" aria-label="Méthode de connexion" className="flex w-full flex-col gap-1 rounded-2xl bg-clay p-1 sm:w-auto sm:flex-row sm:rounded-full">
           {(
             [
               ["vpn", "Automatique (tunnel VPN)"],

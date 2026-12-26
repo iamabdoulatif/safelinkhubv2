@@ -70,7 +70,7 @@ export default function UserMenu({
 
           <span
             className={`mx-3 mt-3 inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-semibold ${
-              superadmin ? "bg-ink text-brand" : "bg-line text-ink"
+              superadmin ? "bg-brand text-slate-deep" : "bg-line text-ink"
             }`}
           >
             <Shield className="h-3 w-3" />

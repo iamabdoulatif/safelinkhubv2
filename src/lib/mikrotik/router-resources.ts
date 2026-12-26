@@ -76,7 +76,7 @@ export async function getRouterResources(routerId: string) {
   } catch (err) {
     return {
       error:
-        err instanceof Error ? `Could not connect: ${err.message}` : "Could not connect.",
+        err instanceof Error ? `Le routeur ne répond pas : ${err.message}` : "Le routeur ne répond pas.",
     };
   }
 

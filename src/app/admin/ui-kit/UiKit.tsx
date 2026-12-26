@@ -16,32 +16,31 @@ import ExpenseRow from "../expenses/ExpenseRow";
 const COLORS: { group: string; use: string; items: { name: string; token: string; hex: string; dark?: boolean }[] }[] = [
   {
     group: "Marque",
-    use: "Le lime pour l’action principale et la page courante. Le vert profond pour les bandeaux.",
+    use: "Le vert forêt pour la navigation et l’action. Le citron pour la sélection et les repères, toujours en aplat sous un texte vert ou noir, jamais en texte sur blanc.",
     items: [
-      { name: "Lime", token: "bg-brand", hex: "#D6F344" },
-      { name: "Vert profond", token: "bg-slate-deep", hex: "#12301D", dark: true },
-      { name: "Vert encre", token: "bg-brand-deep", hex: "#3F6212", dark: true },
-      { name: "Vert gris", token: "bg-slate-deep-soft", hex: "#A9BFB0" },
-      { name: "Encre", token: "bg-ink", hex: "#10160F", dark: true },
+      { name: "Vert citron", token: "bg-brand", hex: "#D5F43B" },
+      { name: "Vert forêt", token: "bg-slate-deep", hex: "#102F20", dark: true },
+      { name: "Noir graphite", token: "bg-ink", hex: "#080B09", dark: true },
+      { name: "Gris secondaire", token: "bg-ink-soft", hex: "#6B716C", dark: true },
     ],
   },
   {
     group: "États",
     use: "Réservées aux badges, aux voyants et aux messages. Toujours pleines, texte blanc dessus.",
     items: [
-      { name: "Sain", token: "bg-ok", hex: "#15803D", dark: true },
-      { name: "À surveiller", token: "bg-warn", hex: "#B45309", dark: true },
-      { name: "En panne", token: "bg-err", hex: "#C2410C", dark: true },
-      { name: "Information", token: "bg-info", hex: "#1D4ED8", dark: true },
+      { name: "Sain", token: "bg-ok", hex: "#1E7A46", dark: true },
+      { name: "À surveiller", token: "bg-warn", hex: "#8A5A00", dark: true },
+      { name: "En panne", token: "bg-err", hex: "#B42318", dark: true },
+      { name: "Conseil", token: "bg-info", hex: "#3F4A43", dark: true },
     ],
   },
   {
     group: "Surfaces",
-    use: "Le papier porte le contenu, l’argile le fond et le survol, la ligne sépare.",
+    use: "Le papier porte le contenu, l’ivoire le fond et le survol, la ligne sépare.",
     items: [
       { name: "Papier", token: "bg-paper", hex: "#FFFFFF" },
-      { name: "Argile", token: "bg-clay", hex: "#F3F6EF" },
-      { name: "Ligne", token: "bg-line", hex: "#E2E7DC" },
+      { name: "Gris ivoire", token: "bg-clay", hex: "#F3F4EF" },
+      { name: "Ligne", token: "bg-line", hex: "#E1E4DC" },
     ],
   },
 ];

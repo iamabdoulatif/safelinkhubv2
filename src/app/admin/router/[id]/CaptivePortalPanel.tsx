@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { Loader2, LayoutTemplate, UploadCloud } from "lucide-react";
 import { installRouterPortal, listRouterPortalTemplates } from "@/lib/captive-templates/actions";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type Templates = Extract<Awaited<ReturnType<typeof listRouterPortalTemplates>>, { success: true }>;
 
@@ -17,6 +18,7 @@ type Templates = Extract<Awaited<ReturnType<typeof listRouterPortalTemplates>>, 
  * garanties (forfaits importés, walled-garden, modèle mémorisé).
  */
 export default function CaptivePortalPanel({ routerId }: { routerId: string }) {
+  const tr = useTr();
   const [data, setData] = useState<Templates | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [templateId, setTemplateId] = useState("");
@@ -42,7 +44,7 @@ export default function CaptivePortalPanel({ routerId }: { routerId: string }) {
     start(async () => {
       const res = await installRouterPortal(routerId, templateId);
       if (!res || ("error" in res && res.error)) {
-        setFeedback({ ok: false, text: (res && "error" in res && res.error) || "Échec de l'installation." });
+        setFeedback({ ok: false, text: (res && "error" in res && res.error) || tr("Échec de l'installation.") });
         return;
       }
       if ("success" in res && res.success) {
@@ -51,9 +53,9 @@ export default function CaptivePortalPanel({ routerId }: { routerId: string }) {
         setFeedback({
           ok: !partiel,
           text:
-            `Portail installé sur le hotspot « ${res.server} » (${res.uploaded} fichiers, SSID ${res.ssid}).` +
-            ("plansAdopted" in res && res.plansAdopted ? ` ${res.plansAdopted} forfait(s) repris du routeur.` : "") +
-            (partiel ? ` Mais ${res.failed?.length ?? 0} fichier(s) ont échoué${motif ? ` (${motif})` : ""} — réessayez.` : ""),
+            tr("Portail installé sur le hotspot « {0} » ({1} fichiers, SSID {2}).", [res.server, res.uploaded, res.ssid]) +
+            ("plansAdopted" in res && res.plansAdopted ? tr(" {0} forfait(s) repris du routeur.", [res.plansAdopted]) : "") +
+            (partiel ? tr(" Mais {0} fichier(s) ont échoué{1} — réessayez.", [res.failed?.length ?? 0, motif ? ` (${motif})` : ""]) : ""),
         });
         const installed = data?.templates.find((t) => t.id === templateId) ?? null;
         if (data && installed) setData({ ...data, current: installed });
@@ -65,31 +67,28 @@ export default function CaptivePortalPanel({ routerId }: { routerId: string }) {
     <section className="mb-6 border border-line bg-paper p-5 rounded-xl">
       <div className="flex items-center gap-2">
         <LayoutTemplate className="h-4.5 w-4.5 text-ink" aria-hidden="true" />
-        <h2 className="font-display text-base font-bold text-ink">Portail captif</h2>
+        <h2 className="font-display text-base font-bold text-ink">{tr("Portail captif")}</h2>
       </div>
       <p className="mt-1.5 text-sm leading-6 text-ink-soft">
-        La page que les clients voient en se connectant au Wi-Fi. Modèles de l&apos;organisation de ce
-        routeur ; l&apos;installation détecte le serveur hotspot actif, pousse les fichiers, reprend les
-        forfaits et pose le walled-garden de paiement.
+        {tr("La page que les clients voient en se connectant au Wi-Fi. Modèles de l'organisation de ce routeur ; l'installation détecte le serveur hotspot actif, pousse les fichiers, reprend les forfaits et pose le walled-garden de paiement.")}
       </p>
 
-      {loadError && <p className="mt-3 text-sm text-err">{loadError}</p>}
+      {loadError && <p className="mt-3 text-sm text-err">{tr(loadError)}</p>}
 
       {data && (
         <>
           <p className="mt-3 text-sm text-ink">
-            Actuellement :{" "}
+            {tr("Actuellement :")}{" "}
             {data.current ? (
               <span className="font-bold">{data.current.name}</span>
             ) : (
-              <span className="font-bold text-warn">aucun modèle SafeLinkHub mémorisé — probablement le portail RouterOS d&apos;usine</span>
+              <span className="font-bold text-warn">{tr("aucun modèle SafeLinkHub mémorisé — probablement le portail RouterOS d'usine")}</span>
             )}
           </p>
 
           {data.templates.length === 0 ? (
             <p className="mt-3 text-sm text-ink-soft">
-              Cette organisation n&apos;a aucun portail multi-fichiers. Créez-en un dans Réglages → Portail
-              captif (galerie de thèmes, ou import).
+              {tr("Cette organisation n'a aucun portail multi-fichiers. Créez-en un dans Réglages → Portail captif (galerie de thèmes, ou import).")}
             </p>
           ) : (
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -102,8 +101,8 @@ export default function CaptivePortalPanel({ routerId }: { routerId: string }) {
                 {data.templates.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
-                    {t.isDefault ? " (par défaut)" : ""}
-                    {data.current?.id === t.id ? " — installé" : ""}
+                    {t.isDefault ? tr(" (par défaut)") : ""}
+                    {data.current?.id === t.id ? tr(" — installé") : ""}
                   </option>
                 ))}
               </select>
@@ -118,14 +117,14 @@ export default function CaptivePortalPanel({ routerId }: { routerId: string }) {
                 ) : (
                   <UploadCloud aria-hidden="true" className="h-4 w-4" />
                 )}
-                {data.current?.id === templateId ? "Réinstaller le portail" : "Installer le portail"}
+                {data.current?.id === templateId ? tr("Réinstaller le portail") : tr("Installer le portail")}
               </button>
             </div>
           )}
 
           {feedback && (
             <p role="status" className={`mt-3 text-sm ${feedback.ok ? "text-ok" : "text-err"}`}>
-              {feedback.text}
+              {tr(feedback.text)}
             </p>
           )}
         </>

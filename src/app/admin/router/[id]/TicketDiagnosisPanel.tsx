@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { AlertTriangle, Loader2, RotateCw, Stethoscope } from "lucide-react";
 import { diagnoseTicketConnectivity, repairTicketPortal } from "@/lib/mikrotik/serial-transfer-actions";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type Diagnosis = Extract<
   Awaited<ReturnType<typeof diagnoseTicketConnectivity>>,
@@ -25,6 +26,7 @@ type Diagnosis = Extract<
  * pour ne plus dépendre d'un accès Winbox.
  */
 export default function TicketDiagnosisPanel({ routerId }: { routerId: string }) {
+  const tr = useTr();
   const [code, setCode] = useState("");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -47,13 +49,11 @@ export default function TicketDiagnosisPanel({ routerId }: { routerId: string })
       <div className="flex items-center gap-2">
         <Stethoscope className="h-4.5 w-4.5 text-ink" aria-hidden="true" />
         <h2 className="font-display text-base font-bold text-ink">
-          Pourquoi un ticket ne se connecte pas
+          {tr("Pourquoi un ticket ne se connecte pas")}
         </h2>
       </div>
       <p className="mt-1.5 text-sm leading-6 text-ink-soft">
-        Lit l&apos;état vivant du routeur — adresses disponibles, sessions ouvertes, cookies, et le
-        journal du hotspot. N&apos;écrit rien, sauf la réparation proposée quand le portail ne
-        s&apos;affiche plus.
+        {tr("Lit l'état vivant du routeur — adresses disponibles, sessions ouvertes, cookies, et le journal du hotspot. N'écrit rien, sauf la réparation proposée quand le portail ne s'affiche plus.")}
       </p>
 
       <form
@@ -75,8 +75,8 @@ export default function TicketDiagnosisPanel({ routerId }: { routerId: string })
         <input
           value={code}
           onChange={(e) => setCode(e.target.value.trim())}
-          placeholder="code du ticket (facultatif)"
-          aria-label="Code du ticket à diagnostiquer"
+          placeholder={tr("code du ticket (facultatif)")}
+          aria-label={tr("Code du ticket à diagnostiquer")}
           className="w-56 border border-line bg-paper px-3 py-2 font-mono text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink rounded-xl"
         />
         <button
@@ -89,9 +89,9 @@ export default function TicketDiagnosisPanel({ routerId }: { routerId: string })
           ) : (
             <Stethoscope className="h-4 w-4" aria-hidden="true" />
           )}
-          {pending ? "Analyse..." : "Diagnostiquer"}
+          {pending ? "Analyse..." : tr("Diagnostiquer")}
         </button>
-        {error && <span className="text-xs text-err">{error}</span>}
+        {error && <span className="text-xs text-err">{tr(error)}</span>}
       </form>
 
       {result && (
@@ -100,20 +100,18 @@ export default function TicketDiagnosisPanel({ routerId }: { routerId: string })
             <div className="border border-err bg-err/10 p-4 rounded-xl">
               <p className="flex items-start gap-2 text-sm font-bold text-ink">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-err" aria-hidden="true" />
-                Le portail ne s&apos;affiche probablement pas
+                {tr("Le portail ne s'affiche probablement pas")}
               </p>
               <p className="mt-1.5 text-xs leading-5 text-ink-soft">
-                {result.portal.newDevices} nouveaux appareils ont tenté de se connecter pour{" "}
-                {result.portal.formLogins} formulaire(s) soumis ({result.portal.cookieLogins}{" "}
-                reconnexions par cookie). C&apos;est la signature du proxy DNS du hotspot mort en silence : les
-                clients n&apos;ont plus de DNS, donc jamais de page. Relancer le serveur «{" "}
-                {result.serverName ?? "hotspot"} » le ressuscite. Les sessions tombent trois secondes
-                et reviennent seules par cookie.
+                {result.portal.newDevices}{tr(" nouveaux appareils ont tenté de se connecter pour")}{" "}
+                {result.portal.formLogins}{tr(" formulaire(s) soumis (")}{result.portal.cookieLogins}{" "}
+                {tr("reconnexions par cookie). C'est la signature du proxy DNS du hotspot mort en silence : les clients n'ont plus de DNS, donc jamais de page. Relancer le serveur «")}{" "}
+                {result.serverName ?? "hotspot"}{tr(" » le ressuscite. Les sessions tombent trois secondes et reviennent seules par cookie.")}
               </p>
               {confirming ? (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <span className="text-xs font-medium text-ink">
-                    Relancer le serveur hotspot maintenant ?
+                    {tr("Relancer le serveur hotspot maintenant ?")}
                   </span>
                   <button
                     type="button"
@@ -126,7 +124,7 @@ export default function TicketDiagnosisPanel({ routerId }: { routerId: string })
                     ) : (
                       <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                    Confirmer
+                    {tr("Confirmer")}
                   </button>
                   <button
                     type="button"
@@ -134,7 +132,7 @@ export default function TicketDiagnosisPanel({ routerId }: { routerId: string })
                     onClick={() => setConfirming(false)}
                     className="border border-line bg-paper px-3 py-1.5 text-xs font-bold text-ink transition-colors duration-150 hover:bg-clay disabled:opacity-60 rounded-lg"
                   >
-                    Annuler
+                    {tr("Annuler")}
                   </button>
                 </div>
               ) : (
@@ -149,7 +147,7 @@ export default function TicketDiagnosisPanel({ routerId }: { routerId: string })
                   ) : (
                     <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                  Relancer le serveur hotspot
+                  {tr("Relancer le serveur hotspot")}
                 </button>
               )}
               {repairMsg && (
@@ -157,7 +155,7 @@ export default function TicketDiagnosisPanel({ routerId }: { routerId: string })
                   role="status"
                   className={`mt-3 text-xs font-medium ${repairMsg.ok ? "text-ok" : "text-err"}`}
                 >
-                  {repairMsg.text}
+                  {tr(repairMsg.text)}
                 </p>
               )}
             </div>
@@ -176,17 +174,17 @@ export default function TicketDiagnosisPanel({ routerId }: { routerId: string })
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 border-t border-line-soft pt-3 text-xs sm:grid-cols-4">
             <div>
-              <dt className="text-ink-soft">Adresses utilisées</dt>
+              <dt className="text-ink-soft">{tr("Adresses utilisées")}</dt>
               <dd className="font-mono font-bold text-ink">
                 {result.pool ? `${result.pool.used}/${result.pool.total} (${result.pool.saturation}%)` : "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-ink-soft">Sessions ouvertes</dt>
+              <dt className="text-ink-soft">{tr("Sessions ouvertes")}</dt>
               <dd className="font-mono font-bold text-ink">{result.activeSessions}</dd>
             </div>
             <div>
-              <dt className="text-ink-soft">Cookies MAC</dt>
+              <dt className="text-ink-soft">{tr("Cookies MAC")}</dt>
               <dd className="font-mono font-bold text-ink">{result.macCookies}</dd>
             </div>
             <div>
@@ -199,16 +197,16 @@ export default function TicketDiagnosisPanel({ routerId }: { routerId: string })
 
           {result.ticket?.found && (
             <p className="text-xs text-ink-soft">
-              Ticket <span className="font-mono font-bold text-ink">{code}</span> · profil{" "}
+              {tr("Ticket ")}<span className="font-mono font-bold text-ink">{code}</span>{tr(" · profil")}{" "}
               <span className="font-mono">{result.ticket.profile}</span> ·{" "}
-              {result.ticket.neverUsed ? "jamais activé" : "déjà activé"} ·{" "}
-              {result.ticket.disabled ? "DÉSACTIVÉ" : "actif"}
+              {result.ticket.neverUsed ? tr("jamais activé") : tr("déjà activé")} ·{" "}
+              {result.ticket.disabled ? tr("DÉSACTIVÉ") : "actif"}
             </p>
           )}
 
           {result.recentLog.length > 0 && (
             <div>
-              <p className="text-xs font-bold text-ink">Journal hotspot du routeur</p>
+              <p className="text-xs font-bold text-ink">{tr("Journal hotspot du routeur")}</p>
               <pre className="mt-1 max-h-48 overflow-auto border border-line-soft bg-clay/40 p-2 font-mono text-xs leading-5 text-ink-soft rounded-xl">
                 {result.recentLog.join("\n")}
               </pre>

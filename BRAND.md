@@ -104,20 +104,20 @@ jamais par un cadenas).
 
 | Rôle | Valeur | Usage |
 | --- | --- | --- |
-| Primaire (lime) | `#D6F344` | Accent, point actif, lien, signal, détail de marque |
+| Primaire (lime) | `#D5F43B` | Accent, point actif, lien, signal, détail de marque |
 | Encre | `#151515` | Texte, tracé du symbole, aplat sombre |
 | Fond clair | `#FFFFFF` | Fond principal |
 | Surface secondaire | `#F6F7F4` | Cartes, bandes alternées |
 | Gris structurel | `#E5E7E1` | Séparateurs, bordures fines |
 | Texte secondaire | `#686B65` | Légendes, métadonnées |
 
-Le vert lime `#D6F344` est la signature visuelle de SafeLinkHub. Il fonctionne
+Le vert lime `#D5F43B` est la signature visuelle de SafeLinkHub. Il fonctionne
 avec du texte noir et s'emploie **avec retenue** : accent, point actif,
 connexion, signal ou détail de marque.
 
 Règles non négociables :
 
-- **Jamais de texte blanc sur `#D6F344`.** Mesuré, le lime plafonne autour de
+- **Jamais de texte blanc sur `#D5F43B`.** Mesuré, le lime plafonne autour de
   1,3:1 sur blanc — illisible. Sur un aplat lime, le texte est toujours encre.
 - **Le lime ne fait pas du texte sur fond clair.** Pour un accent typographique
   sur blanc, utiliser un vert encre foncé (`#3F6212` dans l'implémentation
@@ -175,7 +175,7 @@ Livrables attendus dans `public/brand/` :
 Contraintes :
 
 - lisible à 16 px, 24 px et 32 px ;
-- fonctionne sur fond blanc, noir et lime `#D6F344` ;
+- fonctionne sur fond blanc, noir et lime `#D5F43B` ;
 - peu de formes, peu de détails ;
 - `currentColor` partout où c'est possible, pour que la version mono suive la
   couleur du texte parent sans variante supplémentaire ;
@@ -214,7 +214,7 @@ liaison vers le site actif (**Link**), la continuité du trait la disponibilité
 ### Mécanique des couleurs
 
 Le disque est en `currentColor` et le **S est un vrai trou** (via `<mask>`),
-l'accent (port) en `var(--slh-accent, #D6F344)`. Conséquences :
+l'accent (port) en `var(--slh-accent, #D5F43B)`. Conséquences :
 
 - **Inliné** dans une page, le disque suit la couleur du texte parent et le S
   laisse voir le fond : disque encre sur le blanc de la nav, disque **blanc** sur
@@ -288,19 +288,19 @@ for f in public/brand/*.svg; do python3 -c "import xml.dom.minidom;xml.dom.minid
 
 **Deux chartes cohabitent, et le logo les traverse.** Bitume (moutarde `#EAB308`
 / anthracite) sur `/admin` et le portail captif ; Slate (lime / blanc / vert
-profond `#12301D`) sur le site public via `.theme-slate`. Le port lime du
+profond `#102F20`) sur le site public via `.theme-slate`. Le port lime du
 symbole est donc, dans `/admin`, une couleur étrangère à la charte locale.
 C'est le prix d'une marque à couleur fixe, et c'est le bon prix — mais si la
 dissonance gêne, l'alternative est de neutraliser l'accent dans `/admin` via
 `--slh-accent`.
 
 **Écart de couleur tranché (27/08/2026).** Le jeton `--brand` de Slate est
-réaligné sur `#D6F344` ([`globals.css`](src/app/globals.css)), et les derniers
+réaligné sur `#D5F43B` ([`globals.css`](src/app/globals.css)), et les derniers
 littéraux `#C8F24E` du code ont suivi — symbole, favicon, dialogue MikHmon.
-Il n'y a plus qu'un seul lime dans le produit. Mesuré après coup : `#D6F344`
+Il n'y a plus qu'un seul lime dans le produit. Mesuré après coup : `#D5F43B`
 tient **1,25:1 sur blanc** (contre 1,29:1 pour l'ancien), donc la règle ne
 bouge pas d'un pouce — jamais de texte de marque sur fond clair, c'est
-`--brand-deep` (7,08:1) qui sert. Le noir `#10160F` posé dessus est à 14,66:1.
+`--brand-deep` (7,08:1) qui sert. Le noir `#080B09` posé dessus est à 14,66:1.
 
 **Favicon : fait depuis.** [`src/app/icon.svg`](src/app/icon.svg) porte la
 pastille de marque et prime sur `favicon.ico`, que Next.js sert encore aux

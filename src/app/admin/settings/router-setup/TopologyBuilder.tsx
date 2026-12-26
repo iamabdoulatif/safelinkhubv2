@@ -99,7 +99,7 @@ function ConnectionLines({ lines }: { lines: Line[] }) {
           key={line.key}
           d={`M ${line.x1} ${line.y1} C ${line.x1} ${line.y1 + 60}, ${line.x2} ${line.y2 - 60}, ${line.x2} ${line.y2}`}
           fill="none"
-          stroke="#7FB04B"
+          stroke="var(--ok)"
           strokeDasharray="5 5"
           strokeLinecap="round"
           strokeWidth="2"
@@ -334,7 +334,7 @@ function InterfaceTile({
       {isVeth ? (
         <Box className="h-4 w-4 text-brand-deep" />
       ) : isWifiInterface(port) ? (
-        <Wifi className={`h-4 w-4 ${port.disabled ? "text-clay" : "text-brand"}`} />
+        <Wifi className={`h-4 w-4 ${port.disabled ? "text-line-strong" : "text-brand-deep"}`} />
       ) : (
         <Cable className={`h-4 w-4 ${port.disabled ? "text-clay" : "text-ok"}`} />
       )}

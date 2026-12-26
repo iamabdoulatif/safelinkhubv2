@@ -100,7 +100,7 @@ export async function getMikhmonLink(routerId: string) {
     client = await connectToRouter(router);
   } catch (err) {
     return {
-      error: err instanceof Error ? `Could not connect: ${err.message}` : "Could not connect.",
+      error: err instanceof Error ? `Le routeur ne répond pas : ${err.message}` : "Le routeur ne répond pas.",
     };
   }
 

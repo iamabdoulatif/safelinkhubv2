@@ -15,6 +15,7 @@ import MultiwanPremiumPanel from "./MultiwanPremiumPanel";
 import TrafficHistoryPanel from "./TrafficHistoryPanel";
 import TicketDiagnosisPanel from "./TicketDiagnosisPanel";
 import MaintenancePanel from "./MaintenancePanel";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 export type TabKey = "overview" | "multiwan" | "history" | "diagnostic" | "filter" | "usage" | "resources" | "services";
 
@@ -58,6 +59,7 @@ export default function RouterDetailTabs({
      d'ensemble, en laissant l'exploitant chercher l'onglet lui-même. */
   initialTab?: TabKey;
 }) {
+  const tr = useTr();
   /* L'onglet vit dans l'URL (?tab=) : un lien, un rechargement ou le bouton
      Maintenance de l'en-tête retombent sur le même. */
   const fromUrl = useSearchParams().get("tab");
@@ -73,8 +75,8 @@ export default function RouterDetailTabs({
     <div id="router-sections" className="mt-10 scroll-mt-20">
       <div
         role="tablist"
-        aria-label="Sections du routeur"
-        className="-mx-4 flex snap-x gap-6 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] md:mx-0 md:gap-4 md:px-0 xl:gap-7 [&::-webkit-scrollbar]:hidden"
+        aria-label={tr("Sections du routeur")}
+        className="-mx-4 flex snap-x scroll-px-4 gap-6 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] md:mx-0 md:gap-4 md:px-0 xl:gap-7 [&::-webkit-scrollbar]:hidden"
       >
         {TABS.map(({ key, label }) => {
           const selected = active === key;
@@ -107,7 +109,7 @@ export default function RouterDetailTabs({
                   : "font-medium text-ink-soft after:bg-transparent hover:text-ink hover:after:bg-line-strong"
               }`}
             >
-              {label}
+              {tr(label)}
             </button>
           );
         })}
@@ -135,7 +137,7 @@ export default function RouterDetailTabs({
                   <AuditPanel routerId={routerId} />
                 ) : (
                   <p className="rounded-2xl border border-line bg-paper px-5 py-8 text-center text-sm text-ink-soft">
-                    Le routeur ne répond pas : l&apos;analyse et l&apos;entretien reviennent dès qu&apos;il est en ligne.
+                    {tr("Le routeur ne répond pas : l'analyse et l'entretien reviennent dès qu'il est en ligne.")}
                   </p>
                 )}
                 <MaintenancePanel routerId={routerId} routerName={routerName} online={online} />
@@ -143,7 +145,7 @@ export default function RouterDetailTabs({
               </div>
             ) : !online ? (
               <p className="rounded-2xl border border-line bg-paper px-5 py-8 text-center text-sm text-ink-soft">
-                Le routeur doit être en ligne pour lire ses informations en direct.
+                {tr("Le routeur doit être en ligne pour lire ses informations en direct.")}
               </p>
             ) : key === "filter" ? (
               <ContentFilterPanel routerId={routerId} />

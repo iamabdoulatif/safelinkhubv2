@@ -102,7 +102,7 @@ export default function TestimonialForm({
                 className="-m-1 rounded-full p-2.5 hover:bg-clay"
               >
                 <Star
-                  className={`h-6 w-6 ${value <= rating ? "fill-brand text-brand" : "text-line"}`}
+                  className={`h-6 w-6 ${value <= rating ? "fill-brand-deep text-brand-deep" : "text-line"}`}
                 />
               </button>
             );

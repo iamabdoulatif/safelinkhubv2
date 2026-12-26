@@ -89,7 +89,7 @@ export default function MikhmonCloudActivationDialog({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 overflow-y-auto bg-[#12301D]/55 p-3 sm:p-6"
+        className="fixed inset-0 z-50 overflow-y-auto bg-slate-deep/55 p-3 sm:p-6"
         role="dialog"
         aria-modal="true"
         aria-labelledby={`mikhmon-cloud-title-${router.id}`}
@@ -119,7 +119,7 @@ export default function MikhmonCloudActivationDialog({
           </header>
 
           <div className={`grid lg:grid-cols-[220px_minmax(0,1fr)] ${activated ? "" : "xl:grid-cols-[220px_minmax(0,1fr)_258px]"}`}>
-            <aside className="bg-[#12301D] px-5 py-6 text-paper sm:px-6 lg:min-h-[580px]">
+            <aside className="bg-slate-deep px-5 py-6 text-paper sm:px-6 lg:min-h-[580px]">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand">
                 Nouvelle liaison
               </p>
@@ -141,7 +141,7 @@ export default function MikhmonCloudActivationDialog({
                       <span
                         className={`relative z-10 grid h-[23px] w-[23px] place-items-center rounded-full border text-xs font-bold ${
                           active
-                            ? "border-brand bg-brand text-[#12301D]"
+                            ? "border-brand bg-brand text-slate-deep"
                             : "border-white/40 text-white/70"
                         }`}
                       >
@@ -168,7 +168,7 @@ export default function MikhmonCloudActivationDialog({
                     <Check className="h-6 w-6" />
                   </span>
                   <p className="mt-6 text-xs font-bold uppercase tracking-[0.14em] text-brand-deep">Activation lancée</p>
-                  <h1 id={`mikhmon-cloud-title-${router.id}`} className="mt-2 text-2xl leading-tight text-[#12301D]" style={titleStyle}>
+                  <h1 id={`mikhmon-cloud-title-${router.id}`} className="mt-2 text-2xl leading-tight text-slate-deep" style={titleStyle}>
                     Votre domaine MikHmon est en préparation.
                   </h1>
                   <p className="mt-3 text-sm leading-6 text-ink-soft">
@@ -177,7 +177,7 @@ export default function MikhmonCloudActivationDialog({
                   <button
                     type="button"
                     onClick={() => window.location.reload()}
-                    className="mt-7 rounded-full border border-[#12301D] bg-brand px-5 py-2.5 text-sm font-semibold text-[#12301D] transition hover:brightness-95"
+                    className="mt-7 rounded-full border border-slate-deep bg-brand px-5 py-2.5 text-sm font-semibold text-slate-deep transition hover:brightness-95"
                   >
                     Voir MikHmon Online
                   </button>
@@ -185,7 +185,7 @@ export default function MikhmonCloudActivationDialog({
               ) : (
                 <>
                   <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-deep">MikHmon Online</p>
-                  <h1 id={`mikhmon-cloud-title-${router.id}`} className="mt-2 text-2xl leading-tight text-[#12301D] sm:text-3xl" style={titleStyle}>
+                  <h1 id={`mikhmon-cloud-title-${router.id}`} className="mt-2 text-2xl leading-tight text-slate-deep sm:text-3xl" style={titleStyle}>
                     Raccordez ce routeur à MikHmon.
                   </h1>
                   <p className="mt-3 max-w-2xl text-sm leading-6 text-ink-soft">
@@ -194,7 +194,7 @@ export default function MikhmonCloudActivationDialog({
 
                   <div className="mt-7 border-y border-line py-4">
                     <div className="grid grid-cols-[42px_1fr] items-center gap-3 sm:grid-cols-[42px_1fr_auto]">
-                      <span className="grid h-10 w-10 place-items-center rounded-full bg-brand text-[#12301D]">
+                      <span className="grid h-10 w-10 place-items-center rounded-full bg-brand text-slate-deep">
                         <RouterIcon className="h-5 w-5" />
                       </span>
                       <span>
@@ -308,7 +308,7 @@ export default function MikhmonCloudActivationDialog({
                           >
                             <span
                               className={`mt-0.5 h-[18px] w-[18px] rounded-full ${
-                                choisi ? "border-[5px] border-[#12301D] bg-brand" : "border border-line bg-white"
+                                choisi ? "border-[5px] border-slate-deep bg-brand" : "border border-line bg-white"
                               }`}
                             />
                             <span>
@@ -376,7 +376,7 @@ export default function MikhmonCloudActivationDialog({
                 <p className="mt-4 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">
                   Ce qui sera créé
                 </p>
-                <h2 className="mt-2 text-base leading-tight text-[#12301D]" style={titleStyle}>
+                <h2 className="mt-2 text-base leading-tight text-slate-deep" style={titleStyle}>
                   Un accès distinct pour ce routeur.
                 </h2>
 
@@ -395,7 +395,7 @@ export default function MikhmonCloudActivationDialog({
                 </dl>
 
                 {superadmin && (
-                  <div className="mt-5 border border-[#12301D] bg-white p-3">
+                  <div className="mt-5 border border-slate-deep bg-white p-3">
                     <strong className="block text-xs text-ink">Vous êtes superadmin</strong>
                     <p className="mt-1 text-xs leading-5 text-ink-soft">
                       L’accès reste activable sans paiement ; la confirmation sert simplement à
@@ -434,7 +434,7 @@ function ProtocolRow({ title, detail, selected }: { title: string; detail: strin
     <div className="grid grid-cols-[18px_1fr_auto] gap-3 py-3.5">
       <span
         className={`mt-0.5 h-[18px] w-[18px] rounded-full border ${
-          selected ? "border-[5px] border-[#12301D] bg-brand" : "border-line-soft bg-paper"
+          selected ? "border-[5px] border-slate-deep bg-brand" : "border-line-soft bg-paper"
         }`}
         aria-hidden="true"
       />
@@ -442,7 +442,7 @@ function ProtocolRow({ title, detail, selected }: { title: string; detail: strin
         <strong className="block text-sm text-ink">{title}</strong>
         <small className="mt-1 block text-xs leading-5 text-ink-soft">{detail}</small>
       </span>
-      {selected && <span className="mt-0.5 bg-brand px-2 py-1 text-xs font-semibold uppercase tracking-[0.1em] text-[#12301D]">Détecté</span>}
+      {selected && <span className="mt-0.5 bg-brand px-2 py-1 text-xs font-semibold uppercase tracking-[0.1em] text-slate-deep">Détecté</span>}
     </div>
   );
 }
@@ -450,7 +450,7 @@ function ProtocolRow({ title, detail, selected }: { title: string; detail: strin
 /** Une ligne de la colonne « ce qui sera créé » : intitulé, puis conséquence. */
 function Fait({ titre, children }: { titre: string; children: React.ReactNode }) {
   return (
-    <div className="border-t border-line-soft py-4 first:border-t-[#12301D]">
+    <div className="border-t border-line-soft py-4 first:border-t-slate-deep">
       <dt className="text-xs font-bold text-ink">{titre}</dt>
       <dd className="mt-1 text-xs leading-5 text-ink-soft">{children}</dd>
     </div>

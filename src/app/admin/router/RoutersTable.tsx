@@ -218,7 +218,7 @@ export default function RoutersTable({
           <div
             role="group"
             aria-label={table.filterByStatus}
-            className="inline-flex gap-1 rounded-full bg-line-soft p-1"
+            className="inline-flex gap-1 rounded-full bg-clay p-1"
           >
             {(
               [

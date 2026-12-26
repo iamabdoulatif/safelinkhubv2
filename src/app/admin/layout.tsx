@@ -38,7 +38,9 @@ export default async function AdminLayout({
     redirect("/auth/login?callback=/admin");
   }
 
-  const compact = (await cookies()).get("slh_rail")?.value === "1";
+  const jar = await cookies();
+  const compact = jar.get("slh_rail")?.value === "1";
+  const simple = jar.get("slh_menu")?.value === "simple";
   const superadmin = isSuperAdmin(session.role);
   const role = session.role;
   const db = getDb();
@@ -82,6 +84,7 @@ export default async function AdminLayout({
         language={dict.language}
         locale={locale}
         initialCompact={compact}
+        initialSimple={simple}
       />
       {/* La top bar mobile fixe (h-14, visible < lg) impose un pt de
           dégagement jusqu'au breakpoint lg inclus — md:p-6 seul l'écrasait

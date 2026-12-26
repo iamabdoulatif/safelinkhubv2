@@ -7,6 +7,7 @@ import {
   readWanStealth,
   restoreWanIdentity,
 } from "@/lib/mikrotik/wan-stealth-actions";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type Lecture = Extract<Awaited<ReturnType<typeof readWanStealth>>, { success: true }>;
 type Resultat = { faits: string[]; echecs: string[]; summary: string };
@@ -17,6 +18,7 @@ type Resultat = { faits: string[]; echecs: string[]; summary: string };
  * volume. Promettre l'inverse ferait prendre des décisions sur du vent.
  */
 export default function WanStealthPanel({ routerId }: { routerId: string }) {
+  const tr = useTr();
   const [pending, startTransition] = useTransition();
   const [lecture, setLecture] = useState<Lecture | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -31,13 +33,13 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
       setResultat(null);
       const res = await readWanStealth(routerId);
       if (!res || "error" in res) {
-        setErreur((res && "error" in res && res.error) || "Lecture impossible.");
+        setErreur((res && "error" in res && res.error) || tr("Lecture impossible."));
         setLecture(null);
         return;
       }
       setLecture(res);
     });
-  }, [routerId]);
+  }, [routerId, tr]);
 
   useEffect(() => {
     analyser();
@@ -47,7 +49,7 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
     if (
       spoofMac &&
       !window.confirm(
-        "Remplacer la MAC d'usine coupe le lien WAN quelques secondes (nouveau bail DHCP) : les clients connectés perdent Internet le temps de la renégociation. Continuer ?",
+        tr("Remplacer la MAC d'usine coupe le lien WAN quelques secondes (nouveau bail DHCP) : les clients connectés perdent Internet le temps de la renégociation. Continuer ?"),
       )
     ) {
       return;
@@ -57,7 +59,7 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
     startTransition(async () => {
       const res = await applyWanStealth(routerId, { label, spoofMac, hideUpstream });
       if (!res || "error" in res) {
-        setErreur((res && "error" in res && res.error) || "Pose impossible.");
+        setErreur((res && "error" in res && res.error) || tr("Pose impossible."));
         return;
       }
       setResultat({ faits: res.faits, echecs: res.echecs, summary: res.summary ?? "" });
@@ -66,13 +68,13 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
   };
 
   const retablir = () => {
-    if (!window.confirm("Rétablir la MAC d'usine et le nom d'hôte système ? Le lien WAN sera renégocié.")) return;
+    if (!window.confirm(tr("Rétablir la MAC d'usine et le nom d'hôte système ? Le lien WAN sera renégocié."))) return;
     setErreur(null);
     setResultat(null);
     startTransition(async () => {
       const res = await restoreWanIdentity(routerId);
       if (!res || "error" in res) {
-        setErreur((res && "error" in res && res.error) || "Rétablissement impossible.");
+        setErreur((res && "error" in res && res.error) || tr("Rétablissement impossible."));
         return;
       }
       setResultat({ faits: res.faits, echecs: res.echecs, summary: res.summary ?? "" });
@@ -88,7 +90,7 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
           <EyeOff className="h-4 w-4" />
-          Discrétion côté FAI
+          {tr("Discrétion côté FAI")}
         </h2>
         <button
           type="button"
@@ -97,23 +99,19 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
           className="btn btn-sm btn-outline inline-flex items-center gap-1.5"
         >
           {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
-          Analyser
+          {tr("Analyser")}
         </button>
       </div>
 
       <p className="mt-2 text-xs leading-5 text-ink-soft">
-        Un MikroTik s&apos;annonce au réseau du fournisseur par sa MAC d&apos;usine (OUI déposé au
-        nom de «&nbsp;Routerboard.com&nbsp;», c&apos;est ce que l&apos;application Starlink affiche),
-        par le nom d&apos;hôte de ses baux DHCP, par la découverte de voisinage et par le DDNS
-        MikroTik. Tout cela se tait.{" "}
+        {tr("Un MikroTik s'annonce au réseau du fournisseur par sa MAC d'usine (OUI déposé au nom de « Routerboard.com », c'est ce que l'application Starlink affiche), par le nom d'hôte de ses baux DHCP, par la découverte de voisinage et par le DDNS MikroTik. Tout cela se tait.")}{" "}
         <strong className="text-ink">
-          Le volume échangé, lui, ne peut pas être masqué
+          {tr("Le volume échangé, lui, ne peut pas être masqué")}
         </strong>{" "}
-        : il est compté par le fournisseur sur son propre réseau, et aucun réglage du routeur
-        client n&apos;y change quoi que ce soit.
+        {tr(": il est compté par le fournisseur sur son propre réseau, et aucun réglage du routeur client n'y change quoi que ce soit.")}
       </p>
 
-      {erreur && <p className="mt-3 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{erreur}</p>}
+      {erreur && <p className="mt-3 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{tr(erreur)}</p>}
 
       {lecture && (
         <>
@@ -123,21 +121,21 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
                 <span className="font-bold text-ink">{l.name}</span>
                 <span className="mt-0.5 block font-mono text-ink-soft">{l.mac}</span>
                 <span className="mt-0.5 block text-ink-soft">
-                  {l.usine ? "MAC d'usine — vendeur visible" : "MAC masquée"} · nom annoncé :{" "}
+                  {l.usine ? "MAC d'usine — vendeur visible" : tr("MAC masquée")}{tr(" · nom annoncé :")}{" "}
                   <span className="font-mono">{l.nomEnvoye}</span>
-                  {l.identiteSysteme && " (identité système)"}
+                  {l.identiteSysteme && tr(" (identité système)")}
                 </span>
               </li>
             ))}
             {lecture.links.length === 0 && (
-              <li className="text-xs text-ink-soft">Aucun lien WAN ethernet identifié.</li>
+              <li className="text-xs text-ink-soft">{tr("Aucun lien WAN ethernet identifié.")}</li>
             )}
           </ul>
 
           {leaks.length === 0 ? (
             <p className="mt-3 flex items-center gap-2 text-sm font-medium text-ok">
               <CheckCircle2 className="h-4 w-4" />
-              Ce routeur n&apos;annonce plus rien d&apos;identifiable côté WAN.
+              {tr("Ce routeur n'annonce plus rien d'identifiable côté WAN.")}
             </p>
           ) : (
             <ul className="mt-3 space-y-2">
@@ -150,10 +148,10 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
                 >
                   <span className="flex items-center gap-1.5 font-bold text-ink">
                     <AlertTriangle className="h-3.5 w-3.5" />
-                    {l.label}
+                    {tr(l.label)}
                     {l.interfaces && <span className="font-normal text-ink-soft">· {l.interfaces.join(", ")}</span>}
                   </span>
-                  <span className="mt-0.5 block leading-5 text-ink-soft">{l.detail}</span>
+                  <span className="mt-0.5 block leading-5 text-ink-soft">{tr(l.detail)}</span>
                 </li>
               ))}
             </ul>
@@ -164,7 +162,7 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
       <div className="mt-4 flex flex-col gap-3 border-t border-line-soft pt-3 sm:flex-row sm:items-end">
         <label className="flex-1">
           <span className="text-xs font-bold text-ink-soft">
-            Nom à présenter au fournisseur <span className="font-normal">(facultatif)</span>
+            {tr("Nom à présenter au fournisseur ")}<span className="font-normal">{tr("(facultatif)")}</span>
           </span>
           <input
             value={label}
@@ -173,10 +171,8 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
             className="mt-1 w-full border border-line bg-paper px-3 py-2 text-sm text-ink rounded-lg"
           />
           <span className="mt-0.5 block text-xs text-ink-soft">
-            Laissé vide, chaque lien annonce son propre nom d&apos;interface
-            {lecture?.links.length ? ` (${lecture.links.map((l) => l.name).join(", ")})` : ""}.
-            Lettres, chiffres et tirets. Remplace l&apos;identité système dans l&apos;option DHCP 12
-            — le nom du routeur dans SafeLinkHub ne change pas.
+            {tr("Laissé vide, chaque lien annonce son propre nom d'interface")}
+            {lecture?.links.length ? ` (${lecture.links.map((l) => l.name).join(", ")})` : ""}{tr(". Lettres, chiffres et tirets. Remplace l'identité système dans l'option DHCP 12 — le nom du routeur dans SafeLinkHub ne change pas.")}
           </span>
         </label>
         <button
@@ -186,7 +182,7 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
           className="btn btn-md btn-secondary inline-flex items-center justify-center gap-2"
         >
           {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <EyeOff className="h-4 w-4" />}
-          Masquer
+          {tr("Masquer")}
         </button>
       </div>
 
@@ -198,11 +194,9 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
           className="mt-0.5 h-4 w-4"
         />
         <span>
-          Remplacer aussi la MAC d&apos;usine par une adresse locale (sans vendeur).
+          {tr("Remplacer aussi la MAC d'usine par une adresse locale (sans vendeur).")}
           <span className="block text-xs">
-            C&apos;est le seul réglage qui change le nom affiché par l&apos;application du
-            fournisseur — mais il renégocie le bail DHCP : coupure de quelques secondes, réversible
-            à tout moment.
+            {tr("C'est le seul réglage qui change le nom affiché par l'application du fournisseur — mais il renégocie le bail DHCP : coupure de quelques secondes, réversible à tout moment.")}
           </span>
         </span>
       </label>
@@ -215,21 +209,20 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
           className="mt-0.5 h-4 w-4"
         />
         <span>
-          Couper l&apos;accès des clients à l&apos;équipement du fournisseur.
+          {tr("Couper l'accès des clients à l'équipement du fournisseur.")}
           <span className="block text-xs">
-            Sans cela, n&apos;importe quel client du hotspot ouvre le tableau de bord de
-            l&apos;antenne et y lit le numéro de série
+            {tr("Sans cela, n'importe quel client du hotspot ouvre le tableau de bord de l'antenne et y lit le numéro de série")}
             {lecture?.upstreamTargets?.length
               ? ` (${lecture.upstreamTargets.join(", ")})`
               : ""}
-            . Règles de rejet en tête du forward, retirées par «&nbsp;Rétablir&nbsp;».
+            {tr(". Règles de rejet en tête du forward, retirées par « Rétablir ».")}
           </span>
         </span>
       </label>
 
       {aCorriger.length > 0 && !pending && (
         <p className="mt-2 text-xs text-ink-soft">
-          {aCorriger.length} réglage(s) seront posés.
+          {aCorriger.length}{tr(" réglage(s) seront posés.")}
         </p>
       )}
 
@@ -256,7 +249,7 @@ export default function WanStealthPanel({ routerId }: { routerId: string }) {
         className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-ink-soft hover:text-ink disabled:opacity-60"
       >
         <RotateCcw className="h-3.5 w-3.5" />
-        Rétablir l&apos;identité d&apos;usine
+        {tr("Rétablir l'identité d'usine")}
       </button>
     </section>
   );
