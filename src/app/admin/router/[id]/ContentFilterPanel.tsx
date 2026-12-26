@@ -26,6 +26,7 @@ import {
   type ContentFilterState,
   type SavedContentFilter,
 } from "@/lib/mikrotik/content-filter";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 /* Par défaut on coche ce qu'un opérateur de hotspot public veut couper le jour
    où il ouvre cet écran ; « piracy » et « malware » restent à sa main. */
@@ -53,6 +54,7 @@ function Checkbox({
   hint: string;
   children?: React.ReactNode;
 }) {
+  const tr = useTr();
   return (
     <div className="flex flex-col border border-line bg-paper transition-colors duration-150 rounded-xl">
       <label className="flex cursor-pointer items-start gap-3 p-3 hover:bg-clay rounded-xl">
@@ -63,8 +65,8 @@ function Checkbox({
           className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
         />
         <span>
-          <span className="block text-sm font-bold text-ink">{label}</span>
-          <span className="mt-0.5 block text-xs text-ink-soft">{hint}</span>
+          <span className="block text-sm font-bold text-ink">{tr(label)}</span>
+          <span className="mt-0.5 block text-xs text-ink-soft">{tr(hint)}</span>
         </span>
       </label>
       {children}
@@ -96,14 +98,14 @@ function CategoryActions({
   pending: boolean;
   onSet: (blocked: boolean) => void;
 }) {
+  const tr = useTr();
   const [confirming, setConfirming] = useState(false);
 
   if (confirming) {
     return (
       <div className="flex flex-wrap items-center gap-2 border-t border-line-soft px-3 py-2">
         <span className="text-xs font-medium text-ink">
-          Voulez-vous vraiment autoriser « {label} » sur ce routeur ? Les autres catégories
-          resteront bloquées.
+          {tr("Voulez-vous vraiment autoriser « ")}{tr(label)}{tr(" » sur ce routeur ? Les autres catégories resteront bloquées.")}
         </span>
         <button
           type="button"
@@ -114,7 +116,7 @@ function CategoryActions({
           }}
           className="inline-flex items-center gap-1.5 border border-err bg-err px-2.5 py-1 text-xs font-bold text-white transition-colors duration-150 hover:bg-paper hover:text-err disabled:opacity-60 rounded-lg"
         >
-          Confirmer le retrait
+          {tr("Confirmer le retrait")}
         </button>
         <button
           type="button"
@@ -122,7 +124,7 @@ function CategoryActions({
           onClick={() => setConfirming(false)}
           className="border border-line bg-paper px-2.5 py-1 text-xs font-bold text-ink transition-colors duration-150 hover:bg-clay disabled:opacity-60 rounded-lg"
         >
-          Annuler
+          {tr("Annuler")}
         </button>
       </div>
     );
@@ -141,8 +143,8 @@ function CategoryActions({
           <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
         )}
         {blocked
-          ? `Bloqué sur le routeur${domains > 0 ? ` · ${domains} domaine(s)` : ""}`
-          : "Autorisé sur le routeur"}
+          ? tr("Bloqué sur le routeur{0}", [domains > 0 ? ` · ${domains} domaine(s)` : ""])
+          : tr("Autorisé sur le routeur")}
       </span>
       <button
         type="button"
@@ -150,8 +152,8 @@ function CategoryActions({
         onClick={() => (blocked ? setConfirming(true) : onSet(true))}
         title={
           blocked
-            ? `Autoriser « ${label} » sans toucher aux autres catégories`
-            : `Re-bloquer « ${label} » seule`
+            ? tr("Autoriser « {0} » sans toucher aux autres catégories", [label])
+            : tr("Re-bloquer « {0} » seule", [label])
         }
         className={
           blocked
@@ -166,13 +168,14 @@ function CategoryActions({
         ) : (
           <ShieldBan aria-hidden="true" className="h-3.5 w-3.5" />
         )}
-        {blocked ? "Retirer" : "Bloquer"}
+        {blocked ? tr("Retirer") : tr("Bloquer")}
       </button>
     </div>
   );
 }
 
 export default function ContentFilterPanel({ routerId }: { routerId: string }) {
+  const tr = useTr();
   const [categories, setCategories] = useState<ContentCategoryKey[]>(DEFAUT);
   const [keywords, setKeywords] = useState(true);
   const [forceDns, setForceDns] = useState(true);
@@ -272,7 +275,7 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
       if ("error" in res && res.error) return setMsg({ ok: false, text: res.error });
       setScript({ version: res.version!, text: res.script! });
       setCopied(false);
-      if (res.notes?.length) setMsg({ ok: true, text: `Script généré pour RouterOS ${res.version}.`, notes: res.notes });
+      if (res.notes?.length) setMsg({ ok: true, text: tr("Script généré pour RouterOS {0}.", [res.version]), notes: res.notes });
     });
   }
 
@@ -292,18 +295,18 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
           </span>
           <div>
             <p className="font-display text-lg font-bold text-ink">
-              {state?.installed ? "Filtre de contenu actif" : "Filtre de contenu non posé"}
+              {state?.installed ? tr("Filtre de contenu actif") : tr("Filtre de contenu non posé")}
             </p>
             {!state && !stateError ? (
               <span aria-hidden="true" className="mt-1 block h-4 w-72 max-w-full animate-pulse rounded bg-clay" />
             ) : (
               <p className={`text-sm ${isReading ? "text-ink-soft/60" : "text-ink-soft"}`} aria-busy={isReading}>
                 {stateError
-                  ? stateError
+                  ? tr(stateError)
                   : `RouterOS ${state!.rawVersion || `${state!.version.major}.${state!.version.minor}`} · ` +
-                    `${state!.dnsEntries} domaines DNS · ${state!.firewallRules} règles firewall · ` +
-                    `${state!.natRules} règles NAT · ${state!.adlists.length} liste(s) publique(s)`}
-                {isReading && <span className="ml-2 italic">relecture…</span>}
+                    tr("{0} domaines DNS · {1} règles firewall · ", [state!.dnsEntries, state!.firewallRules]) +
+                    tr("{0} règles NAT · {1} liste(s) publique(s)", [state!.natRules, state!.adlists.length])}
+                {isReading && <span className="ml-2 italic">{tr("relecture…")}</span>}
               </p>
             )}
           </div>
@@ -315,7 +318,7 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
           className="flex shrink-0 items-center gap-1.5 self-start border border-line bg-paper px-3 py-1.5 text-sm font-bold text-ink transition-colors duration-150 hover:bg-clay disabled:opacity-60 rounded-xl"
         >
           <RefreshCw aria-hidden="true" className={`h-4 w-4 ${isReading ? "animate-spin" : ""}`} />
-          Relire
+          {tr("Relire")}
         </button>
       </div>
 
@@ -328,30 +331,28 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
         >
           <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
           <span>
-            {`Ce filtre a été posé avant le découpage par catégorie : ses entrées ne sont attribuées à aucune catégorie, donc elles ne peuvent être retirées qu'en bloc. Cliquez « ${
-              state.installed ? "Ré-appliquer" : "Injecter"
-            } le filtre » une fois pour les re-poser catégorie par catégorie — le blocage n'est pas interrompu.`}
+            {tr("Ce filtre a été posé avant le découpage par catégorie : ses entrées ne sont attribuées à aucune catégorie, donc elles ne peuvent être retirées qu'en bloc. Cliquez « {0} le filtre » une fois pour les re-poser catégorie par catégorie — le blocage n'est pas interrompu.", [state.installed ? tr("Ré-appliquer") : tr("Injecter")])}
           </span>
         </p>
       )}
 
       {/* ── Catégories ── */}
       <div>
-        <h3 className="font-display text-base font-bold text-ink">Ce qui est bloqué</h3>
+        <h3 className="font-display text-base font-bold text-ink">{tr("Ce qui est bloqué")}</h3>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {CONTENT_CATEGORIES.map((c) => (
             <Checkbox
               key={c.key}
               checked={categories.includes(c.key)}
               onChange={() => toggle(c.key)}
-              label={c.label}
-              hint={c.description}
+              label={tr(c.label)}
+              hint={tr(c.description)}
             >
               {/* Le pied n'apparaît que si un filtre attribuable est en place :
                   sans lui, « Retirer » n'aurait rien à retirer. */}
               {state?.installed && !state.legacy && (
                 <CategoryActions
-                  label={c.label}
+                  label={tr(c.label)}
                   blocked={live.includes(c.key)}
                   domains={state.dnsByCategory[c.key] ?? 0}
                   busy={busy}
@@ -364,33 +365,32 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
         </div>
         {state?.installed && !state.legacy && desaccord(categories, live) && (
           <p className="mt-2 text-xs text-ink-soft">
-            Les cases cochées diffèrent de ce qui est posé sur le routeur : « Ré-appliquer le filtre »
-            alignera le routeur sur cette sélection.
+            {tr("Les cases cochées diffèrent de ce qui est posé sur le routeur : « Ré-appliquer le filtre » alignera le routeur sur cette sélection.")}
           </p>
         )}
       </div>
 
       {/* ── Options ── */}
       <div>
-        <h3 className="font-display text-base font-bold text-ink">Comment</h3>
+        <h3 className="font-display text-base font-bold text-ink">{tr("Comment")}</h3>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <Checkbox
             checked={forceDns}
             onChange={setForceDns}
-            label="Forcer le DNS"
-            hint="Renvoie tout le port 53 sur le routeur et coupe le DNS-over-TLS. Sans ça, régler 8.8.8.8 à la main contourne le filtre."
+            label={tr("Forcer le DNS")}
+            hint={tr("Renvoie tout le port 53 sur le routeur et coupe le DNS-over-TLS. Sans ça, régler 8.8.8.8 à la main contourne le filtre.")}
           />
           <Checkbox
             checked={keywords}
             onChange={setKeywords}
-            label="Blocage par mot-clé (SNI)"
-            hint="Attrape aussi les domaines absents des listes. Peut rejeter un site légitime dont le nom contient un mot bloqué."
+            label={tr("Blocage par mot-clé (SNI)")}
+            hint={tr("Attrape aussi les domaines absents des listes. Peut rejeter un site légitime dont le nom contient un mot bloqué.")}
           />
           <Checkbox
             checked={adlist}
             onChange={setAdlist}
-            label="Listes publiques"
-            hint="Des dizaines de milliers de domaines chargés par le routeur. RouterOS 7.15+ uniquement ; demande de la RAM libre."
+            label={tr("Listes publiques")}
+            hint={tr("Des dizaines de milliers de domaines chargés par le routeur. RouterOS 7.15+ uniquement ; demande de la RAM libre.")}
           />
         </div>
       </div>
@@ -408,7 +408,7 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
           ) : (
             <ShieldBan aria-hidden="true" className="h-4 w-4" />
           )}
-          {state?.installed ? "Ré-appliquer le filtre" : "Injecter le filtre"}
+          {state?.installed ? tr("Ré-appliquer le filtre") : tr("Injecter le filtre")}
         </button>
         <button
           type="button"
@@ -417,7 +417,7 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
           className="inline-flex items-center gap-2 border border-line bg-paper px-4 py-2.5 text-sm font-bold text-ink transition-colors duration-150 hover:bg-clay disabled:opacity-60 rounded-full"
         >
           <Terminal aria-hidden="true" className="h-4 w-4" />
-          Voir le script
+          {tr("Voir le script")}
         </button>
         {state?.installed && (
           <button
@@ -427,7 +427,7 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
             className="inline-flex items-center gap-2 border border-err px-4 py-2.5 text-sm font-bold text-err transition-colors duration-150 hover:bg-err/10 disabled:opacity-60 rounded-full"
           >
             <Trash2 aria-hidden="true" className="h-4 w-4" />
-            Retirer le filtre
+            {tr("Retirer le filtre")}
           </button>
         )}
       </div>
@@ -440,13 +440,13 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
             msg.ok ? "border-ok bg-ok/10 text-ink" : "border-err bg-err/10 text-err"
           }`}
         >
-          <p className="font-medium">{msg.text}</p>
+          <p className="font-medium">{tr(msg.text)}</p>
           {msg.notes && msg.notes.length > 0 && (
             <ul className="mt-2 space-y-1.5">
               {msg.notes.map((n) => (
                 <li key={n} className="flex gap-2 text-xs text-ink-soft">
                   <Info aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>{n}</span>
+                  <span>{tr(n)}</span>
                 </li>
               ))}
             </ul>
@@ -455,12 +455,12 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
             <details className="mt-2">
               <summary className="cursor-pointer text-xs font-bold text-warn">
                 <AlertTriangle aria-hidden="true" className="mr-1 inline h-3.5 w-3.5" />
-                {msg.failed.length} commande(s) refusée(s) par le routeur
+                {msg.failed.length}{tr(" commande(s) refusée(s) par le routeur")}
               </summary>
               <ul className="mt-1.5 space-y-1 font-mono text-xs text-ink-soft">
                 {msg.failed.map((f) => (
                   <li key={f.step}>
-                    {f.step} → {f.error}
+                    {f.step} → {tr(f.error)}
                   </li>
                 ))}
               </ul>
@@ -474,7 +474,7 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
         <div className="border border-line bg-paper p-4 rounded-xl">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-display text-sm font-bold text-ink">
-              Script RouterOS {script.version} — à coller dans le terminal du routeur
+              {tr("Script RouterOS ")}{script.version}{tr(" — à coller dans le terminal du routeur")}
             </p>
             <div className="flex items-center gap-2">
               {/* La branche est déduite du routeur quand il répond ; sinon (ou
@@ -485,7 +485,7 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
                 onClick={() => showScript("6.49.10")}
                 className="border border-line px-2.5 py-1 font-mono text-xs font-bold text-ink hover:bg-clay disabled:opacity-60 rounded-lg"
               >
-                Forcer v6
+                {tr("Forcer v6")}
               </button>
               <button
                 type="button"
@@ -493,7 +493,7 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
                 onClick={() => showScript("7.23.1")}
                 className="border border-line px-2.5 py-1 font-mono text-xs font-bold text-ink hover:bg-clay disabled:opacity-60 rounded-lg"
               >
-                Forcer v7
+                {tr("Forcer v7")}
               </button>
               <button
                 type="button"
@@ -503,7 +503,7 @@ export default function ContentFilterPanel({ routerId }: { routerId: string }) {
                 className="inline-flex items-center gap-1.5 border border-line bg-brand px-2.5 py-1 text-xs font-semibold text-slate-deep hover:bg-brand/80 rounded-lg"
               >
                 {copied ? <Check aria-hidden="true" className="h-3.5 w-3.5" /> : <Copy aria-hidden="true" className="h-3.5 w-3.5" />}
-                {copied ? "Copié" : "Copier"}
+                {copied ? tr("Copié") : tr("Copier")}
               </button>
             </div>
           </div>

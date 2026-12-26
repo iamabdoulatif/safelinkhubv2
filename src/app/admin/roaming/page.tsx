@@ -1,5 +1,5 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { scopeRoutersClause } from "@/lib/org/member-sites";
+import { routerScopeForSession, scopeRoutersClause, scopeVouchersClause } from "@/lib/org/member-sites";
 import { getDb } from "@/lib/db";
 import {
   roamingGroupOffers,
@@ -118,6 +118,7 @@ export default async function RoamingPage() {
       .where(
         and(
           eq(vouchers.orgId, session.orgId),
+          await scopeVouchersClause(session),
           eq(vouchers.useCase, NAMED_USER_CASE),
           isNull(vouchers.deletedAt),
         ),
@@ -141,7 +142,7 @@ export default async function RoamingPage() {
         eq(roamingDeviceBindingRouters.bindingId, roamingDeviceBindings.id),
       )
       .leftJoin(routers, eq(roamingDeviceBindingRouters.routerId, routers.id))
-      .where(eq(roamingDeviceBindings.orgId, session.orgId)),
+      .where(and(eq(roamingDeviceBindings.orgId, session.orgId), await scopeRoutersClause(session))),
   ]);
 
   const groupById = new Map<
@@ -173,6 +174,11 @@ export default async function RoamingPage() {
       });
     }
     groupById.set(row.id, group);
+  }
+
+  // Un groupe sans aucune zone des sites du membre ne le concerne pas.
+  if ((await routerScopeForSession(session)).restricted) {
+    for (const [id, group] of groupById) if (group.routers.length === 0) groupById.delete(id);
   }
 
   const deviceByVoucher = new Map<
@@ -215,7 +221,7 @@ export default async function RoamingPage() {
     <RoamingConsole
       groups={[...groupById.values()]}
       profiles={profileRows}
-      offers={offerRows.map((offer) => ({
+      offers={offerRows.filter((offer) => groupById.has(offer.groupId)).map((offer) => ({
         ...offer,
         effectivePriceCents: effectiveRoamingPrice(offer.defaultPriceCents, offer.priceOverrideCents),
       }))}

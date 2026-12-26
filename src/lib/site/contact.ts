@@ -1,3 +1,5 @@
+import { osmDirectionsUrl, osmPointUrl } from "@/lib/geo/osm";
+
 /**
  * Coordonnées PUBLIQUES de SafeLinkHub — une seule source.
  *
@@ -19,9 +21,8 @@ export const SITE_GEO = { lat: 5.3453013, lng: -4.03603 } as const;
 export const SITE_STREET = "330 Rue Nicolas Amenin, Attécoubé";
 export const SITE_CITY = "Abidjan, Côte d'Ivoire";
 
-/** Forme documentée par Google (« Maps URLs »), stable et sans clé d'API. */
-export const SITE_MAP_URL = `https://www.google.com/maps/search/?api=1&query=${SITE_GEO.lat},${SITE_GEO.lng}`;
-export const SITE_DIRECTIONS_URL = `https://www.google.com/maps/dir/?api=1&destination=${SITE_GEO.lat},${SITE_GEO.lng}`;
+export const SITE_MAP_URL = osmPointUrl(SITE_GEO.lat, SITE_GEO.lng);
+export const SITE_DIRECTIONS_URL = osmDirectionsUrl(SITE_GEO.lat, SITE_GEO.lng);
 
 /** Réseaux publics, dans l'ordre d'affichage. */
 export const SITE_SOCIALS = [

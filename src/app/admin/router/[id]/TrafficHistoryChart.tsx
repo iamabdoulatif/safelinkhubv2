@@ -6,23 +6,25 @@ import type {
   TrafficChartPoint,
   TrafficCondition,
 } from "@/lib/mikrotik/traffic-history";
+import { useTr } from "@/lib/i18n/phrases/client";
+import type { Tr } from "@/lib/i18n/phrases/translate";
 
 export type ChartPeriod = TrafficCondition & {
   start: number;
   end: number | null;
 };
-export const trafficTime = (at: number) =>
-  new Date(at).toLocaleString("fr-FR", {
+export const trafficTime = (tr: Tr, at: number) =>
+  new Date(at).toLocaleString(tr.locale, {
     timeZone: "UTC",
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
   });
-const value = (n: number | null) =>
+const value = (tr: Tr, n: number | null) =>
   n === null
-    ? "Indisponible"
-    : n.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+    ? tr("Indisponible")
+    : n.toLocaleString(tr.locale, { maximumFractionDigits: 2 });
 
 export default function TrafficHistoryChart({
   points: allPoints,
@@ -37,14 +39,15 @@ export default function TrafficHistoryChart({
   periods?: ChartPeriod[];
   fitToData?: boolean;
 }) {
+  const tr = useTr();
   const id = useId();
   const [hoverAt, setHoverAt] = useState<number | null>(null);
   const points = chartWindow(allPoints, fitToData);
   const hover = hoverAt === null ? null : nearestChartPoint(points, hoverAt);
   const first = users ? "connected" : "rxMbps",
     second = users ? "exchanging" : "txMbps";
-  const a = users ? "Connectés" : "Réception",
-    b = users ? "Échangent des données" : "Envoi";
+  const a = users ? tr("Connectés") : tr("Réception"),
+    b = users ? tr("Échangent des données") : tr("Envoi");
   const max = Math.max(
     1,
     ...points.flatMap((p) => [p[first] ?? 0, p[second] ?? 0]),
@@ -101,7 +104,7 @@ export default function TrafficHistoryChart({
       </div>
       {!hasData ? (
         <p className="grid min-h-44 place-items-center text-center text-sm text-ink-soft">
-          Pas de relevés exploitables sur cette période.
+          {tr("Pas de relevés exploitables sur cette période.")}
         </p>
       ) : (
         <>
@@ -109,7 +112,7 @@ export default function TrafficHistoryChart({
             viewBox={`0 0 ${W} ${H}`}
             className="mt-4 block w-full"
             role="img"
-            aria-label={`${title}. ${users ? "Nombre de sessions" : "Débit moyen en Mbit/s"}. Les interruptions de courbe indiquent des données manquantes.`}
+            aria-label={tr("{0}. {1}. Les interruptions de courbe indiquent des données manquantes.", [title, users ? tr("Nombre de sessions") : tr("Débit moyen en Mbit/s")])}
             onPointerLeave={() => setHoverAt(null)}
             onPointerMove={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
@@ -159,7 +162,7 @@ export default function TrafficHistoryChart({
                   fontSize="11"
                   fill="var(--ink-soft)"
                 >
-                  {(max * r).toLocaleString("fr-FR", {
+                  {(max * r).toLocaleString(tr.locale, {
                     maximumFractionDigits: 1,
                   })}
                 </text>
@@ -213,7 +216,7 @@ export default function TrafficHistoryChart({
                   fontSize="10"
                   fill="var(--ink-soft)"
                 >
-                  {trafficTime(at)}
+                  {trafficTime(tr, at)}
                 </text>
               );
             })}
@@ -230,8 +233,8 @@ export default function TrafficHistoryChart({
           </svg>
           <p className="min-h-5 text-xs text-ink-soft">
             {selected
-              ? `${trafficTime(selected.at)} UTC · ${a} : ${value(selected[first])}${users ? "" : " Mbit/s"} · ${b} : ${value(selected[second])}${users ? "" : " Mbit/s"}`
-              : "Survolez la courbe pour consulter un relevé. Horaires UTC."}
+              ? `${trafficTime(tr, selected.at)} UTC · ${a} : ${value(tr, selected[first])}${users ? "" : " Mbit/s"} · ${b} : ${value(tr, selected[second])}${users ? "" : " Mbit/s"}`
+              : tr("Survolez la courbe pour consulter un relevé. Horaires UTC.")}
           </p>
         </>
       )}

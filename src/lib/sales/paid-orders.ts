@@ -61,10 +61,15 @@ export type PaidSale = {
   routerName: string | null;
 };
 
-/** Ventes encaissées d'une org, les plus récentes d'abord. `range` optionnel. */
+/**
+ * Ventes encaissées d'une org, les plus récentes d'abord. `range` optionnel.
+ * `scope` (ici et plus bas) : clause de `scopeRoutersClause`, pour un membre
+ * limité à des sites. Une vente sans routeur en sort.
+ */
 export async function getPaidSales(
   orgId: string,
   range?: { from: Date; to: Date },
+  scope?: SQL,
 ): Promise<PaidSale[]> {
   const db = getDb();
 
@@ -114,7 +119,7 @@ export async function getPaidSales(
         eq(portalCustomers.phone, portalOrders.phone),
       ),
     )
-    .where(and(...filters))
+    .where(and(...filters, scope))
     .orderBy(desc(portalOrders.createdAt));
 
   // Le prix figé sur la commande fait foi (le forfait a pu changer de tarif
@@ -141,7 +146,7 @@ export async function getPaidSales(
 export type SalesZone = { id: string; name: string; status: string; lastSale: Date | null };
 
 /** Toutes les zones de l'org et leur dernière vente en ligne (null = jamais). */
-export async function getSalesZones(orgId: string): Promise<SalesZone[]> {
+export async function getSalesZones(orgId: string, scope?: SQL): Promise<SalesZone[]> {
   return getDb()
     .select({ id: routers.id, name: routers.name, status: routers.status, lastSale: max(portalOrders.createdAt) })
     .from(routers)
@@ -149,7 +154,7 @@ export async function getSalesZones(orgId: string): Promise<SalesZone[]> {
       portalOrders,
       and(eq(portalOrders.routerId, routers.id), inArray(portalOrders.status, [...PAID_ORDER_STATUSES])),
     )
-    .where(eq(routers.orgId, orgId))
+    .where(and(eq(routers.orgId, orgId), scope))
     .groupBy(routers.id);
 }
 
@@ -167,6 +172,7 @@ export function gatewaySlug(label: string): string {
 export async function getBuyerConversion(
   orgId: string,
   range: { from: Date; to: Date },
+  scope?: SQL,
 ): Promise<{ attempted: number; paid: number }> {
   const db = getDb();
   const [row] = await db
@@ -175,6 +181,7 @@ export async function getBuyerConversion(
       paid: sql<number>`count(distinct ${portalOrders.phone}) filter (where ${inArray(portalOrders.status, [...PAID_ORDER_STATUSES])})`,
     })
     .from(portalOrders)
-    .where(and(eq(portalOrders.orgId, orgId), gte(portalOrders.createdAt, range.from), lte(portalOrders.createdAt, range.to)));
+    .leftJoin(routers, eq(portalOrders.routerId, routers.id))
+    .where(and(eq(portalOrders.orgId, orgId), gte(portalOrders.createdAt, range.from), lte(portalOrders.createdAt, range.to), scope));
   return { attempted: Number(row?.attempted ?? 0), paid: Number(row?.paid ?? 0) };
 }

@@ -111,7 +111,7 @@ export default async function RouterBackupsPage() {
       {/* Outils ponctuels, repliés : on s'en sert lors d'une migration, pas au
           quotidien. */}
       <section className="space-y-3 pt-2">
-        <h2 className="text-[15px] font-semibold text-ink">Restaurer depuis un fichier</h2>
+        <h2 className="text-sm font-semibold text-ink">Restaurer depuis un fichier</h2>
         <Disclosure title="Export texte (.rsc)" hint="Reprendre les tickets d’un ancien routeur, même s’il n’a jamais été relié ici">
           <RscTransferCard routers={orgRouters} />
         </Disclosure>

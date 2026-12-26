@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ClientPortfolioGrid } from "./ClientPortfolioGrid";
+import { ClientPortfolioBoard } from "./ClientPortfolioBoard";
 import { RouterPortfolioTabs } from "./RouterPortfolioTabs";
 import { adminFr } from "@/lib/i18n/admin/fr";
 
@@ -25,7 +25,7 @@ test("les onglets de portefeuille exposent les deux portées et la portée activ
 test("une organisation cliente affiche chaque compteur d’état et ses deux actions", () => {
   const clientId = "d303c049-2675-4d53-a972-c4be95e9d61e";
   const markup = renderToStaticMarkup(
-    <ClientPortfolioGrid
+    <ClientPortfolioBoard
       t={adminFr.network.routers.clients}
       clients={[
         {
@@ -44,21 +44,21 @@ test("une organisation cliente affiche chaque compteur d’état et ses deux act
   assert.match(markup, /En ligne\s*:\s*4/);
   assert.match(markup, /En configuration\s*:\s*2/);
   assert.match(markup, /Hors ligne\s*:\s*1/);
-  assert.match(markup, /Ouvrir l’organisation/);
-  assert.match(markup, /Voir les routeurs/);
+  assert.match(markup, /Ouvrir l’organisation Réseaux du Marché/);
+  assert.match(markup, /Voir les routeurs de Réseaux du Marché/);
   assert.deepEqual(
     [...markup.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map((match) => match[1]),
     [
-      `/admin/users?org=${clientId}`,
       `/admin/router?scope=clients&amp;org=${clientId}`,
+      `/admin/users?org=${clientId}`,
     ],
   );
 });
 
-test("une organisation cliente sans routeur conserve un total nul et ses actions", () => {
+test("une organisation cliente sans routeur affiche un total nul et mène à l’organisation", () => {
   const clientId = "9b922f5e-eb10-4b63-8460-00d5799cb965";
   const markup = renderToStaticMarkup(
-    <ClientPortfolioGrid
+    <ClientPortfolioBoard
       t={adminFr.network.routers.clients}
       clients={[
         {
@@ -73,13 +73,5 @@ test("une organisation cliente sans routeur conserve un total nul et ses actions
 
   assert.match(markup, /0 routeurs/);
   assert.match(markup, new RegExp(`/admin/users\\?org=${clientId}`));
-  assert.match(markup, new RegExp(`/admin/router\\?scope=clients&amp;org=${clientId}`));
-});
-
-test("une liste cliente vide explique qu’aucune organisation cliente n’est disponible", () => {
-  const markup = renderToStaticMarkup(
-    <ClientPortfolioGrid clients={[]} t={adminFr.network.routers.clients} />,
-  );
-
-  assert.match(markup, /Aucune organisation cliente disponible/);
+  assert.doesNotMatch(markup, /scope=clients/);
 });

@@ -6,7 +6,7 @@ import {
   RESELLER_QUOTA,
   RESELLER_SETUP_FEE_CENTS,
 } from "@/lib/billing/reseller";
-import { AUTO_SETUP_FEE_CENTS } from "@/lib/billing/auto-setup-pricing";
+import { AUTO_SETUP_FEE_CENTS, VPN_TRIAL_DAYS } from "@/lib/billing/auto-setup-pricing";
 import type { Dictionary } from "@/lib/i18n/fr";
 import { type Locale, localeHref } from "@/lib/i18n/config";
 
@@ -31,6 +31,7 @@ const buildPlans = (dict: Dictionary) =>
       points: dict.reseller.user.points(
         fcfa(AUTO_SETUP_FEE_CENTS.hotspotOnly),
         fcfa(AUTO_SETUP_FEE_CENTS.containerCapable),
+        VPN_TRIAL_DAYS,
       ),
     },
     {

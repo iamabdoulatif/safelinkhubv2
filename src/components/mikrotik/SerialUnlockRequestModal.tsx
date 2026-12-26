@@ -10,6 +10,7 @@ import { useState, useTransition } from "react";
 import { ShieldAlert, Loader2, CheckCircle2, ExternalLink } from "lucide-react";
 import { requestSerialUnlock } from "@/lib/mikrotik/serial-unlock-actions";
 import { useDismiss } from "@/components/ui/useDismiss";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 export default function SerialUnlockRequestModal({
   open,
@@ -26,6 +27,7 @@ export default function SerialUnlockRequestModal({
   latestStatus?: string | null;
   onSubmitted?: () => void;
 }) {
+  const tr = useTr();
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ whatsappUrl: string; emailSent: boolean } | null>(null);
@@ -64,7 +66,7 @@ export default function SerialUnlockRequestModal({
       >
         <div className="flex items-center gap-2">
           <ShieldAlert className="h-5 w-5 text-brand-deep" />
-          <h2 className="text-lg font-bold text-ink">Débloquer ce MikroTik</h2>
+          <h2 className="text-lg font-bold text-ink">{tr("Débloquer ce MikroTik")}</h2>
         </div>
 
         {done ? (
@@ -72,12 +74,10 @@ export default function SerialUnlockRequestModal({
             <div className="flex items-start gap-2 rounded-lg bg-ok-soft p-3">
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-ok" />
               <div className="text-sm text-ok">
-                <p className="font-medium">Demande envoyée !</p>
+                <p className="font-medium">{tr("Demande envoyée !")}</p>
                 <p className="mt-1">
-                  Elle est en attente de validation par le support.
-                  {done.emailSent ? " Un email lui a été envoyé." : ""} Une fois validée, relancez la
-                  configuration : le routeur sera rattaché à votre compte. Vous pouvez aussi prévenir
-                  le support directement via WhatsApp.
+                  {tr("Elle est en attente de validation par le support.")}
+                  {done.emailSent ? tr(" Un email lui a été envoyé.") : ""}{tr(" Une fois validée, relancez la configuration : le routeur sera rattaché à votre compte. Vous pouvez aussi prévenir le support directement via WhatsApp.")}
                 </p>
                 <a
                   href={done.whatsappUrl}
@@ -85,7 +85,7 @@ export default function SerialUnlockRequestModal({
                   rel="noopener noreferrer"
                   className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-brand-deep px-3 py-1.5 text-xs font-medium text-white"
                 >
-                  Prévenir via WhatsApp <ExternalLink className="h-3.5 w-3.5" />
+                  {tr("Prévenir via WhatsApp ")}<ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </div>
             </div>
@@ -94,49 +94,46 @@ export default function SerialUnlockRequestModal({
                 onClick={onClose}
                 className="btn btn-md btn-outline"
               >
-                Fermer
+                {tr("Fermer")}
               </button>
             </div>
           </div>
         ) : (
           <>
             <p className="mt-2 text-sm text-ink-soft">
-              Ce MikroTik (numéro de série{" "}
-              <span className="font-mono font-medium text-ink">{serial}</span>) est déjà rattaché à un
-              autre compte. Pour le rattacher au vôtre, envoyez une demande de déblocage : le support
-              la validera avant que la configuration ne puisse aboutir.
+              {tr("Ce MikroTik (numéro de série")}{" "}
+              <span className="font-mono font-medium text-ink">{serial}</span>{tr(") est déjà rattaché à un autre compte. Pour le rattacher au vôtre, envoyez une demande de déblocage : le support la validera avant que la configuration ne puisse aboutir.")}
             </p>
 
             {latestStatus === "pending" && (
               <p className="mt-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
-                Une demande est déjà <strong>en attente de validation</strong>. Vous pouvez en
-                renvoyer une si besoin.
+                {tr("Une demande est déjà ")}<strong>{tr("en attente de validation")}</strong>{tr(". Vous pouvez en renvoyer une si besoin.")}
               </p>
             )}
             {latestStatus === "rejected" && (
               <p className="mt-3 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">
-                Votre dernière demande a été <strong>refusée</strong>. Vous pouvez en renvoyer une.
+                {tr("Votre dernière demande a été ")}<strong>{tr("refusée")}</strong>{tr(". Vous pouvez en renvoyer une.")}
               </p>
             )}
 
             <div className="mt-4">
               <label className="block">
                 <span className="text-xs font-medium text-ink-soft">
-                  Message au support (facultatif)
+                  {tr("Message au support (facultatif)")}
                 </span>
                 <textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   rows={3}
                   maxLength={1000}
-                  placeholder="Ex : j'ai racheté ce routeur, merci de le rattacher à mon compte."
+                  placeholder={tr("Ex : j'ai racheté ce routeur, merci de le rattacher à mon compte.")}
                   className="mt-1 w-full rounded-lg border border-line-soft px-3 py-2 text-sm"
                 />
               </label>
             </div>
 
             {error && (
-              <p className="mt-3 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{error}</p>
+              <p className="mt-3 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{tr(error)}</p>
             )}
 
             <div className="mt-5 flex justify-end gap-2">
@@ -144,7 +141,7 @@ export default function SerialUnlockRequestModal({
                 onClick={onClose}
                 className="btn btn-md btn-outline"
               >
-                Annuler
+                {tr("Annuler")}
               </button>
               <button
                 onClick={submit}
@@ -152,7 +149,7 @@ export default function SerialUnlockRequestModal({
                 className="inline-flex items-center gap-2 rounded-lg bg-brand-deep px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
               >
                 {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-                Envoyer la demande de déblocage
+                {tr("Envoyer la demande de déblocage")}
               </button>
             </div>
           </>

@@ -10,6 +10,7 @@ import {
   resetModeSpec,
   type ResetMode,
 } from "@/lib/mikrotik/routeros-reset";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 /**
  * Réinitialiser RouterOS avec CHOIX DU MODE. Chaque mode coupe le tunnel, donc
@@ -25,6 +26,7 @@ export default function RouterResetDialog({
   routerName: string;
   onClose: () => void;
 }) {
+  const tr = useTr();
   const [mode, setMode] = useState<ResetMode>("factory");
   const [saisie, setSaisie] = useState("");
   const [pending, start] = useTransition();
@@ -57,13 +59,13 @@ export default function RouterResetDialog({
         return;
       }
       setPhase("done");
-      setMessage(res?.summary ?? "Réinitialisation envoyée. Le routeur redémarre.");
+      setMessage(res?.summary ?? tr("Réinitialisation envoyée. Le routeur redémarre."));
     });
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-[#12301D]/55 p-3 sm:p-6"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-deep/55 p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ros-reset-title"
@@ -78,16 +80,16 @@ export default function RouterResetDialog({
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="ros-reset-title" className="text-base font-bold leading-snug text-ink">
-              Réinitialiser RouterOS
+              {tr("Réinitialiser RouterOS")}
             </h2>
-            <p className="mt-1 text-sm leading-6 text-ink-soft">Routeur : {routerName}</p>
+            <p className="mt-1 text-sm leading-6 text-ink-soft">{tr("Routeur : ")}{routerName}</p>
           </div>
           <button
             ref={closeButton}
             type="button"
             onClick={onClose}
             disabled={pending}
-            aria-label="Fermer"
+            aria-label={tr("Fermer")}
             className="rounded-full p-1.5 text-ink-soft transition hover:bg-clay hover:text-ink disabled:opacity-50"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -98,11 +100,11 @@ export default function RouterResetDialog({
           <div className="px-5 py-6 sm:px-6">
             <p role="status" className="flex items-start gap-2 rounded-lg bg-clay px-3 py-2 text-sm font-medium text-ok">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              {message}
+              {tr(message)}
             </p>
             <div className="mt-5 flex justify-end">
               <button type="button" onClick={onClose} className="btn btn-md btn-secondary">
-                Fermer
+                {tr("Fermer")}
               </button>
             </div>
           </div>
@@ -111,7 +113,7 @@ export default function RouterResetDialog({
             <div className="px-5 py-4 sm:px-6">
               <fieldset disabled={pending}>
                 <legend className="text-xs font-bold uppercase tracking-[0.13em] text-ink-soft">
-                  Mode de réinitialisation
+                  {tr("Mode de réinitialisation")}
                 </legend>
                 <div className="mt-2 space-y-2">
                   {RESET_MODES.map((m) => (
@@ -130,20 +132,20 @@ export default function RouterResetDialog({
                         className="mt-1 accent-err"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold text-ink">{m.label}</span>
-                        <span className="mt-0.5 block text-xs leading-5 text-ink-soft">{m.resume}</span>
+                        <span className="block text-sm font-semibold text-ink">{tr(m.label)}</span>
+                        <span className="mt-0.5 block text-xs leading-5 text-ink-soft">{tr(m.resume)}</span>
                       </span>
                     </label>
                   ))}
                 </div>
               </fieldset>
 
-              <p className="mt-5 text-xs font-bold uppercase tracking-[0.13em] text-err">Ce qui est détruit</p>
+              <p className="mt-5 text-xs font-bold uppercase tracking-[0.13em] text-err">{tr("Ce qui est détruit")}</p>
               <ul className="mt-2 space-y-1.5" role="list">
                 {RESET_COMMON_EFFECTS.map((e) => (
                   <li key={e} className="grid grid-cols-[14px_1fr] gap-2.5 text-sm leading-6 text-ink">
                     <span aria-hidden className="mt-2 h-1.5 w-1.5 rounded-full bg-err" />
-                    {e}
+                    {tr(e)}
                   </li>
                 ))}
               </ul>
@@ -151,13 +153,13 @@ export default function RouterResetDialog({
               {spec.conserve.length > 0 && (
                 <>
                   <p className="mt-5 text-xs font-bold uppercase tracking-[0.13em] text-ink-soft">
-                    Ce qui est conservé
+                    {tr("Ce qui est conservé")}
                   </p>
                   <ul className="mt-2 space-y-1.5" role="list">
                     {spec.conserve.map((e) => (
                       <li key={e} className="grid grid-cols-[14px_1fr] gap-2.5 text-sm leading-6 text-ink-soft">
                         <ShieldCheck aria-hidden className="mt-1 h-3.5 w-3.5 text-ok" />
-                        {e}
+                        {tr(e)}
                       </li>
                     ))}
                   </ul>
@@ -166,11 +168,11 @@ export default function RouterResetDialog({
 
               <div className="mt-5 border-t border-line-soft pt-4">
                 <label htmlFor="reset-nom" className="block text-sm font-medium text-ink">
-                  Recopiez <span className="font-mono font-bold">{routerName}</span> pour confirmer
+                  {tr("Recopiez ")}<span className="font-mono font-bold">{routerName}</span>{tr(" pour confirmer")}
                 </label>
                 <p className="mt-0.5 flex items-start gap-1.5 text-xs text-ink-soft">
                   <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
-                  Le tunnel tombe : aucune sauvegarde SafeLinkHub ne remonte une configuration RouterOS effacée.
+                  {tr("Le tunnel tombe : aucune sauvegarde SafeLinkHub ne remonte une configuration RouterOS effacée.")}
                 </p>
                 <input
                   id="reset-nom"
@@ -185,7 +187,7 @@ export default function RouterResetDialog({
 
               {error && (
                 <p role="alert" className="mt-4 rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-sm leading-6 text-err">
-                  {error}
+                  {tr(error)}
                 </p>
               )}
             </div>
@@ -197,7 +199,7 @@ export default function RouterResetDialog({
                 disabled={pending}
                 className="rounded-full px-4 py-2 text-sm font-semibold text-ink-soft transition hover:text-ink disabled:opacity-50"
               >
-                Annuler
+                {tr("Annuler")}
               </button>
               <button
                 type="button"
@@ -206,7 +208,7 @@ export default function RouterResetDialog({
                 className="btn btn-md btn-destructive inline-flex items-center gap-2"
               >
                 {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                Réinitialiser le routeur
+                {tr("Réinitialiser le routeur")}
               </button>
             </footer>
           </>

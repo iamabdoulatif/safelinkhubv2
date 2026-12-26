@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 
 const read = (p) => readFile(new URL(`../${p}`, import.meta.url), "utf8");
 
-test("aucune requête vers Google avant que le visiteur ouvre la carte", async () => {
-  // Une iframe Maps posée directement contacte Google — et dépose ses cookies —
+test("aucune requête vers OpenStreetMap avant que le visiteur ouvre la carte", async () => {
+  // Une iframe posée directement contacte le serveur de cartes — et dépose ses cookies —
   // au chargement, pour tout visiteur. Même façade que le lecteur vidéo.
   const src = await read("src/components/landing/MapEmbed.tsx");
   const i = src.indexOf("ouverte ? (");
@@ -30,10 +30,7 @@ test("les coordonnées sont celles de l'URL fournie", async () => {
   const facts = await read("src/lib/site/contact.ts");
   assert.match(facts, /lat: 5\.3453013/);
   assert.match(facts, /lng: -4\.03603/);
-  // Pas d'identifiant de lieu inventé : l'URL d'origine encode le place_id en
-  // hexadécimal, pas au format ChIJ… attendu par les Maps URLs.
-  assert.doesNotMatch(facts, /place_id:/);
-  assert.match(facts, /maps\/dir\/\?api=1&destination=/);
+  assert.match(facts, /osmDirectionsUrl\(SITE_GEO\.lat, SITE_GEO\.lng\)/);
 });
 
 test("les coordonnées publiques sont affichées et actionnables en pied de page", async () => {
@@ -71,4 +68,10 @@ test("la carte est en pleine largeur, pas dans la colonne latérale", async () =
   const aside = page.indexOf("</aside>");
   const map = page.indexOf("<MapEmbed />");
   assert.ok(map > aside, "dans une colonne de 5/12 la carte serait illisible");
+});
+
+test("plus aucun lien ni carte Google Maps dans l'application", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const files = (await readdir(new URL("../src", import.meta.url), { recursive: true })).filter((f) => /\.tsx?$/.test(f));
+  for (const f of files) assert.doesNotMatch(await read(`src/${f}`), /google\.[a-z.]+\/maps|maps\.google|maps\.googleapis/, f);
 });

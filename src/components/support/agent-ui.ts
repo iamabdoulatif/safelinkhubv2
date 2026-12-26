@@ -14,6 +14,10 @@ export const VOIX_UI = {
     ecouteAide: "Parlez. Je réponds dès que vous vous taisez.",
     transcription: "J'écris ce que vous avez dit",
     parle: "Noura vous répond",
+    parleAide: "Parlez, ou dites « stop » : je m'arrête.",
+    repeter: ["Pardon, je n'ai pas bien entendu. Vous pouvez répéter ?", "Excusez-moi, je n'ai toujours pas compris. Redites-le doucement, plus près du micro."],
+    adieu: "D'accord, on s'arrête là. Merci pour ce moment, et à très bientôt.",
+    silence: "Je me tais. Reprenez quand vous voulez.",
     pause: "Micro en pause",
     pauseAide: "Touchez le micro pour reprendre.",
     reprendre: "Reprendre la conversation",
@@ -72,6 +76,10 @@ export const VOIX_UI = {
     ecouteAide: "Speak. I answer as soon as you stop.",
     transcription: "Writing down what you said",
     parle: "Noura is answering",
+    parleAide: "Speak, or say “stop”, and I will stop.",
+    repeter: ["Sorry, I did not hear you well. Could you say it again?", "I am sorry, I still did not get it. Please say it slowly, closer to the microphone."],
+    adieu: "All right, let us stop here. Thank you for this chat, and see you soon.",
+    silence: "I will be quiet. Carry on whenever you like.",
     pause: "Microphone paused",
     pauseAide: "Tap the microphone to resume.",
     reprendre: "Resume the conversation",
@@ -188,7 +196,7 @@ export function blocs(lues: string[], max = 280): string[] {
  * seuil suit le bruit ambiant (le creux des trois dernières secondes) : un
  * ventilateur n'est pas une voix, et une voix a toujours des creux.
  */
-export function guetteur({ silence = 1500, attente = 12_000, pas = 50 } = {}) {
+export function guetteur({ silence = 1500, attente = 12_000, pas = 50, plancher = 0.012 } = {}) {
   const recents: number[] = [];
   let voix = 0;
   let muet = 0;
@@ -198,7 +206,7 @@ export function guetteur({ silence = 1500, attente = 12_000, pas = 50 } = {}) {
     if (recents.length > 3000 / pas) recents.shift();
     // Le dixième le plus bas, pas le minimum : un seul creux ne dit pas le bruit de la pièce.
     const ambiant = [...recents].sort((a, b) => a - b)[Math.floor(recents.length / 10)];
-    const seuil = Math.min(Math.max(0.012, ambiant * 3), 0.06);
+    const seuil = Math.min(Math.max(plancher, ambiant * 3), 0.06);
     total += pas;
     if (niveau > seuil) {
       voix += pas;
@@ -237,6 +245,37 @@ export const phraseAccord = (locale: AssistantUiLocale, verbe: Verbe) => DITS[lo
 /** Sans accent ni ponctuation, un seul espace entre les mots et un autour : on y cherche des mots entiers. */
 const mots = (t: string) => ` ${t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
 export const contient = (texte: string, passage: string) => mots(texte).includes(mots(passage));
+
+/** Ce qui entoure un ordre sans rien y changer. */
+const POLITESSES = / (s il (te|vous) plait|d accord|merci( beaucoup| bien)?|nou?rr?ah?|oui|bon|ok|okay|allez|maintenant|alors|donc|euh|please|thank you|thanks|now)(?= )/g;
+const SE_TAIRE = /^((stop+(e|ez)?|silence|chut|pause|assez|ca suffit|tais toi|taisez vous|(arrete|arretez)( toi| vous)?|(arrete|arretez|cesse|cessez|stop) de parler|ne parlez? plus|(be )?quiet|stop talking|enough) )+$/;
+const AU_REVOIR = /^((au revoir|a (demain|bientot|plus( tard)?|tout a l heure|la prochaine)|bonne (nuit|soiree|journee|fin de journee)|c est tout( pour (aujourd hui|ce soir|l instant|moi))?|(good ?)?bye|good night|see you( later| tomorrow)?|that s all( for today)?) )+$/;
+const FINIR = /^(arret|stop|termin|fini|clo[rst]|coup|end$|finish)/;
+const CONVERSATION = /^(discussions?|conversations?|conversion|echanges?|causerie|parler|ici|la|aujourd|here|today|chat|talking)$/;
+const AUTOUR_FIN = new Set("on nous je tu vous toi s se va vais allons peut peux veux voudrais aimerais faut il la le les l notre nos cette cet ce pour par en de d a discussion discussions conversation conversations conversion echange echanges causerie parler ici aujourd hui ce jour soir instant moment c est tout ton votre aide the our this for here today let we us can i want to be chat talking tonight".split(" "));
+/**
+ * « Stop », « tais-toi » : elle se tait. « Arrêtons la discussion ici pour
+ * aujourd'hui », « à demain » : elle prend congé. Reconnu ICI, sans passer par
+ * le modèle, et seulement si la phrase ne dit rien d'autre : « arrête le
+ * routeur » n'en est pas un.
+ */
+export function ordreArret(texte: string): "silence" | "fin" | null {
+  if (texte.includes("?")) return null;
+  const dit = `${mots(mots(texte).replace(POLITESSES, " ")).trim()} `;
+  if (SE_TAIRE.test(dit)) return "silence";
+  if (AU_REVOIR.test(dit)) return "fin";
+  const liste = dit.trim().split(" ");
+  return liste.some((m) => FINIR.test(m)) && liste.some((m) => CONVERSATION.test(m)) && liste.every((m) => FINIR.test(m) || AUTOUR_FIN.has(m)) ? "fin" : null;
+}
+/** Le même ordre, dit par-dessus sa voix : un reste de ce qu'elle disait peut le précéder. */
+export const ordreCoupant = (texte: string) => ordreArret(texte) ?? ordreArret(texte.trim().split(/[.!…]\s+/).at(-1) ?? "");
+
+/** Rien d'exploitable : une hésitation, un mot en boucle, ou ce que les transcriptions inventent sur du bruit. */
+export function malEntendu(texte: string): boolean {
+  if (/sous-titr|amara\.org|merci d'avoir regard|abonnez-vous|thanks for watching/i.test(texte)) return true;
+  const dits = mots(texte).trim().split(" ").filter((m) => m && !/^(e+u+h*|h+[ue]*m+|m+h*|a+h+|o+h+|uh+|um+)$/.test(m));
+  return dits.length === 0 || (dits.length >= 5 && new Set(dits).size === 1);
+}
 
 /** Les seuls mots permis autour de l'accord. Tout autre (« pas », « attends », « quand »…) en fait une phrase ordinaire. */
 const AUTOUR = new Set(

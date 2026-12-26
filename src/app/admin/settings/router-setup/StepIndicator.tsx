@@ -76,7 +76,7 @@ export default function StepIndicator({
 						)}
 						{i < steps.length - 1 && (
 							<ChevronRight
-								className={`h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 ${done ? "text-brand" : "text-clay"}`}
+								className={`h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 ${done ? "text-brand-deep" : "text-line-strong"}`}
 							/>
 						)}
 					</div>

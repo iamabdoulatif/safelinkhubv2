@@ -52,7 +52,8 @@ import { getOrgWalledGardenDisabledHosts } from "./walled-garden-config";
 import { resolveMikhmonContainerAddress } from "./mikhmon-tunnel-access";
 import { createVpnInstall } from "./vpn-install";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
-import { removeExpiredTickets } from "./expired-tickets";
+import { expiredTickets, removeExpiredTickets } from "./expired-tickets";
+import { grosFichiers, installerMenage } from "./menage";
 import { writeMikhmonSession } from "./mikhmon-session";
 import { repostMikhmonSession } from "./mikhmon-session-repost";
 import { getOrCreateMikhmonAdminPassword } from "./mikhmon-admin-password";
@@ -131,8 +132,8 @@ export async function connectRouter(_prevState: unknown, formData: FormData) {
     return {
       error:
         err instanceof Error
-          ? `Could not connect to router: ${err.message}`
-          : "Could not connect to router.",
+          ? `Le routeur ne répond pas : ${err.message}`
+          : "Le routeur ne répond pas.",
     };
   } finally {
     client.close();
@@ -1086,6 +1087,38 @@ export async function purgeRouterExpiredTickets(routerId: string) {
     };
   } catch (err) {
     return { error: err instanceof Error ? `Suppression interrompue : ${err.message}` : "Suppression interrompue." };
+  } finally {
+    client.close();
+  }
+}
+
+/** Pose sur le routeur le ménage de nuit (menage.ts) et le lance une première fois. */
+export async function installRouterMenage(routerId: string) {
+  const session = await requireCapability("routers");
+  if (!session) return { error: "Non authentifié." };
+
+  const db = getDb();
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) return { error: "Routeur introuvable." };
+
+  const client = await connectToRouter(router).catch(() => null);
+  if (!client) return { error: "Routeur injoignable : il doit être en ligne pour recevoir le ménage de nuit." };
+  try {
+    // Une horloge en avance ferait partir des tickets encore valides.
+    const [horloge] = await client.talk(["/system/clock/print", "=.proplist=date,time"], 20_000);
+    if (!expiredTickets([], horloge)) return { error: "L'horloge du routeur est fausse : ménage non installé, des tickets valides auraient pu partir. Remettez-le à l'heure, puis recommencez." };
+    const rapport = await installerMenage(client);
+    const gros = grosFichiers(await client.talk(["/file/print", "=.proplist=name,size"], 20_000).catch(() => []));
+    revalidatePath(`/admin/router/${routerId}`);
+    return {
+      success: true,
+      summary:
+        "Ménage installé, chaque nuit à 4 h 40. " +
+        (rapport ? `Premier passage : ${rapport}.` : "Premier passage lancé ; son compte rendu sera dans le journal du routeur.") +
+        (gros.length > 0 ? ` Plus gros fichiers du stockage : ${gros.join(", ")}.` : ""),
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? `Ménage non installé : ${err.message}` : "Ménage non installé." };
   } finally {
     client.close();
   }

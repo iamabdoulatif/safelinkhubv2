@@ -5,7 +5,7 @@ import { type Locale, localeHref } from "@/lib/i18n/config";
 
 /* Appel final — grande carte vert profond, motif de clôture. Le lime est
  * réservé au bouton principal (texte anthracite dessus : le blanc ne tiendrait
- * pas le contraste sur #D6F344). */
+ * pas le contraste sur #D5F43B). */
 export default function FinalCta({ dict, locale }: { dict: Dictionary; locale: Locale }) {
   return (
     <section aria-label={dict.finalCta.aria} className="bg-paper px-4 py-16 sm:px-6 sm:py-24">

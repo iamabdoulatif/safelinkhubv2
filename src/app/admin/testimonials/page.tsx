@@ -67,7 +67,7 @@ export default async function AdminTestimonialsPage() {
                           <Star
                             key={i}
                             aria-hidden="true"
-                            className={`h-3.5 w-3.5 ${i < t.rating! ? "fill-brand text-brand" : "text-line"}`}
+                            className={`h-3.5 w-3.5 ${i < t.rating! ? "fill-brand-deep text-brand-deep" : "text-line"}`}
                           />
                         ))}
                       </span>

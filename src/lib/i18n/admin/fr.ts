@@ -1,3 +1,4 @@
+import { atelierFr } from "./atelier.ts";
 /* Dictionnaire du tableau de bord — référence française.
  *
  * Séparé du dictionnaire de la landing : celle-ci est prérendue et n'a que
@@ -18,6 +19,9 @@ export const adminFr = {
     },
     links: {
       dashboard: "Tableau de bord",
+      atelier: "Atelier",
+      wifiSpace: "Espace WiFi Zone",
+      enterpriseSpace: "Espace Entreprise",
       routers: "Routeurs",
       backups: "Sauvegardes",
       remoteAccess: "Accès distant",
@@ -54,6 +58,9 @@ export const adminFr = {
       notifications: "Notifications WhatsApp",
       uiKit: "Kit d’interface",
     },
+    spacesLabel: "Espaces",
+    spaces: { wifi: "WiFi Zone", enterprise: "Entreprise", network: "Réseau" },
+    simpleMenu: "Menu simple",
     breadcrumb: "Fil d’Ariane",
     openMenu: "Ouvrir le menu",
     closeMenu: "Fermer le menu",
@@ -63,8 +70,60 @@ export const adminFr = {
     pendingBadge: (n: number) =>
       `${n} demande${n > 1 ? "s" : ""} d'autorisation en attente`,
   },
+  atelier: atelierFr,
   dashboard: {
     title: "Tableau de bord",
+    now: {
+      headline: (online: number, clients: string) =>
+        online === 0
+          ? "Aucune zone en service"
+          : `${online} zone${online > 1 ? "s" : ""} en service, ${clients} client${clients === "0" || clients === "1" ? "" : "s"} connecté${clients === "0" || clients === "1" ? "" : "s"}`,
+      detail: (total: number, sites: number) =>
+        `${total} zone${total > 1 ? "s" : ""} WiFi enregistrée${total > 1 ? "s" : ""}${sites ? `, ${sites} site${sites > 1 ? "s" : ""}` : ""}`,
+      clients: (n: number) => `${n} client${n > 1 ? "s" : ""}`,
+      offline: "Hors ligne",
+      seen: (ago: string) => `Vu ${ago}`,
+      configuring: "À installer",
+      more: (n: number) => `Voir les ${n} autres`,
+      all: "Tous les routeurs",
+      traffic: "Débit des dernières 24 heures",
+      trafficAria: "Débit descendant et montant cumulé, heure par heure",
+      down: "Descendant",
+      up: "Montant",
+      trafficEmpty: "Aucun relevé de débit sur 24 heures.",
+      emptyTitle: "Reliez votre premier MikroTik",
+      emptyText: "L’assistant vous guide : choix du routeur, sauvegarde, réglages, vérification, puis installation avec votre accord.",
+      emptyCta: "Démarrer l’assistant",
+      emptyWorkshop: "Découvrir l’Atelier",
+    },
+    money: { title: "Vos revenus" },
+    activity: {
+      title: "Activité récente",
+      empty: "Rien pour l’instant. Les sauvegardes, pannes et accès distants s’inscriront ici.",
+      offline: "Routeur hors ligne",
+      backup: "Sauvegarde enregistrée",
+      restored: "Restauration terminée",
+      restoreFailed: "Restauration interrompue",
+      installed: "Installation terminée",
+      installFailed: "Installation interrompue",
+      updated: "Mise à jour terminée",
+      updateFailed: "Mise à jour interrompue",
+      backupFailed: "Sauvegarde interrompue",
+      access: "Accès distant utilisé",
+      linked: "Routeur ajouté",
+    },
+    advice: {
+      title: "À faire ensuite",
+      offline: (n: number) => `${n} routeur${n > 1 ? "s" : ""} à remettre en ligne`,
+      offlineCta: "Diagnostiquer",
+      unsaved: (n: number) => `${n} routeur${n > 1 ? "s" : ""} sans sauvegarde depuis 7 jours`,
+      unsavedCta: "Sauvegarder",
+      pending: (n: number) => `${n} installation${n > 1 ? "s" : ""} à terminer`,
+      pendingCta: "Reprendre",
+      gateway: "Aucune passerelle de paiement active : vos clients ne peuvent pas payer en ligne",
+      gatewayCta: "Activer",
+      none: "Tout est en ordre. Rien ne vous attend.",
+    },
     datePicker: { "7d": "7 jours", "30d": "30 jours", month: "Ce mois", from: "Du", to: "au", group: "Période" },
     offline: {
       count: (n: number) => `${n} routeur${n > 1 ? "s" : ""} hors ligne`,
@@ -85,7 +144,7 @@ export const adminFr = {
          chaîne ne porte que la suite de la phrase. */
       net: (sales: number) =>
         `nets après commissions et dépenses · ${sales} paiement${sales > 1 ? "s" : ""}`,
-      generateVouchers: "Générer des vouchers",
+      generateVouchers: "Générer des tickets",
       seeSales: "Voir les ventes",
     },
     fleet: {
@@ -112,6 +171,7 @@ export const adminFr = {
       grossHint: (range: string) => `sur ${range}`,
       net: "Revenu net",
       netHint: "après commissions et dépenses",
+      netHintSales: "après commissions",
       sales: "Paiements",
       salesHint: "sur la période",
       commissions: "Commissions",
@@ -136,7 +196,6 @@ export const adminFr = {
       expenses: "Dépenses par mois",
       topups: "Recharges par mois",
       routers: "Routeurs liés par mois",
-      month: "Mois",
     },
     recent: {
       title: "Paiements récents",
@@ -218,8 +277,6 @@ export const adminFr = {
         routers: "Routeurs",
         router: "routeur",
         routerPlural: "routeurs",
-        status: "État des routeurs",
-        statusFor: "État des routeurs de {name}",
         online: "En ligne : {count}",
         configuring: "En configuration : {count}",
         offline: "Hors ligne : {count}",
@@ -238,18 +295,24 @@ export const adminFr = {
         sortName: "Nom (A→Z)",
         sortRouters: "Plus de routeurs",
         sortOffline: "Hors ligne d’abord",
-        summaryOrganizations: "Organisations",
-        summaryRouters: "Routeurs",
         summaryOnline: "En ligne",
         summaryOffline: "Hors ligne",
         filterOffline: "Avec routeurs hors ligne",
-        viewCards: "Cartes",
+        viewLabel: "Affichage",
+        viewBoard: "Tableau",
         viewList: "Liste",
         colActions: "Actions",
         legendOnline: "en ligne",
         legendConfiguring: "config",
         legendOffline: "hors ligne",
-        noRouter: "Aucun routeur rattaché",
+        columnEmpty: "Aucune organisation",
+        columns: {
+          offline: "Hors ligne",
+          partial: "Panne partielle",
+          configuring: "En configuration",
+          online: "En ligne",
+          empty: "Sans routeur",
+        },
       },
       fleet: {
         monitored: "Surveillés",

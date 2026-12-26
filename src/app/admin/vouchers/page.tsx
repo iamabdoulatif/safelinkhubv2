@@ -11,8 +11,8 @@ import {
   organizations,
   captiveTemplates,
 } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth/session";
-import { scopeRoutersClause } from "@/lib/org/member-sites";
+import { getSession, isAdminRole } from "@/lib/auth/session";
+import { routerScopeForSession, scopeRoutersClause, scopeVouchersClause } from "@/lib/org/member-sites";
 import {
   computeVoucherExpiry,
   durationFromProfileName,
@@ -91,17 +91,19 @@ export default async function VouchersPage() {
   const orgRouters = routerRows.map((r) => ({ id: r.id, name: r.name, status: r.status, wifiName: wifiName(r.name, r.cfg, r.wifiSsid) }));
   const wifiByRouter = new Map(orgRouters.map((r) => [r.id, r.wifiName]));
 
+  // Un code de ticket ouvre l'accès : un membre limité à des sites ne voit que les leurs.
+  const ticketScope = session ? await scopeVouchersClause(session) : undefined;
   const [orgVouchers, trashedVouchers, orgRoamingProfiles, orgRoamingGroups] = session
     ? await Promise.all([
         db
           .select()
           .from(vouchers)
-          .where(and(eq(vouchers.orgId, session.orgId), isNull(vouchers.deletedAt)))
+          .where(and(eq(vouchers.orgId, session.orgId), ticketScope, isNull(vouchers.deletedAt)))
           .orderBy(desc(vouchers.createdAt)),
         db
           .select()
           .from(vouchers)
-          .where(and(eq(vouchers.orgId, session.orgId), isNotNull(vouchers.deletedAt)))
+          .where(and(eq(vouchers.orgId, session.orgId), ticketScope, isNotNull(vouchers.deletedAt)))
           .orderBy(desc(vouchers.deletedAt)),
         db
           .select({
@@ -147,7 +149,9 @@ export default async function VouchersPage() {
           .where(eq(roamingGroupRouters.orgId, session.orgId)),
       ])
     : [[], []];
-  const roamingForModal = orgRoamingGroups
+  // Un ticket roaming vaut sur plusieurs sites : pas pour un membre limité à des sites.
+  const roamingAllowed = session ? !(await routerScopeForSession(session)).restricted : false;
+  const roamingForModal = (roamingAllowed ? orgRoamingGroups : [])
     .filter((g) => g.active)
     .map((g) => ({
       id: g.id,
@@ -278,6 +282,7 @@ export default async function VouchersPage() {
       trashedVouchers={trashRows}
       stats={stats}
       brand={brand}
+      canDelete={isAdminRole(session?.role)}
       toolbar={<QuickGenerateBar packages={orgPackages} routers={orgRouters} brand={brand} />}
       headerExtra={
         <div className="flex flex-wrap items-center gap-2">

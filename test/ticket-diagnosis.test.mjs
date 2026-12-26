@@ -6,7 +6,6 @@ const read = (p) => readFile(new URL(`../${p}`, import.meta.url), "utf8");
 
 const MODULE = "src/lib/mikrotik/hotspot-connectivity-diagnosis.ts";
 const ACTIONS = "src/lib/mikrotik/serial-transfer-actions.ts";
-const PANEL = "src/app/admin/router/[id]/TicketDiagnosisPanel.tsx";
 
 test("le diagnostic n'écrit jamais sur le routeur", async () => {
   const source = await read(MODULE);
@@ -59,14 +58,12 @@ test("les causes classiques sont nommées, pas devinées", async () => {
   assert.match(source, /n'existe plus/);
 });
 
-test("le panneau est réservé aux routeurs joignables et scopé à l'organisation", async () => {
-  const [actions, panel] = await Promise.all([read(ACTIONS), read(PANEL)]);
+test("le diagnostic est limité aux routeurs de l'organisation", async () => {
+  const actions = await read(ACTIONS);
 
   assert.match(
     actions,
     /denyRouterForSession\(router, session\)/,
     "un admin ne diagnostique que ses propres routeurs (périmètre org + site)",
   );
-  // Tout est lu en direct : le panneau n'a aucun sens hors ligne.
-  assert.match(panel, /diagnoseTicketConnectivity/);
 });

@@ -1,7 +1,7 @@
 /**
  * VEILLE DU PORTAIL — détecter et réparer sans qu'un humain regarde.
  *
- * Le diagnostic « Pourquoi un ticket ne se connecte pas » sait reconnaître un
+ * Le diagnostic d'un ticket (lancé par Noura) sait reconnaître un
  * portail qui ne s'affiche plus (hotspot-portal-health.ts) et le réparer d'un
  * clic (hotspot-portal-repair.ts). Mais un clic suppose que quelqu'un a ouvert
  * l'écran : sur HSPT-FOUANGA la panne a duré des heures avant qu'un exploitant

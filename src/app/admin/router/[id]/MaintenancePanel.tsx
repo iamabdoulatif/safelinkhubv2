@@ -38,6 +38,7 @@ import MikhmonCredentialsDialog from "./MikhmonCredentialsDialog";
 import RouterOsDowngradeDialog from "./RouterOsDowngradeDialog";
 import RouterUpdateDialog from "./RouterUpdateDialog";
 import RouterResetDialog from "./RouterResetDialog";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 /**
  * Entretien du routeur, dans l'onglet Santé : les gestes courants rangés par
@@ -59,6 +60,7 @@ export default function MaintenancePanel({
   /** Hors ligne, seul le retrait du parc reste possible : le reste parle au routeur. */
   online: boolean;
 }) {
+  const tr = useTr();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [running, setRunning] = useState<string | null>(null);
@@ -82,9 +84,9 @@ export default function MaintenancePanel({
         const res = await task();
         out = res?.error ? { ok: false, text: res.error } : { ok: true, text: res?.summary ?? okText };
       } catch {
-        out = { ok: false, text: "L’opération a échoué. Réessayez." };
+        out = { ok: false, text: tr("L’opération a échoué. Réessayez.") };
       }
-      const at = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      const at = new Date().toLocaleTimeString(tr.locale, { hour: "2-digit", minute: "2-digit" });
       setResults((prev) => ({ ...prev, [key]: { ...out, at } }));
       setRunning(null);
       router.refresh();
@@ -108,7 +110,7 @@ export default function MaintenancePanel({
         resetting: false,
         password: "1234",
         revealed: false,
-        success: res?.summary ?? "Mot de passe MikHmon restauré à 1234.",
+        success: res?.summary ?? tr("Mot de passe MikHmon restauré à 1234."),
       }));
       router.refresh();
     });
@@ -126,27 +128,27 @@ export default function MaintenancePanel({
       }
       const cle = dialog === "reboot" ? "reboot" : "reinstall";
       const res: { error?: string; summary?: string } | undefined = await (cle === "reboot" ? rebootRouterNow(routerId) : reinstallMikhmonContainer(routerId)).catch(() => ({
-        error: "Réponse perdue. Regardez l'état du routeur avant de recommencer.",
+        error: tr("Réponse perdue. Regardez l'état du routeur avant de recommencer."),
       }));
       if (res?.error) return setDialogError(res.error);
       setDialog(null);
-      const at = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-      setResults((prev) => ({ ...prev, [cle]: { ok: true, text: res?.summary ?? "Réinstallation lancée.", at } }));
+      const at = new Date().toLocaleTimeString(tr.locale, { hour: "2-digit", minute: "2-digit" });
+      setResults((prev) => ({ ...prev, [cle]: { ok: true, text: res?.summary ?? tr("Réinstallation lancée."), at } }));
       router.refresh();
     });
   }
 
   const groups: { title: string; icon: typeof Gauge; actions: Action[] }[] = [
     {
-      title: "Réseau",
+      title: tr("Réseau"),
       icon: Wifi,
       actions: [
         {
           key: "reboot",
           icon: Power,
-          label: "Redémarrer le routeur",
-          hint: "Wi-Fi coupé 2 à 5 minutes. Rien n'est effacé.",
-          cta: "Redémarrer",
+          label: tr("Redémarrer le routeur"),
+          hint: tr("Wi-Fi coupé 2 à 5 minutes. Rien n'est effacé."),
+          cta: tr("Redémarrer"),
           onClick: () => {
             setDialogError(null);
             setDialog("reboot");
@@ -155,49 +157,49 @@ export default function MaintenancePanel({
         {
           key: "wifi",
           icon: Gauge,
-          label: "Optimiser le Wi-Fi",
-          hint: "Un seul SSID, 5 GHz en 80 MHz, 2,4 GHz en 20 MHz.",
-          onClick: () => run("wifi", () => optimizeRouterWifi(routerId), "Wi-Fi optimisé."),
+          label: tr("Optimiser le Wi-Fi"),
+          hint: tr("Un seul SSID, 5 GHz en 80 MHz, 2,4 GHz en 20 MHz."),
+          onClick: () => run("wifi", () => optimizeRouterWifi(routerId), tr("Wi-Fi optimisé.")),
         },
         {
           key: "tune",
           icon: Zap,
-          label: "Optimiser le débit",
-          hint: "Active Fasttrack, sans toucher au filtrage.",
-          onClick: () => run("tune", () => optimizeRouterThroughput(routerId), "Débit optimisé."),
+          label: tr("Optimiser le débit"),
+          hint: tr("Active Fasttrack, sans toucher au filtrage."),
+          onClick: () => run("tune", () => optimizeRouterThroughput(routerId), tr("Débit optimisé.")),
         },
         {
           key: "update",
           icon: RefreshCw,
-          label: "Mettre à jour",
-          hint: "RouterOS, firmware et paquets, redémarrages vérifiés.",
-          cta: "Ouvrir",
+          label: tr("Mettre à jour"),
+          hint: tr("RouterOS, firmware et paquets, redémarrages vérifiés."),
+          cta: tr("Ouvrir"),
           onClick: () => setDialog("update"),
         },
       ],
     },
     {
-      title: "Tickets",
+      title: tr("Tickets"),
       icon: CalendarClock,
       actions: [
         {
           key: "dates",
           icon: CalendarClock,
-          label: "Réparer les dates d’expiration",
-          hint: "Pour les tickets qui n’expirent jamais. Rien n’est supprimé.",
-          onClick: () => run("dates", () => repairRouterTicketDates(routerId), "Dates vérifiées."),
+          label: tr("Réparer les dates d’expiration"),
+          hint: tr("Pour les tickets qui n’expirent jamais. Rien n’est supprimé."),
+          onClick: () => run("dates", () => repairRouterTicketDates(routerId), tr("Dates vérifiées.")),
         },
       ],
     },
     {
-      title: "Portail captif",
+      title: tr("Portail captif"),
       icon: LayoutTemplate,
       actions: [
         {
           key: "repose",
           icon: LayoutTemplate,
-          label: "Réappliquer le portail",
-          hint: "Remet le portail avec les tarifs de la page Forfaits.",
+          label: tr("Réappliquer le portail"),
+          hint: tr("Remet le portail avec les tarifs de la page Forfaits."),
           onClick: () =>
             run(
               "repose",
@@ -205,9 +207,9 @@ export default function MaintenancePanel({
                 const r = await reposerPortailRouteur(routerId);
                 if ("error" in r && r.error) return { error: r.error };
                 const nom = "portail" in r ? r.portail : "captif";
-                return { summary: `Portail « ${nom} » reposé, aux prix de la page Forfaits.` };
+                return { summary: tr("Portail « {0} » reposé, aux prix de la page Forfaits.", [nom]) };
               },
-              "Portail reposé.",
+              tr("Portail reposé."),
             ),
         },
       ],
@@ -219,24 +221,24 @@ export default function MaintenancePanel({
         {
           key: "creds",
           icon: KeyRound,
-          label: "Identifiants",
-          hint: "Mot de passe d’administration MikHmon.",
-          cta: "Voir",
+          label: tr("Identifiants"),
+          hint: tr("Mot de passe d’administration MikHmon."),
+          cta: tr("Voir"),
           onClick: openMikhmon,
         },
         {
           key: "mikhmon-local",
           icon: Globe,
-          label: "Accès local",
-          hint: "MikHmon depuis le Wi-Fi du routeur (port 8087).",
-          onClick: () => run("mikhmon-local", () => fixRouterMikhmonLocalAccess(routerId), "Accès local MikHmon ouvert."),
+          label: tr("Accès local"),
+          hint: tr("MikHmon depuis le Wi-Fi du routeur (port 8087)."),
+          onClick: () => run("mikhmon-local", () => fixRouterMikhmonLocalAccess(routerId), tr("Accès local MikHmon ouvert.")),
         },
         {
           key: "mikhmon",
           icon: RefreshCw,
-          label: "Restaurer la session",
-          hint: "Régénère la configuration MikHmon.",
-          onClick: () => run("mikhmon", () => reconfigureMikhmonSession(routerId), "Session MikHmon restaurée."),
+          label: tr("Restaurer la session"),
+          hint: tr("Régénère la configuration MikHmon."),
+          onClick: () => run("mikhmon", () => reconfigureMikhmonSession(routerId), tr("Session MikHmon restaurée.")),
         },
       ],
     },
@@ -246,9 +248,9 @@ export default function MaintenancePanel({
     {
       key: "reinstall",
       icon: PackageOpen,
-      label: "Réinstaller MikHmon",
-      hint: "Supprime et recrée le conteneur, 1 à 3 min. Les ventes restent sur le routeur.",
-      cta: "Continuer",
+      label: tr("Réinstaller MikHmon"),
+      hint: tr("Supprime et recrée le conteneur, 1 à 3 min. Les ventes restent sur le routeur."),
+      cta: tr("Continuer"),
       onClick: () => {
         setDialogError(null);
         setDialog("reinstall");
@@ -257,25 +259,25 @@ export default function MaintenancePanel({
     {
       key: "downgrade",
       icon: Undo2,
-      label: "Rétrograder RouterOS",
-      hint: "Installe une version plus ancienne ; Wi-Fi coupé quelques minutes.",
-      cta: "Continuer",
+      label: tr("Rétrograder RouterOS"),
+      hint: tr("Installe une version plus ancienne ; Wi-Fi coupé quelques minutes."),
+      cta: tr("Continuer"),
       onClick: () => setDialog("downgrade"),
     },
     {
       key: "reset",
       icon: RotateCcw,
-      label: "Réinitialiser RouterOS",
-      hint: "Efface la configuration ; le routeur redémarre et sort du parc.",
-      cta: "Continuer",
+      label: tr("Réinitialiser RouterOS"),
+      hint: tr("Efface la configuration ; le routeur redémarre et sort du parc."),
+      cta: tr("Continuer"),
       onClick: () => setDialog("reset"),
     },
     {
       key: "delete",
       icon: Trash2,
-      label: "Retirer du parc",
-      hint: "Le retire de votre parc ; l’appareil lui-même n’est pas touché.",
-      cta: "Retirer",
+      label: tr("Retirer du parc"),
+      hint: tr("Le retire de votre parc ; l’appareil lui-même n’est pas touché."),
+      cta: tr("Retirer"),
       onClick: () => {
         setDialogError(null);
         setDialog("delete");
@@ -285,14 +287,14 @@ export default function MaintenancePanel({
   const sensitiveShown = online ? sensitive : sensitive.filter((a) => a.key === "delete");
 
   return (
-    <section aria-label="Entretien" className="space-y-4">
+    <section aria-label={tr("Entretien")} className="space-y-4">
       {online && (
       <>
       <header>
-        <h3 className="text-[15px] font-semibold tracking-tight text-ink">
-          Entretien
+        <h3 className="text-sm font-semibold tracking-tight text-ink">
+          {tr("Entretien")}
         </h3>
-        <p className="mt-1 text-sm text-ink-soft">Gestes courants. Le redémarrage et la mise à jour coupent le Wi-Fi quelques minutes.</p>
+        <p className="mt-1 text-sm text-ink-soft">{tr("Gestes courants. Le redémarrage et la mise à jour coupent le Wi-Fi quelques minutes.")}</p>
       </header>
 
       {/* Une plaque, un domaine par bande : le libellé à gauche sur grand
@@ -302,7 +304,7 @@ export default function MaintenancePanel({
           <div key={group.title} className="md:grid md:grid-cols-[13rem_minmax(0,1fr)]">
             <h4 className="flex items-center gap-2 px-5 pb-1 pt-4 text-[13px] font-semibold text-ink md:items-start md:py-4">
               <group.icon aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-deep md:mt-0.5" />
-              {group.title}
+              {tr(group.title)}
             </h4>
             <ul className="divide-y divide-line-soft md:border-l md:border-line-soft">
               {group.actions.map((action) => (
@@ -321,9 +323,9 @@ export default function MaintenancePanel({
             <AlertTriangle aria-hidden="true" className="h-4 w-4" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-ink">Zone sensible</span>
+            <span className="block text-sm font-semibold text-ink">{tr("Zone sensible")}</span>
             <span className="block truncate text-xs text-ink-soft">
-              {online ? "Réinstaller MikHmon · Rétrograder · Réinitialiser · Retirer" : "Retirer du parc"}
+              {online ? tr("Réinstaller MikHmon · Rétrograder · Réinitialiser · Retirer") : tr("Retirer du parc")}
             </span>
           </span>
           <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-soft transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" />
@@ -386,21 +388,22 @@ function ActionRow({
   busy: boolean;
   result?: Result;
 }) {
-  const cta = action.cta ?? (result?.ok ? "Relancer" : "Lancer");
+  const tr = useTr();
+  const cta = action.cta ?? (result?.ok ? tr("Relancer") : tr("Lancer"));
   return (
     <li className="flex items-center gap-4 px-5 py-3.5">
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-ink">{action.label}</p>
+        <p className="text-sm font-medium text-ink">{tr(action.label)}</p>
         {running ? (
           <p role="status" className="mt-0.5 flex items-center gap-1.5 text-xs text-ink">
-            <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" /> En cours…
+            <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />{tr(" En cours…")}
           </p>
         ) : result ? (
-          <p title={result.text} className={`mt-0.5 line-clamp-4 text-xs ${result.ok ? "text-ok" : "text-err"}`}>
-            {result.at} · {result.text}
+          <p title={tr(result.text)} className={`mt-0.5 line-clamp-4 text-xs ${result.ok ? "text-ok" : "text-err"}`}>
+            {result.at} · {tr(result.text)}
           </p>
         ) : (
-          <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-ink-soft">{action.hint}</p>
+          <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-ink-soft">{tr(action.hint)}</p>
         )}
       </div>
       <button

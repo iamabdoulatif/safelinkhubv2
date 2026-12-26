@@ -129,7 +129,7 @@ export default function DevicesPerVoucherCard({
         <Smartphone aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-ink-soft" />
         <div>
           <h2 className="font-display text-lg font-bold text-ink">Appareils par code</h2>
-          <p className="mt-1 text-sm leading-6 text-ink-soft">
+          <p className="mt-1 max-w-prose text-sm leading-6 text-ink-soft">
             Nombre de téléphones qui peuvent utiliser <strong>le même code</strong> en même
             temps. <strong>1</strong> = un seul appareil par code (anti-partage). Choisissez un routeur,
             puis cochez les forfaits à régler.

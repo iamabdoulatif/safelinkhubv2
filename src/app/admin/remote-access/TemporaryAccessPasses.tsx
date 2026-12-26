@@ -156,7 +156,7 @@ export default function TemporaryAccessPasses({
       </form>
 
       <section aria-label="Passes récents" className="min-w-0">
-        <h3 className="text-[13px] font-medium text-ink">Passes récents</h3>
+        <h3 className="text-sm font-medium text-ink">Passes récents</h3>
         {grants.length === 0 ? (
           <p className="mt-1.5 rounded-xl border border-line px-4 py-6 text-center text-sm text-ink-soft">Aucun pass attribué.</p>
         ) : (

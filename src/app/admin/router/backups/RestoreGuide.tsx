@@ -69,7 +69,7 @@ export default function RestoreGuide() {
                   {index + 1}
                 </span>
                 <div className="min-w-0 pt-0.5">
-                  <h3 className="text-[15px] font-semibold text-ink">{step.title}</h3>
+                  <h3 className="text-sm font-semibold text-ink">{step.title}</h3>
                   <p className="mt-1 text-sm leading-6 text-ink-soft">{step.body}</p>
                   {step.link && (
                     <Link href={step.link.href} className="mt-1 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-deep hover:underline">

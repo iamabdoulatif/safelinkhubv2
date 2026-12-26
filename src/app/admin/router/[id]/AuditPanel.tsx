@@ -20,6 +20,8 @@ import { followAutoSetupJob } from "@/app/admin/settings/router-setup/follow-job
 import RouterAdminForm from "./RouterAdminForm";
 import type { AuditFinding, AuditSeverity, RouterAudit } from "@/lib/mikrotik/router-audit";
 import NetworkGuide from "./NetworkGuide";
+import { useTr } from "@/lib/i18n/phrases/client";
+import type { Tr } from "@/lib/i18n/phrases/translate";
 
 const SEV: Record<
   AuditSeverity,
@@ -31,10 +33,10 @@ const SEV: Record<
   ok: { label: "OK", icon: CheckCircle2, text: "text-ok", bg: "bg-ok/10", border: "border-ok" },
 };
 
-function scoreTone(score: number) {
-  if (score >= 80) return { text: "text-ok", stroke: "stroke-ok", label: "Bon état" };
-  if (score >= 50) return { text: "text-warn", stroke: "stroke-warn", label: "À améliorer" };
-  return { text: "text-err", stroke: "stroke-err", label: "Défauts importants" };
+function scoreTone(tr: Tr, score: number) {
+  if (score >= 80) return { text: "text-ok", stroke: "stroke-ok", label: tr("Bon état") };
+  if (score >= 50) return { text: "text-warn", stroke: "stroke-warn", label: tr("À améliorer") };
+  return { text: "text-err", stroke: "stroke-err", label: tr("Défauts importants") };
 }
 
 /** Anneau du score : un seul trait, sa longueur est la note. */
@@ -60,6 +62,7 @@ function ScoreRing({ score, tone }: { score: number; tone: string }) {
 }
 
 export default function AuditPanel({ routerId }: { routerId: string }) {
+  const tr = useTr();
   const [audit, setAudit] = useState<RouterAudit | null>(null);
   const [error, setError] = useState<string | null>(null);
   /* Décalage de port API détecté par la sonde quand la connexion échoue :
@@ -135,7 +138,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
       setFixMsg({
         id: finding.id,
         ok: true,
-        text: res?.summary ?? "Correctif appliqué.",
+        text: res?.summary ?? tr("Correctif appliqué."),
         reboot: res?.needsReboot === true,
       });
       // Ré-analyse auto pour refléter l'état corrigé — sauf la migration MikHmon,
@@ -155,18 +158,18 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
       id,
       ok: true,
       busy: true,
-      text: "Redémarrage en cours, puis vérification du firmware : comptez 2 à 5 minutes. Vous pouvez quitter cette page, l'opération continue.",
+      text: tr("Redémarrage en cours, puis vérification du firmware : comptez 2 à 5 minutes. Vous pouvez quitter cette page, l'opération continue."),
     });
     startFix(async () => {
       const fail = (text: string) => setFixMsg({ id, ok: false, text, reboot: true });
       const job = await startRouterUpdateJob(routerId, { routeros: false });
-      if (!job || "error" in job) return fail(job?.error ?? "Redémarrage impossible à lancer.");
+      if (!job || "error" in job) return fail(job?.error ?? tr("Redémarrage impossible à lancer."));
       const outcome = await followAutoSetupJob<{ error?: string; changes?: string[] }>(job.jobId, {
         isCancelled: () => closed.current,
       });
       if (outcome.kind === "cancelled") return;
       if (outcome.kind !== "done") {
-        return fail("Suivi interrompu, résultat inconnu. Ré-analysez le routeur avant de relancer un redémarrage.");
+        return fail(tr("Suivi interrompu, résultat inconnu. Ré-analysez le routeur avant de relancer un redémarrage."));
       }
       const error = outcome.result?.error ?? outcome.error;
       if (error) return fail(error);
@@ -174,7 +177,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
       setFixMsg({
         id,
         ok: true,
-        text: changes.length ? `Routeur redémarré et vérifié : ${changes.join(", ")}.` : "Le firmware était déjà à jour.",
+        text: changes.length ? tr("Routeur redémarré et vérifié : {0}.", [changes.join(", ")]) : tr("Le firmware était déjà à jour."),
       });
       const fresh = await runRouterAudit(routerId);
       if (fresh?.audit) setAudit(fresh.audit);
@@ -191,12 +194,12 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
           </span>
           <div className="min-w-0 flex-1" aria-live="polite">
             <p className="text-lg font-semibold tracking-tight text-ink">
-              {isAnalyzing ? "Analyse du routeur…" : error ? "Analyse impossible" : "Santé du routeur"}
+              {isAnalyzing ? tr("Analyse du routeur…") : error ? tr("Analyse impossible") : tr("Santé du routeur")}
             </p>
             <p className="mt-1 text-sm text-ink-soft">
               {isAnalyzing
-                ? "Débit, Wi-Fi, ports, MikHmon et réseau : une vingtaine de contrôles, quelques secondes."
-                : error ?? "Compare la configuration aux bonnes pratiques de l'auto-setup."}
+                ? tr("Débit, Wi-Fi, ports, MikHmon et réseau : une vingtaine de contrôles, quelques secondes.")
+                : tr(error) ?? tr("Compare la configuration aux bonnes pratiques de l'auto-setup.")}
             </p>
             {isAnalyzing && (
               <div aria-hidden="true" className="mt-4 h-1 overflow-hidden rounded-full bg-clay">
@@ -220,9 +223,9 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                     analyze();
                   })
                 }
-                className="inline-flex h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-slate-deep disabled:opacity-50"
+                className="inline-flex h-10 items-center rounded-full bg-slate-deep px-4 text-sm font-semibold text-paper hover:bg-brand hover:text-slate-deep disabled:opacity-50"
               >
-                Corriger le port API ({portFix.configured} → {portFix.found})
+                {tr("Corriger le port API (")}{portFix.configured} → {portFix.found})
               </button>
             )}
             <button
@@ -231,7 +234,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
               className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-ink hover:border-ink"
             >
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
-              {error ? "Réessayer" : "Lancer l'analyse"}
+              {error ? tr("Réessayer") : tr("Lancer l'analyse")}
             </button>
           </div>
         )}
@@ -239,7 +242,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
     );
   }
 
-  const tone = scoreTone(audit.score);
+  const tone = scoreTone(tr, audit.score);
   const actionable = audit.findings
     .filter((f) => f.severity === "error" || f.severity === "warn")
     .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1));
@@ -252,7 +255,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
   return (
     <div className="space-y-4">
       {/* ── Bilan : la note, le verdict, la répartition des contrôles ── */}
-      <section aria-label="Bilan de santé" className="rounded-2xl border border-line bg-paper p-5 md:p-6">
+      <section aria-label={tr("Bilan de santé")} className="rounded-2xl border border-line bg-paper p-5 md:p-6">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-4">
           <div className="relative grid shrink-0 place-items-center sm:row-span-2">
             <ScoreRing score={audit.score} tone={tone.stroke} />
@@ -262,7 +265,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
           </div>
           <div className="flex min-w-0 items-start justify-between gap-3 sm:self-end">
             <div className="min-w-0">
-              <p className={`text-lg font-semibold tracking-tight ${tone.text}`}>{tone.label}</p>
+              <p className={`text-lg font-semibold tracking-tight ${tone.text}`}>{tr(tone.label)}</p>
               <p className="mt-0.5 truncate text-sm text-ink-soft">
                 <span className="hidden sm:inline">{audit.board} · </span>RouterOS {audit.version}
               </p>
@@ -271,11 +274,11 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
               type="button"
               disabled={isAnalyzing}
               onClick={analyze}
-              aria-label="Ré-analyser le routeur"
+              aria-label={tr("Ré-analyser le routeur")}
               className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-semibold text-ink transition-colors hover:border-ink disabled:opacity-60"
             >
               <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${isAnalyzing ? "animate-spin motion-reduce:animate-none" : ""}`} />
-              <span className="hidden sm:inline">{isAnalyzing ? "Analyse…" : "Ré-analyser"}</span>
+              <span className="hidden sm:inline">{isAnalyzing ? tr("Analyse…") : tr("Ré-analyser")}</span>
             </button>
           </div>
           {/* Répartition : trois segments à plat, proportionnels. */}
@@ -286,10 +289,10 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
               {audit.counts.ok > 0 && <span className="bg-ok" style={{ flexGrow: audit.counts.ok }} />}
             </div>
             <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
-              <span><span className="font-semibold tabular-nums text-err">{audit.counts.error}</span> critique{audit.counts.error > 1 ? "s" : ""}</span>
-              <span><span className="font-semibold tabular-nums text-warn">{audit.counts.warn}</span> à corriger</span>
-              <span><span className="font-semibold tabular-nums text-ok">{audit.counts.ok}</span> conforme{audit.counts.ok > 1 ? "s" : ""}</span>
-              <span className="sr-only">sur {total} contrôles</span>
+              <span><span className="font-semibold tabular-nums text-err">{audit.counts.error}</span>{tr(audit.counts.error > 1 ? " critiques" : " critique")}</span>
+              <span><span className="font-semibold tabular-nums text-warn">{audit.counts.warn}</span>{tr(" à corriger")}</span>
+              <span><span className="font-semibold tabular-nums text-ok">{audit.counts.ok}</span>{tr(audit.counts.ok > 1 ? " conformes" : " conforme")}</span>
+              <span className="sr-only">{tr("sur {0} contrôles", [total])}</span>
             </p>
           </div>
         </div>
@@ -302,7 +305,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
             settledMsg.ok ? "bg-ok-soft text-ok" : "bg-err-soft text-err"
           }`}
         >
-          {settledMsg.text}
+          {tr(settledMsg.text)}
         </p>
       )}
 
@@ -310,12 +313,12 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
       {actionable.length === 0 ? (
         <p className="flex items-center gap-3 rounded-2xl border border-line bg-paper px-5 py-4 text-sm text-ink">
           <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-ok" />
-          Rien à corriger : la configuration suit les bonnes pratiques.
+          {tr("Rien à corriger : la configuration suit les bonnes pratiques.")}
         </p>
       ) : (
-        <section aria-label="Points à traiter" className="overflow-hidden rounded-2xl border border-line bg-paper">
-          <h3 className="border-b border-line-soft px-5 py-3 text-[13px] font-semibold text-ink">
-            À traiter <span className="ml-1 tabular-nums text-ink-soft">{actionable.length}</span>
+        <section aria-label={tr("Points à traiter")} className="overflow-hidden rounded-2xl border border-line bg-paper">
+          <h3 className="border-b border-line-soft px-5 py-3 text-sm font-semibold text-ink">
+            {tr("À traiter ")}<span className="ml-1 tabular-nums text-ink-soft">{actionable.length}</span>
           </h3>
           <ul className="divide-y divide-line-soft">
           {actionable.map((f) => {
@@ -333,15 +336,15 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                   />
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                      <span className={`font-semibold ${s.text}`}>{s.label}</span>
+                      <span className={`font-semibold ${s.text}`}>{tr(s.label)}</span>
                       <span aria-hidden="true" className="text-line-strong">·</span>
-                      <span className="text-ink-soft">{f.area}</span>
+                      <span className="text-ink-soft">{tr(f.area)}</span>
                     </p>
-                    <p className="mt-1 text-sm font-semibold text-ink">{f.title}</p>
-                    <p className="mt-0.5 text-sm leading-6 text-ink-soft">{f.detail}</p>
+                    <p className="mt-1 text-sm font-semibold text-ink">{tr(f.title)}</p>
+                    <p className="mt-0.5 text-sm leading-6 text-ink-soft">{tr(f.detail)}</p>
                     {!f.fix && (
                       <p className="mt-1.5 text-xs text-ink-soft">
-                        À traiter sur place : câble, appareil, ou relance de l&apos;auto-setup.
+                        {tr("À traiter sur place : câble, appareil, ou relance de l'auto-setup.")}
                       </p>
                     )}
                   </div>
@@ -351,14 +354,14 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                       type="button"
                       disabled={isFixing}
                       onClick={() => applyFix(f)}
-                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 self-stretch rounded-full bg-ink px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-slate-deep disabled:opacity-60 sm:self-start"
+                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 self-stretch rounded-full bg-slate-deep px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-brand hover:text-slate-deep disabled:opacity-60 sm:self-start"
                     >
                       {busy ? (
                         <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
                       ) : (
                         <Wrench aria-hidden="true" className="h-4 w-4" />
                       )}
-                      {busy ? "Correction…" : ROUTER_FIXES[f.fix].label}
+                      {busy ? tr("Correction…") : tr(ROUTER_FIXES[f.fix].label)}
                     </button>
                   )}
                 </div>
@@ -372,17 +375,17 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                       {msg.busy && (
                         <Loader2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />
                       )}
-                      <span>{msg.text}</span>
+                      <span>{tr(msg.text)}</span>
                     </p>
                     {msg.reboot && (
                       <button
                         type="button"
                         disabled={isFixing}
                         onClick={() => rebootForFirmware(f.id)}
-                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-slate-deep disabled:opacity-60"
+                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-slate-deep px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-brand hover:text-slate-deep disabled:opacity-60"
                       >
                         <Power aria-hidden="true" className="h-4 w-4" />
-                        Redémarrer maintenant
+                        {tr("Redémarrer maintenant")}
                       </button>
                     )}
                   </div>
@@ -392,7 +395,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                     className="mx-5 mb-4"
                     busy={busy}
                     disabled={isFixing}
-                    submitLabel="Appliquer avec ce compte"
+                    submitLabel={tr("Appliquer avec ce compte")}
                     onSubmit={(admin) => applyFix(f, admin)}
                   />
                 )}
@@ -409,7 +412,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
         <details className="group rounded-2xl border border-line bg-paper">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-3 text-[13px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
             <span>
-              Contrôles conformes et informations{" "}
+              {tr("Contrôles conformes et informations")}{" "}
               <span className="tabular-nums text-ink-soft">{passed.length + infos.length}</span>
             </span>
             <ChevronDown aria-hidden="true" className="h-4 w-4 text-ink-soft transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" />
@@ -422,8 +425,8 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                 <li key={f.id} className="flex items-start gap-3 px-5 py-2.5">
                   <Icon aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${s.text}`} />
                   <p className="min-w-0 text-sm">
-                    <span className="font-medium text-ink">{f.title}</span>
-                    <span className="ml-2 text-ink-soft">{f.detail}</span>
+                    <span className="font-medium text-ink">{tr(f.title)}</span>
+                    <span className="ml-2 text-ink-soft">{tr(f.detail)}</span>
                   </p>
                 </li>
               );

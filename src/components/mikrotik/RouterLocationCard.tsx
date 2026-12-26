@@ -3,8 +3,10 @@
 import { useActionState, useEffect, useState } from "react";
 import { MapPin, Pencil } from "lucide-react";
 import RouterLocationPicker, { type LocationInitiale } from "./RouterLocationPicker";
+import { osmPointUrl } from "@/lib/geo/osm";
 import { updateRouterLocation } from "@/lib/mikrotik/actions";
 import { routerLocationLabel } from "@/lib/geo/router-location";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 /**
  * Localisation d'un routeur DÉJÀ enregistré : on la lit, et on la corrige.
@@ -23,6 +25,7 @@ export default function RouterLocationCard({
   commune,
   country,
 }: { routerId: string } & LocationInitiale) {
+  const tr = useTr();
   const [state, formAction, pending] = useActionState(updateRouterLocation, undefined);
   const [ouvert, setOuvert] = useState(false);
   const resultat = state as { success?: boolean; error?: string } | undefined;
@@ -50,14 +53,14 @@ export default function RouterLocationCard({
        ligne : coincé dans la colonne de droite, le champ de recherche tombait
        à une dizaine de caractères. */
     <div className={ouvert ? "py-2" : "flex items-start justify-between gap-3 py-2"}>
-      <dt className="shrink-0 text-ink-soft">Localisation</dt>
+      <dt className="shrink-0 text-ink-soft">{tr("Localisation")}</dt>
       <dd className={ouvert ? "mt-1" : "min-w-0 text-right"}>
         {libelle || situe ? (
           <>
             {libelle && <span className="block font-semibold text-ink">{libelle}</span>}
             {situe && (
               <a
-                href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}
+                href={osmPointUrl(latitude!, longitude!)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-0.5 inline-block font-mono text-xs text-brand-deep hover:underline"
@@ -67,7 +70,7 @@ export default function RouterLocationCard({
             )}
           </>
         ) : (
-          <span className="text-ink-soft">non renseignée</span>
+          <span className="text-ink-soft">{tr("non renseignée")}</span>
         )}
 
         <button
@@ -80,12 +83,12 @@ export default function RouterLocationCard({
           {libelle || situe ? (
             <>
               <Pencil aria-hidden="true" className="h-3 w-3" />
-              {ouvert ? "Annuler" : "Modifier"}
+              {ouvert ? tr("Annuler") : tr("Modifier")}
             </>
           ) : (
             <>
               <MapPin aria-hidden="true" className="h-3 w-3" />
-              {ouvert ? "Annuler" : "Renseigner la localisation"}
+              {ouvert ? tr("Annuler") : tr("Renseigner la localisation")}
             </>
           )}
         </button>
@@ -101,10 +104,10 @@ export default function RouterLocationCard({
               disabled={pending}
               className="btn btn-md btn-secondary mt-2"
             >
-              {pending ? "Enregistrement…" : "Enregistrer la localisation"}
+              {pending ? tr("Enregistrement…") : tr("Enregistrer la localisation")}
             </button>
             {resultat?.error && (
-              <p className="mt-2 rounded-lg bg-err-soft px-3 py-2 text-xs text-err">{resultat.error}</p>
+              <p className="mt-2 rounded-lg bg-err-soft px-3 py-2 text-xs text-err">{tr(resultat.error)}</p>
             )}
           </form>
         )}

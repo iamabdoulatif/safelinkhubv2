@@ -1,8 +1,8 @@
 /**
- * Logique PURE de la barre de recherche + tri de la grille « Parcs clients ».
+ * Logique PURE de la barre de recherche + tri du tableau « Parcs clients ».
  * Isolée ici pour se tester sans rendu ni DOM (voir .test.ts).
  */
-import type { ClientPortfolio } from "./router-portfolio";
+import type { ClientPortfolio, RouterStatusCounts } from "./router-portfolio";
 
 export type PortfolioSort = "name" | "routers" | "offline";
 
@@ -64,4 +64,38 @@ export function filterAndSortClients(
     default:
       return filtered.sort(byName);
   }
+}
+
+/** Colonnes du tableau, de la plus urgente à la plus calme. */
+export const PORTFOLIO_COLUMNS = ["offline", "partial", "configuring", "online", "empty"] as const;
+export type PortfolioColumn = (typeof PORTFOLIO_COLUMNS)[number];
+
+/** Une organisation n'a qu'une place : son état se déduit de ses routeurs. */
+export function portfolioColumn({ total, online, offline, configuring }: RouterStatusCounts): PortfolioColumn {
+  if (total === 0) return "empty";
+  if (offline > 0) return online > 0 || configuring > 0 ? "partial" : "offline";
+  return configuring > 0 ? "configuring" : "online";
+}
+
+/** Range les organisations par colonne sans changer leur ordre. */
+export function groupByColumn(clients: ClientPortfolio[]): Record<PortfolioColumn, ClientPortfolio[]> {
+  const groups: Record<PortfolioColumn, ClientPortfolio[]> = {
+    offline: [],
+    partial: [],
+    configuring: [],
+    online: [],
+    empty: [],
+  };
+  for (const client of clients) groups[portfolioColumn(client.routerCounts)].push(client);
+  return groups;
+}
+
+/** Deux lettres pour la pastille, sans le « Organisation de » commun à presque tous. */
+export function portfolioInitials(name: string): string {
+  const words = name
+    .replace(/^organisation (de |d['’])/i, "")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? name).slice(0, 2);
+  return letters.toUpperCase();
 }

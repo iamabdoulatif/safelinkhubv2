@@ -123,7 +123,7 @@ export async function submitAutoSetupAuthorizationRequest(formData: FormData): P
     `Utilisateur : ${session.name} (${session.email})`,
     `Routeur : ${router.name}`,
     `Type MikroTik : ${mikrotikKindLabel(supportsContainers)}`,
-    `Dual WAN : ${dualWan ? `oui (+${formatFcfa(config.dualWanOptionFcfa)})` : "non"}`,
+    `Partage de charge : ${dualWan ? `oui (+${formatFcfa(config.dualWanOptionFcfa)})` : "non"}`,
     `Tarif attendu : ${formatFcfa(expected)}`,
     `Montant payé : ${formatFcfa(amountFcfa)}`,
     `Moyen : ${methodLabel}`,
@@ -256,7 +256,7 @@ export async function startAutoSetupPayment(formData: FormData): Promise<
     ? `${origin}/admin/settings/router-setup?router=${router.id}&etape=4`
     : undefined;
 
-  const description = `Auto-Setup ${mikrotikKindLabel(supportsContainers)}${dualWan ? " + dual WAN" : ""} — ${router.name ?? "routeur"}`;
+  const description = `Auto-Setup ${mikrotikKindLabel(supportsContainers)}${dualWan ? " + partage de charge" : ""} — ${router.name ?? "routeur"}`;
   const payment = intl
     ? await createIntlCheckout(intl, {
         id: row.id,

@@ -30,7 +30,7 @@ type FeatureProperties = { ISO_A2?: string; name?: string };
 type WorldGeoJson = FeatureCollection<Geometry, FeatureProperties>;
 
 // Rampe de la grille des ventes : du vert-gris pâle au vert profond.
-const COLORS = ["#EDF0E8", "#D6F344", "#7FB04B", "#3F7848", "#12301D"] as const;
+const COLORS = ["#ECEEE8", "#C9E2A6", "#7FBF6A", "#2E7D4F", "#102F20"] as const;
 
 function percent(share: number) {
   return `${Math.round(share * 100)} %`;
@@ -82,7 +82,7 @@ export default function AccountsCountryChoropleth({ countries, labels }: Props) 
             const label = metric?.label ?? feature.properties?.name ?? "Pays";
             countryLayer.bindTooltip(`<strong>${escapeHtml(label)}</strong><br>${metric ? escapeHtml(interpolate(labels.selected, { label, accounts: metric.accounts, share: Math.round(metric.share * 100) })) : escapeHtml(labels.noAccounts)}`, { sticky: true, className: "sfl-map-tooltip" });
             countryLayer.on({
-              mouseover: (event) => event.target.setStyle({ color: "#10160F", weight: 1.4 }),
+              mouseover: (event) => event.target.setStyle({ color: "#080B09", weight: 1.4 }),
               mouseout: (event) => layer.resetStyle(event.target),
               click: () => { if (iso2) setSelectedIso2(iso2); },
             });
@@ -118,7 +118,7 @@ export default function AccountsCountryChoropleth({ countries, labels }: Props) 
         {state === "loading" && <p className="px-4 py-2 text-center text-xs text-paper/80">{labels.loading}</p>}
         {state === "error" && <p role="alert" className="border-t border-err bg-err-soft px-4 py-2 text-xs text-err">{labels.error}</p>}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-ink-soft" aria-label={labels.legend}>
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-ink-soft" aria-label={labels.legend}>
         <span className="font-semibold text-ink">{labels.legend}</span>
         {COLORS.map((color, index) => <span key={color} className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-3 w-3 border border-line-soft" style={{ backgroundColor: color }} />{[labels.none, labels.low, labels.medium, labels.high, labels.veryHigh][index]}</span>)}
       </div>

@@ -370,7 +370,7 @@ function Feedback({ note, className = "" }: { note: RowNote | null; className?: 
   return (
     <div role="status" className={`empty:hidden ${className}`}>
       {note && (
-        <p className={`rounded-lg px-3 py-2 text-sm leading-5 text-ink ${note.kind === "ok" ? "bg-ok-soft" : "bg-err-soft"}`}>{note.text}</p>
+        <p className={`rounded-lg px-3 py-2 text-sm text-ink ${note.kind === "ok" ? "bg-ok-soft" : "bg-err-soft"}`}>{note.text}</p>
       )}
     </div>
   );

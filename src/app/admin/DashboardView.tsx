@@ -21,6 +21,8 @@ import {
 } from "@/lib/billing/reseller";
 import { PROVIDER_LABELS, PROVIDER_LOGOS, type Provider } from "@/lib/payment-gateways/providers";
 import { formatSc } from "@/lib/safecoin/pricing";
+import NetworkNowPanel, { ActivityList, AdviceList } from "./NetworkNow";
+import type { NetworkNow } from "@/lib/dashboard/reseau";
 import DateRangePicker from "./DateRangePicker";
 import LineChart from "@/components/charts/LineChart";
 import BarChart from "@/components/charts/BarChart";
@@ -42,6 +44,8 @@ export type DashboardKpis = {
   grossCents: number;
   commissionCents: number;
   expenseCents: number;
+  /** Faux pour un membre limité à des sites. */
+  expensesVisible: boolean;
   netCents: number;
   creditCents: number;
   salesCount: number;
@@ -66,6 +70,10 @@ export type SafecoinSummary = {
 
 export type DashboardViewProps = {
   kpis: DashboardKpis | null;
+  /** État du réseau en direct, indépendant de la période. */
+  network: NetworkNow | null;
+  /** Heure du rendu, pour « il y a 5 min ». */
+  now: number;
   /** Six derniers mois, indépendants de la période du sélecteur. */
   monthly: MonthlySeries | null;
   /** Répartition des comptes par pays — superadmin seulement, vide sinon. */
@@ -136,17 +144,19 @@ const SERIES = [
 
 function DailyChart({
   daily,
+  withExpenses,
   t,
   formatDay,
 }: {
   daily: DailyPoint[];
+  withExpenses: boolean;
   t: AdminDictionary["dashboard"]["chart"];
   formatDay: (day: string) => string;
 }) {
   return (
     <LineChart
       labels={daily.map((p) => formatDay(p.day))}
-      series={SERIES.map((s) => ({
+      series={SERIES.filter((s) => withExpenses || s.key !== "expense").map((s) => ({
         key: s.key,
         label: t[s.key],
         color: s.color,
@@ -199,26 +209,26 @@ function StatTile({
   return (
     <Link
       href={href}
-      className={`flex h-full flex-col rounded-xl border border-line bg-paper transition-colors hover:border-line-strong ${compact ? "p-3.5" : "p-4 sm:p-5"}`}
+      className={`group flex h-full flex-col bg-paper transition-colors hover:bg-clay focus-visible:relative focus-visible:-outline-offset-2 ${compact ? "px-4 py-3.5 sm:px-5" : "p-4 sm:p-5"}`}
     >
-      <p className="text-[13px] font-medium text-ink-soft">{label}</p>
+      <p className="flex items-start justify-between gap-2 text-[13px] font-medium text-ink-soft">
+        {label}
+        <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-line-strong transition-colors group-hover:text-brand-deep" />
+      </p>
       <p
         title={fullValue}
-        className={`tabular-nums tracking-tight text-ink ${compact ? "mt-1.5 text-lg font-semibold" : "mt-3 text-xl font-semibold leading-7 sm:text-[28px] sm:leading-8"}`}
+        className={`tabular-nums tracking-tight text-ink ${compact ? "mt-1 text-lg font-semibold" : "mt-2 text-xl font-semibold leading-7 sm:text-[28px] sm:leading-8"}`}
       >
         {value}
       </p>
       {children}
       <p className="mt-1 text-xs text-ink-soft">{hint}</p>
-      <span className="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-semibold text-brand-deep">
-        {more}
-        <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-      </span>
+      <span className="sr-only">{more}</span>
     </Link>
   );
 }
 
-export default function DashboardView({ kpis, monthly, daily, recentSales, safecoin, countries, reseller, rangeLabel, picker, quickActions, gateways, t, locale }: DashboardViewProps) {
+export default function DashboardView({ kpis, network, now, monthly, daily, recentSales, safecoin, countries, reseller, rangeLabel, picker, quickActions, gateways, t, locale }: DashboardViewProps) {
   const { formatFcfa, formatFcfaCompact, formatNumber, formatDay, formatDateTime } = formatters(locale);
   /* « 2026-08 » → « août ». Le libellé d'axe doit rester court : six barres
      partagent la largeur d'une carte de graphique. */
@@ -237,6 +247,7 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
   });
   const hasSales = (kpis?.salesCount ?? 0) > 0;
   const hasAnyData = hasSales || (kpis?.expenseCents ?? 0) > 0;
+  const showExpenses = kpis?.expensesVisible ?? true;
   const offline = kpis?.routersOffline ?? [];
   const total = kpis?.routersTotal ?? 0;
   const online = kpis?.routersOnline ?? 0;
@@ -246,20 +257,12 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
 
   return (
     <div className="space-y-6">
-      {/* En-tête : titre et période à gauche, UNE action principale à droite ;
-          le sélecteur de période dessous, à pleine largeur utile. */}
-      <div className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">{t.title}</h1>
-            <p className="mt-1 text-sm text-ink-soft">{t.period(rangeLabel)}</p>
-          </div>
-          <Link href="/admin/vouchers" className={buttonClass({ variant: "primary" })}>
-            <Ticket aria-hidden="true" className="h-4 w-4" />
-            {t.cashed.generateVouchers}
-          </Link>
-        </div>
-        <DateRangePicker from={picker.from} to={picker.to} activePreset={picker.activePreset}  labels={t.datePicker}/>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{t.title}</h1>
+        <Link href="/admin/vouchers" className={buttonClass({ variant: total > 0 ? "primary" : "outline" })}>
+          <Ticket aria-hidden="true" className="h-4 w-4" />
+          {t.cashed.generateVouchers}
+        </Link>
       </div>
 
       {/* Ce qui exige une action passe AVANT les chiffres : les routeurs tombés
@@ -271,7 +274,7 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
         >
           <AlertTriangle aria-hidden="true" className="h-5 w-5 shrink-0 text-err" />
           <p className="text-sm font-semibold text-err">{t.offline.count(offline.length)}</p>
-          <p className="min-w-0 flex-1 truncate font-mono text-xs text-ink-soft">
+          <p className="min-w-0 flex-1 truncate text-[13px] text-ink-soft">
             {offline.join(" · ")}
           </p>
           <span className={buttonClass({ variant: "outline", size: "sm" })}>{t.offline.cta}</span>
@@ -310,11 +313,22 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
         </p>
       )}
 
-      {/* 1. KPI : quatre chiffres majeurs, puis quatre compteurs compacts.
-          Les huit restent cliquables vers leur écran. */}
-      <section>
-        <h2 className="sr-only">{t.tiles.title}</h2>
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      {/* 1. Le réseau maintenant : la question de l'ouverture. */}
+      {network && <NetworkNowPanel network={network} now={now} t={t.now} locale={locale} />}
+
+      {/* 2. L'argent. La période ne commande que ce bloc, donc elle vit ici. */}
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pt-2">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-ink">{t.money.title}</h2>
+          <p className="mt-0.5 text-[13px] text-ink-soft">{t.period(rangeLabel)}</p>
+        </div>
+        <DateRangePicker from={picker.from} to={picker.to} activePreset={picker.activePreset} labels={t.datePicker} />
+      </div>
+
+      {/* Un seul relevé, séparé par des filets : huit compteurs, tous cliquables. */}
+      <section className="overflow-hidden rounded-xl border border-line bg-line">
+        <h3 className="sr-only">{t.tiles.title}</h3>
+        <div className="grid grid-cols-2 gap-px xl:grid-cols-4">
           <StatTile
             label={t.tiles.gross}
             {...fcfaTile(data?.kpis.grossCents ?? 0)}
@@ -325,7 +339,7 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
           <StatTile
             label={t.tiles.net}
             {...fcfaTile(data?.kpis.netCents ?? 0)}
-            hint={t.tiles.netHint}
+            hint={showExpenses ? t.tiles.netHint : t.tiles.netHintSales}
             href="/admin/sales"
             more={t.tiles.more}
           />
@@ -341,7 +355,7 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
                 {Array.from({ length: total }).map((_, i) => (
                   <span
                     key={i}
-                    className={`h-1.5 flex-1 rounded-full ${i < online ? "bg-ok" : "bg-err"}`}
+                    className={`h-1.5 flex-1 rounded-full ${i < online ? "bg-ok" : i < online + offline.length ? "bg-err" : "bg-line-strong"}`}
                   />
                 ))}
               </span>
@@ -355,7 +369,7 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
             more={t.tiles.more}
           />
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className={`mt-px grid grid-cols-2 gap-px ${showExpenses ? "xl:grid-cols-4" : "xl:grid-cols-3 max-xl:[&>:last-child]:col-span-2"}`}>
           <StatTile
             compact
             label={t.tiles.sales}
@@ -372,14 +386,16 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
             href="/admin/transactions"
             more={t.tiles.more}
           />
-          <StatTile
-            compact
-            label={t.tiles.expenses}
-            {...fcfaTile(data?.kpis.expenseCents ?? 0)}
-            hint={t.tiles.expensesHint}
-            href="/admin/expenses"
-            more={t.tiles.more}
-          />
+          {showExpenses && (
+            <StatTile
+              compact
+              label={t.tiles.expenses}
+              {...fcfaTile(data?.kpis.expenseCents ?? 0)}
+              hint={t.tiles.expensesHint}
+              href="/admin/expenses"
+              more={t.tiles.more}
+            />
+          )}
           <StatTile
             compact
             label={t.tiles.credit}
@@ -403,7 +419,7 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
               jour au survol) : en poser une seconde ferait doublon. */}
           <h2 className="text-base font-semibold text-ink">{t.chart.title}</h2>
           {hasAnyData && data ? (
-            <DailyChart daily={data.daily} t={t.chart} formatDay={formatDay} />
+            <DailyChart daily={data.daily} withExpenses={showExpenses} t={t.chart} formatDay={formatDay} />
           ) : (
             <div className="mt-4 flex h-48 flex-col items-center justify-center rounded-lg border border-dashed border-line-strong/50 text-center">
               <p className="text-sm font-medium text-ink">{t.chart.noDataTitle}</p>
@@ -441,6 +457,19 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
           </Card>
         )}
       </div>
+
+      {network && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Card className="p-5 lg:col-span-2">
+            <h2 className="text-base font-semibold text-ink">{t.activity.title}</h2>
+            <ActivityList activity={network.activity} now={now} t={t.activity} locale={locale} />
+          </Card>
+          <section className="rounded-xl bg-info-soft p-5">
+            <h2 className="text-base font-semibold text-ink">{t.advice.title}</h2>
+            <AdviceList network={network} noGateway={gateways.length > 0 && !gateways.some((g) => g.enabled)} t={t.advice} />
+          </section>
+        </div>
+      )}
 
       {gateways.length > 0 && (
         <section>
@@ -542,7 +571,7 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
                 className="block rounded-xl bg-slate-deep p-5 text-white transition-colors hover:bg-slate-deep/90"
               >
                 <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-brand">{t.safecoin.title}</p>
+                  <p className="text-sm font-semibold text-brand">{t.safecoin.title}</p>
                   <span className="font-mono text-xs text-white/70">
                     {t.safecoin.rate(formatNumber(safecoin.rateFcfaPerSc))}
                   </span>
@@ -571,7 +600,8 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
       {/* 5. Détail : histogrammes des six derniers mois. Ils IGNORENT le
           sélecteur de période — sinon la vue par défaut (le mois en cours)
           n'afficherait qu'une barre par graphique, ce qui ne compare rien. */}
-      {monthly && (
+      {/* Un indicateur vide sur six mois n'occupe pas de place. */}
+      {monthly && [monthly.payments, monthly.gross, monthly.commissions, monthly.expenses, monthly.topups, monthly.routers].some((points) => points.some((p) => p.value !== 0)) && (
         <section>
           <h2 className="text-base font-semibold text-ink">{t.charts.title}</h2>
           <p className="mt-1 text-[13px] text-ink-soft">{t.charts.subtitle}</p>
@@ -585,7 +615,7 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
                 [t.charts.topups, monthly.topups, "fcfa", ""],
                 [t.charts.routers, monthly.routers, "count", ""],
               ] as const
-            ).map(([titre, points, unit, width]) => (
+            ).filter(([, points]) => points.some((p) => p.value !== 0)).map(([titre, points, unit, width]) => (
               <Card key={titre} className={`h-full p-4 ${width}`}>
                 <h3 className="text-sm font-semibold text-ink">{titre}</h3>
                 <BarChart
@@ -595,7 +625,6 @@ export default function DashboardView({ kpis, monthly, daily, recentSales, safec
                   ariaLabel={titre}
                   emptyLabel={t.chart.empty}
                 />
-                <p className="mt-1 text-center text-xs text-ink-soft">{t.charts.month}</p>
               </Card>
             ))}
           </div>

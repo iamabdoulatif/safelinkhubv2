@@ -82,8 +82,8 @@ export async function getMonthlySeries(
   orgId: string,
   now: Date = new Date(),
   count: number = MONTHS_SHOWN,
-  // Périmètre par site (RBAC) : restreint la courbe « nouveaux routeurs » aux
-  // agences du membre ; les autres séries restent à l'échelle de l'org.
+  // Périmètre par site (RBAC) : ventes et nouveaux routeurs de ses agences,
+  // dépenses non lues (même règle que getDashboardData).
   routerScope?: SQL,
 ): Promise<MonthlySeries> {
   const db = getDb();
@@ -92,8 +92,8 @@ export async function getMonthlySeries(
   const to = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
 
   const [ventes, depenses, recharges, parc] = await Promise.all([
-    getPaidSales(orgId, { from, to }),
-    db
+    getPaidSales(orgId, { from, to }, routerScope),
+    routerScope ? [] : db
       .select({ amountCents: expenses.amountCents, expenseDate: expenses.expenseDate })
       .from(expenses)
       .where(

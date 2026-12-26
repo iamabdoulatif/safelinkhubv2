@@ -73,6 +73,7 @@ export default function VoucherTable({
   trashedVouchers,
   stats,
   brand,
+  canDelete,
   headerExtra,
   toolbar,
 }: {
@@ -80,6 +81,8 @@ export default function VoucherTable({
   trashedVouchers: VoucherRow[];
   stats: { active: number; imported: number; trashed: number };
   brand: TicketBrand;
+  /** Suppression définitive : administrateur seulement (le serveur le vérifie aussi). */
+  canDelete: boolean;
   headerExtra?: ReactNode;
   /** Barre de génération express, entre l'en-tête et la liste. */
   toolbar?: ReactNode;
@@ -345,7 +348,7 @@ export default function VoucherTable({
               />
             </div>
             {view === "active" && <DownloadVouchersModal selectedVouchers={selectedVouchers} brand={brand} />}
-            {view === "trash" && stats.trashed > 0 && (
+            {canDelete && view === "trash" && stats.trashed > 0 && (
               <button
                 type="button"
                 onClick={() => setDeleteAsk({ mode: "empty", ids: [] })}
@@ -380,7 +383,7 @@ export default function VoucherTable({
               )}
               {view === "active" ? "Archiver" : "Restaurer"}
             </button>
-            {view === "trash" && (
+            {canDelete && view === "trash" && (
               <button
                 type="button"
                 onClick={() => setDeleteAsk({ mode: "selection", ids: [...selected] })}
@@ -430,7 +433,7 @@ export default function VoucherTable({
           </div>
         )}
 
-        <div className="table-mobile-wrapper overflow-x-auto">
+        <div className="table-mobile-wrapper relative overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="border-b border-line bg-clay/40 text-xs text-ink-soft">
               <tr>
@@ -555,7 +558,7 @@ export default function VoucherTable({
                         )}
                         {view === "active" ? "Archiver" : "Restaurer"}
                       </button>
-                      {view === "trash" && (
+                      {canDelete && view === "trash" && (
                         <button
                           type="button"
                           onClick={() => setDeleteAsk({ mode: "selection", ids: [voucher.id] })}

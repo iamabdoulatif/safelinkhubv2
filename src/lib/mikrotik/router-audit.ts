@@ -14,6 +14,7 @@ import {
   walledGardenIncomplet,
 } from "./walled-garden-inspect";
 import { inspectMikhmonApiLogins } from "./mikhmon-api-login";
+import { MENAGE_TACHE } from "./menage";
 import { resolveMikhmonContainerAddress } from "./mikhmon-tunnel-access";
 
 /**
@@ -46,6 +47,7 @@ export type AuditFixKind =
   | "services-cleanup"
   | "portal-tls"
   | "walled-garden"
+  | "menage"
   | null;
 
 export type AuditFinding = {
@@ -119,7 +121,8 @@ export async function auditRouter(
     add("warn", "Ressources", "cpu-high", "CPU très chargé", `Charge CPU à ${cpuLoad}% — le routeur peine, ce qui bride le débit et la réactivité.`);
   if (totalMemMb > 0 && freeMemMb / Math.max(1, totalMemMb) < 0.1)
     add("warn", "Ressources", "mem-low", "Mémoire presque saturée", `Seulement ${freeMemMb} Mo de RAM libre sur ${totalMemMb} Mo.`);
-  if (freeHddMb > 0 && freeHddMb < 5)
+  // Moins de 10 % aussi : la fiche affiche déjà « Critique » à ce niveau.
+  if (freeHddMb > 0 && (freeHddMb < 5 || num(res["free-hdd-space"]) < num(res["total-hdd-space"]) * 0.1))
     add("warn", "Ressources", "flash-low", "Flash presque pleine", `Seulement ${freeHddMb} Mo libres — un conteneur ou une sauvegarde peut échouer.`);
 
   // ── Tickets : format de la date d'expiration ────────────────────────────
@@ -172,6 +175,16 @@ export async function auditRouter(
     );
   else if (sweeps.total > 0)
     add("ok", "Tickets", "expiry-sweep", "Balayage d'expiration à jour", `Les ${sweeps.total} balayage(s) savent lire l'horloge de RouterOS 7.24.`);
+
+  if (hotspotUsers.length > 0 && !schedulers.some((s) => s.name === MENAGE_TACHE && s.disabled !== "true"))
+    add(
+      "info",
+      "Tickets",
+      "menage-absent",
+      "Ménage de nuit non installé",
+      "Chaque nuit à 4 h 40, le routeur peut retirer lui-même les tickets périmés oubliés, leurs cookies et les planificateurs vides. Les tickets en stock, en cours ou connectés et l'historique des ventes sont conservés.",
+      "menage",
+    );
 
   // Oublié après une intervention, il ramènerait le routeur des semaines en arrière.
   const recharges = schedulers.filter((s) => s.disabled !== "true" && /\/?system[ /]+backup[ /]+load/.test(s["on-event"] ?? ""));

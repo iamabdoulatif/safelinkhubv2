@@ -209,7 +209,7 @@ export default function LandingNav({
                 d'emblée plutôt que cachés derrière un geste impossible. Le
                 menu déroulant, lui, reste réservé au desktop. */}
             <li className="bg-ink px-4 py-3">
-              <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-widest text-white before:block before:h-2 before:w-2 before:rounded-full before:bg-[#D6F344] before:content-['']">
+              <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-widest text-white before:block before:h-2 before:w-2 before:rounded-full before:bg-[#D5F43B] before:content-['']">
                 {nav.servicesMenu.label}
               </span>
             </li>

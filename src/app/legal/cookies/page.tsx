@@ -86,8 +86,8 @@ export default function CookiesPage() {
       <section>
         <h2>4. Contenus de tiers</h2>
         <p>
-          La carte de la page Contact vient de Google Maps : elle ne se charge que lorsque vous cliquez dessus, et
-          Google peut alors déposer ses propres cookies. Le portail captif Wi-Fi de nos opérateurs n&apos;utilise aucun
+          La carte de la page Contact vient d&apos;OpenStreetMap : elle ne se charge que lorsque vous cliquez dessus, et
+          OpenStreetMap peut alors déposer ses propres cookies. Le portail captif Wi-Fi de nos opérateurs n&apos;utilise aucun
           traceur publicitaire.
         </p>
         <p>

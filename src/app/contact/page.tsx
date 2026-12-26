@@ -85,7 +85,7 @@ export async function ContactPageContent({ locale }: { locale: Locale }) {
                 l'ancienne colonne latérale de 5/12 elle était trop petite
                 pour situer quoi que ce soit. */}
             <div className="lg:col-span-5">
-              {locale === "fr" ? <MapEmbed /> : <MapEmbed locale="en" t={t.map} />}
+              {locale === "fr" ? <MapEmbed /> : <MapEmbed t={t.map} />}
             </div>
             <div className="lg:col-span-7">
               <ContactForm locale={locale} t={t.form} />

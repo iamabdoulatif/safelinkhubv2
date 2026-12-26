@@ -37,9 +37,9 @@ describe("les e-mails suivent la peau Slate", () => {
 
   it("le texte du bouton est sombre, jamais blanc", async () => {
     /* Règle de la charte : « --brand est l'aplat, texte noir dessus, jamais
-       blanc » — #D6F344 ne tient pas 1,3:1 face au blanc. */
+       blanc » — #D5F43B ne tient pas 1,3:1 face au blanc. */
     const src = await lire("./email.ts");
-    const bouton = src.match(/background:#D6F344;color:(#[0-9A-Fa-f]{6})/);
+    const bouton = src.match(/background:#D5F43B;color:(#[0-9A-Fa-f]{6})/);
     assert.ok(bouton, "bouton lime introuvable");
     assert.notEqual(bouton[1].toUpperCase(), "#FFFFFF");
   });
@@ -48,13 +48,12 @@ describe("les e-mails suivent la peau Slate", () => {
     // Un hex inventé au fil des ajouts est exactement ce qui a fait dériver
     // les e-mails la première fois.
     const autorisees = new Set([
-      "#D6F344", // --brand
-      "#3F6212", // --brand-deep
-      "#12301D", // --slate-deep
-      "#10160F", // --ink sous .theme-slate
-      "#E2E7DC", // --line
+      "#D5F43B", // --brand
+      "#102F20", // --brand-deep et --slate-deep
+      "#080B09", // --ink sous .theme-slate
+      "#E1E4DC", // --line
       "#FFFFFF", // --paper
-      "#5A6B5E", // texte secondaire de la peau Slate
+      "#6B716C", // texte secondaire de la peau Slate
     ]);
     for (const c of await couleursDuMail()) {
       assert.ok(autorisees.has(c), `couleur hors charte dans les e-mails : ${c}`);

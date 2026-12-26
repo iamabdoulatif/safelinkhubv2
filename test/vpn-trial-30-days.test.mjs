@@ -88,12 +88,16 @@ test("la landing annonce la durée depuis la constante", async () => {
     "src/components/landing/AnnounceBar.tsx",
     "src/components/landing/ProductDemo.tsx",
     "src/components/landing/Pricing.tsx",
+    "src/components/landing/ResellerSection.tsx",
   ]) {
     const src = await read(f);
     assert.match(src, /VPN_TRIAL_DAYS/, `${f} doit lire la constante`);
     // Aucune durée recopiée : la page ne peut pas annoncer autre chose que ce
     // que le compte reçoit réellement.
     assert.doesNotMatch(src, /\b(10|30) jours d/, `${f} ne doit pas coder la durée en dur`);
+  }
+  for (const f of ["src/lib/i18n/fr.ts", "src/lib/i18n/en.ts"]) {
+    assert.doesNotMatch(await read(f), /\b(10|30) (jours d'accès distant|days of remote access)/, `${f} ne doit pas coder la durée en dur`);
   }
 });
 

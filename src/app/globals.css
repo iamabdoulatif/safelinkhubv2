@@ -1,5 +1,30 @@
 @import "tailwindcss";
 
+/* Onest, hébergée ici : le navigateur ne la télécharge que si la console
+   d'administration (.console) l'emploie. Fichier variable, licence OFL. */
+@font-face {
+  font-family: "Onest";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/onest-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Onest";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/onest-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113;
+}
+
+/* Écran d'installation seulement (.terminal-pluie .pixel). */
+@font-face {
+  font-family: "VT323";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/vt323-400-latin.woff2") format("woff2");
+}
+
 /* ════════════════════════════════════════════════════════════
    BITUME — Design system SafeLinkHub
    Éditorial brut : moutarde + anthracite, bordures épaisses,
@@ -53,7 +78,7 @@
 
   /* Verts profonds des bandeaux Slate. Déclarés ici pour que les utilitaires
      Tailwind résolvent partout ; seule la landing (.theme-slate) les emploie. */
-  --slate-deep:      #12301D;
+  --slate-deep:      #102F20;
   --slate-deep-line: #24462F;
   --slate-deep-soft: #A9BFB0;
 
@@ -804,9 +829,9 @@ html {
 .theme-slate {
   /* Neutres froids : blanc pur, bande alternée vert-gris très clair */
   --paper:      #FFFFFF;
-  --clay:       #F3F6EF;
-  --ink:        #10160F;
-  --ink-soft:   #5A625A;
+  --clay:       #F3F4EF;
+  --ink:        #080B09;
+  --ink-soft:   #6B716C;
   /* Bordures FINES et claires : en Slate le trait sépare, il ne cadre pas.
      Les composants passent donc de border-2 à border. */
   --line:       #E2E7DC;
@@ -814,12 +839,12 @@ html {
 
   /* Marque : le surligneur lime de Slate. --brand est l'aplat (texte noir
      dessus, jamais blanc) ; --brand-deep est le vert ENCRE, seul utilisable
-     en texte sur fond clair — #D6F344 ne tient que 1,25:1 sur blanc. */
-  --brand:      #D6F344;
-  --brand-deep: #3F6212;
+     en texte sur fond clair — #D5F43B ne tient que 1,25:1 sur blanc. */
+  --brand:      #D5F43B;
+  --brand-deep: #102F20;
 
   /* Vert profond des bandeaux et du pied de page */
-  --slate-deep:      #12301D;
+  --slate-deep:      #102F20;
   --slate-deep-line: #24462F;
   --slate-deep-soft: #A9BFB0;
 
@@ -828,7 +853,7 @@ html {
      commercial sortaient en brun, seule surface des écrans à ignorer le vert
      du produit.
 
-     Série 1 = le vert de marque. PAS le lime #D6F344 : mesuré à 1,25:1 sur
+     Série 1 = le vert de marque. PAS le lime #D5F43B : mesuré à 1,25:1 sur
      blanc, il disparaît en trait de 2 px (il reste parfait en APLAT — c'est
      lui que portent les barres des histogrammes).
 
@@ -887,7 +912,7 @@ html {
   color: #10160F;
   border: 1px solid #C5E23A;
 }
-.theme-slate .slate-btn-primary:hover { background: #CDE94A; }
+.theme-slate .slate-btn-primary:hover { background: #C6E530; }
 .theme-slate .slate-btn-dark {
   background: var(--slate-deep);
   color: #FFFFFF;
@@ -1324,8 +1349,11 @@ html {
     line-height: 1.25;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 150ms, border-color 150ms, color 150ms;
+    transition: background-color 150ms, border-color 150ms, color 150ms, translate 100ms;
   }
+  .btn:active:not(:disabled) { translate: 0 1px; }
+  /* Travail en cours : le mot reste lisible, la roue prend la place de l'icône. */
+  .btn[aria-busy="true"] { cursor: progress; }
   .btn:disabled,
   .btn[aria-disabled="true"] {
     cursor: not-allowed;
@@ -1404,7 +1432,7 @@ html {
   @media (min-width: 640px) {
     .field { height: 2.5rem; font-size: 0.875rem; }
   }
-  .field::placeholder { color: color-mix(in srgb, var(--ink-soft) 75%, transparent); }
+  .field::placeholder { color: var(--ink-soft); }
   .field:hover:not(:disabled) { border-color: var(--ink-soft); }
   .field:focus { border-color: var(--ink); outline: none; }
   .field:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -1440,7 +1468,7 @@ html {
     overflow-x: auto;
     scrollbar-width: none;
     border-radius: 9999px;
-    background: var(--line-soft);
+    background: var(--clay);
     padding: 0.25rem;
   }
   .seg-item {
@@ -1470,15 +1498,198 @@ html {
   .seg-item:is([aria-pressed="true"], [aria-current="page"], [aria-selected="true"]) .seg-count { color: var(--brand); }
 }
 
-/* Console d'administration : rayons resserrés. Une console de supervision se
-   lit à la précision de ses angles ; les 16 px de la vitrine publique
-   donnaient aux panneaux un air de cartes promotionnelles. Les utilitaires
-   rounded-* lisent ces variables, la vitrine garde les siennes. */
+/* ════════════════════════════════════════════════════════════
+   CONSOLE — identité de l'administration (DESIGN.md)
+   Palette officielle, chaque couleur a UN métier :
+   · vert forêt #102F20 : navigation, boutons, identité ;
+   · vert citron #D5F43B : sélection, repères, survol. En aplat seulement,
+     sous un texte forêt (11,6:1) : en texte sur blanc il ne tient que 1,25:1 ;
+   · noir graphite #080B09 : texte et panneaux premium ;
+   · gris ivoire #F3F4EF : fonds secondaires ; gris #6B716C : textes seconds.
+   Le rouge et l'ambre ne servent QUE d'états (panne, à surveiller).
+   Contrastes sur blanc : ink-soft 5,0 · ok 5,4 · err 6,6 · warn 5,9 ;
+   ink-soft sur ivoire 4,5.
+   ════════════════════════════════════════════════════════════ */
 .console {
-  --radius-xl: 0.625rem;
-  --radius-2xl: 0.75rem;
-  --radius-3xl: 1rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
+
+  --paper:       #FFFFFF;
+  --clay:        #F3F4EF;
+  --ink:         #080B09;
+  --ink-soft:    #6B716C;
+  --line:        #E1E4DC;
+  --line-soft:   #ECEEE8;
+  --line-strong: #7F867F;
+
+  --brand:       #D5F43B;
+  --brand-deep:  #102F20;
+
+  --slate-deep:      #102F20;
+  --slate-deep-line: #2A5540;
+  --slate-deep-soft: #B5C4BA;
+
+  --ok:   #1E7A46;  --ok-soft:   #EDF7F0;
+  --warn: #8A5A00;  --warn-soft: #FFF7DB;
+  --err:  #B42318;  --err-soft:  #FDF1EF;
+  --info: #3F4A43;  --info-soft: #F3F4EF;
+
+  /* Couple validé : daltonisme ΔE 18, vision normale 20,6, contraste ≥ 3:1. */
+  --chart-1: #0E6E3C;
+  --chart-2: #8A9E00;
+
+  --slh-accent: #D5F43B;
+
+  --font-instrument-sans: "Onest", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-syne: var(--font-instrument-sans);
+  --font-geist-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-family: var(--font-instrument-sans);
+  accent-color: var(--brand-deep);
 }
+.console ::selection { background: #D5F43B; color: #102F20; }
+
+/* Échelle des textes de la console. Les utilitaires Tailwind (text-sm, text-lg…)
+   lisent ces variables : le RÔLE (titre de page, section, paragraphe) règle la
+   taille, sans toucher aux pages. Paliers : 30 · 20 · 18 · 16 · 15 · 13.
+   Boutons, tableaux et filtres gardent 14 px : seuls leurs interlignes respirent. */
+.console {
+  --text-xs--line-height: 1.125rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base--line-height: 1.625rem;
+}
+.console :is(h1, h2, h3) { font-weight: 600; text-wrap: balance; }
+.console h1 {
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+  --tracking-tight: -0.02em;
+}
+.console h2 {
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.625rem;
+  --text-base: 1.125rem;
+  --text-base--line-height: 1.5rem;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5rem;
+  --tracking-tight: -0.015em;
+}
+.console h3 {
+  --text-sm: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+}
+.console p {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5rem;
+  text-wrap: pretty;
+}
+/* Présentation sous le titre de page : une ligne lisible, jamais toute la largeur. */
+.console :not(.text-center) > h1 + p { max-width: 65ch; }
+@media (min-width: 768px) {
+  .console h1 { --text-2xl: 1.875rem; --text-2xl--line-height: 2.25rem; }
+}
+
+/* Menu vert forêt : les composants clairs (menu du compte, langue, liens) gardent
+   leurs classes, seuls leurs jetons se retournent. L'élément actif reste
+   citron sous texte forêt (text-slate-deep, qui ne bascule pas). */
+.console .console-nuit {
+  --paper:       #102F20;
+  --clay:        #1B4230;
+  --ink:         #FFFFFF;
+  --ink-soft:    #B5C4BA;
+  --line:        #2A5540;
+  --line-soft:   #1B4230;
+  --line-strong: #6E9080;
+  --brand-deep:  #D5F43B;
+  --ok:          #6FCF97;
+  --err:         #FF9A8F;
+  --chart-1:     #D5F43B;
+  --chart-2:     #5FB383;
+  color-scheme: dark;
+  color: var(--ink);
+}
+/* Écran d'installation (étape 4) : terminal à pluie de signes, monde choisi pour
+   CET écran seulement. Les jetons se retournent, les cartes qu'il contient
+   suivent sans changer de classes. Angles vifs : rayons à zéro. */
+.console .terminal-pluie {
+  --paper:       #010101;
+  --clay:        #0a1a0d;
+  --ink:         #effee9;
+  --ink-soft:    #96b78a;
+  --line:        #2b5a33;
+  --line-soft:   #1a3a20;
+  --line-strong: #4ac05b;
+  --brand:       var(--line-strong);
+  --brand-deep:  #c0fa9f;
+  --slate-deep:  #4ac05b;
+  --ok:          #4ac05b;
+  --ok-soft:     #0a1a0d;
+  --warn:        #ecc861;
+  --warn-soft:   #171205;
+  --err:         #ff8a7a;
+  --err-soft:    #1c0b08;
+  --info:        #c0fa9f;
+  --info-soft:   #0a1a0d;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  color-scheme: dark;
+  position: relative;
+  background: var(--paper);
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+}
+.terminal-pluie ::selection { background: #c0fa9f; color: #010101; }
+.console .terminal-pluie :focus-visible { outline-color: #effee9; }
+.console .terminal-pluie :is(.btn, .field) { border-radius: 0; }
+.console .terminal-pluie .btn-primary { background: #4ac05b; color: #010101; border-color: #4ac05b; }
+.console .terminal-pluie .btn-primary:hover:not(:disabled) { background: #effee9; color: #010101; border-color: #effee9; }
+.console .terminal-pluie .btn-outline { border-color: var(--line-strong); }
+.console .terminal-pluie .pixel {
+  font-family: "VT323", ui-monospace, Menlo, Consolas, monospace;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* Repères de coin : le cadre du panneau actif. */
+.terminal-pluie .reperes::before,
+.terminal-pluie .reperes::after {
+  content: "";
+  position: absolute;
+  inset-block: -1px;
+  width: 0.75rem;
+  border-block: 2px solid var(--brand-deep);
+  pointer-events: none;
+}
+.terminal-pluie .reperes::before { left: -1px; }
+.terminal-pluie .reperes::after { right: -1px; }
+.console .console-graphite {
+  --paper:     #080B09;
+  --clay:      #1A201C;
+  --line:      #2B332D;
+  --line-soft: #1A201C;
+  --ink-soft:  #A9B2AB;
+}
+/* Le vert forêt porte l'action ; le citron répond au survol. Sur fond sombre,
+   le forêt disparaîtrait : l'action y passe en citron. */
+.console .btn-primary { background: var(--slate-deep); color: #FFFFFF; border-color: var(--slate-deep); }
+.console .btn-primary:hover:not(:disabled),
+.console .console-nuit .btn-primary { background: #D5F43B; color: #102F20; border-color: #D5F43B; }
+.console .console-nuit .btn-primary:hover:not(:disabled) { background: #FFFFFF; border-color: #FFFFFF; }
+.console .btn-secondary { background: var(--clay); color: var(--ink); border-color: var(--line); }
+.console .btn-secondary:hover:not(:disabled) { background: var(--line); }
+.console .console-nuit :focus-visible { outline-color: #D5F43B; }
+
+/* Attente : la forme de ce qui arrive, plutôt qu'une roue. */
+.squelette {
+  border-radius: 0.5rem;
+  background: var(--line-soft);
+  animation: squelette 1.4s ease-in-out infinite;
+}
+@keyframes squelette { 50% { background: var(--line); } }
+@media (prefers-reduced-motion: reduce) { .squelette { animation: none; } }
 
 /* ── Points d'état « vivants » ────────────────────────────────
    Vert (en ligne) : un battement lent et une onde qui s'élargit — le

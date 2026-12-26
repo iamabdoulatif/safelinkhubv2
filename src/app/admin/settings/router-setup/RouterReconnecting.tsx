@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import FancyLoader from "@/components/FancyLoader";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 const RETRY_MS = 5_000;
 const SLOW_AFTER_MS = 5 * 60_000;
@@ -23,6 +24,7 @@ export default function RouterReconnecting({
   delayMs?: number;
   onOnline?: () => void;
 }) {
+  const tr = useTr();
   const router = useRouter();
   const [slow, setSlow] = useState(false);
   const onOnlineRef = useRef(onOnline);
@@ -67,11 +69,11 @@ export default function RouterReconnecting({
     >
       <FancyLoader variant="router-orbit" size="lg" color="brand" />
       <div className="max-w-md">
-        <p className="text-base font-semibold text-ink">{routerName} redémarre…</p>
+        <p className="text-base font-semibold text-ink">{routerName}{tr(" redémarre…")}</p>
         <p className="mt-1 text-sm text-ink-soft">
           {slow
-            ? "C'est plus long que prévu. Vérifiez que le routeur est rebranché au courant et qu'il reçoit internet sur le port 1. La recherche continue."
-            : "Patientez une à trois minutes, le temps qu'il se rallume et se reconnecte. Si vous l'avez débranché, rebranchez-le. La page reprend toute seule."}
+            ? tr("C'est plus long que prévu. Vérifiez que le routeur est rebranché au courant et qu'il reçoit internet sur le port 1. La recherche continue.")
+            : tr("Patientez une à trois minutes, le temps qu'il se rallume et se reconnecte. Si vous l'avez débranché, rebranchez-le. La page reprend toute seule.")}
         </p>
       </div>
     </div>

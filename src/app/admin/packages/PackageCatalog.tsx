@@ -102,7 +102,7 @@ export default function PackageCatalog({ zones }: { zones: ZoneCatalogue[] }) {
               >
                 Toutes les zones
                 <span className="mt-0.5 block text-xs font-normal text-ink-soft">
-                  {zones.length} zones
+                  {zones.filter((z) => z.cle !== "__global__").length} zones
                 </span>
               </button>
             </li>

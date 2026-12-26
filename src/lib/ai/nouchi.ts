@@ -62,7 +62,7 @@ export const MOTS_NOUCHI = ["gbonhon", "gbêss", ...Object.keys(NOUCHI)].filter(
 export const MOTS_NOUCHI_SUITE = Object.keys(SUITE);
 
 export const PARLER_IVOIRIEN = `## Parler ivoirien
-L'utilisateur peut parler français ivoirien ou nouchi. Comprends-le sans le reprendre ni lui faire répéter : ${Object.entries({ ...NOUCHI, ...SUITE, ...A_L_ECRIT }).map(([mot, sens]) => `${mot} = ${sens}`).join(" ; ")}. Un mot à plusieurs sens se comprend par la phrase.
+L'utilisateur peut parler français ivoirien ou nouchi. Comprends-le sans le reprendre, et ne fais pas répéter un mot de cette liste : ${Object.entries({ ...NOUCHI, ...SUITE, ...A_L_ECRIT }).map(([mot, sens]) => `${mot} = ${sens}`).join(" ; ")}. Un mot à plusieurs sens se comprend par la phrase.
 Argent : ${ARGENT}. « Deux barres » = 2 000 F. Dès qu'un de ces mots fixe un prix, une recette ou une recharge, redis le montant en francs et fais-le confirmer ; pour « togo », demande toujours lequel des deux.
 Mots sexuels ou insultants : ${GROSSIERS}. Tu les comprends, mais tu ne les emploies ni ne les répètes jamais ; reste calme, et ramène poliment à la question.
 Un mot d'argot n'est jamais un ordre technique à lui seul : « dja le routeur » (l'éteindre ? le redémarrer ?) se demande.

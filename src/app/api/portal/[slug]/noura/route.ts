@@ -1,10 +1,11 @@
 // Noura sur le portail captif. PUBLIC, sans session : le client n'est pas
-// encore connecté. GET = la bulle (vide si l'exploitant ne l'a pas activée),
+// encore connecté. GET = la bulle (ou son retrait, si l'exploitant l'a coupée),
 // POST = la conversation écrite. Les actions sur un ticket sont ailleurs
 // (./ticket et ../recover-code) : le modèle, lui, ne peut rien déclencher.
 import { corsJson } from "@/lib/portal/cors";
 import { getPortalPlansForRouter } from "@/lib/portal/plans";
-import { consignePortail, contactsDuRouteur, masquer, routeurAvecNoura, scriptBulle } from "@/lib/portal/noura-portail";
+import { consignePortail, contactsDuRouteur, masquer, routeurAvecNoura } from "@/lib/portal/noura-portail";
+import { RETIRER_BULLE, scriptBulle } from "@/lib/portal/bulle";
 import { getAppUrl } from "@/lib/net/app-url";
 import { parseChatRequest } from "@/lib/ai/chat-request";
 import { isMistralConfigured, MistralError, streamMistralChat } from "@/lib/ai/mistral";
@@ -15,8 +16,9 @@ type Ctx = { params: Promise<{ slug: string }> };
 export async function GET(request: Request, { params }: Ctx) {
   const { slug } = await params;
   const q = new URL(request.url).searchParams;
-  const ligne = await routeurAvecNoura(slug, q.get("routerId") ?? "", q.get("serial") ?? "").catch(() => null);
-  return new Response(ligne ? scriptBulle(getAppUrl(), slug, ligne.router.id) : "", {
+  const ligne = await routeurAvecNoura(slug, q.get("routerId") ?? "", q.get("serial") ?? "").catch(() => undefined);
+  // Base injoignable (undefined) : on laisse la bulle gravée en place.
+  return new Response(ligne ? scriptBulle(getAppUrl(), slug, ligne.router.id) : ligne === null ? RETIRER_BULLE : "", {
     headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" },
   });
 }
