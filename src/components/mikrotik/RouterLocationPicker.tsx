@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import { Crosshair, ExternalLink, Loader2, MapPin, Search } from "lucide-react";
+import { osmPointUrl } from "@/lib/geo/osm";
 import type { GeoPlace } from "@/lib/geo/geocode";
 /* Chargé seulement quand l'opérateur ouvre la carte : Leaflet et sa feuille de
    style ne pèsent pas sur la page d'enregistrement de tous les autres.
@@ -21,7 +22,7 @@ const LocationMap = dynamic(() => import("./LocationMap"), {
  *      Plus juste que n'importe quel pointage sur une carte.
  *   2. Recherche d'adresse — pour enregistrer une zone depuis le bureau.
  *   3. Coordonnées à la main — le repli qui marche toujours : on colle ce que
- *      Google Maps affiche. Sans lui, un géocodeur muet bloquerait la saisie.
+ *      une carte affiche. Sans lui, un géocodeur muet bloquerait la saisie.
  *
  * Les quatre lignes d'adresse restent MODIFIABLES après remplissage
  * automatique : le géocodage inverse se trompe régulièrement sur les rues
@@ -341,12 +342,12 @@ export default function RouterLocationPicker({ initial }: { initial?: LocationIn
         )}
         {situe && (
           <a
-            href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}
+            href={osmPointUrl(latitude, longitude)}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-1 inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-brand-deep hover:underline"
           >
-            Ouvrir dans Google Maps
+            Ouvrir dans OpenStreetMap
             <ExternalLink aria-hidden="true" className="h-3 w-3" />
           </a>
         )}

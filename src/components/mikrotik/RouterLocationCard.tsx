@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { MapPin, Pencil } from "lucide-react";
 import RouterLocationPicker, { type LocationInitiale } from "./RouterLocationPicker";
+import { osmPointUrl } from "@/lib/geo/osm";
 import { updateRouterLocation } from "@/lib/mikrotik/actions";
 import { routerLocationLabel } from "@/lib/geo/router-location";
 import { useTr } from "@/lib/i18n/phrases/client";
@@ -59,7 +60,7 @@ export default function RouterLocationCard({
             {libelle && <span className="block font-semibold text-ink">{libelle}</span>}
             {situe && (
               <a
-                href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}
+                href={osmPointUrl(latitude!, longitude!)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-0.5 inline-block font-mono text-xs text-brand-deep hover:underline"

@@ -611,7 +611,7 @@ export const fr = {
       directions: "Itinéraire",
       title: "Carte",
       show: "Afficher la carte",
-      privacy: "La carte est chargée depuis Google. Rien n'est envoyé tant que vous ne l'ouvrez pas.",
+      privacy: "La carte est chargée depuis OpenStreetMap. Rien n'est envoyé tant que vous ne l'ouvrez pas.",
     },
   },
   boutique: {
