@@ -27,6 +27,7 @@ export default function RouterDangerDialog({
   routerName,
   pending,
   error,
+  confirmLabel,
   onConfirm,
   onClose,
 }: {
@@ -34,6 +35,8 @@ export default function RouterDangerDialog({
   routerName: string;
   pending: boolean;
   error: string | null;
+  /** Remplace le libellé du bouton quand il engage davantage. */
+  confirmLabel?: string;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -170,7 +173,7 @@ export default function RouterDangerDialog({
             className="btn btn-md btn-destructive inline-flex items-center gap-2"
           >
             {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-            {tr(c.bouton)}
+            {confirmLabel ?? tr(c.bouton)}
           </button>
         </footer>
       </div>

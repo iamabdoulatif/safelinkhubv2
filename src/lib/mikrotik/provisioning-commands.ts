@@ -70,8 +70,8 @@ const rosQuoted = (s: string) => `"${s.replace(/[\\"$?]/g, (c) => `\\${c}`).repl
  * routeur neuf demande sa coupure de courant et le client DHCP le relance au
  * rallumage, sans agent local ni étape préalable.
  */
-export function terminalInstallCommand(command: string, zoneName?: string): string {
-  return `/system/script/remove [find name="safelinkhub-install"]; /system/script/add name="safelinkhub-install" source=${rosQuoted(phoneInstallScript(command, zoneName))}; /system/script/run [find name="safelinkhub-install"]`;
+export function terminalInstallCommand(command: string): string {
+  return `/system/script/remove [find name="safelinkhub-install"]; /system/script/add name="safelinkhub-install" source=${rosQuoted(phoneInstallScript(command))}; /system/script/run [find name="safelinkhub-install"]`;
 }
 
 /** Nom de volume ext4 (16 caractères au plus) tiré du nom de la zone Wi-Fi. */
@@ -85,48 +85,9 @@ export function diskLabelFor(zoneName?: string): string {
   return label || "SAFELINKHUB";
 }
 
-/**
- * Clé USB ou carte microSD : formatée en ext4, au nom de la zone, AVANT tout le
- * reste (MikHmon s'y installe ensuite). Avertissement écrit avec le modèle
- * détecté (`:put` au terminal, `:log warning` au journal pour le téléphone),
- * puis 15 s pour retirer le support. Une clé DÉJÀ en ext4 n'est jamais
- * reformatée : une réinstallation ne doit pas effacer les données de MikHmon.
- * RouterOS nomme le système de fichiers `fs` (7.19) ou `file-system`, et la
- * commande `/disk/format` (7.25) ou `/disk/format-drive` (versions plus
- * anciennes) : un nom inconnu dans un :do est rattrapé, d'où les deux essais.
- */
-function removableDiskScript(label: string): string {
-  return `:local slhm ""
-:do { :set slhm [/system/routerboard/get model] } on-error={}
-:if ([:len $slhm] = 0) do={ :do { :set slhm [/system/resource/get board-name] } on-error={ :set slhm "ce MikroTik" } }
-:local slhd [/disk/find where slot~"^(usb[0-9]|sd[0-9]|microSD)"]
-:if ([:len $slhd] = 0) do={
-  :put "SafeLinkHub : aucune cle USB ni carte microSD sur $slhm. Si ce modele a un port, inserez-en une avant l'auto-setup : elle sera formatee (ext4) pour MikHmon."
-} else={
-  :local d ($slhd->0)
-  :local s [/disk/get $d slot]
-  :local fs ""
-  :do { :set fs [/disk/get $d fs] } on-error={}
-  :if ($fs = "") do={ :do { :set fs [/disk/get $d file-system] } on-error={} }
-  :if ($fs = "ext4") do={
-    :put "SafeLinkHub : $s deja en ext4 sur $slhm, gardee telle quelle (rien n'est efface)."
-  } else={
-    :put "ATTENTION : $slhm, le support $s va etre FORMATE (ext4, nom ${label}) dans 15 s. Tout son contenu sera efface. Retirez-le maintenant pour le garder."
-    :log warning "SafeLinkHub : formatage de $s (ext4, ${label}) sur $slhm"
-    :delay 15s
-    :if ([:len [/disk/find where slot=$s]] > 0) do={
-      :local ok false
-      :do { /disk/format $d file-system=ext4 label="${label}"; :set ok true } on-error={}
-      :if (!$ok) do={ :do { /disk/format-drive $d file-system=ext4 label="${label}"; :set ok true } on-error={} }
-      :if ($ok) do={ :put "SafeLinkHub : $s formate (ext4, ${label})." } else={ :put "SafeLinkHub : formatage de $s impossible, l'auto-setup reessaiera." }
-    } else={ :put "SafeLinkHub : support retire, rien n'a ete formate." }
-  }
-}`;
-}
-
-export function phoneInstallScript(command: string, zoneName?: string): string {
+/** Aucun effacement ici : l'accord se donne à l'auto-setup, seul endroit qui formate une clé. */
+export function phoneInstallScript(command: string): string {
   return `# SafeLinkHub
-${removableDiskScript(diskLabelFor(zoneName))}
 :if ([:len [/ip/dhcp-client/find]] = 0) do={
   :local w [/interface/ethernet/find where default-name="ether1"]
   :if ([:len $w] > 0) do={ /ip/dhcp-client/add interface=[/interface/ethernet/get ($w->0) name] use-peer-dns=yes add-default-route=yes comment="SafeLinkHub WAN" }
@@ -149,15 +110,15 @@ ${removableDiskScript(diskLabelFor(zoneName))}
 }
 
 /**
- * Avertissement écrit, avant de lancer la commande, sur la clé USB / carte
- * microSD qu'elle formate. Selon le modèle lu sur l'étiquette quand il est
+ * Note écrite, avant de lancer la commande, sur la clé USB / carte microSD :
+ * la commande n'y touche pas. Selon le modèle lu sur l'étiquette quand il est
  * connu du catalogue : clé nécessaire, inutile, ou cas général.
  */
 export function removableMediaNotice(model?: string | null): string {
   const known = findMikrotikModel(model);
   const name = known?.boardName ?? model?.trim();
   const base =
-    "La commande FORMATE la clé USB ou la carte microSD insérée (ext4, au nom de la zone) : tout son contenu est effacé. Retirez-la si elle contient des fichiers. Une clé déjà en ext4 est gardée telle quelle.";
+    "Cette commande n'efface rien. Si la clé n'est pas en ext4, l'auto-setup vous demandera votre accord avant de l'effacer.";
   if (known?.requiresUsbForContainer) {
     return `${name} : une clé USB (8 Go ou plus) est nécessaire pour MikHmon. Insérez-la AVANT de lancer la commande. ${base}`;
   }

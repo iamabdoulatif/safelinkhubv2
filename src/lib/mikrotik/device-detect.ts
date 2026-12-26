@@ -13,6 +13,7 @@ import {
   findMikrotikModel,
   type Architecture,
   type MikrotikModel,
+  usbToErase,
 } from "./device-catalog";
 import { isTunnelMethod } from "./tunnel-methods";
 
@@ -64,6 +65,8 @@ export type DetectedRouter = {
   architecture: Architecture | null;
   model: MikrotikModel | null;
   hasUsbStorage: boolean;
+  /** Clé présente mais pas en ext4 : MikHmon ne l'utilisera qu'après l'avoir effacée. */
+  usbToErase: { slot: string; fs: string } | null;
   /** True if the device itself reports a second WiFi radio (wifi2), whether
    * or not its board name matched the static catalog above — this is the
    * value the auto-setup actually relies on for "did we recognize the
@@ -177,6 +180,7 @@ export async function detectRouterModel(routerId: string) {
       // Cross-check : slot usb1 dans /disk/print compte comme USB même si
       // /system/resource/usb/print est vide (certains builds ne le peuplent pas).
       hasUsbStorage: usbRows.length > 0 || usb1DiskLive,
+      usbToErase: usbToErase(diskRows),
       // wifi2 existing live is the primary signal, but if the catalog
       // already confirms a dual-band board, trust that too — a flaky/empty
       // /interface/wifi/print read should never under-report capability.

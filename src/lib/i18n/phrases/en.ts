@@ -1757,4 +1757,9 @@ export const phrasesEn: Record<string, string> = {
   "Vérifier sur la carte": "Check on the map",
   "Placer sur la carte": "Place on the map",
   "Ouvrir dans OpenStreetMap": "Open in OpenStreetMap",
+  "J’accepte que tout le contenu de la clé USB soit effacé.": "I agree to erase everything on the USB drive.",
+  "Pour garder ses fichiers, retirez-la du routeur puis relisez-le.": "To keep its files, unplug it from the router, then read the router again.",
+  "La clé USB sera effacée pour y installer MikHmon.": "The USB drive will be erased to install MikHmon on it.",
+  "La clé USB n’est pas en ext4 : MikHmon ne peut s’y installer qu’en l’effaçant.": "The USB drive is not ext4: MikHmon can only be installed on it by erasing it.",
+  "Effacer la clé et réinstaller": "Erase the drive and reinstall",
 };

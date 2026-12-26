@@ -241,7 +241,7 @@ export default function PhoneSetup() {
                 <p role="note" className="mb-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-sm text-warn">
                   <strong className="font-semibold">Clé USB / carte microSD :</strong> {removableMediaNotice(label?.model)}
                 </p>
-                <CopyCode text={phoneInstallScript(install.command, install.name)} />
+                <CopyCode text={phoneInstallScript(install.command)} />
               </Item>
               <Item n={3}>
                 <a

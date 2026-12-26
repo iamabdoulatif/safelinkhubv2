@@ -67,6 +67,8 @@ export default function MaintenancePanel({
   const [results, setResults] = useState<Record<string, Result>>({});
   const [dialog, setDialog] = useState<"update" | "downgrade" | "reset" | "reboot" | "reinstall" | "delete" | "mikhmon" | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  /** Le routeur a une clé non ext4 : le prochain clic vaut accord pour l'effacer. */
+  const [effacerCle, setEffacerCle] = useState(false);
   const [mikhmon, setMikhmon] = useState<{
     password: string | null;
     loading: boolean;
@@ -127,9 +129,10 @@ export default function MaintenancePanel({
         return;
       }
       const cle = dialog === "reboot" ? "reboot" : "reinstall";
-      const res: { error?: string; summary?: string } | undefined = await (cle === "reboot" ? rebootRouterNow(routerId) : reinstallMikhmonContainer(routerId)).catch(() => ({
+      const res: { error?: string; summary?: string; usbToErase?: boolean } | undefined = await (cle === "reboot" ? rebootRouterNow(routerId) : reinstallMikhmonContainer(routerId, effacerCle)).catch(() => ({
         error: tr("Réponse perdue. Regardez l'état du routeur avant de recommencer."),
       }));
+      setEffacerCle(res?.usbToErase === true);
       if (res?.error) return setDialogError(res.error);
       setDialog(null);
       const at = new Date().toLocaleTimeString(tr.locale, { hour: "2-digit", minute: "2-digit" });
@@ -253,6 +256,7 @@ export default function MaintenancePanel({
       cta: tr("Continuer"),
       onClick: () => {
         setDialogError(null);
+        setEffacerCle(false);
         setDialog("reinstall");
       },
     },
@@ -343,6 +347,7 @@ export default function MaintenancePanel({
           routerName={routerName}
           pending={pending}
           error={dialogError}
+          confirmLabel={dialog === "reinstall" && effacerCle ? tr("Effacer la clé et réinstaller") : undefined}
           onConfirm={confirmDanger}
           onClose={() => {
             setDialog(null);
