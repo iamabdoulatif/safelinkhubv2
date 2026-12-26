@@ -34,10 +34,15 @@ export const VOIX_UI = {
     panne: "La voix est indisponible pour le moment. Écrivez votre question.",
     lire: "Écouter la réponse",
     taire: "Arrêter la lecture",
-    photo: "Joindre une photo ou une capture",
+    photo: "Joindre une photo ou un document",
     retirer: "Retirer la photo",
     photoJointe: "Photo jointe à la question",
     photoSeule: "Regardez cette photo et dites-moi ce qui ne va pas.",
+    docSeul: "Lisez ce document et dites-moi l'essentiel.",
+    docLecture: (nom: string) => `Je lis ${nom}…`,
+    docCoupe: "Document long : seul le début est lu.",
+    docRetirer: "Retirer le document",
+    docIllisible: "Ce document n'a pas pu être lu. Réessayez.",
     photoIllisible: "Cette image ne s'ouvre pas. Essayez une photo JPEG ou PNG.",
     laPage: "la page indiquée",
     autreLangue: "Reprendre en anglais",
@@ -59,8 +64,9 @@ export const VOIX_UI = {
     gestesRefus: "Caméra refusée. Autorisez-la pour safelinkhub.io dans les réglages du navigateur.",
     gestesPanne: "Les gestes ne marchent pas sur cet appareil. La voix et les boutons restent là.",
     arrete: "Je m'arrête. Rien de nouveau n'est lancé.",
-    applique: "J'applique le correctif",
+    aConfirmer: "Accord reçu. Touchez maintenant « Confirmer » à l'écran : rien ne part avant.",
     redemarre: "Je lance le redémarrage",
+    redemarreOrdre: (routeur: string) => `C'est compris, je redémarre ${routeur}. Le Wi-Fi est coupé 2 à 5 minutes.`,
     applique_fait: "C'est appliqué.",
     verifie: "Je relis le routeur dans quelques secondes pour vérifier.",
     demandeVerif: (label: string, routeur: string) => `Vérification automatique : le correctif « ${label} » vient d'être appliqué sur ${routeur}. Relis le routeur et dis-moi si c'est réparé.`,
@@ -96,10 +102,15 @@ export const VOIX_UI = {
     panne: "Voice is unavailable right now. Type your question.",
     lire: "Listen to the answer",
     taire: "Stop reading",
-    photo: "Attach a photo or screenshot",
+    photo: "Attach a photo or a document",
     retirer: "Remove the photo",
     photoJointe: "Photo attached to the question",
     photoSeule: "Look at this photo and tell me what is wrong.",
+    docSeul: "Read this document and tell me the main points.",
+    docLecture: (nom: string) => `Reading ${nom}…`,
+    docCoupe: "Long document: only the beginning is read.",
+    docRetirer: "Remove the document",
+    docIllisible: "This document could not be read. Try again.",
     photoIllisible: "This image cannot be opened. Try a JPEG or PNG photo.",
     laPage: "the page shown",
     autreLangue: "Repeat in French",
@@ -121,8 +132,9 @@ export const VOIX_UI = {
     gestesRefus: "Camera blocked. Allow it for safelinkhub.io in your browser settings.",
     gestesPanne: "Gestures do not work on this device. Voice and buttons still do.",
     arrete: "Stopping. Nothing new is started.",
-    applique: "Applying the fix",
+    aConfirmer: "Got it. Now tap “Confirmer” on screen: nothing starts before that.",
     redemarre: "Restarting the router",
+    redemarreOrdre: (routeur: string) => `Understood, I am restarting ${routeur}. The Wi-Fi is down for 2 to 5 minutes.`,
     applique_fait: "It is applied.",
     verifie: "I will read the router again in a few seconds to check.",
     demandeVerif: (label: string, routeur: string) => `Automatic check: the fix “${label}” has just been applied to ${routeur}. Read the router again and tell me whether it is repaired.`,
@@ -296,6 +308,38 @@ export function accord(texte: string, verbe: Verbe, nom = ""): boolean {
   );
 }
 
+/** Ce qui peut précéder « redémarre » dans un ordre ; « le routeur redémarre » est un constat. */
+const ORDRE = /^ ((oui|yes|noura|allez|vas y|bon|ok|donc|alors|maintenant|merci|bonjour|please|s il (te|vous) plait) )*(((tu )?(peux|vas)( tu)?|(vous )?pouvez( vous)?|tu|fais|faites|il faut( que tu)?|je (veux|voudrais)( que tu)?|je te demande de|can you|i want you to) )?(redemarr|reboot|restart)/;
+const DEMANDE = /^[^a-z]*(noura |s il te plait )*((tu )?peux( tu)?|(vous )?pouvez( vous)?|can you) /;
+/** En plus d'AUTOUR ; aucun mot de temps, de doute ou de refus. */
+const AUTOUR_ORDRE = new Set("noura allez vas y bon ok donc alors bonjour tu peux pouvez fais faites il faut que veux voudrais te demande de du la un une mon ma moi zone wifi wi fi mikrotik hspt vite directement immediatement can you i want to my router".split(" "));
+/** Les mots qui ne distinguent pas une zone d'une autre. */
+const COMMUNS = /^(hspt|hs|hotspot|wifi|wi|fi|zone|routeur|router|mikrotik)$/;
+/**
+ * « Redémarre GARE », dit à la voix : l'ordre se suffit, sans « oui » ensuite.
+ * Reconnu ICI, jamais par le modèle, et seulement si la phrase ne dit rien
+ * d'autre et nomme CE routeur (ou s'il n'y a pas de doute : `seul`). Au moindre
+ * écart, la confirmation habituelle. `avant` : l'ordre resté sans nom, quand
+ * Noura a demandé lequel.
+ */
+export function ordreRedemarrage(texte: string, nom: string, { seul = false, avant = "" } = {}): boolean {
+  const du = mots(nom).trim().split(" ").filter(Boolean);
+  const propres = du.filter((m) => !COMMUNS.test(m));
+  const attendus = propres.length ? propres : du;
+  const valable = (dit: string, brut: string) => {
+    if (brut.includes("?") && !DEMANDE.test(dit.trimStart())) return false;
+    const dits = dit.trim().split(" ");
+    return (
+      ORDRE.test(dit) &&
+      dits.every((m) => AUTOUR.has(m) || AUTOUR_ORDRE.has(m) || du.includes(m) || VERBES.redemarre.test(m)) &&
+      (attendus.every((m) => dits.includes(m)) || (seul && !propres.some((m) => dits.includes(m))))
+    );
+  };
+  if (valable(mots(texte), texte)) return true;
+  const reponse = mots(texte).trim().split(" ");
+  return Boolean(avant) && !texte.includes("?") && attendus.every((m) => reponse.includes(m)) && valable(mots(`${avant} ${texte}`), avant);
+}
+
 /**
  * Ce que l'accord va déclencher, dit AVANT de l'attendre. La phrase à prononcer
  * n'est jamais la fin de l'annonce : le micro se rouvre juste après, et un
@@ -308,7 +352,12 @@ export function annoncer(locale: AssistantUiLocale, quoi: string, verbe: Verbe):
 }
 export function annonceCorrectif(locale: AssistantUiLocale, { correctif, routeur }: Extract<RouterCard, { type: "correctif" }>): string {
   const { label, effet } = ROUTER_FIXES[correctif];
-  return annoncer(locale, `${label}, ${locale === "en" ? "on" : "sur"} ${routeur}. ${effet}`, verbeDe(correctif));
+  const quoi = `${label}, ${locale === "en" ? "on" : "sur"} ${routeur}. ${effet}`;
+  const verbe = verbeDe(correctif);
+  if (verbe === "redemarre") return annoncer(locale, quoi, verbe);
+  return locale === "en"
+    ? `${quoi} Say “${phraseAccord(locale, verbe)}”, then tap “Confirmer” on screen: nothing starts before that.`
+    : `${quoi} Dites « ${phraseAccord(locale, verbe)} », puis touchez « Confirmer » à l'écran : rien ne part avant.`;
 }
 
 export type Geste = "pouce" | "main";

@@ -34,6 +34,7 @@ export default function RouterRowActions({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState<PendingAction>(null);
+  const [compteAdmin, setCompteAdmin] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -121,12 +122,13 @@ export default function RouterRowActions({
     router.refresh();
   }
 
-  async function handleConfirm() {
+  async function handleConfirm(admin?: { username: string; password: string }) {
     setPending(true);
     setError(null);
-    const agir = confirming === "reboot" ? rebootRouterNow : confirming === "reset" ? resetRouterDevice : deleteRouter;
-    const result: { error?: string; message?: string; summary?: string } | undefined = await agir(routerId).catch(() => ({ error: "Réponse perdue. Regardez l'état du routeur avant de recommencer." }));
+    const agir = confirming === "reboot" ? rebootRouterNow(routerId, admin) : confirming === "reset" ? resetRouterDevice(routerId) : deleteRouter(routerId);
+    const result: { error?: string; message?: string; summary?: string; needsAdmin?: boolean } | undefined = await agir.catch(() => ({ error: "Réponse perdue. Regardez l'état du routeur avant de recommencer." }));
     setPending(false);
+    setCompteAdmin(Boolean(result?.needsAdmin));
     if (result?.error) {
       setError(result.error);
       return;
@@ -331,9 +333,11 @@ export default function RouterRowActions({
           routerName={routerName}
           pending={pending}
           error={error}
-          onConfirm={handleConfirm}
+          onAdmin={compteAdmin ? handleConfirm : undefined}
+          onConfirm={() => handleConfirm()}
           onClose={() => {
             setConfirming(null);
+            setCompteAdmin(false);
             setError(null);
           }}
         />

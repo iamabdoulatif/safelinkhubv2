@@ -7,6 +7,7 @@ import {
   nomConfirme,
   type ActionDestructive,
 } from "@/lib/mikrotik/action-destructive";
+import RouterAdminForm from "./[id]/RouterAdminForm";
 import { useTr } from "@/lib/i18n/phrases/client";
 
 /**
@@ -27,6 +28,8 @@ export default function RouterDangerDialog({
   routerName,
   pending,
   error,
+  confirmLabel,
+  onAdmin,
   onConfirm,
   onClose,
 }: {
@@ -34,6 +37,10 @@ export default function RouterDangerDialog({
   routerName: string;
   pending: boolean;
   error: string | null;
+  /** Remplace le libellé du bouton quand il engage davantage. */
+  confirmLabel?: string;
+  /** Le routeur exige son compte admin : le formulaire remplace le bouton. */
+  onAdmin?: (admin: { username: string; password: string }) => void;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -152,6 +159,7 @@ export default function RouterDangerDialog({
               {tr(error)}
             </p>
           )}
+          {onAdmin && <RouterAdminForm busy={pending} submitLabel={tr(c.bouton)} onSubmit={onAdmin} className="mt-3" />}
         </div>
 
         <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-clay/50 px-5 py-3 sm:px-6">
@@ -163,15 +171,15 @@ export default function RouterDangerDialog({
           >
             {tr("Annuler")}
           </button>
-          <button
+          {!onAdmin && <button
             type="button"
             onClick={onConfirm}
             disabled={pending || bloque}
             className="btn btn-md btn-destructive inline-flex items-center gap-2"
           >
             {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-            {tr(c.bouton)}
-          </button>
+            {confirmLabel ?? tr(c.bouton)}
+          </button>}
         </footer>
       </div>
     </div>

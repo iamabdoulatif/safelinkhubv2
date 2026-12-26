@@ -41,7 +41,7 @@ export default function GenerateScriptForm() {
   const locked = state?.needsAuthorization ?? null;
   // Même script que le téléphone : un MikroTik neuf ouvre son device-mode puis
   // finit seul après la coupure de courant (plus d'agent local).
-  const command = state?.command ? terminalInstallCommand(state.command, state.name) : undefined;
+  const command = state?.command ? terminalInstallCommand(state.command) : undefined;
 
   useEffect(() => {
     if (!state?.success || !state.routerId) return;

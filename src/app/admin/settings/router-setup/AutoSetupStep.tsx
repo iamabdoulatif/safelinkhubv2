@@ -194,6 +194,7 @@ export default function AutoSetupStep({
 
   function revalidateDetection() {
     setRevalidating(true);
+    setFormatUsb(false); // la clé a pu changer : l'accord se redonne
     detectRouterModel(routerId).then((res) => {
       setRevalidating(false);
       if (res?.detected) setDetected(res.detected);
@@ -272,6 +273,8 @@ export default function AutoSetupStep({
 
   const [hasUsbStorage, setHasUsbStorage] = useState(false);
   const [usbTouched, setUsbTouched] = useState(false);
+  // Accord d'effacer la clé : jamais relu de l'instantané, il se redonne à chaque passage.
+  const [formatUsb, setFormatUsb] = useState(false);
   const [model, setModel] = useState<MikhmonModel>("sf");
   const [skipMikhmon, setSkipMikhmon] = useState(false);
   // Liaison(s) internet : « uni » (une seule) ou « dual » (deux liens —
@@ -419,6 +422,7 @@ export default function AutoSetupStep({
           networkClass,
           hotspotPrefixBits,
           hasUsbStorage,
+          formatUsb,
           usbTouched,
           mikhmonModel: model,
           skipMikhmon,
@@ -459,6 +463,7 @@ export default function AutoSetupStep({
     networkClass,
     hotspotPrefixBits,
     hasUsbStorage,
+    formatUsb,
     usbTouched,
     model,
     skipMikhmon,
@@ -670,6 +675,7 @@ export default function AutoSetupStep({
   const subnet = computeSubnetInfo(hotspotAddress.trim(), hotspotPrefixBits);
 
   const mikhmonIncluded = archSupportsContainers && !skipMikhmon;
+  const usbToErase = mikhmonIncluded ? (detected?.usbToErase ?? null) : null;
 
   function launch() {
     // Porte de monétisation : si non autorisé (et pas superadmin), on ouvre
@@ -694,6 +700,8 @@ export default function AutoSetupStep({
         ? "L'adresse du réseau n'est pas valide."
         : mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage
           ? "Ce modèle demande une clé USB pour MikHmon. Branchez-la, ou retirez MikHmon."
+        : usbToErase && !formatUsb
+          ? "La clé USB n'est pas en ext4 : il faut l'effacer pour y installer MikHmon. Cochez l'accord à l'écran, retirez la clé, ou retirez MikHmon."
           : mikhmonIncluded && containerBlockedReason === "device-mode"
             ? "Les conteneurs sont verrouillés sur le routeur. Suivez la consigne à l'écran, ou retirez MikHmon."
             : // Sous la porte manuelle (non superadmin), le bouton reste cliquable même
@@ -721,6 +729,7 @@ export default function AutoSetupStep({
       !hotspotBridge && "bridge manquant, à faire à l'étape 2",
       containerBlockedReason === "device-mode" && !skipMikhmon && "conteneurs verrouillés sur le routeur : confirmer par une coupure de courant, ou choisir « MikHmon : non »",
       mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage && "ce modèle demande une clé USB pour MikHmon",
+      usbToErase && !formatUsb && "la clé USB n'est pas en ext4 : l'accord pour l'effacer se coche à l'écran, jamais à la voix",
       gate && !gate.superadmin && !gate.authorized && "le lancement ouvre d'abord le paiement, qui se fait à l'écran",
     ].filter(Boolean).join(" ; "),
     action: {
@@ -1286,6 +1295,30 @@ export default function AutoSetupStep({
                 }
               />
             )}
+          </div>
+        )}
+
+        {usbToErase && (
+          <div className="rounded-xl border border-warn/30 bg-warn-soft p-4 text-sm text-warn">
+            <p className="font-semibold">
+              La clé {usbToErase.slot} n&apos;est pas en ext4 ({usbToErase.fs || "format inconnu"}).
+            </p>
+            <p className="mt-1">
+              MikHmon ne peut pas s&apos;y installer sans l&apos;effacer. Pour garder ses fichiers,
+              retirez-la du routeur puis relisez-le.
+            </p>
+            <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 font-medium text-ink">
+              <input
+                type="checkbox"
+                checked={formatUsb}
+                onChange={(e) => setFormatUsb(e.target.checked)}
+                className="h-4 w-4 shrink-0"
+              />
+              J&apos;accepte que tout le contenu de cette clé soit effacé.
+            </label>
+            <button type="button" onClick={revalidateDetection} disabled={revalidating} className="btn btn-sm btn-outline mt-2">
+              Relire le routeur
+            </button>
           </div>
         )}
 

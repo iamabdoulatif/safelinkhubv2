@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowUp, AudioLines, GripVertical, Hand, ImagePlus, Languages, Loader2, Maximize2, Mic, Minus, Square, Volume2, X } from "lucide-react";
+import { ArrowUp, AudioLines, GripVertical, Hand, FileText, Paperclip, Languages, Loader2, Maximize2, Mic, Minus, Square, Volume2, X } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
 import { parseAssistantBlocks, tokenizeAssistantInline } from "@/lib/ai/assistant-links";
 import type { AgentCard, ShowCard } from "@/lib/ai/agent-card";
@@ -11,7 +11,7 @@ import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 import type { PretVoix } from "./AgentCards";
 import type { Ton } from "@/lib/ai/ton";
 import { AGENT_MAX_CHARS, MAX_CHARS } from "@/lib/ai/chat-request";
-import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, malEntendu, ordreArret, ordreCoupant, phraseAccord, sePresenter, verbeDe, VOIX_UI } from "./agent-ui";
+import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, malEntendu, ordreArret, ordreCoupant, ordreRedemarrage, phraseAccord, sePresenter, verbeDe, VOIX_UI } from "./agent-ui";
 import { autreCote, etirer, etirerAuClavier, pousser, reprendreTaille, tailleDOffice, tirer } from "./deplacer";
 import { choisirMainsLibres, choisirReduite, decrireFormulaire, deverrouiller, formulaireOuvert, reduireIci, remplirCases, useEtapeOuverte, useEveillee, useMainsLibres, useReduite } from "./noura-ecran";
 import { cesserDeMontrer, decrireEcran, montrerBouton } from "./montrer";
@@ -31,12 +31,15 @@ const AgentCards = dynamic(() => import("./AgentCards"), { ssr: false });
  * walled-garden à des téléphones qui n'ont pas encore payé leur connexion.
  * Tant que personne n'ouvre l'assistant, rien de tout ceci n'est téléchargé.
  */
+type DocumentLu = { nom: string; texte: string; coupe?: boolean };
 type Message = {
   role: "user" | "assistant";
   content: string;
   /** Question : photo jointe (data URL), et posée à la voix (la réponse est alors lue). */
   image?: string;
   vocal?: boolean;
+  /** Document joint, déjà lu par le serveur : seul son texte repart. */
+  document?: DocumentLu;
   /** Posée par la page après un correctif, pas par l'utilisateur. */
   auto?: boolean;
   /** Réponse de l'agent : accès à afficher, correctif à appliquer. */
@@ -136,6 +139,9 @@ export default function SupportChatPanel({
   const [error, setError] = useState<string | null>(null);
   const [etape, setEtape] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
+  const [document_, setDocument] = useState<DocumentLu | null>(null);
+  /** Nom du document en cours de lecture. */
+  const [lit, setLit] = useState<string | null>(null);
   const v = VOIX_UI[locale];
   const maxChars = agent ? AGENT_MAX_CHARS : MAX_CHARS;
   const lecture = useLecture(locale, agent ? undefined : ADRESSE_SITE);
@@ -379,9 +385,13 @@ export default function SupportChatPanel({
   // Une réponse en cours n'a plus de destinataire si le composant disparaît.
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  async function joindre(fichier?: Blob | null) {
+  async function joindre(fichier?: File | null) {
     if (!fichier) return;
     setError(null);
+    // Un seul fichier par question : le nouveau remplace l'ancien.
+    setPhoto(null);
+    setDocument(null);
+    if (!fichier.type.startsWith("image/")) return lireDocument(fichier);
     try {
       setPhoto(await reduirePhoto(fichier));
       inputRef.current?.focus();
@@ -389,10 +399,29 @@ export default function SupportChatPanel({
       setError(v.photoIllisible);
     }
   }
+  async function lireDocument(fichier: File) {
+    setLit(fichier.name);
+    try {
+      const form = new FormData();
+      form.append("document", fichier);
+      const reponse = await fetch("/api/admin/agent/document", { method: "POST", body: form });
+      const lu = (await reponse.json().catch(() => null)) as (DocumentLu & { error?: string }) | null;
+      if (!reponse.ok || !lu?.texte) return setError(lu?.error ?? v.docIllisible);
+      setDocument({ nom: lu.nom, texte: lu.texte, coupe: lu.coupe });
+      inputRef.current?.focus();
+    } catch {
+      setError(v.docIllisible);
+    } finally {
+      setLit(null);
+    }
+  }
 
   /* Correctifs affichés et pas encore appliqués, chacun avec ce que fait son bouton. */
   const correctifs = useRef(new Map<AgentCard, NonNullable<Parameters<PretVoix>[1]>>());
+  /** Un ordre donné à la voix attend que sa carte soit à l'écran pour appuyer à la place de l'utilisateur. */
+  const attendue = useRef<{ carte: AgentCard; prete: (appliquer: NonNullable<Parameters<PretVoix>[1]>) => void } | null>(null);
   const inscrire = useCallback<PretVoix>((carte, appliquer) => {
+    if (appliquer && attendue.current?.carte === carte) attendue.current.prete(appliquer);
     if (appliquer) correctifs.current.set(carte, appliquer);
     else correctifs.current.delete(carte);
   }, []);
@@ -409,7 +438,7 @@ export default function SupportChatPanel({
     verifierPret.current = () => aVerifier && void ask(aVerifier.question, { vocal: aVerifier.vocal, auto: true });
   });
   // Le temps que le service relancé réponde, sans couper ni Noura ni l'utilisateur.
-  const calme = open && !streaming && !draft && !photo && lecture.cle === null && micro.etat === "repos";
+  const calme = open && !streaming && !draft && !photo && !document_ && !lit && lecture.cle === null && micro.etat === "repos";
   useEffect(() => {
     if (!aVerifier || !calme) return;
     const id = setTimeout(() => verifierPret.current(), DELAI_VERIF_MS);
@@ -463,9 +492,11 @@ export default function SupportChatPanel({
       if (!dit.includes(annonce)) return { faire: () => annonce };
       return {
         arme: true,
-        encours: `${carte.correctif === "redemarrage" ? v.redemarre : v.applique} · ${carte.routeur}`,
+        ...(carte.correctif === "redemarrage" ? { encours: `${v.redemarre} · ${carte.routeur}` } : {}),
         async faire() {
-          const { error, summary, needsReboot } = await appliquer();
+          const bilan = await appliquer();
+          if (!bilan) return v.aConfirmer;
+          const { error, summary, needsReboot } = bilan;
           return error ?? [summary ?? v.applique_fait, needsReboot && v.redemarrer, aVerifierRef.current ? v.verifie : v.verifier].filter(Boolean).join(" ");
         },
       };
@@ -492,22 +523,23 @@ export default function SupportChatPanel({
     if (vocal || libre) void lecture.lire(v.adieu, fil.length + 1, "joie");
   }
 
-  async function ask(question: string, { vocal, image = photo ?? undefined, fil = messages, auto, coupant }: { vocal?: boolean; image?: string; fil?: Message[]; auto?: boolean; coupant?: boolean } = {}) {
-    const trimmed = question.trim() || (image ? v.photoSeule : "");
-    if (!trimmed || streaming) return;
+  async function ask(question: string, { vocal, image = photo ?? undefined, document = document_ ?? undefined, fil = messages, auto, coupant }: { vocal?: boolean; image?: string; document?: DocumentLu; fil?: Message[]; auto?: boolean; coupant?: boolean } = {}) {
+    const trimmed = question.trim() || (image ? v.photoSeule : document ? v.docSeul : "");
+    if (!trimmed || streaming || lit) return;
     aVerifierRef.current = false;
     relances.current = 0;
     setAVerifier(null);
     cesserDeMontrer();
-    const ordre = image || auto ? null : coupant ? ordreCoupant(trimmed) : ordreArret(trimmed);
+    const ordre = image || document || auto ? null : coupant ? ordreCoupant(trimmed) : ordreArret(trimmed);
     if (ordre) return sArreter(ordre, trimmed, fil, vocal);
     conge.current = false;
-    const geste = agent && !image && !auto ? gesteDemande(trimmed, fil, coupant) : null;
+    const geste = agent && !image && !document && !auto ? gesteDemande(trimmed, fil, coupant) : null;
 
-    const historique: Message[] = [...fil, { role: "user", content: trimmed, image, vocal, auto }];
+    const historique: Message[] = [...fil, { role: "user", content: trimmed, image, document, vocal, auto }];
     setMessages(historique);
     setDraft("");
     setPhoto(null);
+    setDocument(null);
     setError(null);
     setEtape(geste?.encours ?? etapeAgent(locale));
     setStreaming(true);
@@ -525,11 +557,13 @@ export default function SupportChatPanel({
        plus récente. */
     const derniers = historique.slice(-8);
     const avecPhoto = derniers.findLast((m) => m.image);
+    const avecDocument = derniers.findLast((m) => m.document);
     const envoi = JSON.stringify({
       messages: derniers.map((m) => ({
         role: m.role,
         content: m.content.slice(0, maxChars),
         ...(m === avecPhoto ? { image: m.image } : {}),
+        ...(m === avecDocument ? { document: { nom: m.document?.nom, texte: m.document?.texte } } : {}),
       })),
       locale,
       ...(agent ? { vocal: voix, ecran: decrireEcran(), formulaire: decrireFormulaire((verbe) => phraseAccord(locale, verbe)) } : {}),
@@ -590,6 +624,32 @@ export default function SupportChatPanel({
         /* Ce que l'accord va couper est annoncé par la page, pas par le modèle : il
            pourrait l'oublier ou se tromper. */
         const propose = cartes?.findLast((c) => c.type === "correctif");
+        const direct =
+          vocal && !image && !document && !auto && !coupant && propose?.type === "correctif" && propose.correctif === "redemarrage" &&
+          ordreRedemarrage(trimmed, propose.routeur, {
+            seul: propose.seul || window.location.pathname === `/admin/router/${propose.routerId}`,
+            avant: fil.findLast((m) => m.role === "user" && !m.auto)?.content,
+          });
+        if (direct && !controller.signal.aborted) {
+          const prete = new Promise<NonNullable<Parameters<PretVoix>[1]> | null>((resolve) => {
+            attendue.current = { carte: propose, prete: resolve };
+            setTimeout(() => resolve(null), 10_000);
+          });
+          const compris = v.redemarreOrdre(propose.routeur);
+          setMessages((prev) => [...prev, { role: "assistant", content: compris, cartes }]);
+          setEtape(`${v.redemarre} · ${propose.routeur}`);
+          const [appliquer, entendu] = await Promise.all([prete, (annonce ?? Promise.resolve(true)).then((suite) => suite && lecture.lire(compris, -1))]);
+          attendue.current = null;
+          if (controller.signal.aborted || !actuel.current.open) return;
+          // Coupée pendant l'annonce : rien ne part, le bouton reste sous la réponse.
+          if (!entendu) return setMessages((prev) => [...prev, { role: "assistant", content: v.arrete }]);
+          const bilan = appliquer ? await appliquer() : null;
+          const suite = bilan ? (bilan.error ?? bilan.summary ?? v.applique_fait) : annonceCorrectif(locale, propose);
+          const cle = actuel.current.tours;
+          setMessages((prev) => [...prev, { role: "assistant", content: suite }]);
+          void dire(suite, cle);
+          return;
+        }
         const action = formulaireOuvert()?.action;
         const coupure = !propose && action?.effet && !action.bloque && contient(fin.reply, phraseAccord(locale, action.verbe)) ? [action.effet] : [];
         // Refusé par la page : dit et écrit à la suite, pour que Noura le sache au tour suivant.
@@ -672,7 +732,7 @@ export default function SupportChatPanel({
     },
   );
 
-  const vide = !draft.trim() && !photo;
+  const vide = !draft.trim() && !photo && !document_;
   const dicter = micro.disponible && micro.etat === "repos" && vide;
   const parle = lecture.cle !== null;
   const attend = streaming || micro.etat === "transcription";
@@ -872,6 +932,12 @@ export default function SupportChatPanel({
                 // eslint-disable-next-line @next/next/no-img-element -- photo locale, en data URL
                 <img src={m.image} alt={v.photoJointe} className="mb-2 max-h-56 w-auto rounded-xl" />
               )}
+              {m.document && (
+                <span className="mb-2 flex items-center gap-2 text-sm font-medium">
+                  <FileText aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span className="[overflow-wrap:anywhere]">{m.document.nom}</span>
+                </span>
+              )}
               {m.content}
             </p>
           ) : (
@@ -946,8 +1012,8 @@ export default function SupportChatPanel({
               <button
                 type="button"
                 onClick={() => {
-                  const { content, image, vocal, auto } = messages[messages.length - 1];
-                  ask(content, { image, vocal, auto, fil: messages.slice(0, -1) });
+                  const { content, image, document, vocal, auto } = messages[messages.length - 1];
+                  ask(content, { image, document, vocal, auto, fil: messages.slice(0, -1) });
                 }}
                 className={buttonClass({ variant: "outline" })}
               >
@@ -1032,19 +1098,33 @@ export default function SupportChatPanel({
             </button>
           </div>
         )}
+        {(lit || document_) && (
+          <div className="mb-2 flex min-h-11 w-fit max-w-full items-center gap-2 rounded-xl border border-line bg-clay pl-3 text-sm text-ink">
+            {lit ? <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" /> : <FileText aria-hidden="true" className="h-4 w-4 shrink-0" />}
+            <span role="status" className="min-w-0 py-2 pr-1">
+              <span className="block truncate font-medium">{lit ? v.docLecture(lit) : document_?.nom}</span>
+              {document_?.coupe && <span className="block text-[13px] text-ink-soft">{v.docCoupe}</span>}
+            </span>
+            {lit ? <span className="w-2" /> : (
+              <button type="button" onClick={() => setDocument(null)} aria-label={v.docRetirer} className="grid h-11 w-11 shrink-0 place-items-center">
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        )}
         {/* L'anneau de focus entoure la zone entière ; sur le champ seul, il
             touchait le bouton et la mention. */}
         <div className="flex items-end gap-1 rounded-[1.75rem] border border-line-strong bg-paper p-1 focus-within:border-ink focus-within:outline-1 focus-within:outline-ink">
           {agent && (libre || micro.etat === "repos") && (
             <>
               <button type="button" onClick={() => photoRef.current?.click()} aria-label={v.photo} className={BOUTON_CHAMP}>
-                <ImagePlus aria-hidden="true" className="h-5 w-5" />
+                <Paperclip aria-hidden="true" className="h-5 w-5" />
               </button>
               {/* Sur téléphone, le système propose lui-même l'appareil photo ou la galerie. */}
               <input
                 ref={photoRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,.pdf,.doc,.docx,.odt,.xlsx,.csv,.txt,.log,.rsc,.md,text/plain"
                 hidden
                 onChange={(e) => {
                   void joindre(e.target.files?.[0]);

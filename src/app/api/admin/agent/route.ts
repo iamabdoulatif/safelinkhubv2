@@ -10,7 +10,8 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { isMemberRole } from "@/lib/auth/roles";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
-import { AGENT_MAX_CHARS, parseChatImage, parseChatRequest, parseEcran, parseFormulaire } from "@/lib/ai/chat-request";
+import { AGENT_MAX_CHARS, parseChatDocument, parseChatImage, parseChatRequest, parseEcran, parseFormulaire } from "@/lib/ai/chat-request";
+import { questionAvecDocument } from "@/lib/ai/document";
 import { accueil } from "@/lib/ai/accueil";
 import { estCreateur } from "@/lib/ai/createur";
 import { lireAcquis, lireEchanges, oublier, retenir } from "@/lib/ai/memoire";
@@ -49,6 +50,8 @@ export async function POST(request: Request) {
   if (!verdict.ok) return NextResponse.json({ error: "Message vide ou trop long." }, { status: 400 });
   const image = parseChatImage(body);
   if (image === false) return NextResponse.json({ error: "Image refusée : une photo JPEG, PNG ou WebP, 1,5 Mo au plus." }, { status: 400 });
+  const document = parseChatDocument(body);
+  if (document === false) return NextResponse.json({ error: "Document refusé : joignez-le de nouveau." }, { status: 400 });
 
   const limit = await enforcePublicSubmissionRateLimit("agent", `user:${session.userId}`);
   if (!limit.allowed) {
@@ -58,9 +61,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const questions: AgentQuestion[] = verdict.messages.map((m, i) =>
-    i === image?.index ? { role: "user", content: [{ type: "text", text: m.content }, { type: "image_url", image_url: image.url }] } : m,
-  );
+  const questions: AgentQuestion[] = verdict.messages.map((m, i) => {
+    const content = i === document?.index ? questionAvecDocument(m.content, document) : m.content;
+    return i === image?.index ? { role: "user", content: [{ type: "text", text: content }, { type: "image_url", image_url: image.url }] } : { ...m, content };
+  });
   const formulaire = parseFormulaire(body);
   const ecran = parseEcran(body);
   const vocal = (body as { vocal?: unknown }).vocal === true;

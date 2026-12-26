@@ -20,6 +20,8 @@ import { resolveRange } from "@/lib/dashboard/range";
 import { getZoneRevenue, readMikhmonSales } from "@/lib/sales/zone-revenue";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { chercherInternet, epurer } from "./internet";
+import { estGenre, GENRES } from "./veille";
+import { lireIncidents } from "./veille-incidents";
 import { apprendre, desapprendre, lireAcquis, lireEchanges } from "./memoire";
 import { ACQUIS_MAX_CHARS, dateHeure } from "./memoire-texte";
 import type { Ecran } from "./chat-request";
@@ -44,7 +46,7 @@ export function agentTools(session: SessionPayload, ecran: Ecran | null = null):
     const nom = readText(valeur, 60);
     const duCompte = await db.select().from(routers).where(await mine()).orderBy(routers.name);
     const trouve = trouverRouteur(duCompte, nom);
-    if (trouve) return { routeur: trouve };
+    if (trouve) return { routeur: trouve, seul: duCompte.length === 1 };
     const candidats = isSuperAdmin(session.role) && nom ? await db.select().from(routers).orderBy(routers.name) : duCompte;
     const ailleurs = candidats === duCompte ? null : trouverRouteur(candidats, nom);
     if (ailleurs) return { routeur: ailleurs };
@@ -57,15 +59,15 @@ export function agentTools(session: SessionPayload, ecran: Ecran | null = null):
     };
   }
   type Routeur = typeof routers.$inferSelect;
-  const surRouteur = (action: (routeur: Routeur, args: Record<string, unknown>) => Promise<ToolOutput>) => async (args: Record<string, unknown>) => {
-    const { routeur, erreur } = await routeurNomme(args.nom);
-    return routeur ? action(routeur, args) : { resultat: erreur };
+  const surRouteur = (action: (routeur: Routeur, args: Record<string, unknown>, seul?: boolean) => Promise<ToolOutput>) => async (args: Record<string, unknown>) => {
+    const { routeur, erreur, seul } = await routeurNomme(args.nom);
+    return routeur ? action(routeur, args, seul) : { resultat: erreur };
   };
   /**
    * Avant de lire en direct : le tunnel d'un routeur éteint le dit en une
    * seconde, là où les essais de connexion feraient attendre une minute et demie.
    */
-  const enDirect = (action: Parameters<typeof surRouteur>[0]) => surRouteur(async (routeur, args) => {
+  const enDirect = (action: Parameters<typeof surRouteur>[0]) => surRouteur(async (routeur, args, seul) => {
     if (routeur.status === "offline" && routeur.connectionMethod === "vpn" && routeur.wgPeerPublicKey) {
       const vu = await getWireGuardPeerLatestHandshake(routeur.wgPeerPublicKey).catch(() => undefined);
       if (tunnelMuet(vu)) {
@@ -79,7 +81,7 @@ export function agentTools(session: SessionPayload, ecran: Ecran | null = null):
         };
       }
     }
-    return action(routeur, args);
+    return action(routeur, args, seul);
   });
   const refus = { resultat: { erreur: "Le rôle de cet utilisateur ne donne pas accès aux routeurs ; un administrateur du compte doit s'en charger." } };
 
@@ -138,15 +140,15 @@ export function agentTools(session: SessionPayload, ecran: Ecran | null = null):
     }),
 
     // Un redémarrage demandé pour un routeur éteint : le dire, plutôt qu'un bouton qui échouera.
-    proposer_correctif: (args) => (args.correctif === "redemarrage" ? enDirect : surRouteur)(async (routeur, args) => {
+    proposer_correctif: (args) => (args.correctif === "redemarrage" ? enDirect : surRouteur)(async (routeur, args, seul) => {
       if (!can(session.role, "routers")) return refus;
       if (!isRouterFix(args.correctif)) return { resultat: { erreur: "Correctif inconnu.", possibles: Object.keys(ROUTER_FIXES) } };
       const { label, effet } = ROUTER_FIXES[args.correctif];
       return {
-        carte: { type: "correctif", routerId: routeur.id, routeur: routeur.name, correctif: args.correctif },
+        carte: { type: "correctif", routerId: routeur.id, routeur: routeur.name, correctif: args.correctif, seul },
         resultat: args.correctif === "redemarrage"
           ? { routeur: routeur.name, bouton: label, effet, clients_connectes_maintenant: routeur.activeUsers ?? "inconnu", etat: "PROPOSÉ, pas lancé : l'utilisateur doit toucher « Redémarrer » sous ta réponse ou dire « oui, redémarre »." }
-          : { routeur: routeur.name, bouton: label, effet, etat: "PROPOSÉ, pas appliqué : l'utilisateur doit toucher le bouton sous ta réponse ou dire « oui, applique »." },
+          : { routeur: routeur.name, bouton: label, effet, etat: "PROPOSÉ, pas appliqué : l'utilisateur doit toucher le bouton sous ta réponse, ou dire « oui, applique » puis toucher « Confirmer »." },
       };
     })(args),
 
@@ -209,6 +211,21 @@ export function agentTools(session: SessionPayload, ecran: Ecran | null = null):
   };
 
   const tools: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {
+    async incidents_reseau(args) {
+      const { routeur, erreur } = readText(args.nom, 60) ? await routeurNomme(args.nom) : {};
+      if (erreur) return erreur;
+      const vus = await lireIncidents(routeur ? eq(routers.id, routeur.id) : await mine());
+      return {
+        note: vus.length ? "Constats mesurés par la veille, toutes les 5 minutes environ. « avis » est une hypothèse, pas une preuve : vérifie en direct avant de conclure." : "Aucun incident en cours, ni terminé depuis 7 jours.",
+        incidents: vus.map(({ nom, incident: i }) => ({
+          routeur: nom, constat: estGenre(i.kind) ? GENRES[i.kind].fr : i.kind, mesures: i.measures,
+          commence_il_y_a: ilYa(i.openedAt), etat: i.closedAt ? `terminé il y a ${ilYa(i.closedAt)}` : "en cours",
+          correctif_applique: i.fix && i.fixedAt ? `${i.fix}, il y a ${ilYa(i.fixedAt)}` : undefined,
+          avis: i.advice ?? "pas encore rendu",
+        })),
+      };
+    },
+
     async etat_routeurs(args) {
       const nom = readText(args.nom, 60);
       const lire = (perimetre?: SQL) => db

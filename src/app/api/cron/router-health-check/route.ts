@@ -9,6 +9,7 @@ import { bearerMatches } from "@/lib/auth/bearer";
 import { syncMndpAnnouncementsForAllOrgs } from "@/lib/mikrotik/mndp-sync";
 import { restartWedgedCloudMikhmon } from "@/lib/mikrotik/mikhmon-cloud";
 import { getAllWireGuardHandshakes } from "@/lib/mikrotik/relay";
+import { surveiller } from "@/lib/ai/veille-incidents";
 import { orderHealthCandidates } from "@/lib/mikrotik/health-order";
 
 export const maxDuration = 300;
@@ -113,6 +114,9 @@ async function runHealthCheck(budgetMs = BUDGET_MS) {
     }),
   );
 
+  // Avant les tâches du relais : la veille ne lit que la base.
+  const veille = await surveiller().catch((err) => ({ error: err instanceof Error ? err.message : "Veille en échec" }));
+
   const mndp = await syncMndpAnnouncementsForAllOrgs().catch((err) => ({
     error: err instanceof Error ? err.message : "MNDP sync failed",
   }));
@@ -128,6 +132,7 @@ async function runHealthCheck(budgetMs = BUDGET_MS) {
     revived: candidates.filter((c) => c.status !== "online" && results.some((r) => r.id === c.id && r.success)).map((c) => c.name),
     checked: results.length,
     offline: results.filter((r) => !r.success).map((r) => r.name),
+    veille,
     mndp,
     mikhmonRevived,
   };

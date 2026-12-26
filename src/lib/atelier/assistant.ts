@@ -80,6 +80,8 @@ export type HotspotForm = {
   ports: string[];
   portal: boolean;
   mikhmon: boolean;
+  /** Accord d'effacer la clé USB non ext4, redemandé à chaque lecture du routeur. */
+  formatUsb?: boolean;
   /** Forfaits ajoutés ici ; ceux du routeur viennent de la page Forfaits. */
   added: Tariff[];
   templateId: string | null;
@@ -98,11 +100,12 @@ export type Facts = {
   containerUnlocked: boolean | null;
   requiresUsb: boolean;
   hasUsb: boolean;
+  usbToErase?: { slot: string; fs: string } | null;
   engine: { ready: boolean; reason?: string } | null;
 };
 
 /** `fix` : ce qui se règle sans quitter l'étape. */
-export type Check = { level: "block" | "risk" | "ok"; text: string; fix?: "mikhmon" };
+export type Check = { level: "block" | "risk" | "ok"; text: string; fix?: "mikhmon" | "usb" };
 
 const isPrivate = (ip: string) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 /** ether1 reçoit internet ; l'ajouter au réseau des clients couperait tout. */
@@ -111,7 +114,7 @@ export const isWanPort = (name: string) => name === "ether1" || /wan/i.test(name
 export function checkConfig(type: ConfigType, forms: Forms, router: AssistantRouter, facts: Facts): Check[] {
   const out: Check[] = [];
   const block = (text: string, fix?: Check["fix"]) => out.push({ level: "block", text, fix });
-  const risk = (text: string) => out.push({ level: "risk", text });
+  const risk = (text: string, fix?: Check["fix"]) => out.push({ level: "risk", text, fix });
   const ok = (text: string) => out.push({ level: "ok", text });
 
   if (router.status !== "online") block("Le routeur ne répond pas : rien ne peut lui être envoyé.");
@@ -141,6 +144,10 @@ export function checkConfig(type: ConfigType, forms: Forms, router: AssistantRou
       if (facts.supportsContainers === false) risk("Ce modèle n’exécute pas MikHmon : l’installation se fera sans lui.");
       else if (facts.requiresUsb && !facts.hasUsb) block("Ce modèle demande une clé USB pour MikHmon. Branchez-la, ou continuez sans lui.", "mikhmon");
       else if (facts.containerUnlocked === false) block("Les conteneurs sont verrouillés sur ce routeur : MikHmon attend leur déverrouillage, qui demande une brève coupure de courant.", "mikhmon");
+      if (facts.usbToErase && facts.supportsContainers !== false) {
+        if (f.formatUsb) risk("La clé USB sera effacée pour y installer MikHmon.", "usb");
+        else block("La clé USB n’est pas en ext4 : MikHmon ne peut s’y installer qu’en l’effaçant.", "usb");
+      }
     }
     if (facts.hasWifi === false && f.ssid.trim()) risk("Ce routeur n’a pas de WiFi intégré : le nom du réseau sera ignoré.");
     risk("Le routeur redémarre à la fin : le WiFi est coupé plusieurs minutes.");
@@ -238,7 +245,7 @@ export function installSnapshot(form: HotspotForm, router: AssistantRouter, hasU
   }));
   return {
     hotspotName: form.hotspotName.trim(), ssid: form.ssid.trim(), ssidTouched: true, dnsName: form.dnsName.trim(), dnsTouched: true,
-    installCaptivePortal: form.portal, skipMikhmon: !form.mikhmon, hasUsbStorage: hasUsb, wanMode: "uni" as const,
+    installCaptivePortal: form.portal, skipMikhmon: !form.mikhmon, hasUsbStorage: hasUsb, formatUsb: form.formatUsb === true, wanMode: "uni" as const,
     mikhmonModel: router.saved?.mikhmonModel, selectedTemplateId: form.templateId,
     portalSupportWhatsapp: form.whatsapp.trim(), portalSupportPhone: form.phone.trim(), portalVendors: router.contact.vendors,
     customProfiles: [...profiles.values()],

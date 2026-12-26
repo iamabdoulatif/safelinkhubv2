@@ -34,7 +34,8 @@ describe("registre des migrations", () => {
   // secours manuel) ne doivent pas diverger : un correctif appliqué à l'un sans
   // l'autre reposerait un piège de dérive de schéma.
   const MIRRORS: Record<string, string> = {
-    "0056_portal_customers": "add-portal-customers.sql",
+    "0057_portal_customers": "add-portal-customers.sql",
+    "0056_noura_incidents": "create-noura-incidents.sql",
     "0055_remote_access_activation": "add-remote-access-activation.sql",
     "0054_router_portal_noura": "add-router-portal-noura.sql",
     "0053_agent_exchanges_durable": "add-agent-exchanges-durable.sql",

@@ -141,6 +141,7 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
   /** Lectures seules : modèle, état actuel, moteur. */
   async function inspect() {
     if (!router || !type) return;
+    setForms((f) => ({ ...f, hotspot: { ...f.hotspot, formatUsb: false } }));
     setAudit({ busy: true, items: [], error: null });
     const [device, state, engine] = await Promise.all([
       isHotspot(type) ? detectRouterModel(router.id).catch(() => null) : null,
@@ -154,6 +155,7 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
       containerUnlocked: d?.supportsContainers ? d.containerFeatureEnabled : null,
       requiresUsb: d?.requiresUsbForContainer ?? false,
       hasUsb: d?.hasUsbStorage ?? false,
+      usbToErase: d?.usbToErase ?? null,
       engine,
     });
     setAudit({ busy: false, items: state?.items ?? [], error: state?.error ? plainError(state.error) : state ? null : tr("Le routeur n’a pas répondu à la vérification.") });
@@ -198,7 +200,7 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
             <BackupStep router={router} now={now} backupAt={backupAt} skipped={skipBackup} onDone={setCopiedAt} onSkip={setSkipBackup} />
           )}
           {step === 3 && router && type && <SettingsStep type={type} forms={forms} router={router} templates={templates} part={part} onPart={setPart} onChange={setForms} />}
-          {step === 4 && router && type && <CheckStep type={type} forms={forms} router={router} checks={checks} audit={audit} onRetry={inspect} onWithoutMikhmon={() => setForms({ ...forms, hotspot: { ...forms.hotspot, mikhmon: false } })} />}
+          {step === 4 && router && type && <CheckStep type={type} forms={forms} router={router} checks={checks} audit={audit} onRetry={inspect} onFormatUsb={(formatUsb) => setForms({ ...forms, hotspot: { ...forms.hotspot, formatUsb } })} onWithoutMikhmon={() => setForms({ ...forms, hotspot: { ...forms.hotspot, mikhmon: false } })} />}
           {step === 5 && router && type && <CompareStep type={type} forms={forms} router={router} country={country} />}
           {step === 6 && router && type && (
             <ConfirmStep type={type} forms={forms} router={router} checks={checks} accepted={accepted} onAccept={setAccepted} />
@@ -343,7 +345,7 @@ function Checks({ checks, levels }: { checks: Check[]; levels: Check["level"][] 
 
 const AUDIT_WORD = { ok: "En place", missing: "Absent", incomplete: "Incomplet" } as const;
 
-function CheckStep({ type, forms, router, checks, audit, onRetry, onWithoutMikhmon }: { type: ConfigType; forms: Forms; router: AssistantRouter; checks: Check[]; audit: { busy: boolean; items: ConfigAuditItem[]; error: string | null }; onRetry: () => void; onWithoutMikhmon: () => void }) {
+function CheckStep({ type, forms, router, checks, audit, onRetry, onWithoutMikhmon, onFormatUsb }: { type: ConfigType; forms: Forms; router: AssistantRouter; checks: Check[]; audit: { busy: boolean; items: ConfigAuditItem[]; error: string | null }; onRetry: () => void; onWithoutMikhmon: () => void; onFormatUsb: (oui: boolean) => void }) {
   const tr = useTr();
   const { run, start } = useDualWan(router.id);
   return (
@@ -368,6 +370,19 @@ function CheckStep({ type, forms, router, checks, audit, onRetry, onWithoutMikhm
                 <p className="min-w-0 flex-1 basis-60 text-ink">{tr("MikHmon peut attendre : votre hotspot fonctionne sans lui.")}</p>
                 <Button size="sm" onClick={onWithoutMikhmon}>{tr("Continuer sans MikHmon")}</Button>
                 <Link href={`/admin/settings/router-setup?router=${router.id}&etape=3`} className={buttonClass({ variant: "outline", size: "sm" })}>{tr("Déverrouiller les conteneurs")}</Link>
+              </div>
+            )}
+            {checks.some((c) => c.fix === "usb") && (
+              <div className="mb-6 rounded-xl bg-clay p-4 text-sm text-ink">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium">
+                  <input type="checkbox" checked={forms.hotspot.formatUsb === true} onChange={(e) => onFormatUsb(e.target.checked)} className="h-4 w-4 shrink-0" />
+                  {tr("J’accepte que tout le contenu de la clé USB soit effacé.")}
+                </label>
+                <p className="mt-1 text-ink-soft">{tr("Pour garder ses fichiers, retirez-la du routeur puis relisez-le.")}</p>
+                <div className="mt-3 flex flex-wrap gap-2.5">
+                  <Button size="sm" variant="outline" onClick={onRetry}><RefreshCw aria-hidden="true" className="h-4 w-4" />{tr("Relire le routeur")}</Button>
+                  <Button size="sm" variant="outline" onClick={onWithoutMikhmon}>{tr("Continuer sans MikHmon")}</Button>
+                </div>
               </div>
             )}
             <Checks checks={checks} levels={["block", "risk", "ok"]} />

@@ -8,7 +8,8 @@ import type { Source } from "./internet";
     l'utilisateur. */
 export type RouterCard = { routerId: string; routeur: string } & (
   | { type: "acces"; acces: AccesKind; ouvert: boolean }
-  | { type: "correctif"; correctif: RouterFixKind }
+  /** `seul` : le seul routeur du compte, donc celui qu'on veut dire sans le nommer. */
+  | { type: "correctif"; correctif: RouterFixKind; seul?: boolean }
 );
 /** Le point des revenus : les chiffres vont droit de la base à l'écran, le modèle ne les recopie pas. */
 export type RevenueCard = {

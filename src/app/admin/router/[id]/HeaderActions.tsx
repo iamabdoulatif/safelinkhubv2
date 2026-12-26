@@ -22,6 +22,7 @@ export default function HeaderActions({ routerId, routerName, online, canManage 
   const [notice, setNotice] = useState<Notice>(null);
   const [rebooting, setRebooting] = useState(false);
   const [rebootError, setRebootError] = useState<string | null>(null);
+  const [compteAdmin, setCompteAdmin] = useState(false);
   const backup = useRouterBackup(routerId, () => {
     setNotice({ ok: true, text: tr("Sauvegarde enregistrée.") });
     router.refresh();
@@ -36,11 +37,12 @@ export default function HeaderActions({ routerId, routerName, online, canManage 
     });
   }
 
-  function reboot() {
+  function reboot(admin?: { username: string; password: string }) {
     setRebootError(null);
     start(async () => {
-      const res = await rebootRouterNow(routerId).catch(() => ({ error: tr("Réponse perdue. Regardez l’état du routeur avant de recommencer.") }));
-      if (res && "error" in res && res.error) return setRebootError(res.error);
+      const res: Awaited<ReturnType<typeof rebootRouterNow>> = await rebootRouterNow(routerId, admin).catch(() => ({ error: tr("Réponse perdue. Regardez l’état du routeur avant de recommencer.") }));
+      setCompteAdmin(Boolean(res.needsAdmin));
+      if (res.error) return setRebootError(res.error);
       setRebooting(false);
       setNotice({ ok: true, text: tr("Redémarrage lancé. Le WiFi revient dans 2 à 5 minutes.") });
       router.refresh();
@@ -68,7 +70,7 @@ export default function HeaderActions({ routerId, routerName, online, canManage 
           {pending && !rebooting ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Activity aria-hidden="true" className="h-4 w-4" />}
           {pending && !rebooting ? tr("Test en cours") : tr("Tester le débit")}
         </Button>
-        <Button variant="outline" disabled={!online || busy} onClick={() => { setRebootError(null); setRebooting(true); }}>
+        <Button variant="outline" disabled={!online || busy} onClick={() => { setRebootError(null); setCompteAdmin(false); setRebooting(true); }}>
           <Power aria-hidden="true" className="h-4 w-4" />
           {tr("Redémarrer")}
         </Button>
@@ -77,7 +79,7 @@ export default function HeaderActions({ routerId, routerName, online, canManage 
       <div aria-live="polite">
         {message && <p role={message.ok ? undefined : "alert"} className={`max-w-xl text-sm font-medium ${message.ok ? "text-ok" : "text-err"}`}>{tr(message.text)}</p>}
       </div>
-      {rebooting && <RouterDangerDialog action="reboot" routerName={routerName} pending={pending} error={rebootError} onConfirm={reboot} onClose={() => setRebooting(false)} />}
+      {rebooting && <RouterDangerDialog action="reboot" routerName={routerName} pending={pending} error={rebootError} onAdmin={compteAdmin ? reboot : undefined} onConfirm={() => reboot()} onClose={() => setRebooting(false)} />}
     </div>
   );
 }

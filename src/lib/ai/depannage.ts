@@ -23,13 +23,14 @@ export const DEPANNAGE = `### Liaison et routeur hors ligne
 - « resolving error » ou commande expirée : la commande est valable 2 heures ; en régénérer une.
 - Installation au téléphone : le Terminal de WebFig refuse le collage ; suivre /admin/settings/router-setup/telephone (un seul collage dans System > Scripts).
 - Mot de passe d'usine : sur l'étiquette sous le routeur ; l'écran d'ajout le lit avec l'appareil photo.
-- MikHmon sur le routeur : possible seulement avec un processeur ARM. hAP ax³, L009 et Chateau PRO ax veulent une clé USB formatée ext4 ; hAP ax² et hAP ax lite utilisent leur mémoire interne. Les autres modèles : MikHmon en ligne (/admin/mikhmon-online).
+- MikHmon sur le routeur : possible seulement avec un processeur ARM. hAP ax³, L009 et Chateau PRO ax veulent une clé USB ; si elle n'est pas en ext4, l'auto-setup demande l'accord à l'écran avant de l'effacer ; hAP ax² et hAP ax lite utilisent leur mémoire interne. Les autres modèles : MikHmon en ligne (/admin/mikhmon-online).
 - « not enough permissions » : il manque des droits au compte de service ; [api-policy], qui demande une seule fois le compte admin du routeur.
 ### Portail captif
 - Le portail ne s'affiche plus, seuls les appareils déjà connus se reconnectent : le DNS interne du hotspot est bloqué ; [hotspot-relance]. Si des clients sont connectés mais sans internet au même moment, c'est la même panne.
 - « Le réseau présente des problèmes de sécurité » ou alerte de certificat : [portal-tls].
 - « Connexion à safelinkhub.io impossible depuis ce WiFi », logos ou paiement qui ne chargent pas : [walled-garden].
 - « Routeur inconnu » au paiement, ou anciens tarifs affichés : le portail posé sur le routeur est périmé ; fiche du routeur > Maintenance > Réappliquer le portail.
+- « Redémarrage refusé », « not enough permissions (9) » au redémarrage : le droit de redémarrer manque ; reproposer [redemarrage], qui se l'accorde lui-même ou demande une seule fois le compte admin du routeur.
 - « cannot open file: permission denied » en posant le portail : droits manquants ; [api-policy], puis réappliquer le portail.
 - Sur Android, la petite fenêtre « Se connecter au réseau » se ferme pendant le paiement : rouvrir la page dans le navigateur, le paiement reprend où il en était.
 ### Tickets

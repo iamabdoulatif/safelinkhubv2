@@ -65,6 +65,17 @@ export function deploymentScenario(input: {
   return 2; // ax lite/ax² : conteneur sur la flash NAND « flash/… » (persistant au reboot)
 }
 
+/**
+ * Clé USB que MikHmon ne peut utiliser qu'en l'EFFAÇANT : présente, mais pas en
+ * ext4. `fs` vide = format illisible (clé vierge ou inconnue), donc à demander
+ * aussi. RouterOS nomme le champ `fs` (7.19) ou `file-system`.
+ */
+export function usbToErase(disks: readonly Record<string, string | undefined>[]): { slot: string; fs: string } | null {
+  const usb = disks.find((d) => /^usb\d+$/i.test(d.slot ?? ""));
+  const fs = (usb?.["file-system"] || usb?.fs || "").replace(/^-$/, ""); // 7.25 : « - » si vierge
+  return usb?.slot && fs.toLowerCase() !== "ext4" ? { slot: usb.slot, fs } : null;
+}
+
 export function scenarioLabel(scenario: DeploymentScenario): string {
   switch (scenario) {
     case 1:

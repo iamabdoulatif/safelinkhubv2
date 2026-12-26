@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RouterOSClient } from "./client";
-import { expiredTickets, removeExpiredTickets } from "./expired-tickets";
+import { expiredTickets, previewExpiredTickets, removeExpiredTickets } from "./expired-tickets";
 
 const now = new Date("2026-12-24T14:00:00Z");
 const users: Record<string, string>[] = [
@@ -53,4 +53,26 @@ test("paquet refusé : repris un par un, sessions et cookies des seuls périmés
     "/ip/hotspot/active/remove =.id=*A",
     "/ip/hotspot/cookie/remove =.id=*A",
   ]);
+});
+
+test("l'aperçu montre ce qui partirait, sans rien écrire", async () => {
+  const sent: string[] = [];
+  const clock = new Date();
+  const client = {
+    async talk([cmd]: string[]) {
+      sent.push(cmd);
+      if (cmd === "/system/clock/print") return [{ date: clock.toISOString().slice(0, 10), time: clock.toISOString().slice(11, 19) }];
+      if (cmd === "/ip/hotspot/user/print") return [{ ...users[0], comment: "dec/02/2026 10:00:00", profile: "1H" }, users[1], users[3]];
+      return [{ user: "perime" }];
+    },
+  } as unknown as RouterOSClient;
+  assert.deepEqual(await previewExpiredTickets(client), {
+    total: 2,
+    connectes: 1,
+    tickets: [
+      { nom: "perime-iso", forfait: "", fin: "2026-12-01T10:00:00.000Z", connecte: false },
+      { nom: "perime", forfait: "1H", fin: "2026-12-02T10:00:00.000Z", connecte: true },
+    ],
+  });
+  assert.ok(sent.every((c) => c.endsWith("/print")));
 });

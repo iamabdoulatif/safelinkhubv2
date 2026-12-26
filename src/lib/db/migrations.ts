@@ -596,9 +596,33 @@ alter table routers add column if not exists portal_noura boolean not null defau
   { id: "0055_remote_access_activation", sql: `
 alter table remote_access_authorizations add column if not exists activation jsonb;
 `.trim() },
+  // Veille de Noura : suivi par routeur et incidents.
+  // Miroir : scripts/create-noura-incidents.sql.
+  { id: "0056_noura_incidents", sql: `
+create table if not exists noura_suivi (
+  router_id uuid primary key references routers(id) on delete cascade,
+  etat jsonb not null
+);
+create table if not exists noura_incidents (
+  id uuid primary key default gen_random_uuid(),
+  router_id uuid not null references routers(id) on delete cascade,
+  kind text not null,
+  measures jsonb not null,
+  advice jsonb,
+  attempts integer not null default 0,
+  claimed_at timestamp,
+  fix text,
+  fixed_at timestamp,
+  opened_at timestamp not null default now(),
+  last_seen_at timestamp not null default now(),
+  closed_at timestamp
+);
+create unique index if not exists noura_incidents_open_idx on noura_incidents (router_id, kind) where closed_at is null;
+create index if not exists noura_incidents_kind_idx on noura_incidents (kind, closed_at);
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0056_portal_customers", sql: `
+  { id: "0057_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

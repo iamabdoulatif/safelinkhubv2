@@ -88,35 +88,13 @@ function buildScript(opts: {
   }
 } on-error={ :log warning "SafeLinkHub could not prepare DOCKERS/MIKHMON during VPN install (container package likely missing); auto-setup will retry" }
 
-# Format a plugged-in USB stick to ext4 early too, same as the container
-# step does later — MikroTik's documented Container prerequisite, without
-# which /container/config's tmpdir=usb1/pull silently fails to pull/extract
-# images. Only formats when the slot is present and not already ext4, so
-# re-running this script never wipes a stick that already has data on it.
-:do {
-  :if ([:len [/disk find where slot="usb1" and file-system!="ext4"]] > 0) do={
-    # The drive is selected positionally via [find where slot=...], the same
-    # idiom every other /disk operation in this script uses — NOT "slot=usb1"
-    # as a named parameter, which /disk format-drive does not accept in the CLI
-    # (MikroTik's documented form takes the drive positionally). The bad form
-    # runtime-errors and the on-error below silently swallowed it, so the stick
-    # was never formatted and had to be done by hand in WinBox.
-    #
-    # /disk format-drive still goes through [:parse] for the same reason as the
-    # veth and container blocks: on a board/ROS build where its CLI signature
-    # differs, an inline command fails at PARSE time, which aborts the whole
-    # /import ("expected end of command") and cannot be caught by on-error. A
-    # runtime :parse failure is catchable, so the install continues and USB
-    # formatting is simply skipped on those boards.
-    :local fmtDrive [:parse "/disk format-drive [find where slot=\\"usb1\\"] file-system=ext4"]
-    $fmtDrive
-  }
-} on-error={ :log warning "SafeLinkHub could not format USB stick during VPN install; auto-setup will retry" }
+# A USB stick is never formatted here: erasing one needs the operator's consent,
+# given on the auto-setup screen.
 
 # Container engine storage, auto-detected per board instead of hardcoded —
 # boards differ in what storage they actually have:
 #   - USB-equipped boards (hAP ax3, Chateau PRO ax, L009…) pull/extract on
-#     the stick just formatted above, to spare onboard flash.
+#     the stick when it is already ext4, to spare onboard flash.
 #   - USB-less boards with their own internal disk slot (RB4011 series:
 #     "disk1", "disk2", … — matched by name pattern, not hardcoded) use
 #     that slot.
