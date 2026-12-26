@@ -142,7 +142,7 @@ export const adminFr = {
          chaîne ne porte que la suite de la phrase. */
       net: (sales: number) =>
         `nets après commissions et dépenses · ${sales} paiement${sales > 1 ? "s" : ""}`,
-      generateVouchers: "Générer des vouchers",
+      generateVouchers: "Générer des tickets",
       seeSales: "Voir les ventes",
     },
     fleet: {

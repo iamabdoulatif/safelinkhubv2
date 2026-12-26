@@ -42,7 +42,7 @@ test("les huit compteurs du modèle sont couverts, sans doublon", async () => {
     assert.equal(occurrences, 1, `${champ} doit figurer dans UNE seule tuile`);
   }
   // La barre segmentée du parc survit à la disparition de sa carte.
-  assert.match(bloc, /i < online \? "bg-ok" : "bg-err"/);
+  assert.match(bloc, /i < online \? "bg-ok" : i < online \+ offline\.length \? "bg-err" : "bg-line-strong"/);
   // Et l'appel à lier un premier routeur n'est pas perdu avec la carte vide.
   assert.match(bloc, /t\.tiles\.routersEmpty/);
   assert.match(bloc, /t\.fleet\.link/);

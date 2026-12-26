@@ -220,7 +220,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                     analyze();
                   })
                 }
-                className="inline-flex h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-slate-deep disabled:opacity-50"
+                className="inline-flex h-10 items-center rounded-full bg-slate-deep px-4 text-sm font-semibold text-paper hover:bg-brand hover:text-slate-deep disabled:opacity-50"
               >
                 Corriger le port API ({portFix.configured} → {portFix.found})
               </button>
@@ -351,7 +351,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                       type="button"
                       disabled={isFixing}
                       onClick={() => applyFix(f)}
-                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 self-stretch rounded-full bg-ink px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-slate-deep disabled:opacity-60 sm:self-start"
+                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 self-stretch rounded-full bg-slate-deep px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-brand hover:text-slate-deep disabled:opacity-60 sm:self-start"
                     >
                       {busy ? (
                         <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
@@ -379,7 +379,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                         type="button"
                         disabled={isFixing}
                         onClick={() => rebootForFirmware(f.id)}
-                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-slate-deep disabled:opacity-60"
+                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-slate-deep px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-brand hover:text-slate-deep disabled:opacity-60"
                       >
                         <Power aria-hidden="true" className="h-4 w-4" />
                         Redémarrer maintenant

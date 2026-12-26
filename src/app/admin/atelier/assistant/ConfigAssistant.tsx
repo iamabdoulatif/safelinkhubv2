@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Banknote, Building2, CircleAlert, CircleCheck, CircleX, KeyRound, Network, RefreshCw, Router as RouterIcon, Split, Wifi, type LucideIcon } from "lucide-react";
 import Button, { buttonClass } from "@/components/ui/Button";
@@ -51,6 +51,17 @@ function initialForms(router: AssistantRouter | null): Forms {
   };
 }
 
+/** Brouillon de l'onglet : un appel ou un rechargement ne fait pas tout ressaisir. */
+const DRAFT = "slh-assistant";
+type Draft = { type: ConfigType; routerId: string; forms: Forms };
+const readDraft = () => {
+  try {
+    return sessionStorage.getItem(DRAFT);
+  } catch {
+    return null;
+  }
+};
+
 const EMPTY_FACTS: Omit<Facts, "gateways" | "backedUp"> = { hasWifi: null, supportsContainers: null, containerUnlocked: null, requiresUsb: false, hasUsb: false, engine: null };
 
 export default function ConfigAssistant({ routers, templates, prices, country, gateways, initialType, initialRouter }: { routers: AssistantRouter[]; templates: Template[]; prices: { full: number; light: number } | null; country: string | null; gateways: boolean; initialType: ConfigType | null; initialRouter: string | null }) {
@@ -69,6 +80,26 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
   const [accepted, setAccepted] = useState(false);
   const frame = useRef<HTMLElement>(null);
   const moved = useRef(false);
+
+  const saved = useSyncExternalStore(() => () => {}, readDraft, () => null);
+  const draft = saved && step === 0 ? (JSON.parse(saved) as Draft) : null;
+  const draftRouter = routers.find((r) => r.id === draft?.routerId);
+  useEffect(() => {
+    if (step === 0) return;
+    try {
+      if (step === 7) sessionStorage.removeItem(DRAFT);
+      else if (step > 2 && type && routerId) sessionStorage.setItem(DRAFT, JSON.stringify({ type, routerId, forms } satisfies Draft));
+    } catch {
+      // Stockage refusé par le navigateur : l'assistant marche sans reprise.
+    }
+  }, [step, type, routerId, forms]);
+
+  function resume(d: Draft) {
+    setType(d.type);
+    setRouterId(d.routerId);
+    setForms(d.forms);
+    go(2);
+  }
 
   const backupAt = copiedAt ?? router?.backupAt ?? null;
   const backedUp = isFresh(backupAt, now);
@@ -151,6 +182,12 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
       <div className="grid gap-6 lg:grid-cols-[13rem_1fr] lg:gap-10">
         <StepRail step={step} locked={step === 7} onGo={go} />
         <section ref={frame} aria-labelledby="etape-titre" className="min-w-0 rounded-2xl border border-line bg-paper p-5 md:p-8">
+          {draft && draftRouter && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-clay px-4 py-3">
+              <p className="min-w-0 text-sm text-ink">Une configuration est restée en cours sur <span className="font-semibold">{draftRouter.name}</span>. Rien n’a été appliqué.</p>
+              <Button variant="outline" size="sm" onClick={() => resume(draft)}>Reprendre</Button>
+            </div>
+          )}
           {step === 0 && <TypeStep type={type} prices={prices} onPick={setType} />}
           {step === 1 && <RouterStep routers={routers} selected={routerId} onPick={pickRouter} />}
           {step === 2 && router && (

@@ -285,7 +285,7 @@ export default function RouterUpdateDialog({
                 type="button"
                 onClick={submit}
                 disabled={busy}
-                className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-sm font-bold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-full bg-slate-deep px-4 py-2 text-sm font-bold text-white transition hover:bg-brand hover:text-slate-deep disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {phase === "running" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                 {phase === "running" ? "Mise à jour…" : "Lancer la mise à jour"}

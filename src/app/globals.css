@@ -1424,7 +1424,7 @@ html {
   @media (min-width: 640px) {
     .field { height: 2.5rem; font-size: 0.875rem; }
   }
-  .field::placeholder { color: color-mix(in srgb, var(--ink-soft) 75%, transparent); }
+  .field::placeholder { color: var(--ink-soft); }
   .field:hover:not(:disabled) { border-color: var(--ink-soft); }
   .field:focus { border-color: var(--ink); outline: none; }
   .field:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -1541,6 +1541,7 @@ html {
 }
 .console ::selection { background: #D5F43B; color: #102F20; }
 .console :is(h1, h2, h3) { text-wrap: balance; }
+.console p { text-wrap: pretty; }
 
 /* Menu vert forêt : les composants clairs (menu du compte, langue, liens) gardent
    leurs classes, seuls leurs jetons se retournent. L'élément actif reste

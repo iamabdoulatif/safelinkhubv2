@@ -40,11 +40,11 @@ export default async function AtelierPage() {
           <section aria-labelledby="atelier-guide" className="console-nuit flex flex-col rounded-2xl bg-slate-deep p-5 md:p-7">
             <h2 id="atelier-guide" className="max-w-lg text-xl font-semibold tracking-tight text-ink md:text-2xl">{t.guide.title}</h2>
             <p className="mt-2 max-w-lg text-sm text-ink-soft">{t.guide.text}</p>
-            {/* Le parcours réel, dans son ordre : huit étapes, l'accord en couleur. */}
+            {/* Le parcours réel, dans son ordre : huit étapes, l'accord en clair. Pas de citron : il dirait « vous êtes ici ». */}
             <ol className="mb-6 mt-6 grid grid-cols-4 gap-x-1.5 gap-y-4 sm:grid-cols-8">
               {t.guide.steps.map((step, i) => (
                 <li key={step} className="min-w-0">
-                  <span aria-hidden="true" className={`block h-1.5 rounded-full ${i === 6 ? "bg-brand" : "bg-line-strong"}`} />
+                  <span aria-hidden="true" className={`block h-1.5 rounded-full ${i === 6 ? "bg-ink" : "bg-line-strong"}`} />
                   <span className={`mt-2 block truncate text-xs ${i === 6 ? "font-semibold text-ink" : "text-ink-soft"}`}>{step}</span>
                 </li>
               ))}

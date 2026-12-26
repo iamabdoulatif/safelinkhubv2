@@ -74,7 +74,7 @@ export default function RouterDetailTabs({
       <div
         role="tablist"
         aria-label="Sections du routeur"
-        className="-mx-4 flex snap-x gap-6 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] md:mx-0 md:gap-4 md:px-0 xl:gap-7 [&::-webkit-scrollbar]:hidden"
+        className="-mx-4 flex snap-x scroll-px-4 gap-6 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] md:mx-0 md:gap-4 md:px-0 xl:gap-7 [&::-webkit-scrollbar]:hidden"
       >
         {TABS.map(({ key, label }) => {
           const selected = active === key;

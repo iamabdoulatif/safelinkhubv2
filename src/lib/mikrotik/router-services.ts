@@ -7,6 +7,8 @@ import { isWebAccessService } from "./remote-access-host";
 export type RouterService = {
   id: "mikhmon" | "webfig" | "winbox" | "ssh";
   label: string;
+  /** À quoi il sert, en mots simples. */
+  use: string;
   /** Adresse publique, null tant que l'accès n'est pas ouvert. */
   address: string | null;
   /** Page à ouvrir dans le navigateur ; Winbox et SSH n'en ont pas. */
@@ -15,10 +17,10 @@ export type RouterService = {
 };
 
 const SERVICES = [
-  ["mikhmon", "MikHmon"],
-  ["webfig", "WebFig"],
-  ["winbox", "Winbox"],
-  ["ssh", "SSH"],
+  ["mikhmon", "MikHmon", "Tickets et ventes, dans le navigateur"],
+  ["webfig", "WebFig", "Tous les réglages, dans le navigateur"],
+  ["winbox", "Winbox", "Tous les réglages, avec le logiciel MikroTik"],
+  ["ssh", "SSH", "Ligne de commande, pour technicien"],
 ] as const;
 
 /** Les accès d'un routeur, avec les mêmes adresses que la page Accès à distance. */
@@ -33,14 +35,14 @@ export async function listRouterServices(
         .where(and(eq(routerMikhmonCloudInstances.routerId, router.id), eq(routerMikhmonCloudInstances.status, "active")))
         .limit(1)
     : [];
-  return SERVICES.map(([id, label]) => {
+  return SERVICES.map(([id, label, use]) => {
     const f = forwards.find((x) => x.service === id);
-    if (!f) return { id, label, address: null, url: null, until: null };
+    if (!f) return { id, label, use, address: null, url: null, until: null };
     const url = !isWebAccessService(id)
       ? null
       : id === "mikhmon" && cloud?.localPort === f.targetPort
         ? `https://${cloud.domain}`
         : relayWebUrl(router.relayShard, f.publicPort);
-    return { id, label, address: url ?? `${getRelayPublicHost(router.relayShard)}:${f.publicPort}`, url, until: f.expiresAt?.getTime() ?? null };
+    return { id, label, use, address: url ?? `${getRelayPublicHost(router.relayShard)}:${f.publicPort}`, url, until: f.expiresAt?.getTime() ?? null };
   });
 }

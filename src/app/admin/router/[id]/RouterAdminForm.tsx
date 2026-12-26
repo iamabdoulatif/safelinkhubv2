@@ -53,7 +53,7 @@ export default function RouterAdminForm({
       <button
         type="submit"
         disabled={busy || disabled || !username.trim()}
-        className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-slate-deep disabled:opacity-60"
+        className="inline-flex h-10 items-center gap-1.5 rounded-full bg-slate-deep px-4 text-sm font-semibold text-paper hover:bg-brand hover:text-slate-deep disabled:opacity-60"
       >
         {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
         {submitLabel}

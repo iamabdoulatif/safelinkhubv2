@@ -350,7 +350,7 @@ export default function DashboardView({ kpis, network, now, monthly, daily, rece
                 {Array.from({ length: total }).map((_, i) => (
                   <span
                     key={i}
-                    className={`h-1.5 flex-1 rounded-full ${i < online ? "bg-ok" : "bg-err"}`}
+                    className={`h-1.5 flex-1 rounded-full ${i < online ? "bg-ok" : i < online + offline.length ? "bg-err" : "bg-line-strong"}`}
                   />
                 ))}
               </span>

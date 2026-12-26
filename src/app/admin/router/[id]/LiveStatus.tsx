@@ -160,6 +160,7 @@ export default function LiveStatus({
                   <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${state.dot}`} />
                   <span className="min-w-0 flex-1 text-sm">
                     <span className="font-medium text-ink">{s.label}</span>
+                    <span className="block text-[13px] text-ink-soft">{s.use}</span>
                     <span className="block text-[13px] text-ink-soft">
                       {state.text}
                       {s.until && `, jusqu’au ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(s.until)}`}

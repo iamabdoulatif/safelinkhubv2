@@ -120,9 +120,9 @@ export default async function RouterDetailPage({
   const tabHref = (key: string) => `/admin/router/${router.id}?tab=${key}`;
   const uses: { title: string; links: [string, string][] }[] = [
     { title: "Surveiller", links: [["Trafic et coupures", tabHref("history")], ["Consommation par client", tabHref("usage")], ["Matériel en détail", tabHref("resources")]] },
-    ...(canManage ? [{ title: "Configurer", links: [["Assistant guidé", `/admin/atelier/assistant?router=${router.id}`], ["Portail et réseau", tabHref("services")], ["Filtrer des sites", tabHref("filter")], ["Deux arrivées internet", tabHref("multiwan")]] as [string, string][] }] : []),
+    ...(canManage ? [{ title: "Configurer", links: [["Portail et réseau", tabHref("services")], ["Filtrer des sites", tabHref("filter")], ["Deux arrivées internet", tabHref("multiwan")]] as [string, string][] }] : []),
     { title: "Servir les clients", links: [["Générer des tickets", "/admin/vouchers"], ["Forfaits et prix", "/admin/packages"], ["Roaming entre zones", "/admin/roaming"]] },
-    { title: "Entretenir", links: [["Mises à jour et réparations", tabHref("diagnostic")], ["Sauvegardes", "/admin/router/backups"], ["Accès à distance", `/admin/remote-access/${router.id}`]] },
+    { title: "Entretenir", links: [["Mises à jour et réparations", tabHref("diagnostic")], ["Sauvegardes", "/admin/router/backups"]] },
   ];
 
   const overview = (

@@ -82,9 +82,9 @@ export default function FancyLoader({
     return (
       <div className={cn("flex flex-col items-center gap-3", className)}>
         <div className="flex items-center gap-1.5">
-          <span className={cn("rounded-full", s.dot, bg, "animate-bounce")} style={{ animationDelay: "0ms" }} />
-          <span className={cn("rounded-full", s.dot, bg, "animate-bounce")} style={{ animationDelay: "150ms" }} />
-          <span className={cn("rounded-full", s.dot, bg, "animate-bounce")} style={{ animationDelay: "300ms" }} />
+          <span className={cn("rounded-full", s.dot, bg, "animate-pulse")} style={{ animationDelay: "0ms" }} />
+          <span className={cn("rounded-full", s.dot, bg, "animate-pulse")} style={{ animationDelay: "150ms" }} />
+          <span className={cn("rounded-full", s.dot, bg, "animate-pulse")} style={{ animationDelay: "300ms" }} />
         </div>
         {label && <p className="text-sm font-medium text-ink-soft animate-pulse">{label}</p>}
       </div>

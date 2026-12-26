@@ -152,7 +152,7 @@ export default function SerialLockPanel({ routerId, blocked = false }: { routerI
                           router.refresh();
                         })
                       }
-                      className="border border-line bg-ink px-3 py-1.5 text-xs font-bold text-paper hover:opacity-90 disabled:opacity-60"
+                      className="border border-line bg-slate-deep px-3 py-1.5 text-xs font-bold text-paper hover:bg-brand hover:text-slate-deep disabled:opacity-60"
                     >
                       {pending ? "Transfert..." : "Oui, transférer"}
                     </button>
