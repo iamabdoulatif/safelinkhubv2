@@ -115,7 +115,12 @@ const IMAGE_UPDATE_WINDOW_MS = 10 * 60_000;
 // dépose que des ÉCRASEMENTS de fichiers existants, servis à chaud sans
 // redémarrage. On ne dépose plus css/safelink-skin.css (fichier neuf = 404 tant
 // que le conteneur n'a pas redémarré).
-const UI_FILES: { url: string; dst: string }[] = [
+//
+// mikhmon-responsive.css n'est PAS déposé non plus, bien qu'il soit au dépôt :
+// il voyage par l'IMAGE (:ui-2, cf. deploy/mikhmon-v7-ui/Dockerfile). Le dépôt
+// à chaud s'est révélé non fiable — l'overlay du conteneur continuait de servir
+// le fichier cuit dans l'image — donc une seule voie, celle qui marche.
+export const UI_FILES: { url: string; dst: string }[] = [
   { url: "mikhmon-ui/headhtml.txt", dst: "include/headhtml.php" },
   { url: "mikhmon-ui/sessions.txt", dst: "settings/sessions.php" },
 ];
@@ -141,7 +146,18 @@ const PRICE_FIX_TEMPLATES: { url: string; dst: string; stockSize: number }[] = [
   { url: "mikhmon-code/voucher/safetmp.txt", dst: "voucher/safetmp.php", stockSize: 8838 },
 ];
 
-/** Conteneur de la famille sf-v1 (jamais les éditions v3, dont le code diffère). */
+/** Conteneur de la famille sf-v1 (jamais les éditions v3, dont le code diffère).
+ *
+ * Cas réel (MAMBA-WIFI, 31/10/2026) : conteneur `mikhmonv3-safelinkhub:latest`,
+ * root-dir `/mikhmonv3`. `findMikhmonContainer` le reconnaît (« mikhmon » dans
+ * le nom) et on y déposait des fichiers v7 — ils atterrissaient hors de
+ * l'arborescence servie. Sans dégât tant que le chemin n'existe pas, mais c'est
+ * un coup de dé : écraser un headhtml.php ou un sessions.php v3 par sa version
+ * v7 casserait l'interface.
+ *
+ * Liste d'images EXACTES, donc sous-inclusive : une image inconnue est écartée.
+ * C'est le bon sens de l'erreur — ne rien faire est moins grave que remplacer du
+ * PHP par celui d'une autre génération. */
 function isSfFamilyImage(img: string | null | undefined): boolean {
   return !!img && (img === MIKHMON_DESIRED_IMAGE || IMAGE_UPDATE_SOURCE_IMAGES.includes(img));
 }
@@ -173,7 +189,8 @@ export async function findMikhmonContainer(client: RouterOSClient, timeoutMs = 1
 /* ═══════════════════════ Mécanisme 1 : dépôt de fichiers ════════════════ */
 
 /** Dépose les fichiers d'habillage dans le conteneur en marche. Sûr (présentation
- * uniquement). Renvoie le nombre de fichiers posés, ou -1 si pas de conteneur. */
+ * uniquement). Renvoie le nombre de fichiers posés, 0 si le conteneur n'est pas
+ * éligible (édition v3 : rien n'est déposé), -1 s'il n'y en a pas. */
 export async function ensureMikhmonUiFiles(client: RouterOSClient, timeoutMs = 20000): Promise<number> {
   const c = await findMikhmonContainer(client, timeoutMs);
   if (!c) return -1;
