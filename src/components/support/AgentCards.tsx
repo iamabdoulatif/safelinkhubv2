@@ -4,6 +4,7 @@ import { choisirReduite } from "./noura-ecran";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Coins, Copy, ExternalLink, Globe, KeyRound, ListChecks, Loader2, MousePointerClick, Wrench } from "lucide-react";
+import { ExpiredTicketsList } from "@/app/admin/router/[id]/ExpiredTicketsDialog";
 import RouterAdminForm from "@/app/admin/router/[id]/RouterAdminForm";
 import { applyRouterFix, type RouterFixResult } from "@/components/mikrotik/apply-router-fix";
 import { buttonClass } from "@/components/ui/Button";
@@ -14,8 +15,12 @@ import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 
 type Acces = Extract<RouterCard, { type: "acces" }>;
 type Correctif = Extract<RouterCard, { type: "correctif" }>;
-/** Correctif encore à appliquer : la conversation peut le lancer elle-même, sur « oui, applique ». `null` : plus rien à lancer. */
-export type PretVoix = (carte: Correctif, appliquer: (() => Promise<RouterFixResult>) | null) => void;
+/**
+ * Correctif encore à appliquer. Dit à la voix, un redémarrage part ; tout autre
+ * correctif attend en plus « Confirmer » à l'écran (`null` rendu). `null` reçu :
+ * plus rien à lancer.
+ */
+export type PretVoix = (carte: Correctif, appliquer: (() => Promise<RouterFixResult | null>) | null) => void;
 type Revele = Extract<Awaited<ReturnType<typeof revealRouterAccess>>, { success: true }>;
 
 export default function AgentCards({
@@ -220,11 +225,15 @@ function CarteCorrectif({
 }) {
   const { label, effet } = ROUTER_FIXES[carte.correctif];
   const redemarrage = carte.correctif === "redemarrage";
+  const [liste, setListe] = useState(false);
   const [attente, setAttente] = useState(false);
   const [fait, setFait] = useState<RouterFixResult | null>(null);
+  /** L'accord est donné, il manque l'appui. */
+  const [aConfirmer, setAConfirmer] = useState(false);
 
   async function appliquer(admin?: { username: string; password: string }) {
     setAttente(true);
+    setAConfirmer(false);
     const res = await applyRouterFix(carte.routerId, carte.correctif, admin).catch(() => ({
       error: "Réponse perdue : le correctif a pu passer. Demandez une vérification avant de recommencer.",
     }));
@@ -239,7 +248,11 @@ function CarteCorrectif({
   // Mot de passe demandé : il se tape, jamais à la voix.
   const pret = !attente && !reussi && !fait?.needsAdmin;
   useEffect(() => {
-    onPret(carte, pret ? () => appliquer() : null);
+    onPret(carte, !pret ? null : redemarrage ? () => appliquer() : async () => {
+      setAConfirmer(true);
+      choisirReduite(false); // réduite, elle cacherait le bouton à toucher
+      return null;
+    });
     return () => onPret(carte, null);
   });
 
@@ -247,6 +260,12 @@ function CarteCorrectif({
     <section aria-label={`${label}, ${carte.routeur}`} className={CADRE}>
       <Entete icone={Wrench} titre={label}><LienRouteur carte={carte} onNavigate={onNavigate} /></Entete>
       {!reussi && <p className="text-sm text-ink-soft">{effet}</p>}
+      {!reussi && carte.correctif === "tickets-expires" && (
+        <details className="rounded-xl border border-line" onToggle={(e) => setListe(e.currentTarget.open)}>
+          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-medium text-ink">Voir les tickets concernés</summary>
+          <div className="border-t border-line p-3">{liste && <ExpiredTicketsList routerId={carte.routerId} />}</div>
+        </details>
+      )}
       <div role="status" className="empty:hidden">
         {fait && (
           <p className={`rounded-xl px-3 py-2.5 text-sm text-ink ${reussi ? "bg-ok-soft" : "bg-err-soft"}`}>
@@ -270,6 +289,14 @@ function CarteCorrectif({
           >
             {redemarrage ? "Vérifier qu'il est revenu" : "Vérifier que c'est réparé"}
           </button>
+        </div>
+      ) : aConfirmer ? (
+        <div className="space-y-3 rounded-xl bg-clay p-3">
+          <p role="status" className="text-sm font-medium text-ink">Accord reçu. Touchez « Confirmer » pour l&apos;appliquer sur {carte.routeur}.</p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => appliquer()} className={buttonClass({ className: "flex-1" })}>Confirmer</button>
+            <button type="button" onClick={() => setAConfirmer(false)} className={buttonClass({ variant: "outline" })}>Annuler</button>
+          </div>
         </div>
       ) : (
         <button type="button" onClick={() => appliquer()} disabled={attente} className={buttonClass({ block: true })}>

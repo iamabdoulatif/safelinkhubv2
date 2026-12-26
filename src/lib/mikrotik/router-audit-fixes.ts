@@ -117,6 +117,31 @@ export async function ensureApiGroupPolicy(
   return { found: true, missing, applied: true, refused: false };
 }
 
+/**
+ * Ajoute des droits au groupe du compte `username`, sans en retirer. Les droits
+ * d'une session sont figés à son ouverture : se RECONNECTER avant d'en user.
+ * « refuse » : seul un compte admin du routeur peut les donner.
+ */
+export async function grantPolicies(
+  client: Pick<RouterOSClient, "talk">,
+  username: string,
+  droits: readonly string[],
+): Promise<"fait" | "inutile" | "refuse"> {
+  const [user] = await client.talk(["/user/print", `?name=${username}`], 20000);
+  const group = user?.group;
+  if (!group || ["full", "read", "write"].includes(group)) return "inutile";
+  const [row] = await client.talk(["/user/group/print", `?name=${group}`], 20000);
+  const policies = activePolicies(row?.policy);
+  if (!row || droits.every((d) => policies.includes(d))) return "inutile";
+  try {
+    await client.talk(["/user/group/set", `=.id=${row[".id"]}`, `=policy=${[...new Set([...policies, ...droits])].join(",")}`], 20000);
+    return "fait";
+  } catch (err) {
+    if (err instanceof Error && /not enough permissions/i.test(err.message)) return "refuse";
+    throw err;
+  }
+}
+
 // ── Firmware RouterBOARD ────────────────────────────────────────────────────
 
 export type RouterboardFirmware = {

@@ -9,6 +9,9 @@
 
 import type { ChatMessage } from "./mistral";
 
+/** Même plafond que MAX_DOCUMENT_CHARS (document.ts), que ce module partagé n'importe pas. */
+const DOCUMENT_CHARS = 24_000;
+
 /** Un échange plus long qu'un tour de parole raisonnable est refusé. */
 export const MAX_MESSAGES = 16;
 export const MAX_CHARS = 1200;
@@ -96,4 +99,16 @@ export function parseChatImage(body: unknown): { index: number; url: string } | 
   const { image, role } = raw[index] as { image: unknown; role: unknown };
   if (role !== "user" || typeof image !== "string" || image.length > MAX_IMAGE_CHARS) return false;
   return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) ? { index, url: image } : false;
+}
+
+/** Le document joint le plus récent, déjà lu par /api/admin/agent/document. Mêmes règles que la photo. */
+export function parseChatDocument(body: unknown): { index: number; nom: string; texte: string } | null | false {
+  const raw = (body as { messages?: unknown } | null)?.messages;
+  if (!Array.isArray(raw)) return null;
+  const index = raw.findLastIndex((m) => (m as { document?: unknown })?.document !== undefined);
+  if (index < 0) return null;
+  const { document, role } = raw[index] as { document: { nom?: unknown; texte?: unknown } | null; role: unknown };
+  if (role !== "user" || typeof document?.nom !== "string" || typeof document.texte !== "string") return false;
+  if (!document.texte.trim() || document.texte.length > DOCUMENT_CHARS) return false;
+  return { index, nom: document.nom.replace(/[\s«»<>]+/g, " ").trim().slice(0, 120) || "document", texte: document.texte };
 }

@@ -25,10 +25,12 @@ type Row = Record<string, string>;
 /** Adresses qui n'apprennent rien sur un client : privées, et DNS publics connus. */
 const NEUTRE = /^(10|127|0)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^(1\.1\.1\.1|1\.0\.0\.1|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.9)$/;
 
+/** Les secrets d'une configuration : password=…, private-key=… */
+export const masquerCles = (texte: string) => texte.replace(/\b(password|passphrase|secret|[a-z-]*key)=("[^"]*"|\S+)/gi, "$1=masqué");
+
 /** Retire ce qui identifie un client avant l'envoi au modèle. */
 export function masquer(texte: string): string {
-  return texte
-    .replace(/\b(password|passphrase|secret|[a-z-]*key)=("[^"]*"|\S+)/gi, "$1=masqué")
+  return masquerCles(texte)
     // Adresse MAC : la fin suffit à reconnaître un appareil d'une ligne à l'autre.
     .replace(/\b(?:[0-9A-F]{2}:){5}([0-9A-F]{2})\b/gi, "MAC…$1")
     .replace(/\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g, "e-mail masqué")

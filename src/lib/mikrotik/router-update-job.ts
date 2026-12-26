@@ -3,7 +3,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerRestoreJobs, routers } from "@/lib/db/schema";
 import { connectToRouter } from "./router-sync";
-import { activePolicies } from "./router-audit-fixes";
+import { grantPolicies } from "./router-audit-fixes";
 import { isRightsRefusal, runRouterUpdate, type Row, type Transport } from "./router-update";
 
 /**
@@ -66,13 +66,7 @@ export function tunnelTransport(router: RouterRow): Transport {
 async function grantReboot(router: RouterRow) {
   const client = await connectToRouter(router, 20000, 2);
   try {
-    const [user] = await client.talk(["/user/print", `?name=${router.username}`], 20000);
-    const group = user?.group;
-    if (!group || ["full", "read", "write"].includes(group)) return;
-    const [row] = await client.talk(["/user/group/print", `?name=${group}`], 20000);
-    const policies = activePolicies(row?.policy);
-    if (!row || policies.includes("reboot")) return;
-    await client.talk(["/user/group/set", `=.id=${row[".id"]}`, `=policy=${[...policies, "reboot"].join(",")}`], 20000);
+    await grantPolicies(client, router.username ?? "", ["reboot"]);
   } catch {
     /* voir ci-dessus */
   } finally {

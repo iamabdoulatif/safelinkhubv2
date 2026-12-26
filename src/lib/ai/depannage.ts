@@ -30,6 +30,7 @@ export const DEPANNAGE = `### Liaison et routeur hors ligne
 - « Le réseau présente des problèmes de sécurité » ou alerte de certificat : [portal-tls].
 - « Connexion à safelinkhub.io impossible depuis ce WiFi », logos ou paiement qui ne chargent pas : [walled-garden].
 - « Routeur inconnu » au paiement, ou anciens tarifs affichés : le portail posé sur le routeur est périmé ; fiche du routeur > Maintenance > Réappliquer le portail.
+- « Redémarrage refusé », « not enough permissions (9) » au redémarrage : le droit de redémarrer manque ; reproposer [redemarrage], qui se l'accorde lui-même ou demande une seule fois le compte admin du routeur.
 - « cannot open file: permission denied » en posant le portail : droits manquants ; [api-policy], puis réappliquer le portail.
 - Sur Android, la petite fenêtre « Se connecter au réseau » se ferme pendant le paiement : rouvrir la page dans le navigateur, le paiement reprend où il en était.
 ### Tickets

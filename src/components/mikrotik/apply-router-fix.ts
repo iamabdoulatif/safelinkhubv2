@@ -49,7 +49,7 @@ const ACTIONS: Record<
   "tickets-mac": (id) => fixRouterMacBoundTickets(id),
   "tickets-expires": (id) => purgeRouterExpiredTickets(id),
   menage: (id) => installRouterMenage(id),
-  redemarrage: (id) => rebootRouterNow(id),
+  redemarrage: (id, admin) => rebootRouterNow(id, admin),
 };
 
 /** Chaque action revérifie elle-même la session, le rôle et le routeur. */

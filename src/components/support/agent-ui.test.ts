@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PAROLE_MAX_CHARS } from "@/lib/ai/parole";
 import { ROUTER_FIXES, type RouterFixKind } from "@/lib/mikrotik/router-fixes";
-import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, langueDe, phraseAccord, verbeDe, sePresenter, phrases, type Verbe, malEntendu, ordreArret, ordreCoupant } from "./agent-ui";
+import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, langueDe, phraseAccord, verbeDe, sePresenter, phrases, type Verbe, malEntendu, ordreArret, ordreCoupant, ordreRedemarrage } from "./agent-ui";
 
 test("la réponse lue à voix haute ne contient ni Markdown ni adresse, et garde IP et versions entières", () => {
   assert.deepEqual(
@@ -171,4 +171,28 @@ test("filtrer un lien laisse au moins une prise de parole et garde le texte auto
       assert.deepEqual(speech, [[before, label, after].join(" ")]);
     }
   }
+});
+
+test("redémarrer à la voix : l'ordre qui nomme le routeur suffit, sans « oui » ensuite", () => {
+  for (const dit of ["Redémarre Gbêkê.", "Noura, redémarre le routeur Gbêkê s'il te plaît.", "Peux-tu redémarrer Gbêkê ?", "Redémarre HSPT Gbêkê maintenant.", "Je veux que tu redémarres Gbêkê.", "Restart Gbeke please."])
+    assert.ok(ordreRedemarrage(dit, "HSPT-GBÊKÊ"), dit);
+  assert.ok(ordreRedemarrage("Redémarre le routeur.", "GARE", { seul: true }));
+  assert.ok(ordreRedemarrage("Gare.", "GARE", { avant: "Redémarre le routeur." }), "réponse à « lequel ? »");
+});
+
+test("redémarrer à la voix : le moindre doute garde la confirmation", () => {
+  for (const dit of [
+    "Redémarre le routeur.", "Redémarre MIRADOR.", "Ne redémarre pas Gbêkê.", "Redémarre Gbêkê ce soir.", "Redémarre Gbêkê si la mémoire est pleine.", "Gbêkê redémarre tout seul.",
+    "Est-ce que je dois redémarrer Gbêkê ?", "Le routeur Gbêkê a redémarré.", "Redémarre Gbêkê ?", "J'ai redémarré Gbêkê.", "Redémarre MikHmon sur Gbêkê.", "Redémarre Gbêkê et Gare.", "Réinitialise Gbêkê.", "Non, redémarre pas Gbêkê.", "",
+  ])
+    assert.ok(!ordreRedemarrage(dit, "HSPT-GBÊKÊ"), dit);
+  assert.ok(!ordreRedemarrage("Redémarre MIRADOR.", "GARE", { seul: true }), "un autre nom, même avec un seul routeur");
+  assert.ok(!ordreRedemarrage("Redémarre HSPT GARE.", "HSPT-GARE-2"), "nom incomplet : deux zones se ressemblent");
+  assert.ok(!ordreRedemarrage("Gare est en panne.", "GARE", { avant: "Redémarre le routeur." }));
+  assert.ok(!ordreRedemarrage("Gare.", "GARE", { avant: "Montre-moi les revenus." }));
+});
+
+test("un correctif demande l'appui à l'écran en plus de l'accord, pas un redémarrage", () => {
+  assert.match(annonceCorrectif("fr", { type: "correctif", routerId: "r", routeur: "GARE", correctif: "tickets-expires" }), /puis touchez « Confirmer »/);
+  assert.doesNotMatch(annonceCorrectif("fr", { type: "correctif", routerId: "r", routeur: "GARE", correctif: "redemarrage" }), /« Confirmer »/);
 });

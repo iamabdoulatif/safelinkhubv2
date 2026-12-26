@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   apiGroupPolicyCommand,
+  grantPolicies,
   ensureApiGroupPolicy,
   missingApiGroupPolicies,
   REQUIRED_API_GROUP_POLICIES,
@@ -120,5 +121,33 @@ describe("compléter les droits n'en retire jamais", () => {
     const source = readFileSync(new URL("./container-setup.ts", import.meta.url), "utf8");
     assert.doesNotMatch(source, /=policy=[^`"]*!policy|"read,write[^"]*!policy/);
     assert.match(source, /ensureApiGroupPolicy\(client\)/);
+  });
+});
+
+describe("grantPolicies : le droit de redémarrer", () => {
+  const client = (policy: string, group = "safelinkhub-group", refuse = false) => {
+    const ecrits: string[][] = [];
+    return {
+      ecrits,
+      async talk(words: string[]) {
+        if (words[0] === "/user/print") return [{ group }];
+        if (words[0] === "/user/group/print") return [{ ".id": "*1", policy }];
+        if (refuse) throw new Error("not enough permissions (9)");
+        ecrits.push(words);
+        return [];
+      },
+    };
+  };
+  it("ajoute « reboot » sans retirer les autres", async () => {
+    const c = client("api,read,write,policy,!reboot");
+    assert.equal(await grantPolicies(c, "u", ["reboot"]), "fait");
+    assert.deepEqual(c.ecrits, [["/user/group/set", "=.id=*1", "=policy=api,read,write,policy,reboot"]]);
+  });
+  it("ne touche à rien si le droit est là, ou pour un groupe d'usine", async () => {
+    assert.equal(await grantPolicies(client("api,reboot"), "u", ["reboot"]), "inutile");
+    assert.equal(await grantPolicies(client("", "full"), "u", ["reboot"]), "inutile");
+  });
+  it("dit « refuse » quand le routeur s'y oppose", async () => {
+    assert.equal(await grantPolicies(client("api,read,write,!reboot,!policy", undefined, true), "u", ["reboot"]), "refuse");
   });
 });
