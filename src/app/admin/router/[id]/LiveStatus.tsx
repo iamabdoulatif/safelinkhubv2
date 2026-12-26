@@ -69,6 +69,7 @@ export default function LiveStatus({
   numbers,
   tunnel,
   services,
+  canManage,
 }: {
   routerId: string;
   online: boolean;
@@ -78,6 +79,7 @@ export default function LiveStatus({
   numbers: { label: string; value: string; live?: "version" | "uptime" }[];
   tunnel: string | null;
   services: RouterService[];
+  canManage: boolean;
 }) {
   const [live, setLive] = useState<Live | null>(null);
   const [answers, setAnswers] = useState<Record<string, boolean>>({});
@@ -168,7 +170,7 @@ export default function LiveStatus({
                     <a href={s.url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline">Ouvrir<ExternalLink aria-hidden="true" className="h-4 w-4" /></a>
                   ) : s.address ? (
                     <CopyAddress value={s.address} />
-                  ) : (
+                  ) : canManage && (
                     <Link href={`/admin/remote-access/${routerId}`} className="btn btn-sm btn-ghost" aria-label={`Ouvrir un accès ${s.label}`}>Activer</Link>
                   )}
                 </li>

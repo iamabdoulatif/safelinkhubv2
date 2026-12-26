@@ -430,7 +430,7 @@ export default function VoucherTable({
           </div>
         )}
 
-        <div className="table-mobile-wrapper overflow-x-auto">
+        <div className="table-mobile-wrapper relative overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="border-b border-line bg-clay/40 text-xs text-ink-soft">
               <tr>

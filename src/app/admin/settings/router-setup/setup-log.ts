@@ -17,6 +17,9 @@ export type SetupLogSummary = {
   skipped: SetupLogEntry[];
 };
 
+/** Étiquette de l'échec du portail, que l'écran relie à son étape. */
+export const PORTAL_LABEL = "Page de connexion";
+
 const TAGGED = /^(FAIL|SKIP)\s*\(([^)]*)\)\s*:\s*(.*)$/;
 
 export function summarizeSetupLog(log: readonly string[] | undefined): SetupLogSummary {
@@ -30,6 +33,15 @@ export function summarizeSetupLog(log: readonly string[] | undefined): SetupLogS
     const m = TAGGED.exec(line);
     if (!m) continue;
     const entry = { label: m[2].trim(), message: m[3].trim() };
+    // Le moteur range sous SKIP une page de connexion qu'il n'a pas pu envoyer :
+    // l'opérateur, lui, l'attendait. Seule sa mise de côté volontaire est un saut.
+    if (entry.label === "captive portal" && !entry.message.startsWith("désactivé")) {
+      summary.failures.push({
+        label: PORTAL_LABEL,
+        message: "elle n'a pas pu être envoyée au routeur. Reposez-la depuis sa fiche, onglet Services.",
+      });
+      continue;
+    }
     (m[1] === "FAIL" ? summary.failures : summary.skipped).push(entry);
   }
   return summary;

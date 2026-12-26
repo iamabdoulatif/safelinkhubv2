@@ -3,6 +3,7 @@
 import { and, count, desc, eq, gte, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerBackups, routerRestoreJobs, routers, sites, vpnAccessAuditEvents } from "@/lib/db/schema";
+import { jobKind, type JobKind } from "./journal";
 import { dernierContact } from "@/lib/mikrotik/dernier-contact";
 
 export type FleetCell = {
@@ -15,7 +16,7 @@ export type FleetCell = {
 };
 /** Une heure de trafic cumulé ; null = aucun relevé cette heure-là (≠ zéro). */
 export type TrafficHour = { at: number; down: number | null; up: number | null };
-export type ActivityKind = "offline" | "backup" | "restored" | "restoreFailed" | "access" | "linked";
+export type ActivityKind = "offline" | "backup" | JobKind | "access" | "linked";
 export type Activity = { id: string; kind: ActivityKind; name: string; at: number; href: string };
 export type NetworkNow = {
   fleet: FleetCell[];
@@ -88,7 +89,7 @@ export async function getNetworkNow(orgId: string, now: Date, scope?: SQL): Prom
       : [],
     ids.length
       ? db
-          .select({ id: routerRestoreJobs.id, routerId: routerRestoreJobs.targetRouterId, status: routerRestoreJobs.status, at: routerRestoreJobs.finishedAt })
+          .select({ id: routerRestoreJobs.id, routerId: routerRestoreJobs.targetRouterId, status: routerRestoreJobs.status, progress: routerRestoreJobs.progress, at: routerRestoreJobs.finishedAt })
           .from(routerRestoreJobs)
           .where(and(eq(routerRestoreJobs.orgId, orgId), inArray(routerRestoreJobs.targetRouterId, ids), isNotNull(routerRestoreJobs.finishedAt)))
           .orderBy(desc(routerRestoreJobs.finishedAt))
@@ -119,13 +120,10 @@ export async function getNetworkNow(orgId: string, now: Date, scope?: SQL): Prom
     // Deux au plus : lier dix routeurs d'un coup ne doit pas cacher une panne.
     ...[...rows].sort((a, b) => +b.createdAt - +a.createdAt).slice(0, 2).map((r) => ({ id: `l-${r.id}`, kind: "linked" as const, name: r.name, at: r.createdAt.getTime(), href: `/admin/router/${r.id}` })),
     ...backups.map((b) => ({ id: `b-${b.id}`, kind: "backup" as const, name: b.name, at: b.at.getTime(), href: "/admin/router/backups" })),
-    ...restores.map((r) => ({
-      id: `r-${r.id}`,
-      kind: r.status === "done" ? ("restored" as const) : ("restoreFailed" as const),
-      name: nameOf.get(r.routerId!) ?? "",
-      at: r.at!.getTime(),
-      href: "/admin/router/backups",
-    })),
+    ...restores.flatMap((r) => {
+      const kind = jobKind(r);
+      return kind ? [{ id: `r-${r.id}`, kind, name: nameOf.get(r.routerId!) ?? "", at: r.at!.getTime(), href: `/admin/router/${r.routerId}` }] : [];
+    }),
     ...accesses.map((a) => ({ id: `a-${a.id}`, kind: "access" as const, name: nameOf.get(a.routerId) ?? "", at: a.at.getTime(), href: "/admin/remote-access" })),
   ];
 

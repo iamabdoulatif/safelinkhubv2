@@ -61,7 +61,7 @@ import { getSerialUnlockStatus } from "@/lib/mikrotik/serial-unlock-actions";
 import SerialUnlockRequestModal from "@/components/mikrotik/SerialUnlockRequestModal";
 import RouterReconnecting from "./RouterReconnecting";
 import ConfigAuditBanner from "./ConfigAuditBanner";
-import { formatElapsed, summarizeSetupLog } from "./setup-log";
+import { formatElapsed, summarizeSetupLog, PORTAL_LABEL } from "./setup-log";
 import MikhmonCloudOutcome from "./MikhmonCloudOutcome";
 import {
   classForPrefix,
@@ -412,7 +412,7 @@ export default function AutoSetupInstallStep({
   // serveur), tout vert après un succès, la dernière étape atteinte en rouge
   // après un échec.
   const stateOf = (key: string): StepState => {
-    if (succeeded) return "ok";
+    if (succeeded) return key === "portal" && summary.failures.some((f) => f.label === PORTAL_LABEL) ? "fail" : "ok";
     if (!isEngineStep(key)) return "pending";
     const s = stepStatus(key, currentStep);
     if (failed) return s === "done" ? "ok" : s === "active" ? "fail" : "pending";
@@ -656,7 +656,7 @@ export default function AutoSetupInstallStep({
                   <ul className="mt-2 flex flex-col gap-1.5 text-sm text-ink-soft">
                     {summary.failures.map((f, i) => (
                       <li key={i}>
-                        <span className="font-semibold text-ink">{f.label}</span> — {f.message}
+                        <span className="font-semibold text-ink">{f.label}</span> : {f.message}
                       </li>
                     ))}
                   </ul>

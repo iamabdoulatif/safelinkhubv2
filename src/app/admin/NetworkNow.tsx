@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, KeyRound, Link2, RotateCcw, Save, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowRight, KeyRound, Link2, RotateCcw, Save, TriangleAlert, Wrench, type LucideIcon } from "lucide-react";
 import LineChart from "@/components/charts/LineChart";
 import { buttonClass } from "@/components/ui/Button";
 import type { Activity, ActivityKind, FleetCell, NetworkNow } from "@/lib/dashboard/reseau";
@@ -130,6 +130,11 @@ const ACTIVITY_ICONS: Record<ActivityKind, LucideIcon> = {
   backup: Save,
   restored: RotateCcw,
   restoreFailed: TriangleAlert,
+  installed: Wrench,
+  installFailed: TriangleAlert,
+  updated: Wrench,
+  updateFailed: TriangleAlert,
+  backupFailed: TriangleAlert,
   access: KeyRound,
   linked: Link2,
 };
@@ -140,7 +145,7 @@ export function ActivityList({ activity, now, t, locale }: { activity: Activity[
     <ol className="mt-2 divide-y divide-line-soft">
       {activity.map((a) => {
         const Icon = ACTIVITY_ICONS[a.kind];
-        const bad = a.kind === "offline" || a.kind === "restoreFailed";
+        const bad = a.kind === "offline" || a.kind.endsWith("Failed");
         return (
           <li key={a.id}>
             <Link href={a.href} className="group flex min-h-12 items-center gap-3 py-2 text-sm">

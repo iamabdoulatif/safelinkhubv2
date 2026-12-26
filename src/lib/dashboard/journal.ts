@@ -4,26 +4,47 @@ import { routerBackups, routerDualwanJobs, routerRestoreJobs, vpnAccessAuditEven
 
 export type JournalEntry = { id: string; at: number; title: string; detail?: string; failed?: boolean };
 
-const JOB: Record<string, [string, string]> = {
-  autosetup: ["Installation terminée", "Installation interrompue"],
-  update: ["Mise à jour terminée", "Mise à jour interrompue"],
-  backup: ["Sauvegarde terminée", "Sauvegarde interrompue"],
+export type JobKind = "installed" | "installFailed" | "updated" | "updateFailed" | "restored" | "restoreFailed" | "backupFailed";
+
+const JOB: Record<JobKind, string> = {
+  installed: "Installation terminée",
+  installFailed: "Installation interrompue",
+  updated: "Mise à jour terminée",
+  updateFailed: "Mise à jour interrompue",
+  restored: "Restauration terminée",
+  restoreFailed: "Restauration interrompue",
+  backupFailed: "Sauvegarde interrompue",
 };
 const ACCESS: Record<string, string> = {
   credentials_revealed: "Identifiants affichés",
   link_copied: "Lien d’accès copié",
 };
 
+type Job = { id: string; status: string; progress: unknown; error: string | null; at: Date };
+const progressOf = (job: Pick<Job, "progress">) =>
+  (job.progress ?? {}) as { phase?: string; result?: { success?: boolean; error?: string; firmwareUpdating?: boolean } };
+
 /** Un job se dit réussi ou non d'après son statut ET son résultat : l'auto-setup finit « done » même en échec. */
-export function jobEntry(job: { id: string; status: string; progress: unknown; error: string | null; at: Date }): JournalEntry | null {
-  const p = (job.progress ?? {}) as { phase?: string; result?: { success?: boolean; error?: string; firmwareUpdating?: boolean } };
+export function jobKind(job: Pick<Job, "status" | "progress">): JobKind | null {
+  const p = progressOf(job);
   // Une copie réussie figure déjà par sa sauvegarde ; un job en cours n'est pas encore de l'histoire.
   if (job.status === "running" || (job.status === "done" && "backup" in p)) return null;
   // L'auto-setup s'arrête là quand il met d'abord RouterOS à jour : rien n'est encore installé.
-  if (p.result?.firmwareUpdating) return { id: job.id, at: job.at.getTime(), title: "Mise à jour de RouterOS", detail: "Installation à relancer ensuite." };
+  if (p.result?.firmwareUpdating) return "updated";
   const failed = job.status === "error" || p.result?.success === false || Boolean(p.result?.error);
-  const [ok, ko] = JOB[p.phase ?? ""] ?? ("result" in p ? JOB.autosetup : ["Restauration terminée", "Restauration interrompue"]);
-  return { id: job.id, at: job.at.getTime(), title: failed ? ko : ok, detail: failed ? (job.error ?? p.result?.error ?? undefined) : undefined, failed };
+  if (p.phase === "backup") return "backupFailed";
+  if (p.phase === "update" || p.phase === "downgrade") return failed ? "updateFailed" : "updated";
+  if (p.phase === "autosetup" || "result" in p) return failed ? "installFailed" : "installed";
+  return failed ? "restoreFailed" : "restored";
+}
+
+export function jobEntry(job: Job): JournalEntry | null {
+  const kind = jobKind(job);
+  if (!kind) return null;
+  const { result } = progressOf(job);
+  const failed = kind.endsWith("Failed");
+  const detail = result?.firmwareUpdating ? "Installation à relancer ensuite." : failed ? (job.error ?? result?.error) : undefined;
+  return { id: job.id, at: job.at.getTime(), title: JOB[kind], detail: detail ?? undefined, failed };
 }
 
 /** Ce qui a été fait sur ce routeur, du plus récent au plus ancien. */

@@ -31,7 +31,7 @@ import {
   type SectionKey,
 } from "./admin-nav";
 
-/** Lien de page. La page courante est un aplat orange plein ; ailleurs, la
+/** Lien de page. La page courante est un aplat citron plein ; ailleurs, la
  * pastille ne sert que de puce. Aucune icône — les icônes appartiennent aux
  * groupes. */
 function PageLink({

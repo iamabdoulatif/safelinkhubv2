@@ -295,7 +295,7 @@ export default function ZoneGateways({
               </Button>
             </>
           ) : null}
-          {msg ? <span className={`text-sm ${msg.ok ? "text-brand" : "text-err"}`}>{msg.text}</span> : null}
+          {msg ? <span className={`text-sm ${msg.ok ? "text-ok" : "text-err"}`}>{msg.text}</span> : null}
         </div>
       ) : null}
     </section>

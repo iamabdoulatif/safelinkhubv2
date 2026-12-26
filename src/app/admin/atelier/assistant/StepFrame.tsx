@@ -13,7 +13,7 @@ export function StepRail({ step, locked, onGo }: { step: number; locked: boolean
         </p>
         <span aria-hidden="true" className="mt-2 flex gap-1">
           {STEPS.map((name, i) => (
-            <span key={name} className={`h-1.5 flex-1 rounded-full ${i < step ? "bg-ink" : i === step ? "bg-brand" : "bg-line"}`} />
+            <span key={name} className={`h-1.5 flex-1 rounded-full ${i < step ? "bg-slate-deep" : i === step ? "bg-brand" : "bg-line"}`} />
           ))}
         </span>
       </div>
@@ -32,7 +32,7 @@ export function StepRail({ step, locked, onGo }: { step: number; locked: boolean
                 >
                   <span
                     aria-hidden="true"
-                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums ${done ? "bg-ink text-paper" : i === step ? "bg-brand text-slate-deep" : "border border-line-strong text-ink-soft"}`}
+                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums ${done ? "bg-slate-deep text-white" : i === step ? "bg-brand text-slate-deep" : "border border-line-strong text-ink-soft"}`}
                   >
                     {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}
                   </span>

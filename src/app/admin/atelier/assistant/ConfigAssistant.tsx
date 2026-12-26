@@ -145,7 +145,7 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
             <p className="mt-1 text-sm text-ink-soft">{TYPES.find((t) => t.type === type)?.title} sur <span className="font-medium text-ink">{router.name}</span></p>
           )}
         </div>
-        {step < 7 && <Link href="/admin/atelier" className={buttonClass({ variant: "ghost", size: "sm" })}>Quitter</Link>}
+        {step < 7 && <Link href="/admin/atelier" className={`${buttonClass({ variant: "ghost", size: "sm" })} max-sm:-ml-3.5`}>Quitter</Link>}
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[13rem_1fr] lg:gap-10">
@@ -167,7 +167,7 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
           {step < 7 && (
             <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
               {step > 0 ? (
-                <Button variant="ghost" onClick={() => (step === 3 && part > 0 ? setPart(part - 1) : go(step - 1))}>
+                <Button variant="ghost" className="max-sm:-ml-4 max-sm:self-start" onClick={() => (step === 3 && part > 0 ? setPart(part - 1) : go(step - 1))}>
                   <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                   {step === 3 && part > 0 ? HOTSPOT_PARTS[part - 1] : STEPS[step - 1]}
                 </Button>
@@ -377,7 +377,7 @@ function CompareStep({ type, forms, router, country }: { type: ConfigType; forms
             <span role="cell" className="break-words text-ink-soft"><span className="sm:hidden">Aujourd’hui : </span>{r.now}</span>
             <span role="cell" className="flex items-start gap-1.5 break-words text-ink">
               <span className="sm:hidden text-ink-soft">Après :</span>
-              <span className={r.changed ? "rounded bg-brand/20 px-1.5 font-semibold" : ""}>{r.next}</span>
+              <span className={r.changed ? "rounded bg-brand/40 px-1.5 font-semibold" : ""}>{r.next}</span>
               {!r.changed && <span className="text-ink-soft">(inchangé)</span>}
             </span>
           </div>

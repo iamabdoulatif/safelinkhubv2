@@ -1460,7 +1460,7 @@ html {
     overflow-x: auto;
     scrollbar-width: none;
     border-radius: 9999px;
-    background: var(--line-soft);
+    background: var(--clay);
     padding: 0.25rem;
   }
   .seg-item {

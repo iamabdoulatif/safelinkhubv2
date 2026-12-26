@@ -8,6 +8,7 @@ import { getRouterJournal } from "@/lib/dashboard/journal";
 import { listRouterServices } from "@/lib/mikrotik/router-services";
 import { getDb } from "@/lib/db";
 import { bridges, routerPortForwards, routerTrafficSamples } from "@/lib/db/schema";
+import { can } from "@/lib/auth/roles";
 import { getSession, isSuperAdmin } from "@/lib/auth/session";
 import { getRouterForOrg } from "@/lib/org/member-sites";
 import SerialLockPanel from "./SerialLockPanel";
@@ -115,10 +116,11 @@ export default async function RouterDetailPage({
     { label: "Débit montant", value: rate("txMbps") },
     { label: "RouterOS", value: online ? "Lecture" : "Non lu", live: "version" as const },
   ];
+  const canManage = can(session.role, "routers");
   const tabHref = (key: string) => `/admin/router/${router.id}?tab=${key}`;
   const uses: { title: string; links: [string, string][] }[] = [
     { title: "Surveiller", links: [["Trafic et coupures", tabHref("history")], ["Consommation par client", tabHref("usage")], ["Matériel en détail", tabHref("resources")]] },
-    { title: "Configurer", links: [["Assistant guidé", `/admin/atelier/assistant?router=${router.id}`], ["Portail et réseau", tabHref("services")], ["Filtrer des sites", tabHref("filter")], ["Deux arrivées internet", tabHref("multiwan")]] },
+    ...(canManage ? [{ title: "Configurer", links: [["Assistant guidé", `/admin/atelier/assistant?router=${router.id}`], ["Portail et réseau", tabHref("services")], ["Filtrer des sites", tabHref("filter")], ["Deux arrivées internet", tabHref("multiwan")]] as [string, string][] }] : []),
     { title: "Servir les clients", links: [["Générer des tickets", "/admin/vouchers"], ["Forfaits et prix", "/admin/packages"], ["Roaming entre zones", "/admin/roaming"]] },
     { title: "Entretenir", links: [["Mises à jour et réparations", tabHref("diagnostic")], ["Sauvegardes", "/admin/router/backups"], ["Accès à distance", `/admin/remote-access/${router.id}`]] },
   ];
@@ -284,7 +286,7 @@ export default async function RouterDetailPage({
           </div>
         </div>
         <LiveSync routerId={router.id} />
-        <HeaderActions routerId={router.id} routerName={router.name} online={online} />
+        <HeaderActions routerId={router.id} routerName={router.name} online={online} canManage={canManage} />
       </header>
 
       {!online && router.serialBlocked && (
@@ -305,6 +307,7 @@ export default async function RouterDetailPage({
         numbers={numbers}
         tunnel={isTunnelMethod(router.connectionMethod) ? `Tunnel ${tunnelLabel(router.connectionMethod)}` : null}
         services={services}
+        canManage={canManage}
       />
       {staleSync && (
         <p role="status" className="mt-2 text-xs font-medium text-warn">

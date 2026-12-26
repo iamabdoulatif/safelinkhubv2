@@ -334,7 +334,7 @@ function InterfaceTile({
       {isVeth ? (
         <Box className="h-4 w-4 text-brand-deep" />
       ) : isWifiInterface(port) ? (
-        <Wifi className={`h-4 w-4 ${port.disabled ? "text-clay" : "text-brand"}`} />
+        <Wifi className={`h-4 w-4 ${port.disabled ? "text-line-strong" : "text-brand-deep"}`} />
       ) : (
         <Cable className={`h-4 w-4 ${port.disabled ? "text-clay" : "text-ok"}`} />
       )}

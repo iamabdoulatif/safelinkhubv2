@@ -14,7 +14,7 @@ import { openRouterTab } from "./RouterDetailTabs";
 type Notice = { ok: boolean; text: string } | null;
 
 /** Les gestes du quotidien. Le redémarrage coupe les clients : il se confirme. */
-export default function HeaderActions({ routerId, routerName, online }: { routerId: string; routerName: string; online: boolean }) {
+export default function HeaderActions({ routerId, routerName, online, canManage }: { routerId: string; routerName: string; online: boolean; canManage: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [notice, setNotice] = useState<Notice>(null);
@@ -53,6 +53,7 @@ export default function HeaderActions({ routerId, routerName, online }: { router
           <Stethoscope aria-hidden="true" className="h-4 w-4" />
           Diagnostiquer
         </Button>
+        {canManage && <>
         <Link href={`/admin/atelier/assistant?router=${routerId}`} className={buttonClass({ variant: "outline" })}>
           <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
           Configurer
@@ -69,6 +70,7 @@ export default function HeaderActions({ routerId, routerName, online }: { router
           <Power aria-hidden="true" className="h-4 w-4" />
           Redémarrer
         </Button>
+        </>}
       </div>
       <div aria-live="polite">
         {message && <p role={message.ok ? undefined : "alert"} className={`max-w-xl text-sm font-medium ${message.ok ? "text-ok" : "text-err"}`}>{message.text}</p>}
