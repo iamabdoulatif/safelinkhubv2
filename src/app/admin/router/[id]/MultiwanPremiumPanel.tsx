@@ -23,6 +23,8 @@ import {
   type MultiwanWan,
 } from "@/lib/multiwan/config";
 import { formatSc } from "@/lib/safecoin/pricing";
+import { useTr } from "@/lib/i18n/phrases/client";
+import type { Tr } from "@/lib/i18n/phrases/translate";
 
 type Status = Exclude<
   Awaited<ReturnType<typeof readMultiwanPremium>>,
@@ -35,7 +37,7 @@ const primary = {
   borderColor: "var(--brand)",
   color: "var(--slate-deep)",
 };
-const money = (n: number) => `${n.toLocaleString("fr-FR")} XOF`;
+const money = (tr: Tr, n: number) => `${n.toLocaleString(tr.locale)} XOF`;
 const MODES = {
   local: {
     label: "Local",
@@ -56,6 +58,7 @@ export default function MultiwanPremiumPanel({
 }: {
   routerId: string;
 }) {
+  const tr = useTr();
   const [status, setStatus] = useState<Status | null>(null),
     [config, setConfig] = useState<MultiwanConfig | null>(null);
   const [error, setError] = useState(""),
@@ -70,7 +73,7 @@ export default function MultiwanPremiumPanel({
     readMultiwanPremium(routerId)
       .then((r) => {
         if (!alive) return;
-        if ("error" in r) setError(r.error ?? "Module indisponible.");
+        if ("error" in r) setError(r.error ?? tr("Module indisponible."));
         else {
           setStatus(r);
           setConfig(r.config);
@@ -78,12 +81,12 @@ export default function MultiwanPremiumPanel({
         }
       })
       .catch(() => {
-        if (alive) setError("Impossible de charger le module. Réessayez.");
+        if (alive) setError(tr("Impossible de charger le module. Réessayez."));
       });
     return () => {
       alive = false;
     };
-  }, [routerId]);
+  }, [routerId, tr]);
   const change = (patch: Partial<MultiwanConfig>) => {
     if (config) setConfig({ ...config, ...patch });
     setScript("");
@@ -109,14 +112,14 @@ export default function MultiwanPremiumPanel({
       setError("");
       try {
         const r = await generatePaidMultiwan(routerId, config);
-        if ("error" in r) setError(r.error ?? "Génération impossible.");
+        if ("error" in r) setError(r.error ?? tr("Génération impossible."));
         else {
           setScript(r.script);
-          setMessage("Script généré. Vous pouvez le copier ou le télécharger.");
+          setMessage(tr("Script généré. Vous pouvez le copier ou le télécharger."));
         }
       } catch {
         setError(
-          "La génération a échoué. Aucun nouveau paiement n’est nécessaire pour réessayer.",
+          tr("La génération a échoué. Aucun nouveau paiement n’est nécessaire pour réessayer."),
         );
       }
     });
@@ -128,7 +131,7 @@ export default function MultiwanPremiumPanel({
       try {
         const r = await payMultiwanPremium(routerId, source, status.rate);
         if ("error" in r) {
-          setError(r.error ?? "Paiement refusé.");
+          setError(r.error ?? tr("Paiement refusé."));
           return;
         }
         const fresh = await readMultiwanPremium(routerId);
@@ -137,12 +140,12 @@ export default function MultiwanPremiumPanel({
         setConfirm(false);
         setMessage(
           r.alreadyPaid
-            ? "Ce routeur est déjà activé. Aucun nouveau débit."
-            : "Paiement confirmé. Vous pouvez générer les scripts de ce routeur sans nouveau paiement.",
+            ? tr("Ce routeur est déjà activé. Aucun nouveau débit.")
+            : tr("Paiement confirmé. Vous pouvez générer les scripts de ce routeur sans nouveau paiement."),
         );
       } catch {
         setError(
-          "Le résultat du paiement n’a pas pu être chargé. Actualisez avant de réessayer ; un achat déjà confirmé ne sera pas débité deux fois.",
+          tr("Le résultat du paiement n’a pas pu être chargé. Actualisez avant de réessayer ; un achat déjà confirmé ne sera pas débité deux fois."),
         );
       }
     });
@@ -162,7 +165,7 @@ export default function MultiwanPremiumPanel({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setError("Copie indisponible. Téléchargez le fichier .rsc.");
+      setError(tr("Copie indisponible. Téléchargez le fichier .rsc."));
     }
   };
   const invalid = config ? validateMultiwan(config) : null;
@@ -175,9 +178,7 @@ export default function MultiwanPremiumPanel({
             Multi-WAN Premium
           </h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-ink-soft">
-            Répartissez les connexions entre 2 à 6 fournisseurs et préparez le
-            basculement vers un lien de secours. Script personnalisé pour ce
-            routeur, sans installation automatique.
+            {tr("Répartissez les connexions entre 2 à 6 fournisseurs et préparez le basculement vers un lien de secours. Script personnalisé pour ce routeur, sans installation automatique.")}
           </p>
         </div>
         <span
@@ -186,10 +187,10 @@ export default function MultiwanPremiumPanel({
           {status?.paid ? (
             <>
               <CheckCircle2 className="h-4 w-4" />
-              Activé pour ce routeur
+              {tr("Activé pour ce routeur")}
             </>
           ) : (
-            <>30 000 XOF · paiement unique</>
+            <>{tr("30 000 XOF · paiement unique")}</>
           )}
         </span>
       </header>
@@ -198,7 +199,7 @@ export default function MultiwanPremiumPanel({
           role="alert"
           className="rounded-xl border border-err/30 bg-err-soft p-4 text-sm text-err"
         >
-          {error}
+          {tr(error)}
         </p>
       )}
       {!status && !error && (
@@ -207,7 +208,7 @@ export default function MultiwanPremiumPanel({
           className="flex items-center gap-2 text-sm text-ink-soft"
         >
           <Loader2 className="h-4 w-4 animate-spin" />
-          Chargement du module…
+          {tr("Chargement du module…")}
         </p>
       )}
       {status && config && (
@@ -219,10 +220,10 @@ export default function MultiwanPremiumPanel({
             >
               <section className="rounded-xl border border-line bg-paper p-4 sm:p-5">
                 <h3 className="mb-4 text-xs font-bold uppercase tracking-wider text-ink-soft">
-                  Configuration des connexions
+                  {tr("Configuration des connexions")}
                 </h3>
                 <label className="block text-sm font-semibold">
-                  Version RouterOS
+                  {tr("Version RouterOS")}
                   <select
                     className="field mt-1"
                     value={config.version}
@@ -237,7 +238,7 @@ export default function MultiwanPremiumPanel({
                   </select>
                 </label>
                 <label className="mt-4 block text-sm font-semibold">
-                  Réseau desservi
+                  {tr("Réseau desservi")}
                   <select
                     className="field mt-1"
                     value={config.network}
@@ -248,27 +249,25 @@ export default function MultiwanPremiumPanel({
                     }
                   >
                     <option value="routed">
-                      LAN routé · répartition PCC + secours
+                      {tr("LAN routé · répartition PCC + secours")}
                     </option>
                     <option value="hotspot">
-                      Hotspot · basculement de secours
+                      {tr("Hotspot · basculement de secours")}
                     </option>
                   </select>
                 </label>
                 <p className="mt-2 text-xs leading-5 text-ink-soft">
                   {config.network === "hotspot"
-                    ? "Le Hotspot utilise la table principale : ce mode privilégie un WAN et bascule vers les suivants. Il ne répartit pas les sessions par PCC."
-                    : "Le PCC répartit les connexions à parts égales entre les WAN. Un téléchargement unique ne cumule pas leurs débits. FastTrack doit être désactivé ou adapté avant import."}
+                    ? tr("Le Hotspot utilise la table principale : ce mode privilégie un WAN et bascule vers les suivants. Il ne répartit pas les sessions par PCC.")
+                    : tr("Le PCC répartit les connexions à parts égales entre les WAN. Un téléchargement unique ne cumule pas leurs débits. FastTrack doit être désactivé ou adapté avant import.")}
                 </p>
                 {status.hotspot.length > 0 && config.network === "routed" && (
                   <p className="mt-2 text-xs leading-5 text-warn">
-                    Hotspot configuré sur {status.hotspot.join(", ")}. Utilisez
-                    le mode Hotspot pour ce réseau ; réservez le PCC à une
-                    interface LAN routée distincte.
+                    {tr("Hotspot configuré sur ")}{status.hotspot.join(", ")}{tr(". Utilisez le mode Hotspot pour ce réseau ; réservez le PCC à une interface LAN routée distincte.")}
                   </p>
                 )}
                 <label className="mt-4 block text-sm font-semibold">
-                  Méthode de basculement
+                  {tr("Méthode de basculement")}
                   <select
                     className="field mt-1"
                     value={config.failover}
@@ -280,16 +279,16 @@ export default function MultiwanPremiumPanel({
                   >
                     {Object.entries(MODES).map(([key, m]) => (
                       <option key={key} value={key}>
-                        {m.label}
+                        {tr(m.label)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <p className="mt-2 text-xs leading-5 text-ink-soft">
-                  {MODES[config.failover].hint}
+                  {tr(MODES[config.failover].hint)}
                 </p>
                 <label className="mt-4 block text-sm font-semibold">
-                  Nombre de connexions : {config.wans.length}
+                  {tr("Nombre de connexions : ")}{config.wans.length}
                   <input
                     type="range"
                     min="2"
@@ -302,7 +301,7 @@ export default function MultiwanPremiumPanel({
                 </label>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
                   <label className="text-sm">
-                    Interface LAN
+                    {tr("Interface LAN")}
                     <input
                       className="field mt-1"
                       value={config.lanInterface}
@@ -310,7 +309,7 @@ export default function MultiwanPremiumPanel({
                     />
                   </label>
                   <label className="text-sm">
-                    Sous-réseau LAN (IPv4/CIDR)
+                    {tr("Sous-réseau LAN (IPv4/CIDR)")}
                     <input
                       className="field mt-1"
                       value={config.lanCidr}
@@ -322,7 +321,7 @@ export default function MultiwanPremiumPanel({
               </section>
               <section className="rounded-xl border border-line bg-paper p-4 sm:p-5">
                 <h3 className="mb-4 text-xs font-bold uppercase tracking-wider text-ink-soft">
-                  Interfaces et passerelles
+                  {tr("Interfaces et passerelles")}
                 </h3>
                 <div className="space-y-3">
                   {config.wans.map((w, i) => (
@@ -331,14 +330,14 @@ export default function MultiwanPremiumPanel({
                       className="rounded-lg border border-line-soft bg-clay/40 p-3"
                     >
                       <p className="mb-3 text-sm font-bold text-ink">
-                        Connexion {i + 1}
+                        {tr("Connexion ")}{i + 1}
                         {config.network === "hotspot" && i === 0
                           ? " · principale"
                           : ""}
                       </p>
                       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
                         <label className="text-xs font-semibold">
-                          Interface WAN {i + 1}
+                          {tr("Interface WAN ")}{i + 1}
                           <input
                             className="field mt-1"
                             value={w.interface}
@@ -348,7 +347,7 @@ export default function MultiwanPremiumPanel({
                           />
                         </label>
                         <label className="text-xs font-semibold">
-                          Passerelle WAN {i + 1}
+                          {tr("Passerelle WAN ")}{i + 1}
                           <input
                             className="field mt-1"
                             value={w.gateway}
@@ -359,7 +358,7 @@ export default function MultiwanPremiumPanel({
                         </label>
                         {config.failover !== "local" && (
                           <label className="text-xs font-semibold">
-                            Cible Internet WAN {i + 1}
+                            {tr("Cible Internet WAN ")}{i + 1}
                             <input
                               className="field mt-1"
                               value={w.probe}
@@ -371,7 +370,7 @@ export default function MultiwanPremiumPanel({
                         )}
                         {config.failover === "hybrid" && (
                           <label className="text-xs font-semibold">
-                            Seconde cible WAN {i + 1}
+                            {tr("Seconde cible WAN ")}{i + 1}
                             <input
                               className="field mt-1"
                               value={w.probe2}
@@ -391,7 +390,7 @@ export default function MultiwanPremiumPanel({
               <section className="overflow-hidden rounded-xl border border-line bg-paper">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4">
                   <h3 className="text-sm font-bold text-ink">
-                    Script MikroTik · {status.routerName}
+                    {tr("Script MikroTik · ")}{status.routerName}
                   </h3>
                   <div className="flex gap-2">
                     <button
@@ -405,7 +404,7 @@ export default function MultiwanPremiumPanel({
                       ) : (
                         <Copy className="h-4 w-4" />
                       )}
-                      {copied ? "Copié" : "Copier"}
+                      {copied ? tr("Copié") : tr("Copier")}
                     </button>
                     <button
                       type="button"
@@ -422,7 +421,7 @@ export default function MultiwanPremiumPanel({
                   <pre
                     tabIndex={0}
                     className="max-h-[650px] overflow-auto bg-slate-deep p-4 font-mono text-xs leading-6 text-paper sm:p-5"
-                    aria-label="Script RouterOS généré"
+                    aria-label={tr("Script RouterOS généré")}
                   >
                     <code>{script}</code>
                   </pre>
@@ -438,21 +437,21 @@ export default function MultiwanPremiumPanel({
                       </span>
                       <p className="font-bold text-ink">
                         {status.paid
-                          ? "Votre générateur est prêt"
-                          : "Un script adapté à votre routeur"}
+                          ? tr("Votre générateur est prêt")
+                          : tr("Un script adapté à votre routeur")}
                       </p>
                       <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-ink-soft">
-                        {config.wans.length} connexions · RouterOS{" "}
-                        {config.version} · {MODES[config.failover].label} ·{" "}
+                        {config.wans.length}{tr(" connexions · RouterOS")}{" "}
+                        {config.version} · {tr(MODES[config.failover].label)} ·{" "}
                         {config.network === "hotspot"
                           ? "basculement Hotspot"
-                          : "répartition PCC"}
+                          : tr("répartition PCC")}
                         .
                       </p>
                       <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-ink-soft">
                         {status.paid
-                          ? "Ajustez les interfaces puis générez une nouvelle version, sans nouveau paiement."
-                          : "Configurez vos connexions librement. Le script complet sera disponible après activation pour ce routeur."}
+                          ? tr("Ajustez les interfaces puis générez une nouvelle version, sans nouveau paiement.")
+                          : tr("Configurez vos connexions librement. Le script complet sera disponible après activation pour ce routeur.")}
                       </p>
                     </div>
                   </div>
@@ -468,8 +467,7 @@ export default function MultiwanPremiumPanel({
               )}
               {!status.canManage ? (
                 <p className="text-sm text-ink-soft">
-                  Un administrateur ou un éditeur habilité doit activer et
-                  générer la configuration.
+                  {tr("Un administrateur ou un éditeur habilité doit activer et générer la configuration.")}
                 </p>
               ) : status.paid ? (
                 <button
@@ -484,23 +482,19 @@ export default function MultiwanPremiumPanel({
                   ) : (
                     <GitFork className="h-4 w-4" />
                   )}
-                  {script ? "Régénérer le script" : "Générer mon script"} ·
-                  inclus
+                  {script ? tr("Régénérer le script") : tr("Générer mon script")}{tr(" · inclus")}
                 </button>
               ) : (
                 <section className="rounded-xl border border-line bg-paper p-4 sm:p-5">
                   <h3 className="font-bold text-ink">
-                    Activer pour {money(status.priceFcfa)}
+                    {tr("Activer pour ")}{money(tr, status.priceFcfa)}
                   </h3>
                   <p className="mt-1 text-sm leading-6 text-ink-soft">
-                    Un seul paiement pour ce routeur dans votre organisation.
-                    Régénérations incluses, sans abonnement. Ce tarif concerne
-                    le générateur de scripts ; les services d’installation
-                    existants restent distincts.
+                    {tr("Un seul paiement pour ce routeur dans votre organisation. Régénérations incluses, sans abonnement. Ce tarif concerne le générateur de scripts ; les services d’installation existants restent distincts.")}
                   </p>
                   <fieldset disabled={pending} className="mt-4 space-y-3">
                     <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-soft">
-                      Choisir le solde à débiter
+                      {tr("Choisir le solde à débiter")}
                     </legend>
                     <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 text-sm">
                       <input
@@ -515,10 +509,10 @@ export default function MultiwanPremiumPanel({
                       />
                       <span>
                         <strong>
-                          Portefeuille · {money(status.priceFcfa)}
+                          {tr("Portefeuille · ")}{money(tr, status.priceFcfa)}
                         </strong>
                         <span className="mt-1 block text-xs text-ink-soft">
-                          Solde disponible : {money(status.walletBalance)}
+                          {tr("Solde disponible : ")}{money(tr, status.walletBalance)}
                         </span>
                       </span>
                     </label>
@@ -534,10 +528,10 @@ export default function MultiwanPremiumPanel({
                         }}
                       />
                       <span>
-                        <strong>SafeCoin · {formatSc(status.scCost)}</strong>
+                        <strong>{tr("SafeCoin · ")}{formatSc(status.scCost)}</strong>
                         <span className="mt-1 block text-xs text-ink-soft">
-                          Solde : {formatSc(status.scBalance)} · 1 SC ={" "}
-                          {money(status.rate)}
+                          {tr("Solde : ")}{formatSc(status.scBalance)}{tr(" · 1 SC =")}{" "}
+                          {money(tr, status.rate)}
                         </span>
                       </span>
                     </label>
@@ -548,24 +542,24 @@ export default function MultiwanPremiumPanel({
                       : status.scBalance < status.scCost
                   ) ? (
                     <p className="mt-4 text-sm text-warn">
-                      Solde insuffisant pour ce moyen de paiement.{" "}
+                      {tr("Solde insuffisant pour ce moyen de paiement.")}{" "}
                       <Link
                         href="/admin/billing"
                         className="font-bold underline"
                       >
-                        Recharger mon portefeuille
+                        {tr("Recharger mon portefeuille")}
                       </Link>
                     </p>
                   ) : confirm ? (
                     <div className="mt-4 rounded-lg border border-brand-deep/30 bg-clay p-4">
                       <p className="text-sm leading-6 text-ink">
-                        Confirmer le débit de{" "}
+                        {tr("Confirmer le débit de")}{" "}
                         <strong>
                           {source === "wallet"
-                            ? money(status.priceFcfa)
+                            ? money(tr, status.priceFcfa)
                             : formatSc(status.scCost)}
                         </strong>{" "}
-                        pour <strong>{status.routerName}</strong> ?
+                        {tr("pour ")}<strong>{status.routerName}</strong> ?
                       </p>
                       <div className="mt-3 flex flex-wrap gap-2">
                         <button
@@ -580,7 +574,7 @@ export default function MultiwanPremiumPanel({
                           ) : (
                             <Check className="h-4 w-4" />
                           )}
-                          Confirmer le paiement
+                          {tr("Confirmer le paiement")}
                         </button>
                         <button
                           type="button"
@@ -588,7 +582,7 @@ export default function MultiwanPremiumPanel({
                           onClick={() => setConfirm(false)}
                           className={BUTTON}
                         >
-                          Annuler
+                          {tr("Annuler")}
                         </button>
                       </div>
                     </div>
@@ -601,29 +595,20 @@ export default function MultiwanPremiumPanel({
                       style={primary}
                     >
                       <LockKeyhole className="h-4 w-4" />
-                      Activer pour ce routeur
+                      {tr("Activer pour ce routeur")}
                     </button>
                   )}
                 </section>
               )}
               <details className="rounded-xl border border-line bg-paper p-4">
                 <summary className="cursor-pointer text-sm font-bold text-ink">
-                  Avant d’importer le script
+                  {tr("Avant d’importer le script")}
                 </summary>
                 <p className="mt-3 text-sm leading-6 text-ink-soft">
-                  Sauvegardez votre configuration et importez en Safe Mode. Les
-                  WAN doivent déjà posséder une adresse et une passerelle
-                  valides. Vérifiez les routes et règles de routage existantes,
-                  puis testez la perte de chaque lien. Le script renouvelle ses
-                  propres objets ; il conserve les DNS, filtres et tunnels
-                  existants. Une configuration multi-WAN peut changer les
-                  chemins de sortie : leur fonctionnement doit être vérifié
-                  après import.
+                  {tr("Sauvegardez votre configuration et importez en Safe Mode. Les WAN doivent déjà posséder une adresse et une passerelle valides. Vérifiez les routes et règles de routage existantes, puis testez la perte de chaque lien. Le script renouvelle ses propres objets ; il conserve les DNS, filtres et tunnels existants. Une configuration multi-WAN peut changer les chemins de sortie : leur fonctionnement doit être vérifié après import.")}
                 </p>
                 <p className="mt-2 text-xs text-ink-soft">
-                  Les précontrôles refusent le PCC sur une interface Hotspot ou
-                  avec FastTrack actif. Les noms d’interface acceptent lettres,
-                  chiffres, point, tiret, deux-points et soulignement.
+                  {tr("Les précontrôles refusent le PCC sur une interface Hotspot ou avec FastTrack actif. Les noms d’interface acceptent lettres, chiffres, point, tiret, deux-points et soulignement.")}
                 </p>
               </details>
             </div>
@@ -635,7 +620,7 @@ export default function MultiwanPremiumPanel({
           role="status"
           className="rounded-xl border border-ok/30 bg-ok-soft p-4 text-sm text-ok"
         >
-          {message}
+          {tr(message)}
         </p>
       )}
     </div>

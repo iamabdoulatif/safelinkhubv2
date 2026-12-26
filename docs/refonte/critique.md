@@ -31,7 +31,7 @@ Détecteur : 2 mots seuls et 1 contraste insuffisant par largeur au plus sur les
 | ID | Gravité | Où | Constat | Suite |
 |---|---|---|---|---|
 | F1 | P1 | Assistant | Un rechargement faisait tout ressaisir | Corrigé : « Reprendre », dans le même onglet |
-| F2 | P1 | Assistant, fiche routeur | Restent en français quand la console est en anglais | Ouvert |
+| F2 | P1 | Assistant, fiche routeur | Restent en français quand la console est en anglais | Corrigé ; restent en français les lignes techniques du journal d'installation et le panneau « capport » réservé au superadmin |
 | F3 | P2 | Tableau de bord | Routeur à installer montré en panne | Corrigé : gris |
 | F4 | P2 | Fiche, onglet Santé | Boutons noirs à côté de boutons verts | Corrigé : vert forêt partout |
 | F5 | P2 | Tableau de bord | « Vouchers » ici, « tickets » ailleurs | Corrigé : « tickets » |

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { Loader2, Split, X } from "lucide-react";
 import { clearDualWanJobs, deleteDualWanJob, readDualWanJobs, removeDualWan, startDualWan } from "@/lib/mikrotik/dualwan-actions";
 import { DUALWAN_DEFAULTS, type DualWanForm } from "@/lib/mikrotik/dualwan-defaults";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type Jobs = NonNullable<Awaited<ReturnType<typeof readDualWanJobs>>["jobs"]>;
 type Job = Jobs[number];
@@ -43,6 +44,7 @@ function formOf(r: Record<string, unknown>, dryRun: boolean): DualWanForm {
 }
 
 function JobRow({ job, onApply, onRemove, busy }: { job: Job; onApply: (form: DualWanForm) => void; onRemove: () => void; busy: boolean }) {
+  const tr = useTr();
   const d = job.result?.details ?? {};
   const applied = Array.isArray(d.applied) ? (d.applied as string[]) : [];
   const skipped = Array.isArray(d.skipped) ? (d.skipped as string[]) : [];
@@ -52,34 +54,34 @@ function JobRow({ job, onApply, onRemove, busy }: { job: Job; onApply: (form: Du
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-bold text-ink">
           {job.status === "removed" || job.status === "removed_dry_run"
-            ? `retrait de la config dual WAN${job.request.dry_run ? " · simulation" : ""}${job.request.return_to_bridge ? ` · WAN2 remis dans ${String(job.request.return_to_bridge)}` : ""}`
+            ? tr("retrait de la config dual WAN{0}{1}", [job.request.dry_run ? " · simulation" : "", job.request.return_to_bridge ? tr(" · WAN2 remis dans {0}", [String(job.request.return_to_bridge)]) : ""])
             : `${String(job.request.mode)} · ${CAS_LABEL[job.request.cas as DualWanForm["cas"]] ?? String(job.request.cas)}${job.request.dry_run ? " · simulation" : ""}`}
         </span>
         <span className="flex items-center gap-2">
-          <span className={`font-bold ${tone}`}>{STATUS_LABEL[job.status]}</span>
+          <span className={`font-bold ${tone}`}>{tr(STATUS_LABEL[job.status])}</span>
           {job.status !== "running" && (
-            <button type="button" onClick={onRemove} disabled={busy} aria-label="Retirer de l'historique" title="Retirer de l'historique" className="text-ink-soft hover:text-ink disabled:opacity-60">
+            <button type="button" onClick={onRemove} disabled={busy} aria-label={tr("Retirer de l'historique")} title={tr("Retirer de l'historique")} className="text-ink-soft hover:text-ink disabled:opacity-60">
               <X aria-hidden="true" className="h-4 w-4" />
             </button>
           )}
         </span>
       </div>
-      <p className="text-xs text-ink-soft">{new Date(job.at).toLocaleString("fr-FR")}</p>
+      <p className="text-xs text-ink-soft">{new Date(job.at).toLocaleString(tr.locale)}</p>
       {job.status === "error" && (
         <p className="mt-1 text-err">
           {d.step ? `${d.step} : ` : ""}
-          {d.message ?? (Array.isArray(d.failed) && d.failed.length ? `contrôles en échec : ${d.failed.join(", ")}` : "erreur inconnue")}
+          {tr(d.message) ?? (Array.isArray(d.failed) && d.failed.length ? tr("contrôles en échec : {0}", [d.failed.join(", ")]) : tr("erreur inconnue"))}
         </p>
       )}
       {(job.status === "removed" || job.status === "removed_dry_run") && (
         <p className="mt-1 text-ink-soft">
-          {Object.entries(d).filter(([, v]) => typeof v === "number").map(([k, v]) => `${k} ${v}`).join(" · ") || "rien à retirer"}
+          {Object.entries(d).filter(([, v]) => typeof v === "number").map(([k, v]) => `${k} ${v}`).join(" · ") || tr("rien à retirer")}
         </p>
       )}
-      {job.status === "stale" && <p className="mt-1 text-ink-soft">n8n n&apos;a pas rappelé la plateforme — voir l&apos;exécution dans n8n.</p>}
+      {job.status === "stale" && <p className="mt-1 text-ink-soft">{tr("n8n n'a pas rappelé la plateforme — voir l'exécution dans n8n.")}</p>}
       {(job.status === "ok" || job.status === "dry_run") && (
         <p className="mt-1 text-ink-soft">
-          {applied.length} commande{applied.length > 1 ? "s" : ""} {job.status === "ok" ? `appliquée${applied.length > 1 ? "s" : ""}` : "à appliquer"}, {skipped.length} déjà en place
+          {applied.length}{tr(" commande")}{applied.length > 1 ? "s" : ""} {job.status === "ok" ? tr("appliquée{0}", [applied.length > 1 ? "s" : ""]) : tr("à appliquer")}, {skipped.length}{tr(" déjà en place")}
           {job.result?.backup_file ? ` · sauvegarde ${job.result.backup_file}` : ""}
         </p>
       )}
@@ -90,12 +92,12 @@ function JobRow({ job, onApply, onRemove, busy }: { job: Job; onApply: (form: Du
           disabled={busy}
           className="mt-2 inline-flex items-center gap-2 border border-line bg-paper px-3 py-1.5 text-sm font-bold text-ink rounded-lg hover:bg-clay disabled:opacity-60"
         >
-          Appliquer ce plan ({applied.length} commande{applied.length > 1 ? "s" : ""})
+          {tr("Appliquer ce plan (")}{applied.length}{tr(" commande")}{applied.length > 1 ? "s" : ""})
         </button>
       )}
       {applied.length > 0 && (
         <details className="mt-1">
-          <summary className="cursor-pointer text-xs text-ink-soft">Commandes</summary>
+          <summary className="cursor-pointer text-xs text-ink-soft">{tr("Commandes")}</summary>
           <pre className="mt-1 overflow-x-auto whitespace-pre-wrap text-xs text-ink">{applied.join("\n")}</pre>
         </details>
       )}
@@ -109,6 +111,7 @@ function JobRow({ job, onApply, onRemove, busy }: { job: Job; onApply: (form: Du
  * et rappelle. Simulation cochée par défaut : on lit le plan avant d'écrire.
  */
 export default function DualWanPanel({ routerId }: { routerId: string }) {
+  const tr = useTr();
   const [form, setForm] = useState<DualWanForm>(DUALWAN_DEFAULTS);
   const [jobs, setJobs] = useState<Jobs>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -140,7 +143,7 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
       setMsg(null);
       const res = await startDualWan(routerId, f);
       if (res.error) setMsg({ ok: false, text: res.error });
-      else setMsg({ ok: true, text: f.dryRun ? "Simulation lancée — le plan arrive dans un instant." : "Provisionnement lancé — sauvegarde, application, vérification." });
+      else setMsg({ ok: true, text: f.dryRun ? tr("Simulation lancée — le plan arrive dans un instant.") : tr("Provisionnement lancé — sauvegarde, application, vérification.") });
       await refresh();
     });
 
@@ -149,7 +152,7 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
   const remove = (jobId: string) => start(async () => { await deleteDualWanJob(routerId, jobId); await refresh(); });
   const clearAll = () =>
     start(async () => {
-      if (!window.confirm("Retirer tout l'historique terminé de ce routeur ?")) return;
+      if (!window.confirm(tr("Retirer tout l'historique terminé de ce routeur ?"))) return;
       await clearDualWanJobs(routerId);
       await refresh();
     });
@@ -158,17 +161,17 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
   const removeConfig = () =>
     start(async () => {
       const bridge = removeBridge ? form.lanInterface.trim() : "";
-      if (removeBridge && !bridge) return setMsg({ ok: false, text: "Indiquez l'interface LAN (bridge) pour y remettre le port WAN2." });
-      if (!form.dryRun && !window.confirm(`Retirer la configuration dual WAN de ce routeur ? PCC, routes, tables, NAT WAN2, client DHCP WAN2 seront supprimés${bridge ? `, et ${form.wan2Interface} remis dans ${bridge}` : ""}. WAN1 reste en service.`)) return;
+      if (removeBridge && !bridge) return setMsg({ ok: false, text: tr("Indiquez l'interface LAN (bridge) pour y remettre le port WAN2.") });
+      if (!form.dryRun && !window.confirm(tr("Retirer la configuration dual WAN de ce routeur ? PCC, routes, tables, NAT WAN2, client DHCP WAN2 seront supprimés{0}. WAN1 reste en service.", [bridge ? tr(", et {0} remis dans {1}", [form.wan2Interface, bridge]) : ""]))) return;
       setMsg(null);
       const res = await removeDualWan(routerId, { wan2Interface: form.wan2Interface, returnWan2ToBridge: bridge, dryRun: form.dryRun });
       if (res.error) setMsg({ ok: false, text: res.error });
-      else setMsg({ ok: true, text: form.dryRun ? "Retrait simulé — ce qui serait retiré est dans l'historique." : "Configuration dual WAN retirée — détail dans l'historique." });
+      else setMsg({ ok: true, text: form.dryRun ? tr("Retrait simulé — ce qui serait retiré est dans l'historique.") : tr("Configuration dual WAN retirée — détail dans l'historique.") });
       await refresh();
     });
 
   const applyPlan = (f: DualWanForm) => {
-    if (!window.confirm("Appliquer ce plan sur le routeur ? Une sauvegarde /export est faite avant, mais le port WAN2 sera sorti du bridge si demandé.")) return;
+    if (!window.confirm(tr("Appliquer ce plan sur le routeur ? Une sauvegarde /export est faite avant, mais le port WAN2 sera sorti du bridge si demandé."))) return;
     setForm(f);
     launch(f);
   };
@@ -176,20 +179,18 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
   return (
     <section className="mt-6 border border-line bg-paper p-4 rounded-xl">
       <h3 className="flex items-center gap-2 text-base font-bold text-ink">
-        <Split aria-hidden="true" className="h-5 w-5" /> Dual WAN Starlink (n8n)
+        <Split aria-hidden="true" className="h-5 w-5" />{tr(" Dual WAN Starlink (n8n)")}
       </h3>
       <p className="mt-1 text-sm text-ink-soft">
-        Deux Starlink sur E1/E2 : répartition PCC selon les débits + bascule automatique. Le workflow n8n
-        sauvegarde d&apos;abord (/export), n&apos;applique que ce qui manque (rejouable), puis vérifie. Nécessite un accès
-        distant SSH actif sur ce routeur.
+        {tr("Deux Starlink sur E1/E2 : répartition PCC selon les débits + bascule automatique. Le workflow n8n sauvegarde d'abord (/export), n'applique que ce qui manque (rejouable), puis vérifie. Nécessite un accès distant SSH actif sur ce routeur.")}
       </p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className="text-xs font-bold text-ink-soft">Mode</span>
           <select value={form.mode} onChange={(e) => set("mode", e.target.value as DualWanForm["mode"])} className={input}>
-            <option value="complet">Complet — routeur neuf ou réinitialisé</option>
-            <option value="complement">Complément — hotspot/UniWAN déjà en place</option>
+            <option value="complet">{tr("Complet — routeur neuf ou réinitialisé")}</option>
+            <option value="complement">{tr("Complément — hotspot/UniWAN déjà en place")}</option>
           </select>
         </label>
         <label className="block">
@@ -201,32 +202,32 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
           </select>
         </label>
         <label className="block sm:col-span-2">
-          <span className="text-xs font-bold text-ink-soft">Interface LAN (bridge du hotspot){form.mode === "complet" ? " — optionnel, sinon la liste LAN" : ""}</span>
-          <input value={form.lanInterface} onChange={(e) => set("lanInterface", e.target.value)} placeholder="bridge-LAN, HOTSPOT…" className={input} />
+          <span className="text-xs font-bold text-ink-soft">{tr("Interface LAN (bridge du hotspot)")}{form.mode === "complet" ? tr(" — optionnel, sinon la liste LAN") : ""}</span>
+          <input value={form.lanInterface} onChange={(e) => set("lanInterface", e.target.value)} placeholder={tr("bridge-LAN, HOTSPOT…")} className={input} />
         </label>
         <label className="block">
-          <span className="text-xs font-bold text-ink-soft">Interface WAN1</span>
+          <span className="text-xs font-bold text-ink-soft">{tr("Interface WAN1")}</span>
           <input value={form.wan1Interface} onChange={(e) => set("wan1Interface", e.target.value)} className={input} />
         </label>
         <label className="block">
-          <span className="text-xs font-bold text-ink-soft">Interface WAN2</span>
+          <span className="text-xs font-bold text-ink-soft">{tr("Interface WAN2")}</span>
           <input value={form.wan2Interface} onChange={(e) => set("wan2Interface", e.target.value)} className={input} />
         </label>
         <label className="block">
-          <span className="text-xs font-bold text-ink-soft">Débit WAN1 (Mbit/s)</span>
-          <input type="number" min={1} value={form.wan1Mbps} onChange={(e) => set("wan1Mbps", e.target.value === "" ? "" : Number(e.target.value))} placeholder="selon le kit" className={input} />
+          <span className="text-xs font-bold text-ink-soft">{tr("Débit WAN1 (Mbit/s)")}</span>
+          <input type="number" min={1} value={form.wan1Mbps} onChange={(e) => set("wan1Mbps", e.target.value === "" ? "" : Number(e.target.value))} placeholder={tr("selon le kit")} className={input} />
         </label>
         <label className="block">
-          <span className="text-xs font-bold text-ink-soft">Débit WAN2 (Mbit/s)</span>
-          <input type="number" min={1} value={form.wan2Mbps} onChange={(e) => set("wan2Mbps", e.target.value === "" ? "" : Number(e.target.value))} placeholder="selon le kit" className={input} />
+          <span className="text-xs font-bold text-ink-soft">{tr("Débit WAN2 (Mbit/s)")}</span>
+          <input type="number" min={1} value={form.wan2Mbps} onChange={(e) => set("wan2Mbps", e.target.value === "" ? "" : Number(e.target.value))} placeholder={tr("selon le kit")} className={input} />
         </label>
         <label className="flex items-center gap-2 text-sm text-ink sm:col-span-2">
           <input type="checkbox" checked={form.detachWan2FromBridge} onChange={(e) => set("detachWan2FromBridge", e.target.checked)} />
-          Sortir le port WAN2 du bridge s&apos;il y est encore (ether2 d&apos;usine → renommé)
+          {tr("Sortir le port WAN2 du bridge s'il y est encore (ether2 d'usine → renommé)")}
         </label>
         <label className="flex items-center gap-2 text-sm text-ink sm:col-span-2">
           <input type="checkbox" checked={form.dryRun} onChange={(e) => set("dryRun", e.target.checked)} />
-          Simulation seulement (rien n&apos;est écrit sur le routeur)
+          {tr("Simulation seulement (rien n'est écrit sur le routeur)")}
         </label>
       </div>
 
@@ -238,21 +239,19 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
           className="inline-flex items-center gap-2 bg-brand px-4 py-2 text-sm font-semibold text-slate-deep rounded-lg disabled:opacity-60"
         >
           {pending || running ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
-          {form.dryRun ? "Simuler" : "Provisionner"}
+          {form.dryRun ? tr("Simuler") : tr("Provisionner")}
         </button>
-        {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-err"}`}>{msg.text}</p>}
+        {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-err"}`}>{tr(msg.text)}</p>}
       </div>
 
       <details className="mt-4 border border-line bg-clay p-3 rounded-lg text-sm">
-        <summary className="cursor-pointer font-bold text-ink">Retirer la configuration dual WAN</summary>
+        <summary className="cursor-pointer font-bold text-ink">{tr("Retirer la configuration dual WAN")}</summary>
         <p className="mt-2 text-ink-soft">
-          Défait ce que le workflow a posé (repéré par ses commentaires et marques, jamais par numéro) : PCC, marques de routage,
-          sondes et routes, tables to-WAN*, liste d&apos;exclusion, NAT et client DHCP de WAN2, liste WAN. Le client DHCP WAN1 retrouve
-          ses réglages, NAT WAN1, FastTrack et DNS restent. Rejouable sans doublon.
+          {tr("Défait ce que le workflow a posé (repéré par ses commentaires et marques, jamais par numéro) : PCC, marques de routage, sondes et routes, tables to-WAN*, liste d'exclusion, NAT et client DHCP de WAN2, liste WAN. Le client DHCP WAN1 retrouve ses réglages, NAT WAN1, FastTrack et DNS restent. Rejouable sans doublon.")}
         </p>
         <label className="mt-2 flex items-center gap-2 text-ink">
           <input type="checkbox" checked={removeBridge} onChange={(e) => setRemoveBridge(e.target.checked)} />
-          Remettre {form.wan2Interface || "WAN2"} dans le bridge LAN ({form.lanInterface.trim() || "interface LAN à renseigner ci-dessus"}) et lui rendre son nom d&apos;usine
+          {tr("Remettre ")}{form.wan2Interface || "WAN2"}{tr(" dans le bridge LAN (")}{form.lanInterface.trim() || tr("interface LAN à renseigner ci-dessus")}{tr(") et lui rendre son nom d'usine")}
         </label>
         <button
           type="button"
@@ -260,17 +259,17 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
           disabled={pending || running}
           className="btn btn-sm btn-outline mt-3 inline-flex items-center gap-2"
         >
-          {form.dryRun ? "Simuler le retrait" : "Retirer la configuration"}
+          {form.dryRun ? tr("Simuler le retrait") : tr("Retirer la configuration")}
         </button>
-        {form.dryRun && <span className="ml-2 text-xs text-ink-soft">(case « Simulation seulement » cochée : rien ne sera écrit)</span>}
+        {form.dryRun && <span className="ml-2 text-xs text-ink-soft">{tr("(case « Simulation seulement » cochée : rien ne sera écrit)")}</span>}
       </details>
 
       {jobs.length > 0 && (
         <>
           <div className="mt-4 flex items-center justify-between">
-            <span className="text-xs font-bold text-ink-soft">Historique</span>
+            <span className="text-xs font-bold text-ink-soft">{tr("Historique")}</span>
             <button type="button" onClick={clearAll} disabled={pending} className="text-xs text-ink-soft underline hover:text-ink disabled:opacity-60">
-              Vider l&apos;historique
+              {tr("Vider l'historique")}
             </button>
           </div>
           <ul className="mt-2 space-y-2">

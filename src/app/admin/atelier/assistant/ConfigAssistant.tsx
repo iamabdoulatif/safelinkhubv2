@@ -17,6 +17,8 @@ import ResultStep from "./ResultStep";
 import SettingsStep, { HOTSPOT_PARTS, type Template } from "./SettingsStep";
 import { StepRail, StepTitle, STEPS } from "./StepFrame";
 import { useDualWan } from "./useDualWan";
+import { useTr } from "@/lib/i18n/phrases/client";
+import type { Tr } from "@/lib/i18n/phrases/translate";
 
 const TYPES: { type: ConfigType; icon: LucideIcon; title: string; text: string; changes: string }[] = [
   { type: "hotspot", icon: Wifi, title: "Hotspot simple", text: "Vos clients se connectent avec un ticket.", changes: "Réseau, WiFi, portail, MikHmon" },
@@ -65,6 +67,7 @@ const readDraft = () => {
 const EMPTY_FACTS: Omit<Facts, "gateways" | "backedUp"> = { hasWifi: null, supportsContainers: null, containerUnlocked: null, requiresUsb: false, hasUsb: false, engine: null };
 
 export default function ConfigAssistant({ routers, templates, prices, country, gateways, initialType, initialRouter }: { routers: AssistantRouter[]; templates: Template[]; prices: { full: number; light: number } | null; country: string | null; gateways: boolean; initialType: ConfigType | null; initialRouter: string | null }) {
+  const tr = useTr();
   const [type, setType] = useState<ConfigType | null>(initialType);
   const [routerId, setRouterId] = useState(initialRouter);
   const router = routers.find((r) => r.id === routerId) ?? null;
@@ -152,18 +155,18 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
       hasUsb: d?.hasUsbStorage ?? false,
       engine,
     });
-    setAudit({ busy: false, items: state?.items ?? [], error: state?.error ? plainError(state.error) : state ? null : "Le routeur n’a pas répondu à la vérification." });
+    setAudit({ busy: false, items: state?.items ?? [], error: state?.error ? plainError(state.error) : state ? null : tr("Le routeur n’a pas répondu à la vérification.") });
   }
 
   const unread = Boolean(audit.error);
   const next: { label: string; ok: boolean; why?: string } = [
-    { label: "Choisir le routeur", ok: isReadyType(type), why: "Choisissez un besoin." },
-    { label: "Continuer", ok: router?.status === "online", why: router ? "Ce routeur ne répond pas." : "Choisissez un routeur." },
-    { label: "Passer aux réglages", ok: backedUp || skipBackup, why: "Faites une copie, ou cochez la case." },
-    { label: part < lastPart ? HOTSPOT_PARTS[part + 1] : "Vérifier", ok: true },
-    { label: "Comparer", ok: !audit.busy && !blocked && !unread, why: audit.busy ? "Lecture du routeur…" : unread ? "Le routeur doit répondre pour continuer." : "Réglez d’abord les points en rouge." },
-    { label: "J’ai comparé, continuer", ok: true },
-    { label: router ? `Appliquer sur ${router.name}` : "Appliquer", ok: accepted, why: "Donnez votre accord pour appliquer." },
+    { label: tr("Choisir le routeur"), ok: isReadyType(type), why: tr("Choisissez un besoin.") },
+    { label: tr("Continuer"), ok: router?.status === "online", why: router ? tr("Ce routeur ne répond pas.") : tr("Choisissez un routeur.") },
+    { label: tr("Passer aux réglages"), ok: backedUp || skipBackup, why: tr("Faites une copie, ou cochez la case.") },
+    { label: part < lastPart ? tr(HOTSPOT_PARTS[part + 1]) : tr("Vérifier"), ok: true },
+    { label: tr("Comparer"), ok: !audit.busy && !blocked && !unread, why: audit.busy ? tr("Lecture du routeur…") : unread ? tr("Le routeur doit répondre pour continuer.") : tr("Réglez d’abord les points en rouge.") },
+    { label: tr("J’ai comparé, continuer"), ok: true },
+    { label: router ? tr("Appliquer sur {0}", [router.name]) : tr("Appliquer"), ok: accepted, why: tr("Donnez votre accord pour appliquer.") },
     { label: "", ok: false },
   ][step];
 
@@ -171,12 +174,12 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
     <div className="mx-auto max-w-6xl animate-fade-in-up">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Assistant de configuration</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">{tr("Assistant de configuration")}</h1>
           {router && step > 1 && type && (
-            <p className="mt-1 text-sm text-ink-soft">{TYPES.find((t) => t.type === type)?.title} sur <span className="font-medium text-ink">{router.name}</span></p>
+            <p className="mt-1 text-sm text-ink-soft">{tr(TYPES.find((t) => t.type === type)?.title)}{tr(" sur ")}<span className="font-medium text-ink">{router.name}</span></p>
           )}
         </div>
-        {step < 7 && <Link href="/admin/atelier" className={`${buttonClass({ variant: "ghost", size: "sm" })} max-sm:-ml-3.5`}>Quitter</Link>}
+        {step < 7 && <Link href="/admin/atelier" className={`${buttonClass({ variant: "ghost", size: "sm" })} max-sm:-ml-3.5`}>{tr("Quitter")}</Link>}
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[13rem_1fr] lg:gap-10">
@@ -184,8 +187,8 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
         <section ref={frame} aria-labelledby="etape-titre" className="min-w-0 rounded-2xl border border-line bg-paper p-5 md:p-8">
           {draft && draftRouter && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-clay px-4 py-3">
-              <p className="min-w-0 text-sm text-ink">Une configuration est restée en cours sur <span className="font-semibold">{draftRouter.name}</span>. Rien n’a été appliqué.</p>
-              <Button variant="outline" size="sm" onClick={() => resume(draft)}>Reprendre</Button>
+              <p className="min-w-0 text-sm text-ink">{tr("Une configuration est restée en cours sur ")}<span className="font-semibold">{draftRouter.name}</span>{tr(". Rien n’a été appliqué.")}</p>
+              <Button variant="outline" size="sm" onClick={() => resume(draft)}>{tr("Reprendre")}</Button>
             </div>
           )}
           {step === 0 && <TypeStep type={type} prices={prices} onPick={setType} />}
@@ -206,13 +209,13 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
               {step > 0 ? (
                 <Button variant="ghost" className="max-sm:-ml-4 max-sm:self-start" onClick={() => (step === 3 && part > 0 ? setPart(part - 1) : go(step - 1))}>
                   <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-                  {step === 3 && part > 0 ? HOTSPOT_PARTS[part - 1] : STEPS[step - 1]}
+                  {tr(step === 3 && part > 0 ? HOTSPOT_PARTS[part - 1] : STEPS[step - 1])}
                 </Button>
               ) : <span />}
               <div className="flex flex-wrap items-center justify-end gap-3 max-sm:w-full">
-                {!next.ok && next.why && <span id="etape-raison" className="text-sm text-ink-soft">{next.why}</span>}
+                {!next.ok && next.why && <span id="etape-raison" className="text-sm text-ink-soft">{tr(next.why)}</span>}
                 <Button disabled={!next.ok} aria-describedby={!next.ok ? "etape-raison" : undefined} onClick={() => (step === 3 && part < lastPart ? (moved.current = true, setPart(part + 1)) : go(step + 1))} className="max-sm:w-full">
-                  {next.label}
+                  {tr(next.label)}
                   <ArrowRight aria-hidden="true" className="h-4 w-4" />
                 </Button>
               </div>
@@ -224,19 +227,20 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
   );
 }
 
-const xof = (n: number) => `${n.toLocaleString("fr-FR")} XOF`;
+const xof = (tr: Tr, n: number) => `${n.toLocaleString(tr.locale)} XOF`;
 /** Le prix se dit avant de commencer, pas à la dernière étape. */
-function priceOf(type: ConfigType, prices: { full: number; light: number } | null) {
-  if (type === "vpn") return `Dès ${xof(Math.min(...REMOTE_ACCESS_SERVICES.map((s) => remoteAccessPriceFcfa(s.id, "monthly"))))} par mois et par accès`;
-  if (type === "multiwan") return "Demande l’accès distant SSH";
-  if (!prices) return "Prix affiché avant le paiement";
-  return prices.full === prices.light ? `${xof(prices.full)} par routeur` : `${xof(prices.light)} par routeur, ${xof(prices.full)} avec MikHmon`;
+function priceOf(tr: Tr, type: ConfigType, prices: { full: number; light: number } | null) {
+  if (type === "vpn") return tr("Dès {0} par mois et par accès", [xof(tr, Math.min(...REMOTE_ACCESS_SERVICES.map((s) => remoteAccessPriceFcfa(s.id, "monthly"))))]);
+  if (type === "multiwan") return tr("Demande l’accès distant SSH");
+  if (!prices) return tr("Prix affiché avant le paiement");
+  return prices.full === prices.light ? tr("{0} par routeur", [xof(tr, prices.full)]) : tr("{0} par routeur, {1} avec MikHmon", [xof(tr, prices.light), xof(tr, prices.full)]);
 }
 
 function TypeStep({ type, prices, onPick }: { type: ConfigType | null; prices: { full: number; light: number } | null; onPick: (t: ConfigType) => void }) {
+  const tr = useTr();
   return (
     <>
-      <StepTitle title="Que voulez-vous mettre en place ?">Chaque choix dit ce qu’il change sur le routeur et ce qu’il coûte.</StepTitle>
+      <StepTitle title={tr("Que voulez-vous mettre en place ?")}>{tr("Chaque choix dit ce qu’il change sur le routeur et ce qu’il coûte.")}</StepTitle>
       <div role="radiogroup" aria-labelledby="etape-titre" className="grid gap-3 md:grid-cols-2">
         {TYPES.map(({ type: key, icon: Icon, title, text, changes }) => {
           const ready = isReadyType(key);
@@ -249,10 +253,10 @@ function TypeStep({ type, prices, onPick }: { type: ConfigType | null; prices: {
               <input type="radio" name="type" className="sr-only" disabled={!ready} checked={on} onChange={() => onPick(key)} />
               <Icon aria-hidden="true" className={`mt-0.5 h-5 w-5 shrink-0 ${ready ? "text-brand-deep" : "text-ink-soft"}`} />
               <span className="min-w-0 flex-1 text-sm">
-                <span className="block text-base font-semibold text-ink">{title}</span>
-                <span className="mt-0.5 block text-ink-soft">{text}</span>
-                <span className="mt-1 block text-[13px] text-ink-soft">{ready ? <><span className="font-medium text-ink">Change :</span> {changes}</> : "À intégrer, pas encore utilisable"}</span>
-                {ready && <span className="mt-2 block font-medium tabular-nums text-ink">{priceOf(key, prices)}</span>}
+                <span className="block text-base font-semibold text-ink">{tr(title)}</span>
+                <span className="mt-0.5 block text-ink-soft">{tr(text)}</span>
+                <span className="mt-1 block text-[13px] text-ink-soft">{ready ? <><span className="font-medium text-ink">{tr("Change :")}</span> {tr(changes)}</> : tr("À intégrer, pas encore utilisable")}</span>
+                {ready && <span className="mt-2 block font-medium tabular-nums text-ink">{priceOf(tr, key, prices)}</span>}
               </span>
               <span aria-hidden="true" className={`mt-1 h-4 w-4 shrink-0 rounded-full ${on ? "border-[5px] border-ink" : ready ? "border border-line-strong" : ""}`} />
             </label>
@@ -264,12 +268,13 @@ function TypeStep({ type, prices, onPick }: { type: ConfigType | null; prices: {
 }
 
 function RouterStep({ routers, selected, onPick }: { routers: AssistantRouter[]; selected: string | null; onPick: (r: AssistantRouter) => void }) {
+  const tr = useTr();
   const [query, setQuery] = useState("");
   if (!routers.length) {
     return (
       <>
-        <StepTitle title="Aucun routeur lié">L’assistant travaille sur un MikroTik déjà relié à SafeLinkHub.</StepTitle>
-        <Link href="/admin/settings/router-setup?new=1" className={buttonClass()}>Lier un MikroTik</Link>
+        <StepTitle title={tr("Aucun routeur lié")}>{tr("L’assistant travaille sur un MikroTik déjà relié à SafeLinkHub.")}</StepTitle>
+        <Link href="/admin/settings/router-setup?new=1" className={buttonClass()}>{tr("Lier un MikroTik")}</Link>
       </>
     );
   }
@@ -277,8 +282,8 @@ function RouterStep({ routers, selected, onPick }: { routers: AssistantRouter[];
   const shown = routers.filter((r) => matches(query, r.name, r.model ?? "", r.site ?? "")).sort((a, b) => Number(b.status === "online") - Number(a.status === "online"));
   return (
     <>
-      <StepTitle title="Sur quel routeur ?">Seul un routeur en ligne peut recevoir une configuration.</StepTitle>
-      {routers.length > 6 && <SearchField label="Chercher un routeur" placeholder="Nom, modèle ou site" value={query} onChange={setQuery} className="mb-4 max-w-sm" />}
+      <StepTitle title={tr("Sur quel routeur ?")}>{tr("Seul un routeur en ligne peut recevoir une configuration.")}</StepTitle>
+      {routers.length > 6 && <SearchField label={tr("Chercher un routeur")} placeholder={tr("Nom, modèle ou site")} value={query} onChange={setQuery} className="mb-4 max-w-sm" />}
       <div role="radiogroup" aria-labelledby="etape-titre" className="max-h-[28rem] divide-y divide-line overflow-y-auto rounded-xl border border-line">
         {shown.map((r) => {
           const online = r.status === "online";
@@ -288,16 +293,16 @@ function RouterStep({ routers, selected, onPick }: { routers: AssistantRouter[];
               <RouterIcon aria-hidden="true" className="h-5 w-5 shrink-0 text-ink-soft max-sm:hidden" />
               <span className="min-w-0 flex-1">
                 <span className={`block truncate font-medium ${online ? "text-ink" : "text-ink-soft"}`}>{r.name}</span>
-                <span className="block truncate text-ink-soft">{[r.model ?? "Modèle inconnu", r.site, r.bridge ? "hotspot en place" : "pas encore configuré"].filter(Boolean).join(", ")}</span>
+                <span className="block truncate text-ink-soft">{[r.model ?? tr("Modèle inconnu"), r.site, r.bridge ? tr("hotspot en place") : tr("pas encore configuré")].filter(Boolean).join(", ")}</span>
               </span>
               <span className="flex shrink-0 items-center gap-1.5 text-ink-soft">
                 <span aria-hidden="true" className={`h-2 w-2 rounded-full ${DOT[r.status] ?? "bg-line-strong"}`} />
-                {STATUS[r.status] ?? "État inconnu"}
+                {tr(STATUS[r.status] ?? "État inconnu")}
               </span>
             </label>
           );
         })}
-        {shown.length === 0 && <p className="px-4 py-8 text-center text-sm text-ink-soft">Aucun routeur ne correspond.</p>}
+        {shown.length === 0 && <p className="px-4 py-8 text-center text-sm text-ink-soft">{tr("Aucun routeur ne correspond.")}</p>}
       </div>
     </>
   );
@@ -310,6 +315,7 @@ const LEVEL: Record<Check["level"], { icon: LucideIcon; tone: string; title: str
 };
 
 function Checks({ checks, levels }: { checks: Check[]; levels: Check["level"][] }) {
+  const tr = useTr();
   return (
     <div className="space-y-6">
       {levels.map((level) => {
@@ -317,12 +323,12 @@ function Checks({ checks, levels }: { checks: Check[]; levels: Check["level"][] 
         const items = checks.filter((c) => c.level === level);
         return items.length ? (
           <div key={level}>
-            <h3 className="text-sm font-semibold text-ink">{title}</h3>
+            <h3 className="text-sm font-semibold text-ink">{tr(title)}</h3>
             <ul className="mt-2 space-y-2">
               {items.map((c) => (
                 <li key={c.text} className="flex gap-2.5 text-sm text-ink">
                   <Icon aria-hidden="true" className={`mt-px h-5 w-5 shrink-0 ${tone}`} />
-                  {c.text}
+                  {tr(c.text)}
                 </li>
               ))}
             </ul>
@@ -336,43 +342,44 @@ function Checks({ checks, levels }: { checks: Check[]; levels: Check["level"][] 
 const AUDIT_WORD = { ok: "En place", missing: "Absent", incomplete: "Incomplet" } as const;
 
 function CheckStep({ type, forms, router, checks, audit, onRetry, onWithoutMikhmon }: { type: ConfigType; forms: Forms; router: AssistantRouter; checks: Check[]; audit: { busy: boolean; items: ConfigAuditItem[]; error: string | null }; onRetry: () => void; onWithoutMikhmon: () => void }) {
+  const tr = useTr();
   const { run, start } = useDualWan(router.id);
   return (
     <>
-      <StepTitle title="Vérification avant d’appliquer">Lecture seule : le routeur est interrogé, rien n’est modifié.</StepTitle>
+      <StepTitle title={tr("Vérification avant d’appliquer")}>{tr("Lecture seule : le routeur est interrogé, rien n’est modifié.")}</StepTitle>
       <div aria-live="polite">
         {audit.busy ? (
           <div role="status">
-            <p className="text-sm text-ink">Lecture de {router.name}…</p>
+            <p className="text-sm text-ink">{tr("Lecture de ")}{router.name}…</p>
             <div aria-hidden="true" className="mt-4 space-y-3">{[0, 1, 2, 3].map((i) => <span key={i} className="squelette block h-5 rounded" />)}</div>
           </div>
         ) : (
           <>
             {audit.error && (
               <div role="alert" className="mb-6 flex flex-wrap items-center gap-3 rounded-xl bg-err-soft p-4 text-sm text-err">
-                <span className="min-w-0 flex-1 basis-60">{audit.error}</span>
-                <Button size="sm" variant="outline" onClick={onRetry}><RefreshCw aria-hidden="true" className="h-4 w-4" />Relire le routeur</Button>
+                <span className="min-w-0 flex-1 basis-60">{tr(audit.error)}</span>
+                <Button size="sm" variant="outline" onClick={onRetry}><RefreshCw aria-hidden="true" className="h-4 w-4" />{tr("Relire le routeur")}</Button>
               </div>
             )}
             {checks.some((c) => c.fix === "mikhmon") && (
               <div className="mb-6 flex flex-wrap items-center gap-2.5 rounded-xl bg-clay p-4 text-sm">
-                <p className="min-w-0 flex-1 basis-60 text-ink">MikHmon peut attendre : votre hotspot fonctionne sans lui.</p>
-                <Button size="sm" onClick={onWithoutMikhmon}>Continuer sans MikHmon</Button>
-                <Link href={`/admin/settings/router-setup?router=${router.id}&etape=3`} className={buttonClass({ variant: "outline", size: "sm" })}>Déverrouiller les conteneurs</Link>
+                <p className="min-w-0 flex-1 basis-60 text-ink">{tr("MikHmon peut attendre : votre hotspot fonctionne sans lui.")}</p>
+                <Button size="sm" onClick={onWithoutMikhmon}>{tr("Continuer sans MikHmon")}</Button>
+                <Link href={`/admin/settings/router-setup?router=${router.id}&etape=3`} className={buttonClass({ variant: "outline", size: "sm" })}>{tr("Déverrouiller les conteneurs")}</Link>
               </div>
             )}
             <Checks checks={checks} levels={["block", "risk", "ok"]} />
             {audit.items.length > 0 && (
               <div className="mt-7">
-                <h3 className="text-sm font-semibold text-ink">État actuel du routeur</h3>
+                <h3 className="text-sm font-semibold text-ink">{tr("État actuel du routeur")}</h3>
                 <ul className="mt-2 divide-y divide-line border-y border-line">
                   {audit.items.map((item) => (
                     <li key={item.key} className="flex justify-between gap-4 py-2.5 text-sm">
                       <span className="min-w-0">
-                        <span className="font-medium text-ink">{item.label}</span>
-                        {item.detail && <span className="mt-0.5 block text-[13px] text-ink-soft">{item.detail}</span>}
+                        <span className="font-medium text-ink">{tr(item.label)}</span>
+                        {item.detail && <span className="mt-0.5 block text-[13px] text-ink-soft">{tr(item.detail)}</span>}
                       </span>
-                      <span className={`shrink-0 ${item.status === "ok" ? "text-ok" : "text-ink-soft"}`}>{item.status === "ok" && item.detail ? "En ordre" : AUDIT_WORD[item.status]}</span>
+                      <span className={`shrink-0 ${item.status === "ok" ? "text-ok" : "text-ink-soft"}`}>{item.status === "ok" && item.detail ? tr("En ordre") : tr(AUDIT_WORD[item.status])}</span>
                     </li>
                   ))}
                 </ul>
@@ -380,11 +387,11 @@ function CheckStep({ type, forms, router, checks, audit, onRetry, onWithoutMikhm
             )}
             {type === "multiwan" && !checks.some((c) => c.level === "block") && (
               <div className="mt-7 rounded-xl bg-clay p-4 text-sm">
-                <p className="font-semibold text-ink">Voir les commandes sans les appliquer</p>
-                <p className="mt-1 text-ink-soft">Le moteur prépare son plan sur ce routeur et vous le montre.</p>
-                <Button size="sm" variant="outline" className="mt-3" disabled={run?.busy} aria-busy={run?.busy} onClick={() => start({ ...forms.wan, dryRun: true })}>{run?.busy ? "Simulation en cours" : "Simuler"}</Button>
-                {run?.error && <p role="alert" className="mt-3 text-err">{run.error}</p>}
-                {run?.ok && <pre tabIndex={0} className="mt-3 max-h-60 overflow-auto rounded-lg bg-paper p-3 text-xs text-ink">{run.commands.join("\n") || "Tout est déjà en place."}</pre>}
+                <p className="font-semibold text-ink">{tr("Voir les commandes sans les appliquer")}</p>
+                <p className="mt-1 text-ink-soft">{tr("Le moteur prépare son plan sur ce routeur et vous le montre.")}</p>
+                <Button size="sm" variant="outline" className="mt-3" disabled={run?.busy} aria-busy={run?.busy} onClick={() => start({ ...forms.wan, dryRun: true })}>{run?.busy ? tr("Simulation en cours") : tr("Simuler")}</Button>
+                {run?.error && <p role="alert" className="mt-3 text-err">{tr(run.error)}</p>}
+                {run?.ok && <pre tabIndex={0} className="mt-3 max-h-60 overflow-auto rounded-lg bg-paper p-3 text-xs text-ink">{run.commands.join("\n") || tr("Tout est déjà en place.")}</pre>}
               </div>
             )}
           </>
@@ -395,52 +402,54 @@ function CheckStep({ type, forms, router, checks, audit, onRetry, onWithoutMikhm
 }
 
 function CompareStep({ type, forms, router, country }: { type: ConfigType; forms: Forms; router: AssistantRouter; country: string | null }) {
+  const tr = useTr();
   const rows = compareConfig(type, forms, router);
   const changed = rows.filter((r) => r.changed).length;
   return (
     <>
-      <StepTitle title={changed ? `${changed} réglage${changed > 1 ? "s" : ""} à poser ou à changer` : "Aucun réglage ne change"}>
-        « Non enregistré » : SafeLinkHub n’a pas la valeur actuelle de ce réglage, il sera posé.
+      <StepTitle title={changed ? tr("{0} réglage{1} à poser ou à changer", [changed, changed > 1 ? "s" : ""]) : tr("Aucun réglage ne change")}>
+        {tr("« Non enregistré » : SafeLinkHub n’a pas la valeur actuelle de ce réglage, il sera posé.")}
       </StepTitle>
-      <div role="table" aria-label="Configuration actuelle et configuration prévue" className="text-sm">
+      <div role="table" aria-label={tr("Configuration actuelle et configuration prévue")} className="text-sm">
         <div role="row" className="hidden grid-cols-[1fr_1fr_1fr] gap-4 border-b border-line pb-2 text-ink-soft sm:grid">
-          <span role="columnheader">Réglage</span>
-          <span role="columnheader">Aujourd’hui</span>
-          <span role="columnheader">Après</span>
+          <span role="columnheader">{tr("Réglage")}</span>
+          <span role="columnheader">{tr("Aujourd’hui")}</span>
+          <span role="columnheader">{tr("Après")}</span>
         </div>
         {rows.map((r) => (
           <div role="row" key={r.label} className="grid gap-x-4 gap-y-1 border-b border-line py-3 sm:grid-cols-[1fr_1fr_1fr]">
-            <span role="rowheader" className="font-medium text-ink">{r.label}</span>
-            <span role="cell" className="break-words text-ink-soft"><span className="sm:hidden">Aujourd’hui : </span>{r.now}</span>
+            <span role="rowheader" className="font-medium text-ink">{tr(r.label)}</span>
+            <span role="cell" className="break-words text-ink-soft"><span className="sm:hidden">{tr("Aujourd’hui : ")}</span>{tr(r.now)}</span>
             <span role="cell" className="flex items-start gap-1.5 break-words text-ink">
-              <span className="sm:hidden text-ink-soft">Après :</span>
-              <span className={r.changed ? "rounded bg-brand/40 px-1.5 font-semibold" : ""}>{r.next}</span>
-              {!r.changed && <span className="text-ink-soft">(inchangé)</span>}
+              <span className="sm:hidden text-ink-soft">{tr("Après :")}</span>
+              <span className={r.changed ? "rounded bg-brand/40 px-1.5 font-semibold" : ""}>{tr(r.next)}</span>
+              {!r.changed && <span className="text-ink-soft">{tr("(inchangé)")}</span>}
             </span>
           </div>
         ))}
       </div>
-      {isHotspot(type) && <p className="mt-5 text-sm text-ink-soft">Vos tickets et vos utilisateurs déjà créés sont conservés. {country ? `Les ondes WiFi suivent le pays de votre compte (${country}). ` : ""}L’heure du routeur est réglée sur GMT, celle d’Abidjan.</p>}
+      {isHotspot(type) && <p className="mt-5 text-sm text-ink-soft">{tr("Vos tickets et vos utilisateurs déjà créés sont conservés. ")}{country ? tr("Les ondes WiFi suivent le pays de votre compte ({0}). ", [country]) : ""}{tr("L’heure du routeur est réglée sur GMT, celle d’Abidjan.")}</p>}
     </>
   );
 }
 
 function ConfirmStep({ type, forms, router, checks, accepted, onAccept }: { type: ConfigType; forms: Forms; router: AssistantRouter; checks: Check[]; accepted: boolean; onAccept: (v: boolean) => void }) {
+  const tr = useTr();
   const cost = type === "vpn" ? vpnCost(forms.vpn, router) : 0;
   return (
     <>
-      <StepTitle title={`Appliquer sur ${router.name} ?`}>C’est la seule étape qui modifie le routeur.</StepTitle>
+      <StepTitle title={tr("Appliquer sur {0} ?", [router.name])}>{tr("C’est la seule étape qui modifie le routeur.")}</StepTitle>
       <Checks checks={checks} levels={["risk"]} />
       {type === "vpn" ? (
         <p className="mt-6 text-sm text-ink">
-          Prix maximum : <strong className="tabular-nums">{cost.toLocaleString("fr-FR")} XOF</strong>, pris sur votre solde si l’accès n’est ni offert ni déjà réglé.
+          {tr("Prix maximum : ")}<strong className="tabular-nums">{cost.toLocaleString(tr.locale)} XOF</strong>{tr(", pris sur votre solde si l’accès n’est ni offert ni déjà réglé.")}
         </p>
       ) : isHotspot(type) ? (
-        <p className="mt-6 text-sm text-ink">Si l’installation n’est pas encore réglée pour ce routeur, le paiement vous est demandé après la préparation du réseau.</p>
+        <p className="mt-6 text-sm text-ink">{tr("Si l’installation n’est pas encore réglée pour ce routeur, le paiement vous est demandé après la préparation du réseau.")}</p>
       ) : null}
       <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border border-ink p-4 text-sm">
         <input type="checkbox" checked={accepted} onChange={(e) => onAccept(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--ink)]" />
-        <span className="font-medium text-ink">J’ai lu les changements et les risques. J’autorise SafeLinkHub à modifier {router.name} maintenant.</span>
+        <span className="font-medium text-ink">{tr("J’ai lu les changements et les risques. J’autorise SafeLinkHub à modifier ")}{router.name}{tr(" maintenant.")}</span>
       </label>
     </>
   );

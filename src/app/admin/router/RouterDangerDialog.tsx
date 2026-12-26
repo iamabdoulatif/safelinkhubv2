@@ -7,6 +7,7 @@ import {
   nomConfirme,
   type ActionDestructive,
 } from "@/lib/mikrotik/action-destructive";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 /**
  * Confirmation d'une action destructive sur un routeur.
@@ -36,6 +37,7 @@ export default function RouterDangerDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const tr = useTr();
   const c = consequenceDe(action, routerName);
   const [saisie, setSaisie] = useState("");
   const champ = useRef<HTMLInputElement>(null);
@@ -77,16 +79,16 @@ export default function RouterDangerDialog({
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="danger-titre" className="text-base font-bold leading-snug text-ink">
-              {c.titre}
+              {tr(c.titre)}
             </h2>
-            <p className="mt-1 text-sm leading-6 text-ink-soft">{c.resume}</p>
+            <p className="mt-1 text-sm leading-6 text-ink-soft">{tr(c.resume)}</p>
           </div>
           <button
             ref={fermer}
             type="button"
             onClick={onClose}
             disabled={pending}
-            aria-label="Fermer"
+            aria-label={tr("Fermer")}
             className="rounded-full p-1.5 text-ink-soft transition hover:bg-clay hover:text-ink disabled:opacity-50"
           >
             <X className="h-4 w-4" />
@@ -95,19 +97,19 @@ export default function RouterDangerDialog({
 
         <div className="px-5 py-4 sm:px-6">
           <p className="text-xs font-bold uppercase tracking-[0.13em] text-err">
-            {c.titreEffets ?? "Ce qui est détruit"}
+            {tr(c.titreEffets ?? "Ce qui est détruit")}
           </p>
           <ul className="mt-2 space-y-1.5" role="list">
             {c.effets.map((e) => (
               <li key={e} className="grid grid-cols-[14px_1fr] gap-2.5 text-sm leading-6 text-ink">
                 <span aria-hidden className="mt-2 h-1.5 w-1.5 rounded-full bg-err" />
-                {e}
+                {tr(e)}
               </li>
             ))}
           </ul>
 
           <p className="mt-5 text-xs font-bold uppercase tracking-[0.13em] text-ink-soft">
-            Ce qui est conservé
+            {tr("Ce qui est conservé")}
           </p>
           <ul className="mt-2 space-y-1.5" role="list">
             {c.conserve.map((e) => (
@@ -116,7 +118,7 @@ export default function RouterDangerDialog({
                 className="grid grid-cols-[14px_1fr] gap-2.5 text-sm leading-6 text-ink-soft"
               >
                 <ShieldCheck aria-hidden className="mt-1 h-3.5 w-3.5 text-ok" />
-                {e}
+                {tr(e)}
               </li>
             ))}
           </ul>
@@ -124,11 +126,10 @@ export default function RouterDangerDialog({
           {c.exigeLeNom && (
             <div className="mt-5 border-t border-line-soft pt-4">
               <label htmlFor="danger-nom" className="block text-sm font-medium text-ink">
-                Recopiez <span className="font-mono font-bold">{routerName}</span> pour confirmer
+                {tr("Recopiez ")}<span className="font-mono font-bold">{routerName}</span>{tr(" pour confirmer")}
               </label>
               <p className="mt-0.5 text-xs text-ink-soft">
-                Rien ne rattrape cet effacement : aucune sauvegarde SafeLinkHub ne remonte une
-                configuration RouterOS effacée.
+                {tr("Rien ne rattrape cet effacement : aucune sauvegarde SafeLinkHub ne remonte une configuration RouterOS effacée.")}
               </p>
               <input
                 ref={champ}
@@ -148,7 +149,7 @@ export default function RouterDangerDialog({
               role="alert"
               className="mt-4 rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-sm leading-6 text-err"
             >
-              {error}
+              {tr(error)}
             </p>
           )}
         </div>
@@ -160,7 +161,7 @@ export default function RouterDangerDialog({
             disabled={pending}
             className="rounded-full px-4 py-2 text-sm font-semibold text-ink-soft transition hover:text-ink disabled:opacity-50"
           >
-            Annuler
+            {tr("Annuler")}
           </button>
           <button
             type="button"
@@ -169,7 +170,7 @@ export default function RouterDangerDialog({
             className="btn btn-md btn-destructive inline-flex items-center gap-2"
           >
             {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-            {c.bouton}
+            {tr(c.bouton)}
           </button>
         </footer>
       </div>

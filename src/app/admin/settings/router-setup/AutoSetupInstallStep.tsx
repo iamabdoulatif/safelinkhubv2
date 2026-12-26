@@ -70,6 +70,8 @@ import {
   GATEWAY_IP_PRESETS,
 } from "@/lib/net/subnet";
 import type { VoucherProfile } from "@/lib/mikrotik/voucher-profiles";
+import { useTr } from "@/lib/i18n/phrases/client";
+import type { Tr } from "@/lib/i18n/phrases/translate";
 
 // Même clé que l'étape 3 : c'est elle qui écrit l'instantané avant le
 // checkout, c'est ici qu'on le lit au retour.
@@ -139,6 +141,7 @@ export default function AutoSetupInstallStep({
   hotspotBridge: { gatewayIp: string; subnetBits: number } | null;
   savedHotspotNames: { serverName: string | null };
 }) {
+  const tr = useTr();
   const [phase, setPhase] = useState<Phase>("checking");
   // Les paramètres lus dans l'instantané sont gardés pour être AFFICHÉS
   // pendant l'installation : l'attente montre ce qui est en train d'être posé.
@@ -254,7 +257,7 @@ export default function AutoSetupInstallStep({
         return;
       }
       if (!("jobId" in res) || !res.jobId) {
-        finish(snapshot, { error: "error" in res ? res.error : "Lancement impossible." });
+        finish(snapshot, { error: "error" in res ? res.error : tr("Lancement impossible.") });
         return;
       }
       try {
@@ -282,7 +285,7 @@ export default function AutoSetupInstallStep({
       if (out.kind === "lost") return finish(snapshot, { error: JOB_LOST_MESSAGE });
       if (out.kind === "stale") return finish(snapshot, { error: JOB_STALE_MESSAGE });
       if (out.result?.needsAuthorization) return waitForAuthorization(snapshot, device);
-      return finish(snapshot, out.result ?? { error: out.error ?? "Cause inconnue." });
+      return finish(snapshot, out.result ?? { error: out.error ?? tr("Cause inconnue.") });
     }
 
     async function finish(snapshot: Snapshot, res: RunResult) {
@@ -401,7 +404,7 @@ export default function AutoSetupInstallStep({
 
 
   const plan = snap
-    ? buildPlan(snap, {
+    ? buildPlan(tr, snap, {
         gateway: `${hotspotAddress}/${hotspotPrefixBits}`,
         hasWifi,
         mikhmonIncluded,
@@ -421,27 +424,27 @@ export default function AutoSetupInstallStep({
   };
   const activeIndex = plan.findIndex((p) => stateOf(p.key) === "busy");
   const doneCount = plan.filter((p) => stateOf(p.key) === "ok").length;
-  const routerLabel = detected?.boardName ?? "Routeur";
+  const routerLabel = detected?.boardName ?? tr("Routeur");
   const dualPair = snap?.wanMode === "dual" ? starlinkPair(snap.starlinkCas ?? "cas1") : null;
 
   /* Rien à remplir ici : Noura annonce le départ, l'arrivée et l'échec. */
   useFormulaireNoura({
-    etape: `Étape 4 sur 4 : installation (${succeeded ? "terminée" : failed ? "arrêtée" : phase === "running" ? "en cours" : phase === "checking" ? "en cours" : phase === "denied" ? "paiement attendu" : "rien à installer"})`,
+    etape: tr("Étape 4 sur 4 : installation ({0})", [succeeded ? tr("terminée") : failed ? tr("arrêtée") : phase === "running" ? tr("en cours") : phase === "checking" ? tr("en cours") : phase === "denied" ? "paiement attendu" : tr("rien à installer")]),
     bienvenue: succeeded
-      ? "C'est terminé, votre hotspot est installé. Le routeur redémarre : attendez deux minutes, puis testez le Wi-Fi avec un téléphone."
+      ? tr("C'est terminé, votre hotspot est installé. Le routeur redémarre : attendez deux minutes, puis testez le Wi-Fi avec un téléphone.")
       : failed
-        ? "L'installation s'est arrêtée avant la fin. Voulez-vous que je regarde pourquoi ?"
+        ? tr("L'installation s'est arrêtée avant la fin. Voulez-vous que je regarde pourquoi ?")
         : phase === "denied"
-          ? "L'installation attend la confirmation du paiement. Elle partira toute seule."
+          ? tr("L'installation attend la confirmation du paiement. Elle partira toute seule.")
           : phase === "no-snapshot"
-            ? "Je ne retrouve pas vos réglages. Revenez à l'étape 3, vérifiez-les, puis relancez."
-            : "L'installation est lancée. Comptez quelques minutes, je vous préviens à la fin. Vous pouvez me poser vos questions en attendant.",
+            ? tr("Je ne retrouve pas vos réglages. Revenez à l'étape 3, vérifiez-les, puis relancez.")
+            : tr("L'installation est lancée. Comptez quelques minutes, je vous préviens à la fin. Vous pouvez me poser vos questions en attendant."),
     etat: result?.serialLocked
-      ? "Refusé : le numéro de série de ce routeur est verrouillé ; bouton de demande de déblocage à l'écran."
+      ? tr("Refusé : le numéro de série de ce routeur est verrouillé ; bouton de demande de déblocage à l'écran.")
       : result?.error
-        ? `Erreur : ${result.error}`
+        ? tr("Erreur : {0}", [tr(result.error)])
         : activeIndex >= 0
-          ? `Étape ${activeIndex + 1} sur ${plan.length} : ${plan[activeIndex].title}`
+          ? tr("Étape {0} sur {1} : {2}", [activeIndex + 1, plan.length, plan[activeIndex].title])
           : undefined,
     champs: [],
   });
@@ -453,16 +456,15 @@ export default function AutoSetupInstallStep({
       className="btn btn-md btn-outline"
     >
       <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-      Retour à la configuration
+      {tr("Retour à la configuration")}
     </button>
   );
 
   return (
     <div className={embedded ? undefined : "mt-6 sm:mt-8"}>
-      <h2 className="text-lg font-semibold tracking-tight text-ink">{embedded ? "Installation" : "Étape 4 : Installation"}</h2>
+      <h2 className="text-lg font-semibold tracking-tight text-ink">{embedded ? tr("Installation") : tr("Étape 4 : Installation")}</h2>
       <p className="mt-1 max-w-3xl text-sm text-ink-soft">
-        La configuration saisie à l&apos;étape précédente s&apos;installe automatiquement sur le
-        routeur dès que le paiement est confirmé.
+        {tr("La configuration saisie à l'étape précédente s'installe automatiquement sur le routeur dès que le paiement est confirmé.")}
       </p>
 
       {phase === "no-snapshot" ? (
@@ -470,12 +472,9 @@ export default function AutoSetupInstallStep({
           <div role="alert" className="flex gap-3 rounded-xl border border-warn/30 bg-warn-soft p-4">
             <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-warn" />
             <div>
-              <p className="text-sm font-semibold text-warn">Aucune configuration en attente.</p>
+              <p className="text-sm font-semibold text-warn">{tr("Aucune configuration en attente.")}</p>
               <p className="mt-1 text-sm text-ink-soft">
-                Les paramètres saisis à l&apos;étape 3 sont introuvables dans ce navigateur (retour
-                de paiement dans un autre onglet, ou étape jamais remplie), et aucune installation
-                récente n&apos;est enregistrée pour ce routeur. Revenez à la configuration,
-                vérifiez le récapitulatif et relancez.
+                {tr("Les paramètres saisis à l'étape 3 sont introuvables dans ce navigateur (retour de paiement dans un autre onglet, ou étape jamais remplie), et aucune installation récente n'est enregistrée pour ce routeur. Revenez à la configuration, vérifiez le récapitulatif et relancez.")}
               </p>
             </div>
           </div>
@@ -504,20 +503,20 @@ export default function AutoSetupInstallStep({
                   </span>
                   <div className="min-w-0">
                     <p className="text-base font-semibold text-ink" aria-live="polite">
-                      {phase === "checking" && "Vérification du paiement et du routeur"}
-                      {phase === "denied" && "Paiement en attente de confirmation"}
-                      {phase === "running" && "Installation en cours"}
-                      {succeeded && "Configuration appliquée"}
-                      {failed && "L’installation s’est arrêtée"}
-                      {phase === "done" && !result?.success && !result?.error && "Installation interrompue"}
+                      {phase === "checking" && tr("Vérification du paiement et du routeur")}
+                      {phase === "denied" && tr("Paiement en attente de confirmation")}
+                      {phase === "running" && tr("Installation en cours")}
+                      {succeeded && tr("Configuration appliquée")}
+                      {failed && tr("L’installation s’est arrêtée")}
+                      {phase === "done" && !result?.success && !result?.error && tr("Installation interrompue")}
                     </p>
                     <p className="truncate text-sm text-ink-soft">
                       {succeeded
                         ? result?.containerPending
-                          ? `${routerLabel} · MikHmon termine son téléchargement`
+                          ? tr("{0} · MikHmon termine son téléchargement", [routerLabel])
                           : routerBack
-                            ? `${routerLabel} · de nouveau en ligne`
-                            : `${routerLabel} redémarre · portail joignable dans ~1 min`
+                            ? tr("{0} · de nouveau en ligne", [routerLabel])
+                            : tr("{0} redémarre · portail joignable dans ~1 min", [routerLabel])
                         : routerLabel}
                     </p>
                   </div>
@@ -525,8 +524,8 @@ export default function AutoSetupInstallStep({
                 {elapsed && (
                   <span className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums text-ink">
                     <Clock aria-hidden="true" className="h-4 w-4 text-ink-soft" />
-                    {phase === "running" ? elapsed : `en ${elapsed}`}
-                    <span className="sr-only">{phase === "running" ? " écoulées" : ""}</span>
+                    {phase === "running" ? elapsed : tr("en {0}", [elapsed])}
+                    <span className="sr-only">{phase === "running" ? tr(" écoulées") : ""}</span>
                   </span>
                 )}
               </div>
@@ -535,14 +534,14 @@ export default function AutoSetupInstallStep({
                 <>
                   <div
                     role="progressbar"
-                    aria-label="Avancement de l'installation"
+                    aria-label={tr("Avancement de l'installation")}
                     aria-valuemin={0}
                     aria-valuemax={plan.length}
                     aria-valuenow={doneCount}
                     aria-valuetext={
                       activeIndex >= 0
-                        ? `Étape ${activeIndex + 1} sur ${plan.length} : ${plan[activeIndex].title}`
-                        : "Démarrage"
+                        ? tr("Étape {0} sur {1} : {2}", [activeIndex + 1, plan.length, plan[activeIndex].title])
+                        : tr("Démarrage")
                     }
                     className="flex gap-1"
                   >
@@ -565,11 +564,11 @@ export default function AutoSetupInstallStep({
                   <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-soft">
                     <span className="font-semibold text-ink" aria-live="polite">
                       {activeIndex >= 0
-                        ? `Étape ${activeIndex + 1} sur ${plan.length} · ${plan[activeIndex].title}`
-                        : "Démarrage…"}
+                        ? tr("Étape {0} sur {1} · {2}", [activeIndex + 1, plan.length, plan[activeIndex].title])
+                        : tr("Démarrage…")}
                     </span>
                     <span>
-                      Vous pouvez recharger la page : l&apos;installation continue sur le serveur.
+                      {tr("Vous pouvez recharger la page : l'installation continue sur le serveur.")}
                     </span>
                   </p>
                 </>
@@ -579,15 +578,15 @@ export default function AutoSetupInstallStep({
                 <ul className="flex flex-col gap-2 text-sm">
                   <li className="flex items-center gap-3">
                     <StepIcon state={snap ? "ok" : "busy"} />
-                    {snap ? "Paramètres de l’étape 3 retrouvés" : "Recherche de l’installation…"}
+                    {snap ? tr("Paramètres de l’étape 3 retrouvés") : tr("Recherche de l’installation…")}
                   </li>
                   <li className="flex items-center gap-3">
                     <StepIcon state="busy" />
-                    Lecture du modèle de routeur…
+                    {tr("Lecture du modèle de routeur…")}
                   </li>
                   <li className="flex items-center gap-3">
                     <StepIcon state="busy" />
-                    Confirmation du paiement…
+                    {tr("Confirmation du paiement…")}
                   </li>
                 </ul>
               )}
@@ -595,12 +594,10 @@ export default function AutoSetupInstallStep({
               {phase === "denied" && (
                 <div className="rounded-xl border border-warn/30 bg-warn-soft p-4">
                   <p className="text-sm font-semibold text-warn">
-                    Nouvelle vérification automatique toutes les 5 secondes.
+                    {tr("Nouvelle vérification automatique toutes les 5 secondes.")}
                   </p>
                   <p className="mt-1 text-sm text-ink-soft">
-                    Si vous venez de payer, la confirmation arrive dans quelques secondes et
-                    l&apos;installation démarre toute seule. Rien n&apos;a encore été modifié sur le
-                    routeur. Si vous avez annulé le paiement, revenez à l&apos;étape précédente.
+                    {tr("Si vous venez de payer, la confirmation arrive dans quelques secondes et l'installation démarre toute seule. Rien n'a encore été modifié sur le routeur. Si vous avez annulé le paiement, revenez à l'étape précédente.")}
                   </p>
                 </div>
               )}
@@ -609,7 +606,7 @@ export default function AutoSetupInstallStep({
                 <div role="alert" className="flex gap-3 rounded-xl border border-err/30 bg-err-soft p-4">
                   <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-err" />
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-err">{result?.error}</p>
+                    <p className="text-sm font-semibold text-err">{tr(result?.error)}</p>
                     {result?.serialLocked && result.serial && (
                       <button
                         type="button"
@@ -622,7 +619,7 @@ export default function AutoSetupInstallStep({
                         }}
                         className="btn btn-sm btn-secondary mt-3"
                       >
-                        Demander le déblocage
+                        {tr("Demander le déblocage")}
                       </button>
                     )}
                   </div>
@@ -642,7 +639,7 @@ export default function AutoSetupInstallStep({
 
               {phase === "done" && result?.firmwareUpdating && (
                 <p className="rounded-xl border border-info/30 bg-info-soft p-4 text-sm text-info">
-                  {result.message}
+                  {tr(result.message)}
                 </p>
               )}
 
@@ -650,13 +647,13 @@ export default function AutoSetupInstallStep({
                 <div className="rounded-xl border border-warn/30 bg-warn-soft p-4">
                   <p className="text-sm font-semibold text-warn">
                     {summary.failures.length === 1
-                      ? "1 point à vérifier"
-                      : `${summary.failures.length} points à vérifier`}
+                      ? tr("1 point à vérifier")
+                      : tr("{0} points à vérifier", [summary.failures.length])}
                   </p>
                   <ul className="mt-2 flex flex-col gap-1.5 text-sm text-ink-soft">
                     {summary.failures.map((f, i) => (
                       <li key={i}>
-                        <span className="font-semibold text-ink">{f.label}</span> : {f.message}
+                        <span className="font-semibold text-ink">{tr(f.label)}</span> : {tr(f.message)}
                       </li>
                     ))}
                   </ul>
@@ -667,7 +664,7 @@ export default function AutoSetupInstallStep({
             {/* ── Le plan : chaque étape avec les valeurs qu'elle pose ──── */}
             {plan.length > 0 && (
               <div>
-                <h3 className="sr-only">Ce qui s&apos;installe</h3>
+                <h3 className="sr-only">{tr("Ce qui s'installe")}</h3>
                 <ol className="flex flex-col">
                   {plan.map((step, i) => (
                     <li key={step.key} className="relative flex gap-4 pb-5 last:pb-0">
@@ -684,9 +681,9 @@ export default function AutoSetupInstallStep({
                         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                           <span className="flex items-center gap-2 text-sm font-semibold text-ink">
                             <step.icon aria-hidden="true" className="h-4 w-4 text-brand-deep" />
-                            {step.title}
+                            {tr(step.title)}
                           </span>
-                          <span className="text-xs text-ink-soft">{step.hint}</span>
+                          <span className="text-xs text-ink-soft">{tr(step.hint)}</span>
                         </div>
                         {step.facts.length > 0 && (
                           <dl className="flex flex-wrap gap-1.5">
@@ -695,7 +692,7 @@ export default function AutoSetupInstallStep({
                                 key={f.label}
                                 className="flex max-w-full items-baseline gap-1.5 rounded-lg bg-clay px-2.5 py-1 text-[13px]"
                               >
-                                <dt className="text-ink-soft">{f.label}</dt>
+                                <dt className="text-ink-soft">{tr(f.label)}</dt>
                                 <dd className={`truncate font-semibold text-ink ${f.mono ? "font-mono" : ""}`}>
                                   {f.value}
                                 </dd>
@@ -712,7 +709,7 @@ export default function AutoSetupInstallStep({
                               >
                                 <span className="font-semibold text-ink">{p.name}</span>
                                 <span className="tabular-nums text-ink">
-                                  {p.price > 0 ? `${p.price.toLocaleString("fr-FR")} XOF` : "Gratuit"}
+                                  {p.price > 0 ? `${p.price.toLocaleString(tr.locale)} XOF` : tr("Gratuit")}
                                 </span>
                                 {p.speed && <span className="text-xs text-ink-soft">{p.speed}</span>}
                               </li>
@@ -735,7 +732,7 @@ export default function AutoSetupInstallStep({
             {succeeded && routerBack && (
               <div>
                 <p className="mb-2 text-xs font-medium text-ink-soft">
-                  Vérification en direct sur le routeur :
+                  {tr("Vérification en direct sur le routeur :")}
                 </p>
                 <ConfigAuditBanner routerId={routerId} />
               </div>
@@ -744,8 +741,8 @@ export default function AutoSetupInstallStep({
             {phase === "done" && result?.log && result.log.length > 0 && (
               <details className="group rounded-xl border border-line">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm font-semibold text-ink">
-                  Journal technique · {result.log.length} lignes
-                  <span className="text-xs font-medium text-ink-soft">pour le support</span>
+                  {tr("Journal technique · ")}{result.log.length}{tr(" lignes")}
+                  <span className="text-xs font-medium text-ink-soft">{tr("pour le support")}</span>
                 </summary>
                 <ul className="max-h-64 space-y-0.5 overflow-y-auto border-t border-line-soft px-4 py-3 font-mono text-xs text-ink-soft">
                   {result.log.map((line, i) => (
@@ -761,19 +758,19 @@ export default function AutoSetupInstallStep({
           <aside className="flex flex-col gap-4">
             {succeeded && (
               <section className="flex flex-col gap-2 rounded-xl border border-line bg-paper p-5">
-                <h3 className="mb-1 text-sm font-semibold text-ink">Et maintenant</h3>
+                <h3 className="mb-1 text-sm font-semibold text-ink">{tr("Et maintenant")}</h3>
                 <Link
                   href={`/admin/router/${routerId}`}
                   className="btn btn-md btn-primary"
                 >
-                  Ouvrir la fiche du routeur
+                  {tr("Ouvrir la fiche du routeur")}
                   <ArrowRight aria-hidden="true" className="h-4 w-4" />
                 </Link>
                 <Link
                   href="/admin/vouchers"
                   className="btn btn-md btn-outline"
                 >
-                  Générer des tickets
+                  {tr("Générer des tickets")}
                 </Link>
               </section>
             )}
@@ -784,36 +781,35 @@ export default function AutoSetupInstallStep({
               <section className="flex flex-col gap-2 rounded-xl border border-line bg-paper p-5">
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
                   <Split aria-hidden="true" className="h-4 w-4 text-brand-deep" />
-                  {dualStatus ? "Double WAN" : "Ensuite, automatiquement : double WAN"}
+                  {dualStatus ? tr("Double WAN") : "Ensuite, automatiquement : double WAN"}
                 </h3>
                 <p className="text-xs text-ink-soft">
-                  {dualPair.label} · répartition {dualPair.ratio}
+                  {tr(dualPair.label)}{tr(" · répartition ")}{tr(dualPair.ratio)}
                 </p>
                 {!dualStatus && !failed && (
-                  <p className="text-sm text-ink-soft">Démarre dès que le hotspot est posé.</p>
+                  <p className="text-sm text-ink-soft">{tr("Démarre dès que le hotspot est posé.")}</p>
                 )}
                 {dualStatus?.phase === "running" && (
                   <p className="flex items-center gap-2 text-sm text-ink-soft">
                     <StepIcon state="busy" />
-                    Envoi de la répartition PCC au routeur…
+                    {tr("Envoi de la répartition PCC au routeur…")}
                   </p>
                 )}
                 {dualStatus?.phase === "started" && (
                   <p className="text-sm text-ink-soft">
-                    <span className="font-semibold text-ok">Répartition PCC lancée.</span> Suivez
-                    son application dans la fiche routeur, onglet{" "}
+                    <span className="font-semibold text-ok">{tr("Répartition PCC lancée.")}</span>{tr(" Suivez son application dans la fiche routeur, onglet")}{" "}
                     <Link href={`/admin/router/${routerId}?tab=services`} className="font-semibold text-brand-deep underline">
-                      Configurer les services
+                      {tr("Configurer les services")}
                     </Link>
                     .
                   </p>
                 )}
                 {dualStatus?.phase === "error" && (
                   <p className="text-sm text-warn">
-                    Le double WAN n&apos;a pas pu démarrer automatiquement : {dualStatus.message}{" "}
-                    Vous pourrez le lancer depuis la fiche routeur, onglet{" "}
+                    {tr("Le double WAN n'a pas pu démarrer automatiquement : ")}{tr(dualStatus.message)}{" "}
+                    {tr("Vous pourrez le lancer depuis la fiche routeur, onglet")}{" "}
                     <Link href={`/admin/router/${routerId}?tab=services`} className="font-semibold underline">
-                      Configurer les services
+                      {tr("Configurer les services")}
                     </Link>
                     .
                   </p>
@@ -823,20 +819,18 @@ export default function AutoSetupInstallStep({
 
             {(phase === "running" || phase === "checking") && (
               <section className="flex flex-col gap-2 rounded-xl border border-line bg-paper p-5">
-                <h3 className="text-sm font-semibold text-ink">Pendant l&apos;attente</h3>
+                <h3 className="text-sm font-semibold text-ink">{tr("Pendant l'attente")}</h3>
                 <p className="text-sm text-ink-soft">
-                  Rien à faire de votre côté. Une coupure du Wi-Fi est normale quand le routeur
-                  redémarre à la fin.
+                  {tr("Rien à faire de votre côté. Une coupure du Wi-Fi est normale quand le routeur redémarre à la fin.")}
                 </p>
               </section>
             )}
 
             {failed && (
               <section className="flex flex-col gap-3 rounded-xl border border-line bg-paper p-5">
-                <h3 className="text-sm font-semibold text-ink">Que faire</h3>
+                <h3 className="text-sm font-semibold text-ink">{tr("Que faire")}</h3>
                 <p className="text-sm text-ink-soft">
-                  Corrigez le point signalé à l&apos;étape concernée, puis relancez. Le journal
-                  technique ci-contre aide le support à diagnostiquer.
+                  {tr("Corrigez le point signalé à l'étape concernée, puis relancez. Le journal technique ci-contre aide le support à diagnostiquer.")}
                 </p>
                 {backButton}
               </section>
@@ -879,7 +873,7 @@ type PlanStep = {
  * saisies qu'elle pose. Seules les étapes réellement demandées apparaissent :
  * pas de ligne Wi-Fi sur une carte filaire, pas de portail s'il est décoché. */
 function buildPlan(
-  snap: Snapshot,
+  tr: Tr, snap: Snapshot,
   o: { gateway: string; hasWifi: boolean; mikhmonIncluded: boolean; installCaptivePortal: boolean },
 ): PlanStep[] {
   const fact = (label: string, value: string | undefined | null, mono = false) =>
@@ -898,7 +892,7 @@ function buildPlan(
     {
       key: "connect",
       icon: Plug,
-      title: "Connexion et vérifications",
+      title: tr("Connexion et vérifications"),
       hint: "Firmware · port WAN",
       facts: [],
     },
@@ -907,63 +901,63 @@ function buildPlan(
         key: "wifi",
         icon: Wifi,
         title: "Wi-Fi",
-        hint: "Réseau diffusé",
-        facts: fact("SSID", ssid, true),
+        hint: tr("Réseau diffusé"),
+        facts: fact(tr("SSID"), ssid, true),
       },
     {
       key: "network",
       icon: Network,
-      title: "Réseau du hotspot",
+      title: tr("Réseau du hotspot"),
       hint: "Bridge · adresses · DHCP",
-      facts: [...fact("Nom", snap.hotspotName), ...fact("Passerelle", o.gateway, true)],
+      facts: [...fact(tr("Nom"), snap.hotspotName), ...fact(tr("Passerelle"), o.gateway, true)],
     },
     {
       key: "hotspot",
       icon: Server,
-      title: "Serveur hotspot",
+      title: tr("Serveur hotspot"),
       hint: "Profil · walled-garden",
-      facts: [...fact("DNS", snap.dnsName, true), ...fact("Admin portail", snap.adminPortalUser, true)],
+      facts: [...fact(tr("DNS"), snap.dnsName, true), ...fact(tr("Admin portail"), snap.adminPortalUser, true)],
     },
     {
       key: "portal",
       icon: RouterIcon,
-      title: o.installCaptivePortal ? "Portail captif" : "Page de connexion RouterOS",
-      hint: o.installCaptivePortal ? (snap.selectedTemplateName ?? "Portail par défaut") : "Sans portail SafeLinkHub",
+      title: o.installCaptivePortal ? tr("Portail captif") : tr("Page de connexion RouterOS"),
+      hint: o.installCaptivePortal ? (snap.selectedTemplateName ?? tr("Portail par défaut")) : tr("Sans portail SafeLinkHub"),
       facts: o.installCaptivePortal
         ? [
-            ...fact("WhatsApp", snap.portalSupportWhatsapp),
-            ...fact("Téléphone", snap.portalSupportPhone),
-            ...(vendors > 0 ? [{ label: "Points de vente", value: String(vendors) }] : []),
+            ...fact(tr("WhatsApp"), snap.portalSupportWhatsapp),
+            ...fact(tr("Téléphone"), snap.portalSupportPhone),
+            ...(vendors > 0 ? [{ label: tr("Points de vente"), value: String(vendors) }] : []),
           ]
         : [],
     },
     {
       key: "firewall",
       icon: ShieldCheck,
-      title: "NAT et pare-feu",
-      hint: "Accès Internet · protections WAN",
+      title: tr("NAT et pare-feu"),
+      hint: tr("Accès Internet · protections WAN"),
       facts: [],
     },
     o.mikhmonIncluded && {
       key: "mikhmon",
       icon: Box,
       title: "MikHmon",
-      hint: "Conteneur",
-      facts: [{ label: "Interface demandée", value: mikhmonModel(snap.mikhmonModel).label }, { label: "Stockage", value: snap.hasUsbStorage ? "Clé USB" : "Mémoire interne" }],
+      hint: tr("Conteneur"),
+      facts: [{ label: tr("Interface demandée"), value: mikhmonModel(snap.mikhmonModel).label }, { label: tr("Stockage"), value: snap.hasUsbStorage ? tr("Clé USB") : tr("Mémoire interne") }],
     },
     packages.length > 0 && {
       key: "packages",
       icon: Ticket,
       title: packages.length === 1 ? "1 forfait" : `${packages.length} forfaits`,
-      hint: "Profils voucher et prix",
+      hint: tr("Profils voucher et prix"),
       facts: [],
       packages,
     },
     {
       key: "reboot",
       icon: Power,
-      title: "Redémarrage",
-      hint: "~1 min après la fin",
+      title: tr("Redémarrage"),
+      hint: tr("~1 min après la fin"),
       facts: [],
     },
   ];
@@ -971,11 +965,12 @@ function buildPlan(
 }
 
 function StepIcon({ state }: { state: StepState }) {
+  const tr = useTr();
   if (state === "ok") {
     return (
       <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-ok">
         <Check aria-hidden="true" className="h-3 w-3 text-white" strokeWidth={3} />
-        <span className="sr-only">Appliqué</span>
+        <span className="sr-only">{tr("Appliqué")}</span>
       </span>
     );
   }
@@ -983,7 +978,7 @@ function StepIcon({ state }: { state: StepState }) {
     return (
       <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-err">
         <X aria-hidden="true" className="h-3 w-3 text-white" strokeWidth={3} />
-        <span className="sr-only">Échec à cette étape</span>
+        <span className="sr-only">{tr("Échec à cette étape")}</span>
       </span>
     );
   }

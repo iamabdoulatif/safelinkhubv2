@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
 import { Check } from "lucide-react";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 export const STEPS = ["Besoin", "Routeur", "Sauvegarde", "Réglages", "Vérification", "Avant et après", "Accord", "Résultat"] as const;
 
 /** Où l'on en est : colonne sur ordinateur, barre sur téléphone. Les étapes faites se rouvrent. */
 export function StepRail({ step, locked, onGo }: { step: number; locked: boolean; onGo: (step: number) => void }) {
+  const tr = useTr();
   return (
     <>
       <div className="lg:hidden">
         <p className="text-sm text-ink-soft">
-          Étape {step + 1} sur {STEPS.length} : <span className="font-semibold text-ink">{STEPS[step]}</span>
+          {tr("Étape {0} sur {1}", [step + 1, STEPS.length])}{tr.locale.startsWith("fr") ? " : " : ": "}<span className="font-semibold text-ink">{tr(STEPS[step])}</span>
         </p>
         <span aria-hidden="true" className="mt-2 flex gap-1">
           {STEPS.map((name, i) => (
@@ -17,7 +19,7 @@ export function StepRail({ step, locked, onGo }: { step: number; locked: boolean
           ))}
         </span>
       </div>
-      <nav aria-label="Étapes de la configuration" className="hidden lg:block">
+      <nav aria-label={tr("Étapes de la configuration")} className="hidden lg:block">
         <ol className="sticky top-4 space-y-1">
           {STEPS.map((name, i) => {
             const done = i < step;
@@ -36,7 +38,7 @@ export function StepRail({ step, locked, onGo }: { step: number; locked: boolean
                   >
                     {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}
                   </span>
-                  {name}
+                  {tr(name)}
                 </button>
               </li>
             );

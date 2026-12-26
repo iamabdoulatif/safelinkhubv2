@@ -1,5 +1,6 @@
 import { Globe, Cpu, Network, Wifi, Laptop, Printer, ArrowDown } from "lucide-react";
 import { SWITCH_CATALOG, formatPriceRange } from "@/lib/mikrotik/switch-catalog";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 /**
  * Guide de raccordement affiché sous le constat « Port(s) à 100 Mbps »
@@ -42,6 +43,7 @@ function Node({
   sub: string;
   hub?: boolean;
 }) {
+  const tr = useTr();
   return (
     <div
       className={`w-full max-w-xs border bg-paper px-4 py-2.5 text-center ${
@@ -53,21 +55,22 @@ function Node({
         className={`mx-auto h-5 w-5 ${hub ? "text-brand-deep" : "text-ink-soft"}`}
       />
       <p className="mt-0.5 text-xs font-mono font-semibold uppercase tracking-wide text-ink-soft">
-        {role}
+        {tr(role)}
       </p>
       <p className="font-display text-sm font-bold text-ink">{name}</p>
-      <p className="text-xs text-ink-soft">{sub}</p>
+      <p className="text-xs text-ink-soft">{tr(sub)}</p>
     </div>
   );
 }
 
 function Wire({ label }: { label?: string }) {
+  const tr = useTr();
   return (
     <div className="flex flex-col items-center py-1">
       <ArrowDown aria-hidden="true" className="h-4 w-4 text-brand-deep" />
       {label && (
         <span className="my-0.5 border border-line-soft bg-clay px-2 py-0.5 text-xs font-mono font-medium text-ink-soft rounded-xl">
-          {label}
+          {tr(label)}
         </span>
       )}
     </div>
@@ -75,18 +78,19 @@ function Wire({ label }: { label?: string }) {
 }
 
 export default function NetworkGuide() {
+  const tr = useTr();
   return (
     <details className="group border-t border-line-soft bg-clay">
       <summary className="flex cursor-pointer items-center justify-between px-4 py-2.5 text-sm font-bold text-ink">
         <span className="flex items-center gap-2">
           <Network aria-hidden="true" className="h-4 w-4 text-brand-deep" />
-          Guide de raccordement — débit optimal
+          {tr("Guide de raccordement — débit optimal")}
         </span>
         <span className="text-xs font-mono font-medium text-ink-soft group-open:hidden">
-          Afficher ▾
+          {tr("Afficher ▾")}
         </span>
         <span className="hidden text-xs font-mono font-medium text-ink-soft group-open:inline">
-          Masquer ▴
+          {tr("Masquer ▴")}
         </span>
       </summary>
 
@@ -94,30 +98,30 @@ export default function NetworkGuide() {
         {/* ── Schéma de raccordement ── */}
         <div>
           <h4 className="mb-3 font-display text-sm font-bold text-ink">
-            Schéma : Box FAI → MikroTik → Switch
+            {tr("Schéma : Box FAI → MikroTik → Switch")}
           </h4>
           <div className="flex flex-col items-center border border-line bg-clay px-3 py-4 rounded-xl">
-            <Node icon={Globe} role="Fournisseur d'accès" name="Box FAI" sub="Mode bridge de préférence" />
+            <Node icon={Globe} role="Fournisseur d'accès" name="Box FAI" sub={tr("Mode bridge de préférence")} />
             <Wire label="① Cat5e/6 · 1 Gbps" />
             <Node
               icon={Cpu}
               role="Passerelle · Hotspot MikHmon"
               name="MikroTik"
-              sub="WAN = entrée · LAN = sortie"
+              sub={tr("WAN = entrée · LAN = sortie")}
               hub
             />
-            <Wire label="② Cat6 · 1 Gbps · 1 seul câble" />
+            <Wire label={tr("② Cat6 · 1 Gbps · 1 seul câble")} />
             <Node icon={Network} role="Distribution" name="Switch gigabit" sub="TP-Link LS1005G / UGREEN UM106X" hub />
             <Wire />
             <div className="grid w-full max-w-md grid-cols-3 gap-2">
               {[
                 { icon: Wifi, label: "AP / Wi-Fi" },
-                { icon: Laptop, label: "Client filaire" },
-                { icon: Printer, label: "Autre appareil" },
+                { icon: Laptop, label: tr("Client filaire") },
+                { icon: Printer, label: tr("Autre appareil") },
               ].map((c) => (
                 <div key={c.label} className="border border-line bg-paper px-2 py-2 text-center rounded-xl">
                   <c.icon aria-hidden="true" className="mx-auto h-4 w-4 text-ink-soft" />
-                  <p className="mt-0.5 text-xs font-medium text-ink">{c.label}</p>
+                  <p className="mt-0.5 text-xs font-medium text-ink">{tr(c.label)}</p>
                 </div>
               ))}
             </div>
@@ -127,18 +131,16 @@ export default function NetworkGuide() {
           <div className="mt-3 border border-dashed border-brand bg-brand/10 px-3 py-2.5">
             <p className="text-[13px] text-ink">
               <span className="font-mono text-xs font-bold uppercase tracking-wide text-brand-deep">
-                Règle d&apos;or ·{" "}
+                {tr("Règle d'or ·")}{" "}
               </span>
-              Le switch se place <b>APRÈS</b> le MikroTik (côté LAN), jamais entre la Box et le
-              MikroTik — sinon les clients contournent le portail captif (pas de paiement, pas de
-              voucher).
+              {tr("Le switch se place ")}<b>{tr("APRÈS")}</b>{tr(" le MikroTik (côté LAN), jamais entre la Box et le MikroTik — sinon les clients contournent le portail captif (pas de paiement, pas de voucher).")}
             </p>
           </div>
         </div>
 
         {/* ── Options de switch ── */}
         <div>
-          <h4 className="mb-3 font-display text-sm font-bold text-ink">Quel switch gigabit choisir</h4>
+          <h4 className="mb-3 font-display text-sm font-bold text-ink">{tr("Quel switch gigabit choisir")}</h4>
           <div className="grid gap-3 sm:grid-cols-2">
             {SWITCH_CATALOG.switches.map((s) => (
               <div
@@ -181,15 +183,15 @@ export default function NetworkGuide() {
 
         {/* ── Liens critiques ── */}
         <div>
-          <h4 className="mb-3 font-display text-sm font-bold text-ink">Les 3 liens critiques</h4>
+          <h4 className="mb-3 font-display text-sm font-bold text-ink">{tr("Les 3 liens critiques")}</h4>
           <div className="divide-y divide-line-soft border border-line bg-paper">
             {CRITICAL_LINKS.map((l) => (
               <div key={l.link} className="px-3 py-2.5">
                 <p className="font-mono text-xs font-bold text-brand-deep">{l.link}</p>
-                <p className="mt-0.5 text-[13px] text-ink">{l.need}</p>
+                <p className="mt-0.5 text-[13px] text-ink">{tr(l.need)}</p>
                 <p className="mt-0.5 text-xs text-ink-soft">
-                  <span className="font-medium text-warn">Piège · </span>
-                  {l.trap}
+                  <span className="font-medium text-warn">{tr("Piège · ")}</span>
+                  {tr(l.trap)}
                 </p>
               </div>
             ))}

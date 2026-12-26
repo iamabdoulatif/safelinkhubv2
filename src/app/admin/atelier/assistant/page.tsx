@@ -14,20 +14,22 @@ import { routerOsWifiCountry } from "@/lib/mikrotik/wifi-compat";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { listPaymentGateways } from "@/lib/payment-gateways/actions";
 import ConfigAssistant from "./ConfigAssistant";
+import { getTr } from "@/lib/i18n/phrases/server";
 
-export const metadata: Metadata = { title: "Assistant de configuration" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTr())("Assistant de configuration") });
 
 // L'application (réseau puis auto-setup) hérite du délai de la page qui l'appelle.
 export const maxDuration = 300;
 
 export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ type?: string; router?: string }> }) {
+  const tr = await getTr();
   const [session, params] = await Promise.all([getSession(), searchParams]);
   if (!session || !can(session.role, "routers")) {
     return (
       <div className="mx-auto max-w-lg py-16 text-center">
-        <h1 className="text-xl font-semibold text-ink">Réservé aux gestionnaires du parc</h1>
-        <p className="mt-2 text-sm text-ink-soft">Votre rôle permet de consulter les routeurs, pas de changer leurs réglages. Demandez à un administrateur de votre compte.</p>
-        <Link href="/admin/atelier" className={buttonClass({ variant: "outline", className: "mt-6" })}>Retour à l’Atelier</Link>
+        <h1 className="text-xl font-semibold text-ink">{tr("Réservé aux gestionnaires du parc")}</h1>
+        <p className="mt-2 text-sm text-ink-soft">{tr("Votre rôle permet de consulter les routeurs, pas de changer leurs réglages. Demandez à un administrateur de votre compte.")}</p>
+        <Link href="/admin/atelier" className={buttonClass({ variant: "outline", className: "mt-6" })}>{tr("Retour à l’Atelier")}</Link>
       </div>
     );
   }
@@ -90,7 +92,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
       routers={list}
       templates={templates}
       prices={prices && { full: prices.priceWithContainerFcfa, light: prices.priceWithoutContainerFcfa }}
-      country={routerOsWifiCountry(dial?.iso2) ? new Intl.DisplayNames("fr", { type: "region" }).of(dial!.iso2) ?? null : null}
+      country={routerOsWifiCountry(dial?.iso2) ? new Intl.DisplayNames(tr.locale, { type: "region" }).of(dial!.iso2) ?? null : null}
       gateways={gateways.some((g) => g.enabled)}
       initialType={isReadyType(params.type) ? params.type : null}
       initialRouter={list.some((r) => r.id === params.router) ? params.router! : null}

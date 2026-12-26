@@ -20,26 +20,28 @@ import { linkTypeLabel } from "@/lib/mikrotik/link-usage";
 import RouterDetailTabs from "./RouterDetailTabs";
 import RouterLocationCard from "@/components/mikrotik/RouterLocationCard";
 import { isTunnelMethod, tunnelLabel } from "@/lib/mikrotik/tunnel-methods";
+import { getTr } from "@/lib/i18n/phrases/server";
+import type { Tr } from "@/lib/i18n/phrases/translate";
 
-function formatUptime(seconds: number) {
+function formatUptime(tr: Tr, seconds: number) {
   if (seconds <= 0) return "0m";
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const parts = [];
-  if (days) parts.push(`${days}j`);
+  if (days) parts.push(tr("{0} j", [days]));
   if (hours) parts.push(`${hours}h`);
   parts.push(`${minutes}m`);
   return parts.join(" ");
 }
 
-function timeAgo(date: Date | null) {
-  if (!date) return "jamais";
+function timeAgo(tr: Tr, date: Date | null) {
+  if (!date) return tr("jamais");
   const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
-  if (seconds < 60) return "à l'instant";
-  if (seconds < 3600) return `il y a ${Math.floor(seconds / 60)} min`;
-  if (seconds < 86400) return `il y a ${Math.floor(seconds / 3600)} h`;
-  return `il y a ${Math.floor(seconds / 86400)} j`;
+  if (seconds < 60) return tr("à l'instant");
+  if (seconds < 3600) return tr("il y a {0} min", [Math.floor(seconds / 60)]);
+  if (seconds < 86400) return tr("il y a {0} h", [Math.floor(seconds / 3600)]);
+  return tr("il y a {0} j", [Math.floor(seconds / 86400)]);
 }
 
 /** Vrai au-delà de 15 min sans relevé : les compteurs racontent le passé. */
@@ -72,6 +74,7 @@ export default async function RouterDetailPage({
   params: Promise<{ id: string }>;
   searchParams?: Promise<{ tab?: string }>;
 }) {
+  const tr = await getTr();
   const { id } = await params;
   const tab = parseTab((await searchParams)?.tab);
   const session = await getSession();
@@ -106,38 +109,38 @@ export default async function RouterDetailPage({
   const links = lastSample && !isStale(new Date(lastSample.payload.at)) ? lastSample.payload.links : [];
   const rate = (key: "rxMbps" | "txMbps") => {
     const known = links.map((l) => l[key]).filter((n): n is number => n !== null);
-    return known.length ? `${known.reduce((x, y) => x + y, 0).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mb/s` : "Non relevé";
+    return known.length ? `${known.reduce((x, y) => x + y, 0).toLocaleString(tr.locale, { maximumFractionDigits: 1 })} Mb/s` : tr("Non relevé");
   };
   const numbers = [
     // Tombé, le routeur garde en base son dernier compte : ces clients n'y sont plus.
-    { label: "Clients connectés", value: online ? String(router.activeUsers ?? 0) : "0" },
-    { label: "Allumé depuis", value: online ? formatUptime(router.uptimeSeconds ?? 0) : "Hors ligne", live: "uptime" as const },
-    { label: "Débit descendant", value: rate("rxMbps") },
-    { label: "Débit montant", value: rate("txMbps") },
-    { label: "RouterOS", value: online ? "Lecture" : "Non lu", live: "version" as const },
+    { label: tr("Clients connectés"), value: online ? String(router.activeUsers ?? 0) : "0" },
+    { label: tr("Allumé depuis"), value: online ? formatUptime(tr, router.uptimeSeconds ?? 0) : tr("Hors ligne"), live: "uptime" as const },
+    { label: tr("Débit descendant"), value: rate("rxMbps") },
+    { label: tr("Débit montant"), value: rate("txMbps") },
+    { label: "RouterOS", value: online ? tr("Lecture") : tr("Non lu"), live: "version" as const },
   ];
   const canManage = can(session.role, "routers");
   const tabHref = (key: string) => `/admin/router/${router.id}?tab=${key}`;
   const uses: { title: string; links: [string, string][] }[] = [
-    { title: "Surveiller", links: [["Trafic et coupures", tabHref("history")], ["Consommation par client", tabHref("usage")], ["Matériel en détail", tabHref("resources")]] },
-    ...(canManage ? [{ title: "Configurer", links: [["Portail et réseau", tabHref("services")], ["Filtrer des sites", tabHref("filter")], ["Deux arrivées internet", tabHref("multiwan")]] as [string, string][] }] : []),
-    { title: "Servir les clients", links: [["Générer des tickets", "/admin/vouchers"], ["Forfaits et prix", "/admin/packages"], ["Roaming entre zones", "/admin/roaming"]] },
-    { title: "Entretenir", links: [["Mises à jour et réparations", tabHref("diagnostic")], ["Sauvegardes", "/admin/router/backups"]] },
+    { title: tr("Surveiller"), links: [[tr("Trafic et coupures"), tabHref("history")], [tr("Consommation par client"), tabHref("usage")], [tr("Matériel en détail"), tabHref("resources")]] },
+    ...(canManage ? [{ title: tr("Configurer"), links: [[tr("Portail et réseau"), tabHref("services")], [tr("Filtrer des sites"), tabHref("filter")], [tr("Deux arrivées internet"), tabHref("multiwan")]] as [string, string][] }] : []),
+    { title: tr("Servir les clients"), links: [[tr("Générer des tickets"), "/admin/vouchers"], [tr("Forfaits et prix"), "/admin/packages"], [tr("Roaming entre zones"), "/admin/roaming"]] },
+    { title: tr("Entretenir"), links: [[tr("Mises à jour et réparations"), tabHref("diagnostic")], [tr("Sauvegardes"), "/admin/router/backups"]] },
   ];
 
   const overview = (
     <div className="space-y-10">
       <section aria-labelledby="usages-titre">
-        <h2 id="usages-titre" className="text-base font-semibold text-ink">Que voulez-vous faire ?</h2>
+        <h2 id="usages-titre" className="text-base font-semibold text-ink">{tr("Que voulez-vous faire ?")}</h2>
         <div className="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-4">
           {uses.map((u) => (
             <div key={u.title}>
-              <h3 className="border-b border-line pb-2 text-[15px] font-semibold text-ink">{u.title}</h3>
+              <h3 className="border-b border-line pb-2 text-[15px] font-semibold text-ink">{tr(u.title)}</h3>
               <ul className="mt-1">
                 {u.links.map(([label, href]) => (
                   <li key={label}>
                     <Link href={href} scroll={!href.includes("?tab=")} className="group flex min-h-11 items-center justify-between gap-2 text-sm text-ink-soft hover:text-ink">
-                      {label}
+                      {tr(label)}
                       <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
                     </Link>
                   </li>
@@ -151,32 +154,32 @@ export default async function RouterDetailPage({
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <div className="space-y-4">
       <section className="rounded-2xl border border-line bg-paper p-5">
-        <h3 className="text-[15px] font-semibold tracking-tight text-ink">Connexion</h3>
+        <h3 className="text-[15px] font-semibold tracking-tight text-ink">{tr("Connexion")}</h3>
         <dl className="mt-3 divide-y divide-line-soft text-sm">
           <div className="flex items-center justify-between gap-3 py-2">
-            <dt className="text-ink-soft">Adresse</dt>
+            <dt className="text-ink-soft">{tr("Adresse")}</dt>
             <dd className="font-mono font-medium text-ink">
               {router.host ? `${router.host}:${router.apiPort ?? 8728}` : "—"}
             </dd>
           </div>
           <div className="flex items-center justify-between gap-3 py-2">
-            <dt className="text-ink-soft">Méthode</dt>
+            <dt className="text-ink-soft">{tr("Méthode")}</dt>
             <dd className="font-medium text-ink">
-              {isTunnelMethod(router.connectionMethod) ? `Tunnel ${tunnelLabel(router.connectionMethod)}` : "Directe (API)"}
+              {isTunnelMethod(router.connectionMethod) ? tr("Tunnel {0}", [tunnelLabel(router.connectionMethod)]) : tr("Directe (API)")}
             </dd>
           </div>
           <div className="flex items-center justify-between gap-3 py-2">
-            <dt className="text-ink-soft">Type de lien</dt>
-            <dd className="font-medium text-ink">{linkTypeLabel(router.linkType)}</dd>
+            <dt className="text-ink-soft">{tr("Type de lien")}</dt>
+            <dd className="font-medium text-ink">{tr(linkTypeLabel(router.linkType))}</dd>
           </div>
           <div className="flex items-center justify-between gap-3 py-2">
-            <dt className="text-ink-soft">Modèle</dt>
+            <dt className="text-ink-soft">{tr("Modèle")}</dt>
             <dd className="font-mono font-medium text-ink">{router.model ?? "—"}</dd>
           </div>
           <div className="flex items-center justify-between gap-3 py-2">
-            <dt className="text-ink-soft">Ajouté le</dt>
+            <dt className="text-ink-soft">{tr("Ajouté le")}</dt>
             <dd className="font-medium text-ink">
-              {new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(router.createdAt)}
+              {new Intl.DateTimeFormat(tr.locale, { dateStyle: "long" }).format(router.createdAt)}
             </dd>
           </div>
           {/* Où la zone se trouve VRAIMENT. Saisie à l'enregistrement, et
@@ -195,10 +198,10 @@ export default async function RouterDetailPage({
       </section>
 
       <section className="rounded-2xl border border-line bg-paper p-5">
-        <h3 className="text-[15px] font-semibold tracking-tight text-ink">Réseaux du routeur</h3>
+        <h3 className="text-[15px] font-semibold tracking-tight text-ink">{tr("Réseaux du routeur")}</h3>
         {routerBridges.length === 0 ? (
           <p className="mt-2 text-sm text-ink-soft">
-            Aucun réseau pour l&apos;instant : l&apos;assistant guidé en crée un.
+            {tr("Aucun réseau pour l'instant : l'assistant guidé en crée un.")}
           </p>
         ) : (
           <ul className="mt-2 divide-y divide-line-soft text-sm">
@@ -225,18 +228,18 @@ export default async function RouterDetailPage({
       </div>
 
       <section className="rounded-2xl border border-line bg-paper p-5">
-        <h3 className="text-[15px] font-semibold tracking-tight text-ink">Dernières opérations</h3>
+        <h3 className="text-[15px] font-semibold tracking-tight text-ink">{tr("Dernières opérations")}</h3>
         {journal.length === 0 ? (
-          <p className="mt-2 text-sm text-ink-soft">Rien pour l&apos;instant : sauvegardes, installations et accès s&apos;inscriront ici.</p>
+          <p className="mt-2 text-sm text-ink-soft">{tr("Rien pour l'instant : sauvegardes, installations et accès s'inscriront ici.")}</p>
         ) : (
           <ol className="mt-2 divide-y divide-line-soft text-sm">
             {journal.map((j) => (
               <li key={j.id} className="py-2.5">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className={`font-medium ${j.failed ? "text-err" : "text-ink"}`}>{j.title}</span>
-                  <time dateTime={new Date(j.at).toISOString()} className="shrink-0 text-[13px] text-ink-soft">{timeAgo(new Date(j.at))}</time>
+                  <span className={`font-medium ${j.failed ? "text-err" : "text-ink"}`}>{tr(j.title)}</span>
+                  <time dateTime={new Date(j.at).toISOString()} className="shrink-0 text-[13px] text-ink-soft">{timeAgo(tr, new Date(j.at))}</time>
                 </div>
-                {j.detail && <p className="mt-0.5 line-clamp-2 text-[13px] text-ink-soft">{j.detail}</p>}
+                {j.detail && <p className="mt-0.5 line-clamp-2 text-[13px] text-ink-soft">{tr(j.detail)}</p>}
               </li>
             ))}
           </ol>
@@ -268,10 +271,10 @@ export default async function RouterDetailPage({
                   )}
                   <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${online ? "bg-ok" : "bg-err"}`} />
                 </span>
-                {online ? "En ligne" : router.serialBlocked ? "Bloqué" : "Hors ligne"}
+                {online ? tr("En ligne") : router.serialBlocked ? tr("Bloqué") : tr("Hors ligne")}
               </span>
               {configured && (
-                <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-slate-deep">Configuré</span>
+                <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-slate-deep">{tr("Configuré")}</span>
               )}
               <span className="font-mono text-[13px]">
                 {router.host ? `${router.host}:${router.apiPort ?? 8728}` : "adresse inconnue"}
@@ -305,13 +308,13 @@ export default async function RouterDetailPage({
         cpu={!online || router.cpuLoad === null ? null : Math.round(Number(router.cpuLoad))}
         memory={!online || router.memoryUsage === null ? null : Math.round(Number(router.memoryUsage))}
         numbers={numbers}
-        tunnel={isTunnelMethod(router.connectionMethod) ? `Tunnel ${tunnelLabel(router.connectionMethod)}` : null}
+        tunnel={isTunnelMethod(router.connectionMethod) ? tr("Tunnel {0}", [tunnelLabel(router.connectionMethod)]) : null}
         services={services}
         canManage={canManage}
       />
       {staleSync && (
         <p role="status" className="mt-2 text-xs font-medium text-warn">
-          Dernière réponse du routeur : {timeAgo(vuLe)}.
+          {tr("Dernière réponse du routeur : ")}{timeAgo(tr, vuLe)}.
         </p>
       )}
 

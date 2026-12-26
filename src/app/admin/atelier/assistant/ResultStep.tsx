@@ -14,6 +14,7 @@ import AutoSetupInstallStep from "../../settings/router-setup/AutoSetupInstallSt
 import AutoSetupPaywallModal from "../../settings/router-setup/AutoSetupPaywallModal";
 import { StepTitle } from "./StepFrame";
 import { useDualWan } from "./useDualWan";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type OpState = "wait" | "busy" | "ok" | "pay" | "fail";
 type Op = { label: string; state: OpState; note?: string };
@@ -27,6 +28,7 @@ const LOOK: Record<OpState, { icon: LucideIcon; tone: string; word: string }> = 
 
 /** Chronologie des opérations réellement lancées. */
 function Timeline({ ops }: { ops: Op[] }) {
+  const tr = useTr();
   return (
     <ol aria-live="polite" className="divide-y divide-line border-y border-line">
       {ops.map((op) => {
@@ -35,10 +37,10 @@ function Timeline({ ops }: { ops: Op[] }) {
           <li key={op.label} className="flex items-start gap-3 py-3.5 text-sm">
             <Icon aria-hidden="true" className={`mt-0.5 h-5 w-5 shrink-0 ${tone} ${op.state === "busy" ? "animate-spin" : ""}`} />
             <span className="min-w-0 flex-1">
-              <span className="block font-medium text-ink">{op.label}</span>
-              {op.note && <span className="mt-0.5 block break-words text-ink-soft">{op.note}</span>}
+              <span className="block font-medium text-ink">{tr(op.label)}</span>
+              {op.note && <span className="mt-0.5 block break-words text-ink-soft">{tr(op.note)}</span>}
             </span>
-            <span className={`shrink-0 font-semibold ${tone}`}>{word}</span>
+            <span className={`shrink-0 font-semibold ${tone}`}>{tr(word)}</span>
           </li>
         );
       })}
@@ -47,13 +49,14 @@ function Timeline({ ops }: { ops: Op[] }) {
 }
 
 function After({ router, failed, onEdit }: { router: AssistantRouter; failed: boolean; onEdit: () => void }) {
+  const tr = useTr();
   return (
     <div className="mt-8">
-      <h3 className="font-semibold text-ink">Et maintenant</h3>
+      <h3 className="font-semibold text-ink">{tr("Et maintenant")}</h3>
       <div className="mt-3 flex flex-wrap gap-2.5">
-        <Link href={`/admin/router/${router.id}`} className={buttonClass({ variant: failed ? "outline" : "primary" })}>Voir la fiche du routeur</Link>
-        {failed && <Button variant="outline" onClick={onEdit}>Corriger les réglages</Button>}
-        <Link href="/admin/router/backups" className={buttonClass({ variant: "outline" })}>Restaurer une copie</Link>
+        <Link href={`/admin/router/${router.id}`} className={buttonClass({ variant: failed ? "outline" : "primary" })}>{tr("Voir la fiche du routeur")}</Link>
+        {failed && <Button variant="outline" onClick={onEdit}>{tr("Corriger les réglages")}</Button>}
+        <Link href="/admin/router/backups" className={buttonClass({ variant: "outline" })}>{tr("Restaurer une copie")}</Link>
       </div>
     </div>
   );
@@ -78,27 +81,28 @@ function useOnce(task: () => void) {
 }
 
 function VpnResult({ forms, router, onEdit }: { forms: Forms; router: AssistantRouter; onEdit: () => void }) {
+  const tr = useTr();
   const wanted = forms.vpn.services.filter((s) => !router.services.includes(s));
-  const [ops, setOps] = useState<Op[]>(wanted.map((s) => ({ label: `Ouvrir ${serviceLabel(s)}`, state: "wait" })));
+  const [ops, setOps] = useState<Op[]>(wanted.map((s) => ({ label: tr("Ouvrir {0}", [serviceLabel(s)]), state: "wait" })));
   useOnce(async () => {
     const put = (i: number, patch: Partial<Op>) => setOps((prev) => prev.map((op, j) => (j === i ? { ...op, ...patch } : op)));
     // Un par un : le relais et le portefeuille ne se partagent pas.
     for (const [i, service] of wanted.entries()) {
       put(i, { state: "busy" });
       const res = await enablePortForward(router.id, service, forms.vpn.period).catch(() => ({ error: "Could not connect" }));
-      if ("needsAuthorization" in res && res.needsAuthorization) put(i, { state: "pay", note: "Rien n’a été débité. Réglez cet accès depuis la page Accès distant : il s’ouvrira tout seul." });
+      if ("needsAuthorization" in res && res.needsAuthorization) put(i, { state: "pay", note: tr("Rien n’a été débité. Réglez cet accès depuis la page Accès distant : il s’ouvrira tout seul.") });
       else if (res.error) put(i, { state: "fail", note: plainError(res.error) });
-      else put(i, { state: "ok", note: "L’adresse à utiliser est sur la page Accès distant." });
+      else put(i, { state: "ok", note: tr("L’adresse à utiliser est sur la page Accès distant.") });
     }
   });
   const busy = ops.some((o) => o.state === "wait" || o.state === "busy");
   return (
     <>
-      <StepTitle title={busy ? "Ouverture des accès" : ops.every((o) => o.state === "ok") ? "Accès ouverts" : "Terminé, avec des points à régler"} />
+      <StepTitle title={busy ? tr("Ouverture des accès") : ops.every((o) => o.state === "ok") ? tr("Accès ouverts") : tr("Terminé, avec des points à régler")} />
       <Timeline ops={ops} />
       {!busy && (
         <>
-          <p className="mt-5"><Link href={`/admin/remote-access/${router.id}`} className="inline-flex min-h-11 items-center font-semibold text-brand-deep underline">Ouvrir la page Accès distant de ce routeur</Link></p>
+          <p className="mt-5"><Link href={`/admin/remote-access/${router.id}`} className="inline-flex min-h-11 items-center font-semibold text-brand-deep underline">{tr("Ouvrir la page Accès distant de ce routeur")}</Link></p>
           <After router={router} failed={ops.some((o) => o.state === "fail")} onEdit={onEdit} />
         </>
       )}
@@ -107,19 +111,21 @@ function VpnResult({ forms, router, onEdit }: { forms: Forms; router: AssistantR
 }
 
 function WanResult({ forms, router, onEdit }: { forms: Forms; router: AssistantRouter; onEdit: () => void }) {
+  const tr = useTr();
   const { run, start } = useDualWan(router.id);
   useOnce(() => void start({ ...forms.wan, dryRun: false }));
   const state: OpState = !run || run.busy ? "busy" : run.ok ? "ok" : "fail";
   return (
     <>
-      <StepTitle title={state === "busy" ? "Application en cours" : state === "ok" ? "Répartition appliquée" : "L’application s’est arrêtée"} />
-      <Timeline ops={[{ label: "Copier, appliquer et vérifier la répartition", state, note: run?.error ?? (run?.ok ? `${run.commands.length} commande${run.commands.length > 1 ? "s" : ""} appliquée${run.commands.length > 1 ? "s" : ""}.` : "Gardez cette page ouverte.") }]} />
+      <StepTitle title={state === "busy" ? tr("Application en cours") : state === "ok" ? tr("Répartition appliquée") : tr("L’application s’est arrêtée")} />
+      <Timeline ops={[{ label: tr("Copier, appliquer et vérifier la répartition"), state, note: run?.error ?? (run?.ok ? tr("{0} commande{1} appliquée{2}.", [run.commands.length, run.commands.length > 1 ? "s" : "", run.commands.length > 1 ? "s" : ""]) : tr("Gardez cette page ouverte.")) }]} />
       {state !== "busy" && <After router={router} failed={state === "fail"} onEdit={onEdit} />}
     </>
   );
 }
 
 function HotspotResult({ forms, router, facts, onEdit }: { forms: Forms; router: AssistantRouter; facts: Facts; onEdit: () => void }) {
+  const tr = useTr();
   const f = forms.hotspot;
   const [phase, setPhase] = useState<"network" | "pay" | "install" | "failed">("network");
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +141,7 @@ function HotspotResult({ forms, router, facts, onEdit }: { forms: Forms; router:
     try {
       sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key) ?? "{}"), ...installSnapshot(f, router, facts.hasUsb), jobId: undefined }));
     } catch {
-      setError("Ce navigateur refuse d’enregistrer les réglages. Quittez la navigation privée, puis recommencez.");
+      setError(tr("Ce navigateur refuse d’enregistrer les réglages. Quittez la navigation privée, puis recommencez."));
       return setPhase("failed");
     }
     const data = new FormData();
@@ -170,22 +176,22 @@ function HotspotResult({ forms, router, facts, onEdit }: { forms: Forms; router:
   }
   return (
     <>
-      <StepTitle title={phase === "network" ? "Préparation du réseau" : phase === "pay" ? "Réseau prêt, installation à régler" : "Le réseau n’a pas pu être préparé"} />
+      <StepTitle title={phase === "network" ? tr("Préparation du réseau") : phase === "pay" ? tr("Réseau prêt, installation à régler") : tr("Le réseau n’a pas pu être préparé")} />
       <Timeline
         ops={[
-          { label: "Préparer le réseau des clients", state: phase === "network" ? "busy" : phase === "failed" ? "fail" : "ok", note: error ?? undefined },
-          { label: "Installer le hotspot", state: phase === "pay" ? "pay" : "wait", note: phase === "failed" ? "Pas commencé." : phase === "pay" ? "Elle démarre dès que le paiement est confirmé." : undefined },
+          { label: tr("Préparer le réseau des clients"), state: phase === "network" ? "busy" : phase === "failed" ? "fail" : "ok", note: error ?? undefined },
+          { label: tr("Installer le hotspot"), state: phase === "pay" ? "pay" : "wait", note: phase === "failed" ? tr("Pas commencé.") : phase === "pay" ? tr("Elle démarre dès que le paiement est confirmé.") : undefined },
         ]}
       />
       {phase === "pay" && (
         <div className="mt-5 flex flex-wrap gap-2.5">
-          <Button onClick={() => setPayOpen(true)}>Régler l’installation</Button>
-          <Button variant="outline" onClick={() => setPhase("install")}>J’ai déjà réglé</Button>
+          <Button onClick={() => setPayOpen(true)}>{tr("Régler l’installation")}</Button>
+          <Button variant="outline" onClick={() => setPhase("install")}>{tr("J’ai déjà réglé")}</Button>
         </div>
       )}
       {phase === "failed" && (
         <>
-          <Button className="mt-5" onClick={() => void applyNetwork()}>Réessayer</Button>
+          <Button className="mt-5" onClick={() => void applyNetwork()}>{tr("Réessayer")}</Button>
           <After router={router} failed onEdit={onEdit} />
         </>
       )}
