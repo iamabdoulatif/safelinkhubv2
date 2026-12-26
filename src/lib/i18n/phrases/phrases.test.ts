@@ -32,7 +32,7 @@ test("chaque trou de l'anglais existe dans la phrase française", () => {
 });
 
 test("chaque phrase des écrans traduits a son anglais", () => {
-  const dirs = ["src/app/admin/router/[id]", "src/app/admin/atelier/assistant", "src/app/admin/settings/router-setup"];
+  const dirs = ["src/app/admin/router/[id]", "src/app/admin/atelier/assistant", "src/app/admin/settings/router-setup", "src/components/mikrotik"];
   const missing: string[] = [];
   for (const dir of dirs)
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".tsx") && !f.includes(".test.")))
