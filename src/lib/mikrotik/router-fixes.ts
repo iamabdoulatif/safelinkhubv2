@@ -26,6 +26,7 @@ export const ROUTER_FIXES: Record<RouterFixKind, { label: string; effet: string 
   "hotspot-relance": { label: "Relancer le hotspot", effet: "Les clients sont déconnectés quelques secondes et reviennent seuls." },
   "tickets-mac": { label: "Délier les tickets", effet: "Sans coupure ; chaque code pourra changer de téléphone." },
   "tickets-expires": { label: "Supprimer les tickets expirés", effet: "Sans coupure pour les clients en cours. Tickets en stock et historique des ventes conservés." },
+  menage: { label: "Installer le ménage de nuit", effet: "Sans coupure. Tickets en stock, en cours et historique des ventes conservés." },
   redemarrage: { label: "Redémarrer le routeur", effet: "Wi-Fi coupé 2 à 5 minutes pour tous les clients. Libère la mémoire." },
 };
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PAROLE_MAX_CHARS } from "@/lib/ai/parole";
 import { ROUTER_FIXES, type RouterFixKind } from "@/lib/mikrotik/router-fixes";
-import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, langueDe, phraseAccord, verbeDe, sePresenter, phrases, type Verbe } from "./agent-ui";
+import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, langueDe, phraseAccord, verbeDe, sePresenter, phrases, type Verbe, malEntendu, ordreArret, ordreCoupant } from "./agent-ui";
 
 test("la réponse lue à voix haute ne contient ni Markdown ni adresse, et garde IP et versions entières", () => {
   assert.deepEqual(
@@ -116,4 +116,35 @@ test("une réponse reprise en anglais est lue par la voix anglaise", () => {
   assert.equal(langueDe("Your router is online and the portal works.", "fr"), "en");
   assert.equal(langueDe("Votre routeur est en ligne et le portail marche.", "en"), "fr");
   assert.equal(langueDe("RouterOS 7.25.3", "fr"), "fr");
+});
+
+test("ordre de se taire ou de s'arrêter : compris dans toutes ses tournures, jamais confondu avec une panne", () => {
+  for (const t of ["Stop.", "Stop, Noura !", "stop stop stop", "Tais-toi, s'il te plaît.", "Arrête de parler", "Chut", "Ça suffit, Noura", "Stop talking"]) assert.equal(ordreArret(t), "silence", t);
+  for (const t of [
+    "Arrêtons la discussion pour ici aujourd'hui, Noura.",
+    "Stoppons la discussion ici, Noura.",
+    "Arrêtons notre conversion ici pour aujourd'hui.",
+    "Arrêtons notre conversation ici pour aujourd'hui",
+    "On s'arrête là, merci",
+    "Bon, on va terminer ici pour ce soir",
+    "Au revoir Noura, à demain",
+    "C'est tout pour aujourd'hui, merci.",
+    "Let's stop here for today",
+  ]) assert.equal(ordreArret(t), "fin", t);
+  for (const t of ["Arrête le routeur GARE", "Stop le hotspot", "Coupe la connexion", "Arrête la vente", "Pourquoi ça s'arrête là ?", "Merci Noura", "Le Wi-Fi s'arrête ici chaque soir", "oui, applique", "Oui", "Coupe le Wi-Fi ici"]) assert.equal(ordreArret(t), null, t);
+  assert.equal(ordreCoupant("Votre routeur est en ligne depuis ce matin. Stop, Noura."), "silence");
+  assert.equal(ordreCoupant("Votre routeur est en ligne depuis ce matin."), null);
+});
+
+test("mal entendu : bruit et hésitation se font répéter, une réponse courte non", () => {
+  for (const t of ["Euh…", "Hum, euh", "...", "Sous-titres réalisés par la communauté d'Amara.org", "la la la la la la"]) assert.ok(malEntendu(t), t);
+  for (const t of ["Oui", "Non", "GARE", "Yako", "100", "Du garba"]) assert.ok(!malEntendu(t), t);
+});
+
+test("veille : l'écho de Noura ne la coupe pas, un « stop » bref oui", () => {
+  const veille = () => guetteur({ attente: Infinity, plancher: 0.025 });
+  const echo = veille();
+  assert.ok(voix(20_000, 0.015).every((n) => echo(n) === "attend"));
+  const stop = veille();
+  assert.ok([...pendant(2000, 0.004), ...voix(400)].map((n) => stop(n)).includes("parle"));
 });

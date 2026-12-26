@@ -68,7 +68,7 @@ export default async function ExpensesPage() {
         months.map(([key, rows]) => (
           <section key={key}>
             <div className="flex items-baseline justify-between gap-4">
-              <h2 className="text-[15px] font-semibold text-ink first-letter:uppercase">{monthName.format(rows[0].expenseDate)}</h2>
+              <h2 className="text-sm font-semibold text-ink first-letter:uppercase">{monthName.format(rows[0].expenseDate)}</h2>
               <p className="text-[13px] tabular-nums text-ink-soft">−{formatFcfa(sum(rows), locale)}</p>
             </div>
             <ul role="list" className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper">

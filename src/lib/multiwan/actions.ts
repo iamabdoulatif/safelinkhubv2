@@ -173,7 +173,7 @@ export async function generatePaidMultiwan(
     if (!license)
       return {
         error:
-          "Activez Multi-WAN Premium pour ce routeur avant de générer un script.",
+          "Activez Partage de charge Premium pour ce routeur avant de générer un script.",
       };
     const script = generateMultiwanScript(routerId, config);
     await tx

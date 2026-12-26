@@ -317,7 +317,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
         </p>
       ) : (
         <section aria-label={tr("Points à traiter")} className="overflow-hidden rounded-2xl border border-line bg-paper">
-          <h3 className="border-b border-line-soft px-5 py-3 text-[13px] font-semibold text-ink">
+          <h3 className="border-b border-line-soft px-5 py-3 text-sm font-semibold text-ink">
             {tr("À traiter ")}<span className="ml-1 tabular-nums text-ink-soft">{actionable.length}</span>
           </h3>
           <ul className="divide-y divide-line-soft">

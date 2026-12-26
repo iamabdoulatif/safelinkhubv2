@@ -37,21 +37,31 @@ export function texteAccueil(parc: readonly Etat[], langue: Langue, heure: numbe
     : `${salut} ! ${compte} ${noms} ${muets.length > 1 ? "ne répondent" : "ne répond"} plus depuis cette semaine. Je regarde pourquoi ?`;
 }
 
-export async function accueil(session: SessionPayload, langue: Langue): Promise<string> {
+/** Quand son créateur se tait, elle lui tient compagnie au lieu de lui parler de pannes. */
+export function relancesCompagnie(langue: Langue, heure: number): string[] {
+  const en = langue === "en";
+  const repas = en
+    ? heure < 11 ? "Have you had breakfast yet? What would you like to eat this morning?" : heure < 15 ? "Tell me, what would you like to eat for lunch?" : "Tell me, what would you like to eat tonight?"
+    : heure < 11 ? "Avez-vous déjà mangé ce matin ? Qu'est-ce qui vous ferait plaisir ?" : heure < 15 ? "Dites-moi, qu'aimeriez-vous manger ce midi ?" : "Dites-moi, qu'aimeriez-vous manger ce soir ?";
+  return [repas, en ? "And after our chat, what would you like to do? Any trip planned?" : "Et après notre conversation, qu'aimeriez-vous faire ? Un voyage est prévu, peut-être ?"];
+}
+
+export async function accueil(session: SessionPayload, langue: Langue): Promise<{ texte: string; relances?: string[] }> {
   const rows = await getDb()
     .select({ nom: routers.name, status: routers.status, lastSyncAt: routers.lastSyncAt, offlineAlertedAt: routers.offlineAlertedAt })
     .from(routers)
     .where(and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
     .orderBy(routers.name);
   const maintenant = new Date();
+  const heure = Number(maintenant.toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Africa/Abidjan" }));
   const texte = texteAccueil(
     rows.map((r) => {
       const vu = dernierContact(r);
       return { nom: r.nom, statut: r.status, vuIlYaMs: vu ? maintenant.getTime() - vu.getTime() : null };
     }),
     langue,
-    Number(maintenant.toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Africa/Abidjan" })),
+    heure,
   );
   // « Bonjour ! » → « Bonjour Aboulatif ! »
-  return estCreateur(session) ? texte.replace(/ ?!/, " Aboulatif$&") : texte;
+  return estCreateur(session) ? { texte: texte.replace(/ ?!/, " Aboulatif$&"), relances: relancesCompagnie(langue, heure) } : { texte };
 }

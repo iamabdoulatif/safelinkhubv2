@@ -1,7 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations, routers, routerSerialLocks } from "@/lib/db/schema";
-import { NOURA } from "@/components/support/support-chat-ui";
 import { PARLER_IVOIRIEN } from "@/lib/ai/nouchi";
 import { phraseContacts, type Contacts } from "./ticket-perdu";
 
@@ -38,31 +37,6 @@ export const contactsDuRouteur = (r: { portalSupportWhatsapp: string | null; por
   whatsapp: r.portalSupportWhatsapp ?? undefined,
   telephone: r.portalSupportPhone ?? undefined,
 });
-
-/**
- * La bulle posée sur le portail : un simple lien vers la page de Noura. ES5,
- * sans dépendance : elle tourne dans la fenêtre Wi-Fi de vieux téléphones.
- * À gauche : les boutons d'achat des portails sont à droite et au centre.
- * L'adresse MAC passe après « # » : elle n'est ni envoyée ni journalisée.
- */
-export function scriptBulle(appUrl: string, slug: string, routerId: string): string {
-  const page = `${appUrl}/portal/noura?${new URLSearchParams({ slug, routerId })}`;
-  return `(function(){
-  if(document.getElementById("slh-noura")) return;
-  var mac = (window.SLH_PORTAL && window.SLH_PORTAL.mac) || "";
-  var a = document.createElement("a");
-  a.id = "slh-noura";
-  a.href = ${JSON.stringify(page)} + "#mac=" + encodeURIComponent(mac);
-  a.setAttribute("aria-label", "Demander de l'aide à Noura");
-  a.style.cssText = "position:fixed;left:12px;bottom:16px;z-index:2147482800;width:56px;height:56px;border-radius:50%;border:3px solid #D6F344;background:#12301D;box-shadow:0 6px 20px rgba(0,0,0,.35);overflow:hidden;display:block;";
-  var i = document.createElement("img");
-  i.src = ${JSON.stringify(appUrl + NOURA)};
-  i.alt = "";
-  i.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
-  a.appendChild(i);
-  document.body.appendChild(a);
-})();`;
-}
 
 /**
  * Le modèle n'a besoin ni du code ni du numéro : ce sont les boutons qui les

@@ -11,14 +11,14 @@ import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 import type { PretVoix } from "./AgentCards";
 import type { Ton } from "@/lib/ai/ton";
 import { AGENT_MAX_CHARS, MAX_CHARS } from "@/lib/ai/chat-request";
-import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, phraseAccord, sePresenter, verbeDe, VOIX_UI } from "./agent-ui";
+import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, malEntendu, ordreArret, ordreCoupant, phraseAccord, sePresenter, verbeDe, VOIX_UI } from "./agent-ui";
 import { autreCote, etirer, etirerAuClavier, pousser, reprendreTaille, tailleDOffice, tirer } from "./deplacer";
 import { choisirMainsLibres, choisirReduite, decrireFormulaire, deverrouiller, formulaireOuvert, reduireIci, remplirCases, useEtapeOuverte, useEveillee, useMainsLibres, useReduite } from "./noura-ecran";
 import { cesserDeMontrer, decrireEcran, montrerBouton } from "./montrer";
 import { reduirePhoto } from "./photo";
 import { AGENT_UI, NOURA, UI, type AssistantUiLocale } from "./support-chat-ui";
 import { useGestes } from "./use-gestes";
-import { useLecture, useMicro } from "./use-voix";
+import { INTERRUPTIBLE, useLecture, useMicro, type Reste } from "./use-voix";
 
 /** Accès et correctifs : espace client seulement, jamais chargés sur le site public. */
 const AgentCards = dynamic(() => import("./AgentCards"), { ssr: false });
@@ -147,22 +147,43 @@ export default function SupportChatPanel({
   const mini = (useReduite() ?? parcours) && agent;
   const eveillee = useEveillee();
   const [gestes, setGestes] = useState(false);
-  /** Enregistrements vides de suite : après deux, on se met en pause au lieu d'insister. */
+  /** Phrases mal entendues de suite : elle fait répéter deux fois, puis se met en pause au lieu d'insister. */
   const vides = useRef(0);
+  /** Ce qu'elle disait quand on lui a coupé la parole. */
+  const coupee = useRef<Reste | null>(null);
+  /** Coupée pour rien : après deux fois, la pièce est trop bruyante, elle finit ses phrases. */
+  const fausses = useRef(0);
+  /** On a pris congé : elle ne parle plus d'elle-même jusqu'à la prochaine ouverture. */
+  const conge = useRef(false);
   const micro = useMicro(
     locale,
     (texte) => {
+      const coupe = coupee.current;
+      coupee.current = null;
+      const ordre = coupe && ordreCoupant(texte);
+      if (!ordre) {
+        // Un bruit, ou sa propre voix revenue par le micro : elle reprend où elle en était.
+        if (coupe && (malEntendu(texte) || contient(coupe.tout, texte))) return reprendre(coupe);
+        if (malEntendu(texte)) return faireRepeter();
+      }
       vides.current = 0;
-      void ask(texte, { vocal: true });
+      fausses.current = 0;
+      void ask(texte, { vocal: true, coupant: Boolean(coupe) });
     },
     (raison, message) => {
       if (raison === "personne") return;
-      if (raison === "vide" && libre && vides.current++ < 1) return ecouter();
+      const coupe = coupee.current;
+      coupee.current = null;
+      if (raison === "vide" && coupe) return reprendre(coupe);
+      if (raison === "vide" && libre) return faireRepeter();
       if (raison === "refus") choisirMainsLibres(false);
       setError(message);
     },
     (niveau) => dialogRef.current?.style.setProperty("--niveau", String(Math.min(1, niveau * 8))),
     agent ? undefined : ADRESSE_SITE,
+    () => {
+      coupee.current = lecture.interrompre();
+    },
   );
   const { finir } = micro;
   /** Conversation à voix haute : Noura parle, puis le micro se rouvre tout seul. */
@@ -184,7 +205,22 @@ export default function SupportChatPanel({
     if (a.open && a.libre && !a.streaming && !a.draft && !document.hidden) void micro.demarrer(true);
   }
   async function dire(texte: string, cle: number, ton?: Ton) {
-    if (actuel.current.open && (await lecture.lire(texte, cle, ton))) ecouter();
+    if (!actuel.current.open) return;
+    if (actuel.current.libre && fausses.current < 2) void micro.veiller();
+    if (await lecture.lire(texte, cle, ton)) ecouter();
+    else micro.finirVeille();
+  }
+  function reprendre({ texte, cle, ton }: Reste) {
+    fausses.current++;
+    void dire(texte, cle, ton);
+  }
+  function faireRepeter() {
+    const texte = v.repeter[vides.current++];
+    if (!texte || !libre) return setError(texte ?? v.pauseAide);
+    // Un accord attendu ne vaut que pour la dernière phrase du fil : elle reste la dernière.
+    const cle = actuel.current.tours;
+    if (!verbeAttendu()) setMessages((prev) => [...prev, { role: "assistant", content: texte, annonce: true }]);
+    void dire(texte, cle);
   }
 
   /* Noura engage la conversation : à l'ouverture, puis à chaque nouvelle étape
@@ -195,6 +231,7 @@ export default function SupportChatPanel({
   useEffect(() => {
     engager.current = async (perime, ouverture) => {
       const premiere = actuel.current.tours === 0;
+      if (ouverture) conge.current = false;
       // Site public : son accueil est déjà écrit en haut du fil, il reste à le dire.
       if (!agent) {
         await Promise.resolve(); // laisse se périmer un effet rejoué
@@ -209,6 +246,10 @@ export default function SupportChatPanel({
       } else if (premiere) {
         texte = await fetch(`/api/admin/agent?langue=${locale}`)
           .then((r) => (r.ok ? r.json() : null))
+          .then((r) => {
+            compagnie.current = r?.relances;
+            return r;
+          })
           .then((r) => (r?.texte ? (premiereFois() ? sePresenter(r.texte, v.presentation) : r.texte) : t.intro))
           .catch(() => t.intro);
       }
@@ -218,7 +259,7 @@ export default function SupportChatPanel({
       if (!texte) return ouverture ? ecouter() : undefined;
       const cle = actuel.current.tours;
       setMessages((prev) => [...prev, { role: "assistant", content: texte, annonce: true }]);
-      if (actuel.current.streaming || !actuel.current.libre) return;
+      if (actuel.current.streaming || !actuel.current.libre || conge.current) return;
       finir(false);
       await dire(texte, cle);
     };
@@ -379,10 +420,12 @@ export default function SupportChatPanel({
      étape de l'auto-setup ni devant un correctif à accepter : l'accord ne vaut
      que pour la dernière phrase annoncée. */
   const relances = useRef(0);
+  /** Celles que le serveur a choisies pour cette personne, à la place des habituelles. */
+  const compagnie = useRef<readonly string[] | undefined>(undefined);
   const relancer = useRef<() => void>(() => {});
   useEffect(() => {
     relancer.current = () => {
-      const texte = t.relances[relances.current];
+      const texte = (compagnie.current ?? t.relances)[relances.current];
       if (!texte || document.hidden || formulaireOuvert() || correctifs.current.size > 0) return;
       relances.current++;
       const cle = messages.length;
@@ -409,9 +452,10 @@ export default function SupportChatPanel({
    * null si la phrase est une question ordinaire. L'accord ne vaut que pour ce
    * que Noura vient d'annoncer, à l'instant ; sinon elle l'annonce d'abord.
    */
-  function gesteDemande(texte: string, fil: Message[]): { encours?: string; arme?: boolean; faire: () => string | void | Promise<string> } | null {
+  function gesteDemande(texte: string, fil: Message[], coupant = false): { encours?: string; arme?: boolean; faire: () => string | void | Promise<string> } | null {
     const dernier = fil.at(-1);
-    const dit = dernier?.role === "assistant" ? dernier.content : "";
+    // Dit par-dessus sa voix : l'annonce n'a pas été entendue en entier, elle la refait.
+    const dit = !coupant && dernier?.role === "assistant" ? dernier.content : "";
     const carte = fil.flatMap((m) => m.cartes ?? []).findLast((c) => correctifs.current.has(c));
     const appliquer = carte && correctifs.current.get(carte);
     if (carte?.type === "correctif" && appliquer && accord(texte, verbeDe(carte.correctif), carte.routeur)) {
@@ -434,14 +478,31 @@ export default function SupportChatPanel({
     return { arme: annonce, faire: annonce ? faire : () => annoncer(locale, `${libelle}. ${effet ?? ""}`.trim(), verbe) };
   }
 
-  async function ask(question: string, { vocal, image = photo ?? undefined, fil = messages, auto }: { vocal?: boolean; image?: string; fil?: Message[]; auto?: boolean } = {}) {
+  /** « Stop » : silence tout de suite, elle écoute encore un instant. « Arrêtons là » : elle prend congé, micro fermé. */
+  function sArreter(ordre: "silence" | "fin", question: string, fil: Message[], vocal?: boolean) {
+    taire();
+    finir(false);
+    setDraft("");
+    setError(null);
+    // Ni relance ni « pouvez-vous répéter ? » après un ordre de se taire.
+    relances.current = vides.current = Infinity;
+    setMessages([...fil, { role: "user", content: question, vocal }, { role: "assistant", content: ordre === "fin" ? v.adieu : v.silence }]);
+    if (ordre === "silence") return ecouter();
+    conge.current = true;
+    if (vocal || libre) void lecture.lire(v.adieu, fil.length + 1, "joie");
+  }
+
+  async function ask(question: string, { vocal, image = photo ?? undefined, fil = messages, auto, coupant }: { vocal?: boolean; image?: string; fil?: Message[]; auto?: boolean; coupant?: boolean } = {}) {
     const trimmed = question.trim() || (image ? v.photoSeule : "");
     if (!trimmed || streaming) return;
     aVerifierRef.current = false;
     relances.current = 0;
     setAVerifier(null);
     cesserDeMontrer();
-    const geste = agent && !image && !auto ? gesteDemande(trimmed, fil) : null;
+    const ordre = image || auto ? null : coupant ? ordreCoupant(trimmed) : ordreArret(trimmed);
+    if (ordre) return sArreter(ordre, trimmed, fil, vocal);
+    conge.current = false;
+    const geste = agent && !image && !auto ? gesteDemande(trimmed, fil, coupant) : null;
 
     const historique: Message[] = [...fil, { role: "user", content: trimmed, image, vocal, auto }];
     setMessages(historique);
@@ -588,7 +649,9 @@ export default function SupportChatPanel({
   }
 
   /** Sans la voix (pouce levé, bouton de la fenêtre réduite) : vaut l'accord que Noura attend, s'il y en a un. */
-  const verbeAttendu = () => ["applique" as const, "redemarre" as const, formulaireOuvert()?.action?.verbe].find((x) => x && gesteDemande(phraseAccord(locale, x), messages)?.arme);
+  function verbeAttendu() {
+    return ["applique" as const, "redemarre" as const, formulaireOuvert()?.action?.verbe].find((x) => x && gesteDemande(phraseAccord(locale, x), messages)?.arme);
+  }
   function confirmer() {
     const verbe = verbeAttendu();
     if (verbe) void ask(phraseAccord(locale, verbe));
@@ -618,7 +681,7 @@ export default function SupportChatPanel({
   const SCENES = {
     pense: [micro.etat === "transcription" ? v.transcription : v.reflechit, ""],
     ecoute: [v.ecoute, v.ecouteAide],
-    parle: [v.parle, ""],
+    parle: [v.parle, libre && INTERRUPTIBLE ? v.parleAide : ""],
     pause: [v.pause, v.pauseAide],
   } as const;
 
@@ -638,7 +701,8 @@ export default function SupportChatPanel({
     deverrouiller();
     taire();
     setError(null);
-    vides.current = 0;
+    vides.current = fausses.current = 0;
+    coupee.current = null;
     void micro.demarrer(mainsLibres);
   }
 

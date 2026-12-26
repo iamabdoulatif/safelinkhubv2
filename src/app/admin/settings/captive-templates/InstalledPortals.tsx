@@ -152,7 +152,7 @@ export default function InstalledPortals({
                     <span className="truncate">{selected.portal.templateName}</span>
                     {selected.portal.inferred && (
                       <span
-                        className="rounded bg-clay px-1.5 py-0.5 text-[11px] font-medium"
+                        className="rounded bg-clay px-1.5 py-0.5 text-xs font-medium"
                         title="Installé avant le suivi des portails : déduit de la configuration du routeur."
                       >
                         présumé

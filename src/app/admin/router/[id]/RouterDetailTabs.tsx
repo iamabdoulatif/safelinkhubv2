@@ -13,7 +13,6 @@ import DualWanPanel from "./DualWanPanel";
 import WanStealthPanel from "./WanStealthPanel";
 import MultiwanPremiumPanel from "./MultiwanPremiumPanel";
 import TrafficHistoryPanel from "./TrafficHistoryPanel";
-import TicketDiagnosisPanel from "./TicketDiagnosisPanel";
 import MaintenancePanel from "./MaintenancePanel";
 import { useTr } from "@/lib/i18n/phrases/client";
 
@@ -31,7 +30,7 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "resources", label: "Ressources" },
   { key: "filter", label: "Filtrage" },
   { key: "services", label: "Services" },
-  { key: "multiwan", label: "Multi-WAN" },
+  { key: "multiwan", label: "Partage de charge" },
 ];
 
 /** Ouvre un onglet depuis n'importe où sur la fiche (bouton Maintenance de
@@ -130,7 +129,10 @@ export default function RouterDetailTabs({
             ) : key === "history" ? (
               <TrafficHistoryPanel routerId={routerId} />
             ) : key === "multiwan" ? (
-              <MultiwanPremiumPanel routerId={routerId} />
+              <div className="space-y-10">
+                {online && <DualWanPanel routerId={routerId} />}
+                <MultiwanPremiumPanel routerId={routerId} />
+              </div>
             ) : key === "diagnostic" ? (
               <div className="space-y-10">
                 {online ? (
@@ -141,7 +143,6 @@ export default function RouterDetailTabs({
                   </p>
                 )}
                 <MaintenancePanel routerId={routerId} routerName={routerName} online={online} />
-                {online && <TicketDiagnosisPanel routerId={routerId} />}
               </div>
             ) : !online ? (
               <p className="rounded-2xl border border-line bg-paper px-5 py-8 text-center text-sm text-ink-soft">
@@ -158,7 +159,6 @@ export default function RouterDetailTabs({
                 <CaptivePortalPanel routerId={routerId} />
                 <CapportPanel routerId={routerId} />
                 <ServicesWizard routerId={routerId} />
-                <DualWanPanel routerId={routerId} />
                 <WanStealthPanel routerId={routerId} />
               </>
             ))}

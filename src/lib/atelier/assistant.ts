@@ -160,7 +160,7 @@ export function checkConfig(type: ConfigType, forms: Forms, router: AssistantRou
     const a = f.wan1Interface.trim();
     const b = f.wan2Interface.trim();
     if (!a || !b) block("Indiquez les deux prises reliées à internet.");
-    else if (a === b) block("Les deux arrivées internet doivent être sur deux prises différentes.");
+    else if (a === b) block("Les deux connexions internet doivent être sur deux prises différentes.");
     if (f.mode === "complement" && !f.lanInterface.trim()) block("Indiquez le réseau du hotspot déjà en place.");
     if (!router.services.includes("ssh")) block("Ouvrez d’abord l’accès distant SSH : le moteur s’en sert pour joindre le routeur.");
     if (facts.engine?.ready) ok("Le moteur de répartition répond.");

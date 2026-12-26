@@ -63,7 +63,7 @@ function Section({ id, title, rule, children }: { id: string; title: string; rul
   return (
     <section aria-labelledby={id} className="grid gap-4 border-t border-line pt-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
       <div>
-        <h2 id={id} className="text-[15px] font-semibold text-ink">{title}</h2>
+        <h2 id={id} className="text-sm font-semibold text-ink">{title}</h2>
         <p className="mt-1 text-[13px] leading-5 text-ink-soft">{rule}</p>
       </div>
       <div className="min-w-0 space-y-5">{children}</div>

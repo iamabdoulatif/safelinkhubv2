@@ -1,5 +1,5 @@
 import { and, eq, desc } from "drizzle-orm";
-import { scopeRoutersClause } from "@/lib/org/member-sites";
+import { scopeRoutersClause, scopeVouchersClause } from "@/lib/org/member-sites";
 import { BarChart2 } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { routers, vouchers } from "@/lib/db/schema";
@@ -71,26 +71,17 @@ export default async function UsageAnalyticsPage() {
           createdAt: vouchers.createdAt,
         })
         .from(vouchers)
-        .where(eq(vouchers.orgId, session.orgId))
+        .where(and(eq(vouchers.orgId, session.orgId), await scopeVouchersClause(session)))
     : [];
 
-  const totalActiveUsers = allRouters.reduce(
-    (sum, r) => sum + (r.activeUsers ?? 0),
-    0,
-  );
-  const onlineRouters = allRouters.filter((r) => r.status === "online").length;
-  const avgCpu = allRouters.length
-    ? Math.round(
-        allRouters.reduce((sum, r) => sum + (r.cpuLoad ?? 0), 0) /
-          allRouters.length,
-      )
-    : 0;
-  const avgMemory = allRouters.length
-    ? Math.round(
-        allRouters.reduce((sum, r) => sum + Number(r.memoryUsage ?? 0), 0) /
-          allRouters.length,
-      )
-    : 0;
+  // Un routeur tombé garde en base son dernier relevé : seuls les routeurs en
+  // ligne comptent, comme sur le tableau de bord.
+  const online = allRouters.filter((r) => r.status === "online");
+  const totalActiveUsers = online.reduce((sum, r) => sum + (r.activeUsers ?? 0), 0);
+  const moyenne = (valeurs: number[]) =>
+    valeurs.length ? `${Math.round(valeurs.reduce((a, b) => a + b, 0) / valeurs.length)}%` : "—";
+  const avgCpu = moyenne(online.map((r) => r.cpuLoad ?? 0));
+  const avgMemory = moyenne(online.map((r) => Number(r.memoryUsage ?? 0)));
 
   // Activations (premier login) sur les 14 derniers jours
   const days: { key: string; label: string; count: number }[] = [];
@@ -134,16 +125,16 @@ export default async function UsageAnalyticsPage() {
           <div className="flex items-baseline gap-2">
             <dt className="text-ink-soft">Routeurs en ligne</dt>
             <dd className="font-semibold tabular-nums text-ink">
-              {onlineRouters} / {allRouters.length}
+              {online.length} / {allRouters.length}
             </dd>
           </div>
           <div className="flex items-baseline gap-2">
             <dt className="text-ink-soft">CPU moyen</dt>
-            <dd className="font-semibold tabular-nums text-ink">{avgCpu}%</dd>
+            <dd className="font-semibold tabular-nums text-ink">{avgCpu}</dd>
           </div>
           <div className="flex items-baseline gap-2">
             <dt className="text-ink-soft">Mémoire moyenne</dt>
-            <dd className="font-semibold tabular-nums text-ink">{avgMemory}%</dd>
+            <dd className="font-semibold tabular-nums text-ink">{avgMemory}</dd>
           </div>
         </dl>
       </section>
@@ -190,19 +181,19 @@ export default async function UsageAnalyticsPage() {
               <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs">
                 <div className="flex gap-1.5">
                   <dt className="text-ink-soft">Connectés</dt>
-                  <dd className="font-semibold tabular-nums text-ink">{r.activeUsers ?? 0}</dd>
+                  <dd className="font-semibold tabular-nums text-ink">{r.status === "online" ? (r.activeUsers ?? 0) : "—"}</dd>
                 </div>
                 <div className="flex gap-1.5">
                   <dt className="text-ink-soft">CPU</dt>
-                  <dd className="tabular-nums text-ink">{r.cpuLoad ?? 0}%</dd>
+                  <dd className="tabular-nums text-ink">{r.status === "online" ? `${r.cpuLoad ?? 0}%` : "—"}</dd>
                 </div>
                 <div className="flex gap-1.5">
                   <dt className="text-ink-soft">Mémoire</dt>
-                  <dd className="tabular-nums text-ink">{Math.round(Number(r.memoryUsage ?? 0))}%</dd>
+                  <dd className="tabular-nums text-ink">{r.status === "online" ? `${Math.round(Number(r.memoryUsage ?? 0))}%` : "—"}</dd>
                 </div>
                 <div className="flex gap-1.5">
                   <dt className="text-ink-soft">Depuis</dt>
-                  <dd className="tabular-nums text-ink">{formatUptime(r.uptimeSeconds ?? 0)}</dd>
+                  <dd className="tabular-nums text-ink">{r.status === "online" ? formatUptime(r.uptimeSeconds ?? 0) : "—"}</dd>
                 </div>
               </dl>
             </li>
@@ -227,14 +218,14 @@ export default async function UsageAnalyticsPage() {
                 <td className="px-4 py-3">
                   <Etat online={r.status === "online"} />
                 </td>
-                <td className="px-4 py-3 text-right tabular-nums text-ink">{r.activeUsers ?? 0}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-ink">{r.status === "online" ? (r.activeUsers ?? 0) : "—"}</td>
                 {/* Une jauge plutôt qu'un pourcentage nu : sur trente lignes,
                     c'est ce qui laisse repérer la machine qui souffre sans
                     lire chaque nombre. */}
-                <td className="px-4 py-3"><Jauge percent={Number(r.cpuLoad ?? 0)} /></td>
-                <td className="px-4 py-3"><Jauge percent={Math.round(Number(r.memoryUsage ?? 0))} /></td>
+                <td className="px-4 py-3">{r.status === "online" ? <Jauge percent={Number(r.cpuLoad ?? 0)} /> : "—"}</td>
+                <td className="px-4 py-3">{r.status === "online" ? <Jauge percent={Math.round(Number(r.memoryUsage ?? 0))} /> : "—"}</td>
                 <td className="whitespace-nowrap px-4 py-3 tabular-nums text-ink-soft">
-                  {formatUptime(r.uptimeSeconds ?? 0)}
+                  {r.status === "online" ? formatUptime(r.uptimeSeconds ?? 0) : "—"}
                 </td>
               </tr>
             ))}

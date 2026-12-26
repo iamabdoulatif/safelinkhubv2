@@ -4,6 +4,7 @@ import LineChart from "@/components/charts/LineChart";
 import { buttonClass } from "@/components/ui/Button";
 import type { Activity, ActivityKind, FleetCell, NetworkNow } from "@/lib/dashboard/reseau";
 import type { AdminDictionary } from "@/lib/i18n/admin/fr";
+import { isOfflineRouter } from "./router/fleet-health";
 import { HTML_LANG, type Locale } from "@/lib/i18n/config";
 
 type T = AdminDictionary["dashboard"];
@@ -166,7 +167,9 @@ export function ActivityList({ activity, now, t, locale }: { activity: Activity[
 /** Conseils calculés sur des faits de la base, pas une réponse de l'IA. */
 export function AdviceList({ network, noGateway, t }: { network: NetworkNow; noGateway: boolean; t: T["advice"] }) {
   const pending = network.fleet.filter((c) => c.status === "pending" || c.status === "installing");
+  const offline = network.fleet.filter((c) => isOfflineRouter(c.status));
   const items = [
+    offline.length > 0 && { text: t.offline(offline.length), cta: t.offlineCta, href: offline.length === 1 ? `/admin/router/${offline[0].id}?tab=diagnostic` : "/admin/router" },
     network.unsaved > 0 && { text: t.unsaved(network.unsaved), cta: t.unsavedCta, href: "/admin/router/backups" },
     pending.length > 0 && { text: t.pending(pending.length), cta: t.pendingCta, href: `/admin/settings/router-setup?router=${pending[0].id}` },
     noGateway && { text: t.gateway, cta: t.gatewayCta, href: "/admin/settings/payment-gateways" },
@@ -176,7 +179,7 @@ export function AdviceList({ network, noGateway, t }: { network: NetworkNow; noG
     <ul role="list" className="mt-2 divide-y divide-info/15">
       {items.map((i) => (
         <li key={i.href} className="flex items-center justify-between gap-3 py-3">
-          <p className="min-w-0 text-sm leading-5 text-ink">{i.text}</p>
+          <p className="min-w-0 text-sm text-ink">{i.text}</p>
           <Link href={i.href} className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-info hover:underline">
             {i.cta}
           </Link>

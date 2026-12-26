@@ -17,6 +17,14 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113;
 }
 
+/* Écran d'installation seulement (.terminal-pluie .pixel). */
+@font-face {
+  font-family: "VT323";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/vt323-400-latin.woff2") format("woff2");
+}
+
 /* ════════════════════════════════════════════════════════════
    BITUME — Design system SafeLinkHub
    Éditorial brut : moutarde + anthracite, bordures épaisses,
@@ -1540,8 +1548,49 @@ html {
   accent-color: var(--brand-deep);
 }
 .console ::selection { background: #D5F43B; color: #102F20; }
-.console :is(h1, h2, h3) { text-wrap: balance; }
-.console p { text-wrap: pretty; }
+
+/* Échelle des textes de la console. Les utilitaires Tailwind (text-sm, text-lg…)
+   lisent ces variables : le RÔLE (titre de page, section, paragraphe) règle la
+   taille, sans toucher aux pages. Paliers : 30 · 20 · 18 · 16 · 15 · 13.
+   Boutons, tableaux et filtres gardent 14 px : seuls leurs interlignes respirent. */
+.console {
+  --text-xs--line-height: 1.125rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base--line-height: 1.625rem;
+}
+.console :is(h1, h2, h3) { font-weight: 600; text-wrap: balance; }
+.console h1 {
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+  --tracking-tight: -0.02em;
+}
+.console h2 {
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.625rem;
+  --text-base: 1.125rem;
+  --text-base--line-height: 1.5rem;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5rem;
+  --tracking-tight: -0.015em;
+}
+.console h3 {
+  --text-sm: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+}
+.console p {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5rem;
+  text-wrap: pretty;
+}
+/* Présentation sous le titre de page : une ligne lisible, jamais toute la largeur. */
+.console :not(.text-center) > h1 + p { max-width: 65ch; }
+@media (min-width: 768px) {
+  .console h1 { --text-2xl: 1.875rem; --text-2xl--line-height: 2.25rem; }
+}
 
 /* Menu vert forêt : les composants clairs (menu du compte, langue, liens) gardent
    leurs classes, seuls leurs jetons se retournent. L'élément actif reste
@@ -1562,6 +1611,60 @@ html {
   color-scheme: dark;
   color: var(--ink);
 }
+/* Écran d'installation (étape 4) : terminal à pluie de signes, monde choisi pour
+   CET écran seulement. Les jetons se retournent, les cartes qu'il contient
+   suivent sans changer de classes. Angles vifs : rayons à zéro. */
+.console .terminal-pluie {
+  --paper:       #010101;
+  --clay:        #0a1a0d;
+  --ink:         #effee9;
+  --ink-soft:    #96b78a;
+  --line:        #2b5a33;
+  --line-soft:   #1a3a20;
+  --line-strong: #4ac05b;
+  --brand:       var(--line-strong);
+  --brand-deep:  #c0fa9f;
+  --slate-deep:  #4ac05b;
+  --ok:          #4ac05b;
+  --ok-soft:     #0a1a0d;
+  --warn:        #ecc861;
+  --warn-soft:   #171205;
+  --err:         #ff8a7a;
+  --err-soft:    #1c0b08;
+  --info:        #c0fa9f;
+  --info-soft:   #0a1a0d;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  color-scheme: dark;
+  position: relative;
+  background: var(--paper);
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+}
+.terminal-pluie ::selection { background: #c0fa9f; color: #010101; }
+.console .terminal-pluie :focus-visible { outline-color: #effee9; }
+.console .terminal-pluie :is(.btn, .field) { border-radius: 0; }
+.console .terminal-pluie .btn-primary { background: #4ac05b; color: #010101; border-color: #4ac05b; }
+.console .terminal-pluie .btn-primary:hover:not(:disabled) { background: #effee9; color: #010101; border-color: #effee9; }
+.console .terminal-pluie .btn-outline { border-color: var(--line-strong); }
+.console .terminal-pluie .pixel {
+  font-family: "VT323", ui-monospace, Menlo, Consolas, monospace;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* Repères de coin : le cadre du panneau actif. */
+.terminal-pluie .reperes::before,
+.terminal-pluie .reperes::after {
+  content: "";
+  position: absolute;
+  inset-block: -1px;
+  width: 0.75rem;
+  border-block: 2px solid var(--brand-deep);
+  pointer-events: none;
+}
+.terminal-pluie .reperes::before { left: -1px; }
+.terminal-pluie .reperes::after { right: -1px; }
 .console .console-graphite {
   --paper:     #080B09;
   --clay:      #1A201C;

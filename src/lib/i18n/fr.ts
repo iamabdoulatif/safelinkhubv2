@@ -223,10 +223,10 @@ export const fr = {
       price: "Gratuit",
       priceNote: "Rien à payer à l'inscription",
       cta: "Créer un compte",
-      points: (setup: string, container: string) => [
+      points: (setup: string, container: string, trialDays: number) => [
         `Installation à ${setup} — ${container} avec conteneur`,
         "Premier routeur installé gratuitement",
-        "10 jours d'accès distant offerts",
+        `${trialDays} jours d'accès distant offerts`,
         "Facturation mobile money et vouchers illimités",
       ],
     },

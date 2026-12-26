@@ -294,7 +294,7 @@ export default function NouraPortail({
   const choix = "flex min-h-14 items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-sm font-semibold leading-snug";
 
   return (
-    <main className="theme-slate h-dvh text-ink">
+    <main className="theme-slate h-screen text-ink supports-[height:100dvh]:h-dvh">
       <div className="flex h-full flex-col bg-clay">
       <header className="flex items-center gap-3 bg-slate-deep px-3 py-2.5 text-paper">
         {portail && (

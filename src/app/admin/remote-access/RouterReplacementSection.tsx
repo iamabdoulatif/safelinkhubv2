@@ -102,7 +102,7 @@ export default function RouterReplacementSection({ rows }: { rows: RecoveryRow[]
                     {services.map((service) => (
                       <li
                         key={service.service}
-                        className="rounded-md border border-line-soft bg-clay/60 px-2 py-0.5 font-mono text-[11px] text-ink"
+                        className="rounded-md border border-line-soft bg-clay/60 px-2 py-0.5 font-mono text-xs text-ink"
                       >
                         {serviceLabel(service.service)} :{service.publicPort}
                       </li>

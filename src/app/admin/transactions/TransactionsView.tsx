@@ -18,6 +18,7 @@ export default function TransactionsView({
   picker,
   datePickerLabels,
   category,
+  salesOnly,
   page,
   csvHref,
 }: {
@@ -29,6 +30,8 @@ export default function TransactionsView({
   picker: { from: string; to: string; activePreset: string | null };
   datePickerLabels: AdminDictionary["dashboard"]["datePicker"];
   category: LedgerCategory | null;
+  /** Membre limité à des sites : ni dépenses ni solde flottant, donc pas de filtre. */
+  salesOnly: boolean;
   page: number;
   csvHref: string;
 }) {
@@ -47,7 +50,7 @@ export default function TransactionsView({
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-ink">{t.title}</h1>
-          <p className="mt-1 max-w-xl text-sm text-ink-soft">{t.description}</p>
+          <p className="mt-1 max-w-xl text-sm text-ink-soft">{salesOnly ? t.salesSource : t.description}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DateRangePicker from={picker.from} to={picker.to} activePreset={picker.activePreset}  labels={datePickerLabels}/>
@@ -89,7 +92,7 @@ export default function TransactionsView({
       </section>
 
       {/* Catégories : chaque pastille est un filtre ET un sous-total. */}
-      <nav aria-label={t.byCategory} className="flex flex-wrap gap-2">
+      {!salesOnly && <nav aria-label={t.byCategory} className="flex flex-wrap gap-2">
         {[null, ...LEDGER_CATEGORIES].map((c) => {
           const active = category === c;
           const stat = c ? summary.byCategory[c] : null;
@@ -110,7 +113,7 @@ export default function TransactionsView({
             </Link>
           );
         })}
-      </nav>
+      </nav>}
 
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line px-6 py-14 text-center">
@@ -188,7 +191,7 @@ export default function TransactionsView({
         </section>
       )}
 
-      <p className="text-xs text-ink-soft">{t.salesSource}</p>
+      {!salesOnly && <p className="text-xs text-ink-soft">{t.salesSource}</p>}
     </div>
   );
 }

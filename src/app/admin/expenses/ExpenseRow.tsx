@@ -41,7 +41,7 @@ export default function ExpenseRow({
         <Icon className="h-5 w-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-semibold leading-5 text-ink">{label}</p>
+        <p className="text-[15px] font-semibold text-ink">{label}</p>
         <p className="text-[13px] leading-5 text-ink-soft [overflow-wrap:anywhere]">{detail}</p>
       </div>
       {/* Que des sorties sur cette page : les peindre en rouge ne distinguerait

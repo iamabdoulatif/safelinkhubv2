@@ -44,6 +44,8 @@ export type DashboardKpis = {
   grossCents: number;
   commissionCents: number;
   expenseCents: number;
+  /** Faux pour un membre limité à des sites. */
+  expensesVisible: boolean;
   netCents: number;
   creditCents: number;
   salesCount: number;
@@ -142,17 +144,19 @@ const SERIES = [
 
 function DailyChart({
   daily,
+  withExpenses,
   t,
   formatDay,
 }: {
   daily: DailyPoint[];
+  withExpenses: boolean;
   t: AdminDictionary["dashboard"]["chart"];
   formatDay: (day: string) => string;
 }) {
   return (
     <LineChart
       labels={daily.map((p) => formatDay(p.day))}
-      series={SERIES.map((s) => ({
+      series={SERIES.filter((s) => withExpenses || s.key !== "expense").map((s) => ({
         key: s.key,
         label: t[s.key],
         color: s.color,
@@ -243,6 +247,7 @@ export default function DashboardView({ kpis, network, now, monthly, daily, rece
   });
   const hasSales = (kpis?.salesCount ?? 0) > 0;
   const hasAnyData = hasSales || (kpis?.expenseCents ?? 0) > 0;
+  const showExpenses = kpis?.expensesVisible ?? true;
   const offline = kpis?.routersOffline ?? [];
   const total = kpis?.routersTotal ?? 0;
   const online = kpis?.routersOnline ?? 0;
@@ -334,7 +339,7 @@ export default function DashboardView({ kpis, network, now, monthly, daily, rece
           <StatTile
             label={t.tiles.net}
             {...fcfaTile(data?.kpis.netCents ?? 0)}
-            hint={t.tiles.netHint}
+            hint={showExpenses ? t.tiles.netHint : t.tiles.netHintSales}
             href="/admin/sales"
             more={t.tiles.more}
           />
@@ -364,7 +369,7 @@ export default function DashboardView({ kpis, network, now, monthly, daily, rece
             more={t.tiles.more}
           />
         </div>
-        <div className="mt-px grid grid-cols-2 gap-px xl:grid-cols-4">
+        <div className={`mt-px grid grid-cols-2 gap-px ${showExpenses ? "xl:grid-cols-4" : "xl:grid-cols-3 max-xl:[&>:last-child]:col-span-2"}`}>
           <StatTile
             compact
             label={t.tiles.sales}
@@ -381,14 +386,16 @@ export default function DashboardView({ kpis, network, now, monthly, daily, rece
             href="/admin/transactions"
             more={t.tiles.more}
           />
-          <StatTile
-            compact
-            label={t.tiles.expenses}
-            {...fcfaTile(data?.kpis.expenseCents ?? 0)}
-            hint={t.tiles.expensesHint}
-            href="/admin/expenses"
-            more={t.tiles.more}
-          />
+          {showExpenses && (
+            <StatTile
+              compact
+              label={t.tiles.expenses}
+              {...fcfaTile(data?.kpis.expenseCents ?? 0)}
+              hint={t.tiles.expensesHint}
+              href="/admin/expenses"
+              more={t.tiles.more}
+            />
+          )}
           <StatTile
             compact
             label={t.tiles.credit}
@@ -412,7 +419,7 @@ export default function DashboardView({ kpis, network, now, monthly, daily, rece
               jour au survol) : en poser une seconde ferait doublon. */}
           <h2 className="text-base font-semibold text-ink">{t.chart.title}</h2>
           {hasAnyData && data ? (
-            <DailyChart daily={data.daily} t={t.chart} formatDay={formatDay} />
+            <DailyChart daily={data.daily} withExpenses={showExpenses} t={t.chart} formatDay={formatDay} />
           ) : (
             <div className="mt-4 flex h-48 flex-col items-center justify-center rounded-lg border border-dashed border-line-strong/50 text-center">
               <p className="text-sm font-medium text-ink">{t.chart.noDataTitle}</p>

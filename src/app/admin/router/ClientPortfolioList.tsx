@@ -4,8 +4,8 @@ import type { ClientPortfolio } from "./router-portfolio";
 import type { RouterDictionary } from "./RoutersTable";
 
 /**
- * Vue LISTE (table dense) de la grille « Parcs clients » — alternative aux
- * cartes pour parcourir vite un grand parc. Même données, présentation compacte.
+ * Vue LISTE (table dense) de « Parcs clients » — alternative au
+ * tableau pour parcourir vite un grand parc. Même données, présentation compacte.
  */
 export function ClientPortfolioList({
   clients,

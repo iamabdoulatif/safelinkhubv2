@@ -123,7 +123,7 @@ export default async function RouterDetailPage({
   const tabHref = (key: string) => `/admin/router/${router.id}?tab=${key}`;
   const uses: { title: string; links: [string, string][] }[] = [
     { title: tr("Surveiller"), links: [[tr("Trafic et coupures"), tabHref("history")], [tr("Consommation par client"), tabHref("usage")], [tr("Matériel en détail"), tabHref("resources")]] },
-    ...(canManage ? [{ title: tr("Configurer"), links: [[tr("Portail et réseau"), tabHref("services")], [tr("Filtrer des sites"), tabHref("filter")], [tr("Deux arrivées internet"), tabHref("multiwan")]] as [string, string][] }] : []),
+    ...(canManage ? [{ title: tr("Configurer"), links: [[tr("Portail et réseau"), tabHref("services")], [tr("Filtrer des sites"), tabHref("filter")], [tr("Partage de charge"), tabHref("multiwan")]] as [string, string][] }] : []),
     { title: tr("Servir les clients"), links: [[tr("Générer des tickets"), "/admin/vouchers"], [tr("Forfaits et prix"), "/admin/packages"], [tr("Roaming entre zones"), "/admin/roaming"]] },
     { title: tr("Entretenir"), links: [[tr("Mises à jour et réparations"), tabHref("diagnostic")], [tr("Sauvegardes"), "/admin/router/backups"]] },
   ];
@@ -135,7 +135,7 @@ export default async function RouterDetailPage({
         <div className="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-4">
           {uses.map((u) => (
             <div key={u.title}>
-              <h3 className="border-b border-line pb-2 text-[15px] font-semibold text-ink">{tr(u.title)}</h3>
+              <h3 className="border-b border-line pb-2 text-sm font-semibold text-ink">{tr(u.title)}</h3>
               <ul className="mt-1">
                 {u.links.map(([label, href]) => (
                   <li key={label}>
@@ -154,7 +154,7 @@ export default async function RouterDetailPage({
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <div className="space-y-4">
       <section className="rounded-2xl border border-line bg-paper p-5">
-        <h3 className="text-[15px] font-semibold tracking-tight text-ink">{tr("Connexion")}</h3>
+        <h3 className="text-sm font-semibold tracking-tight text-ink">{tr("Connexion")}</h3>
         <dl className="mt-3 divide-y divide-line-soft text-sm">
           <div className="flex items-center justify-between gap-3 py-2">
             <dt className="text-ink-soft">{tr("Adresse")}</dt>
@@ -198,7 +198,7 @@ export default async function RouterDetailPage({
       </section>
 
       <section className="rounded-2xl border border-line bg-paper p-5">
-        <h3 className="text-[15px] font-semibold tracking-tight text-ink">{tr("Réseaux du routeur")}</h3>
+        <h3 className="text-sm font-semibold tracking-tight text-ink">{tr("Réseaux du routeur")}</h3>
         {routerBridges.length === 0 ? (
           <p className="mt-2 text-sm text-ink-soft">
             {tr("Aucun réseau pour l'instant : l'assistant guidé en crée un.")}
@@ -228,7 +228,7 @@ export default async function RouterDetailPage({
       </div>
 
       <section className="rounded-2xl border border-line bg-paper p-5">
-        <h3 className="text-[15px] font-semibold tracking-tight text-ink">{tr("Dernières opérations")}</h3>
+        <h3 className="text-sm font-semibold tracking-tight text-ink">{tr("Dernières opérations")}</h3>
         {journal.length === 0 ? (
           <p className="mt-2 text-sm text-ink-soft">{tr("Rien pour l'instant : sauvegardes, installations et accès s'inscriront ici.")}</p>
         ) : (

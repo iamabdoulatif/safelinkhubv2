@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { AGENT_TOOLS, buildAgentInstructions, PAGES_CONNUES, parseArgs, runAgentTurn } from "./saas-agent";
 import { ilYa, keywords, lireRemplissage, readHours, readText, resoudreMontrer, trouverRouteur, tunnelMuet } from "./saas-agent-args";
+import { motsAppris } from "./memoire-texte";
 import { indices } from "./transcription";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 
@@ -139,6 +140,9 @@ test("indices du micro : les routeurs du compte d'abord, cent au plus", () => {
   const liste = indices([...Array.from({ length: 60 }, (_, i) => `ZONE ${i}`), ""]);
   assert.equal(liste[0], "ZONE 0");
   assert.ok(liste.length <= 100 && liste.includes("gbonhi") && liste.includes("Adjamé"), String(liste.length));
+  // Un mot corrigé par l'utilisateur passe devant tout le reste.
+  assert.deepEqual(motsAppris(["Mot : « Djékanou » = une ville", "Ne pas redémarrer « GARE » le soir"]), ["Djékanou"]);
+  assert.equal(indices(["GARE"], ["Djékanou"])[0], "Djékanou");
 });
 
 test("les arguments du modèle ne sont jamais supposés bien formés", () => {

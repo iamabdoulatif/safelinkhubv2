@@ -8,6 +8,7 @@ import {
   fixRouterTicketExpiryFormat,
   fixRouterWalledGarden,
   fixRouterWifiDfs,
+  installRouterMenage,
   optimizeRouterThroughput,
   optimizeRouterWifi,
   purgeRouterExpiredTickets,
@@ -47,6 +48,7 @@ const ACTIONS: Record<
   "hotspot-relance": (id) => repairTicketPortal(id),
   "tickets-mac": (id) => fixRouterMacBoundTickets(id),
   "tickets-expires": (id) => purgeRouterExpiredTickets(id),
+  menage: (id) => installRouterMenage(id),
   redemarrage: (id) => rebootRouterNow(id),
 };
 
