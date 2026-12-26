@@ -29,6 +29,7 @@ import { mikhmonModel, type MikhmonModel } from "@/lib/mikrotik/mikhmon-models";
 
 import { useEffect, useRef, useState } from "react";
 import { useFormulaireNoura } from "@/components/support/noura-ecran";
+import PluieInstallation from "./PluieInstallation";
 import WinboxPasswordCard from "./WinboxPasswordCard";
 import Link from "next/link";
 import {
@@ -468,7 +469,7 @@ export default function AutoSetupInstallStep({
       </p>
 
       {phase === "no-snapshot" ? (
-        <div className="mt-5 flex flex-col gap-4 rounded-xl border border-line bg-paper p-4 sm:p-6">
+        <div className="terminal-pluie mt-5 flex flex-col gap-4 p-4 sm:p-6">
           <div role="alert" className="flex gap-3 rounded-xl border border-warn/30 bg-warn-soft p-4">
             <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-warn" />
             <div>
@@ -481,28 +482,16 @@ export default function AutoSetupInstallStep({
           <div>{backButton}</div>
         </div>
       ) : (
-        <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <section className="flex min-w-0 flex-col gap-5 rounded-xl border border-line bg-paper p-4 sm:p-6">
-            {/* ── En-tête d'état : une seule zone dit où l'on en est ───── */}
-            <div className="flex flex-col gap-3 border-b border-line-soft pb-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span
-                    aria-hidden="true"
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                      succeeded ? "bg-ok-soft" : failed ? "bg-err-soft" : "bg-slate-deep"
-                    }`}
-                  >
-                    {succeeded ? (
-                      <Check className="h-5 w-5 text-ok" strokeWidth={2.5} />
-                    ) : failed ? (
-                      <X className="h-5 w-5 text-err" strokeWidth={2.5} />
-                    ) : (
-                      <RouterIcon className="h-5 w-5 text-brand" />
-                    )}
-                  </span>
+        <div className="terminal-pluie mt-5">
+          <div className="reperes relative grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+            {/* ── État : une seule zone dit où l'on en est ───── */}
+            <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
                   <div className="min-w-0">
-                    <p className="text-base font-semibold text-ink" aria-live="polite">
+                    <p
+                      className={`pixel text-balance text-[2.25rem] leading-[0.95] sm:text-[2.75rem] ${failed ? "text-err" : "text-brand-deep"}`}
+                      aria-live="polite"
+                    >
                       {phase === "checking" && tr("Vérification du paiement et du routeur")}
                       {phase === "denied" && tr("Paiement en attente de confirmation")}
                       {phase === "running" && tr("Installation en cours")}
@@ -510,7 +499,7 @@ export default function AutoSetupInstallStep({
                       {failed && tr("L’installation s’est arrêtée")}
                       {phase === "done" && !result?.success && !result?.error && tr("Installation interrompue")}
                     </p>
-                    <p className="truncate text-sm text-ink-soft">
+                    <p className="mt-2 text-sm text-ink-soft">
                       {succeeded
                         ? result?.containerPending
                           ? tr("{0} · MikHmon termine son téléchargement", [routerLabel])
@@ -520,9 +509,8 @@ export default function AutoSetupInstallStep({
                         : routerLabel}
                     </p>
                   </div>
-                </div>
                 {elapsed && (
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums text-ink">
+                  <span className="pixel inline-flex items-center gap-2 text-[1.75rem] leading-none text-ink">
                     <Clock aria-hidden="true" className="h-4 w-4 text-ink-soft" />
                     {phase === "running" ? elapsed : tr("en {0}", [elapsed])}
                     <span className="sr-only">{phase === "running" ? tr(" écoulées") : ""}</span>
@@ -543,26 +531,26 @@ export default function AutoSetupInstallStep({
                         ? tr("Étape {0} sur {1} : {2}", [activeIndex + 1, plan.length, plan[activeIndex].title])
                         : tr("Démarrage")
                     }
-                    className="flex gap-1"
+                    className="mt-auto flex gap-1"
                   >
                     {plan.map((p) => {
                       const st = stateOf(p.key);
                       return (
                         <span
                           key={p.key}
-                          className={`h-1.5 flex-1 rounded-full ${
+                          className={`h-3 flex-1 border ${
                             st === "ok"
-                              ? "bg-slate-deep"
+                              ? "border-brand bg-brand"
                               : st === "busy"
-                                ? "animate-pulse bg-slate-deep/40 motion-reduce:animate-none"
-                                : "bg-line-soft"
+                                ? "animate-pulse border-brand-deep bg-brand-deep motion-reduce:animate-none"
+                                : "border-line"
                           }`}
                         />
                       );
                     })}
                   </div>
-                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-soft">
-                    <span className="font-semibold text-ink" aria-live="polite">
+                  <p className="flex flex-col gap-1.5 text-sm text-ink-soft">
+                    <span className="text-base font-semibold text-ink" aria-live="polite">
                       {activeIndex >= 0
                         ? tr("Étape {0} sur {1} · {2}", [activeIndex + 1, plan.length, plan[activeIndex].title])
                         : tr("Démarrage…")}
@@ -575,7 +563,7 @@ export default function AutoSetupInstallStep({
               )}
 
               {phase === "checking" && (
-                <ul className="flex flex-col gap-2 text-sm">
+                <ul className="mt-auto flex flex-col gap-2 text-sm">
                   <li className="flex items-center gap-3">
                     <StepIcon state={snap ? "ok" : "busy"} />
                     {snap ? tr("Paramètres de l’étape 3 retrouvés") : tr("Recherche de l’installation…")}
@@ -661,6 +649,19 @@ export default function AutoSetupInstallStep({
               )}
             </div>
 
+            <PluieInstallation
+              className="h-56 border-t border-line lg:h-auto lg:min-h-[23rem] lg:border-l lg:border-t-0"
+              anime={phase !== "done"}
+              colonnes={plan.map((p) => ({
+                key: p.key,
+                state: stateOf(p.key),
+                value: p.facts.find((f) => f.mono)?.value ?? p.title,
+              }))}
+            />
+          </div>
+
+          <div className="grid items-start border-t border-line lg:grid-cols-[minmax(0,1fr)_320px]">
+          <section className="flex min-w-0 flex-col gap-6 p-4 sm:p-6">
             {/* ── Le plan : chaque étape avec les valeurs qu'elle pose ──── */}
             {plan.length > 0 && (
               <div>
@@ -671,7 +672,7 @@ export default function AutoSetupInstallStep({
                       {i < plan.length - 1 && (
                         <span
                           aria-hidden="true"
-                          className="absolute bottom-0 left-[8.25px] top-6 w-px bg-line-strong/50"
+                          className="absolute bottom-0 left-[8.5px] top-6 w-px bg-line"
                         />
                       )}
                       <span className="relative mt-0.5">
@@ -686,14 +687,14 @@ export default function AutoSetupInstallStep({
                           <span className="text-xs text-ink-soft">{tr(step.hint)}</span>
                         </div>
                         {step.facts.length > 0 && (
-                          <dl className="flex flex-wrap gap-1.5">
+                          <dl className="flex flex-wrap gap-x-6 gap-y-1">
                             {step.facts.map((f) => (
                               <div
                                 key={f.label}
-                                className="flex max-w-full items-baseline gap-1.5 rounded-lg bg-clay px-2.5 py-1 text-[13px]"
+                                className="flex max-w-full items-baseline gap-2 text-sm"
                               >
                                 <dt className="text-ink-soft">{tr(f.label)}</dt>
-                                <dd className={`truncate font-semibold text-ink ${f.mono ? "font-mono" : ""}`}>
+                                <dd className={`truncate font-semibold text-brand-deep ${f.mono ? "font-mono" : ""}`}>
                                   {f.value}
                                 </dd>
                               </div>
@@ -755,9 +756,9 @@ export default function AutoSetupInstallStep({
             )}
           </section>
 
-          <aside className="flex flex-col gap-4">
+          <aside className="flex h-full flex-col gap-6 border-t border-line p-4 sm:p-6 lg:border-l lg:border-t-0">
             {succeeded && (
-              <section className="flex flex-col gap-2 rounded-xl border border-line bg-paper p-5">
+              <section className="flex flex-col gap-2">
                 <h3 className="mb-1 text-sm font-semibold text-ink">{tr("Et maintenant")}</h3>
                 <Link
                   href={`/admin/router/${routerId}`}
@@ -778,10 +779,10 @@ export default function AutoSetupInstallStep({
             {/* Double WAN : annoncé AVANT (il fait partie de ce qui a été
                 payé), puis suivi une fois enchaîné après le hotspot. */}
             {dualPair && (
-              <section className="flex flex-col gap-2 rounded-xl border border-line bg-paper p-5">
+              <section className="flex flex-col gap-2">
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
                   <Split aria-hidden="true" className="h-4 w-4 text-brand-deep" />
-                  {dualStatus ? tr("Partage de charge") : tr("Ensuite, automatiquement : partage de charge")}
+                  {dualStatus ? tr("Partage de charge") : tr("Ensuite, automatiquement : partage de charge").replace(" :", "\u00a0:")}
                 </h3>
                 <p className="text-xs text-ink-soft">
                   {tr(dualPair.label)}{tr(" · répartition ")}{tr(dualPair.ratio)}
@@ -818,7 +819,7 @@ export default function AutoSetupInstallStep({
             )}
 
             {(phase === "running" || phase === "checking") && (
-              <section className="flex flex-col gap-2 rounded-xl border border-line bg-paper p-5">
+              <section className="flex flex-col gap-2">
                 <h3 className="text-sm font-semibold text-ink">{tr("Pendant l'attente")}</h3>
                 <p className="text-sm text-ink-soft">
                   {tr("Rien à faire de votre côté. Une coupure du Wi-Fi est normale quand le routeur redémarre à la fin.")}
@@ -827,7 +828,7 @@ export default function AutoSetupInstallStep({
             )}
 
             {failed && (
-              <section className="flex flex-col gap-3 rounded-xl border border-line bg-paper p-5">
+              <section className="flex flex-col gap-3">
                 <h3 className="text-sm font-semibold text-ink">{tr("Que faire")}</h3>
                 <p className="text-sm text-ink-soft">
                   {tr("Corrigez le point signalé à l'étape concernée, puis relancez. Le journal technique ci-contre aide le support à diagnostiquer.")}
@@ -838,6 +839,7 @@ export default function AutoSetupInstallStep({
 
             {(phase === "denied" || (phase === "done" && !failed)) && <div>{backButton}</div>}
           </aside>
+          </div>
         </div>
       )}
 
@@ -968,16 +970,16 @@ function StepIcon({ state }: { state: StepState }) {
   const tr = useTr();
   if (state === "ok") {
     return (
-      <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-ok">
-        <Check aria-hidden="true" className="h-3 w-3 text-white" strokeWidth={3} />
+      <span className="flex h-[18px] w-[18px] items-center justify-center bg-ok">
+        <Check aria-hidden="true" className="h-3.5 w-3.5 text-paper" strokeWidth={3} />
         <span className="sr-only">{tr("Appliqué")}</span>
       </span>
     );
   }
   if (state === "fail") {
     return (
-      <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-err">
-        <X aria-hidden="true" className="h-3 w-3 text-white" strokeWidth={3} />
+      <span className="flex h-[18px] w-[18px] items-center justify-center bg-err">
+        <X aria-hidden="true" className="h-3.5 w-3.5 text-paper" strokeWidth={3} />
         <span className="sr-only">{tr("Échec à cette étape")}</span>
       </span>
     );
@@ -986,14 +988,14 @@ function StepIcon({ state }: { state: StepState }) {
     return (
       <span
         aria-hidden="true"
-        className="block h-[18px] w-[18px] shrink-0 animate-spin rounded-full border-2 border-line border-t-slate-deep motion-reduce:animate-none"
+        className="block h-[18px] w-[18px] shrink-0 animate-pulse border-2 border-brand-deep bg-brand motion-reduce:animate-none"
       />
     );
   }
   return (
     <span
       aria-hidden="true"
-      className="block h-[18px] w-[18px] shrink-0 rounded-full border-[1.5px] border-dashed border-line-strong bg-paper"
+      className="block h-[18px] w-[18px] shrink-0 border border-line bg-paper"
     />
   );
 }
