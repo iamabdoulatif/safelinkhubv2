@@ -12,9 +12,10 @@
 import type { RouterOSClient } from "./client";
 import { APP_PIN_COMMENT, pinCommands, sanitizeAppAddresses } from "./app-ip-pin";
 import { ensurePaymentLane } from "./payment-lane";
+import { WALLED_GARDEN_COMMENT, doublons, ecartRegles } from "./walled-garden-inspect";
 import { resolveAppAddresses, resolveHostsIPv4 } from "@/lib/net/app-addresses";
 
-export const WALLED_GARDEN_COMMENT = "safelinkhub-walled-garden";
+export { WALLED_GARDEN_COMMENT };
 
 // Catalogue des hôtes de paiement autorisés (hors app SafeLinkHub), groupés par
 // rail. Ce catalogue alimente l'écran « Walled-garden » (Paramètres) où l'admin
@@ -82,6 +83,12 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
     description:
       "Agrégateur CI (Wave, Orange, MTN, Moov). Page de paiement sur app.sebpay.africa, utilisée quand SebPay n'a pas encore autorisé l'API directe. Wave/Orange redirigent ensuite vers leurs propres domaines.",
     hosts: ["sebpay.africa", "*.sebpay.africa", "sebpay.bj", "*.sebpay.bj"],
+  },
+  {
+    group: "FeexPay (agrégateur)",
+    description:
+      "Agrégateur Bénin / Côte d'Ivoire (Wave, Orange, MTN, Moov, Djamo). Le client va sur la page de l'opérateur ; feexpay.me ne sert que de page de confirmation par défaut.",
+    hosts: ["feexpay.me", "*.feexpay.me"],
   },
   {
     group: "PaiementPro",
@@ -219,49 +226,30 @@ function sanitizeAppHost(appHost: string): string {
 }
 
 /**
- * Un `dst-host` de walled-garden est une EXPRESSION RÉGULIÈRE côté RouterOS,
- * pas un joker de shell. « *.genius.ci » n'en est donc pas une valide — le `*`
- * n'a rien à répéter — et RouterOS REFUSE l'entrée.
+ * Les hôtes posés dans la table HTTP, jokers compris, écrits tels quels.
  *
- * Constaté sur YAHYA WIFI : après plusieurs réinstallations, le diagnostic
- * listait comme manquants EXACTEMENT les quatorze hôtes en « *. », et aucun
- * autre. Les ajouts échouaient un par un depuis toujours, silencieusement
- * (chaque `add` était enveloppé d'un `catch` muet), et l'exploitant recliquait
- * sans fin sur un correctif qui ne pouvait pas aboutir.
- *
- * On émet donc la forme régulière : « .*\.genius\.ci ». Les points du domaine
- * sont échappés — sans quoi « . » accepterait n'importe quel caractère, et
- * « genius-ci » passerait pour « genius.ci ».
+ * Un `dst-host` est un JOKER (`*`, `?`) : « *.genius.ci ». Ce n'est une
+ * expression régulière que s'il commence par « : ». On a longtemps posé
+ * « .*\.genius\.ci », croyant « *. » refusé : l'entrée était acceptée et ne
+ * laissait passer PERSONNE (essai du 24/12/2026 avec un vrai client de hotspot,
+ * RouterOS 7.23 et 6.49 : « *. » passe, « .*\. » renvoie au portail). Le
+ * refus supposé venait d'un diagnostic qui mélangeait deux lectures — voir
+ * RouterOSClient.chacunSonTour.
  */
-export function dstHostPattern(host: string): string {
-  if (!host.startsWith("*.")) return host;
-  return `.*\\.${host.slice(2).replace(/\./g, "\\.")}`;
-}
-
-/**
- * Le même motif, tel qu'il doit être ÉCRIT DANS UN SCRIPT RouterOS. Entre
- * guillemets, RouterOS traite `\` comme un échappement : « \. » y serait lu
- * comme une séquence inconnue. Il faut donc doubler chaque antislash.
- */
-export function dstHostPatternForScript(host: string): string {
-  return dstHostPattern(host).replace(/\\/g, "\\\\");
-}
-
 export function walledGardenHosts(appHost: string, disabledHosts: string[] = []): string[] {
   const disabled = new Set(disabledHosts);
   const payment = PAYMENT_WALLED_GARDEN_HOSTS.filter((host) => !disabled.has(host));
   const cleanAppHost = sanitizeAppHost(appHost);
   const hosts = [cleanAppHost, `*.${cleanAppHost}`, ...payment];
-  // Dédoublonne en préservant l'ordre (appHost pourrait recouper un motif),
-  // puis convertit chaque joker en motif accepté par RouterOS.
-  return [...new Set(hosts.filter(Boolean))].map(dstHostPattern);
+  // Dédoublonne en préservant l'ordre (appHost pourrait recouper un motif).
+  return [...new Set(hosts.filter(Boolean))];
 }
 
 // Hôte joker (*.domaine / a?b.tld) : accepté par le walled-garden L7
 // (dst-host supporte * et ?), mais PAS résolvable en DNS → pas d'entrée
 // « walled-garden ip » dst-host possible pour lui (voir wildcardDomains).
 function isWildcardHost(host: string): boolean {
-  return /[*?\\]/.test(host);
+  return /[*?]/.test(host);
 }
 
 /** Liste d'adresses alimentée par le DNS du routeur pour les sous-domaines
@@ -390,7 +378,7 @@ export function walledGardenScriptLines(appHost: string, disabledHosts: string[]
   const adds = walledGardenHosts(appHost, disabledHosts)
     .map(
       (h) =>
-        `/ip hotspot walled-garden add dst-host="${dstHostPatternForScript(h)}" action=allow comment="${WALLED_GARDEN_COMMENT}"`,
+        `/ip hotspot walled-garden add dst-host="${h}" action=allow comment="${WALLED_GARDEN_COMMENT}"`,
     )
     .join("\n");
   const ipAdds = walledGardenIpEntries(appHost, disabledHosts)
@@ -425,17 +413,18 @@ export function walledGardenScriptLines(appHost: string, disabledHosts: string[]
   ].join("\n");
 }
 
-/**
- * Réconcilie le walled-garden via l'API RouterOS (idempotent) : supprime les
- * entrées gérées par le commentaire, puis ré-ajoute l'ensemble courant. Appelé
- * à l'assignation d'un modèle captif → l'admin n'a pas à re-bootstrapper le
- * routeur pour activer le paiement. Ne lève pas : best-effort par entrée.
- */
 // Routeurs déjà réconciliés pendant la vie de ce process, → la clé = la liste
 // d'hôtes courante. Un changement de liste (nouveau déploiement) invalide la
 // clé → chaque routeur est re-réconcilié UNE fois à sa prochaine sync. Vidé au
-// cold start. Évite de rejouer 18 commandes à chaque health-check.
-const reconciledRouters = new Map<string, string>();
+// cold start. Évite de relire quatre tables à chaque health-check.
+// Sur globalThis : Next empaquette chaque route à part, une variable de module
+// ne serait pas partagée entre la synchro, le paiement et les pages.
+type Passage = { cle: string; valableJusqua: number; enCours: boolean };
+const g = globalThis as { __slhWalledGarden?: Map<string, Passage> };
+const passages = (g.__slhWalledGarden ??= new Map());
+
+/** Voie de paiement refusée : on réessaie, mais pas à chaque synchro. */
+const REPRISE_VOIE_MS = 10 * 60 * 1000;
 
 /**
  * Réconcilie le walled-garden d'un routeur AU PLUS une fois par (routeur, liste
@@ -462,13 +451,42 @@ export async function reconcileWalledGardenOnce(
   const adresses = await resolveAppAddresses(appHost).catch(() => [] as string[]);
   const pinnedPayment = await resolvePinnedPaymentAddresses(disabledHosts);
   const key = `wg-v8|${walledGardenHosts(appHost, disabledHosts).join(",")}|${adresses.join(",")}|${pinnedPayment.join(",")}`;
-  if (reconciledRouters.get(routerId) === key) return;
+  const dernier = passages.get(routerId);
+  if (dernier?.cle === key && Date.now() < dernier.valableJusqua) return;
+  // Un seul passage à la fois par routeur : la synchro planifiée, la page
+  // ouverte (toutes les 30 s) et un paiement tombaient ensemble après chaque
+  // déploiement, d'où des entrées en double et une voie de paiement refusée
+  // (« entry already exists », 40 routeurs le 24/12/2026).
+  if (dernier?.enCours) return;
+  passages.set(routerId, { cle: "", valableJusqua: 0, enCours: true });
+  try {
+    passages.set(routerId, {
+      cle: key,
+      valableJusqua: (await poserListeEtVoie(client, appHost, routerId, disabledHosts, adresses))
+        ? Infinity
+        : Date.now() + REPRISE_VOIE_MS,
+      enCours: false,
+    });
+  } catch (err) {
+    passages.delete(routerId); // rien n'est acquis : à refaire à la prochaine synchro
+    throw err;
+  }
+}
+
+/** false = liste posée, mais voie de paiement refusée par le routeur. */
+async function poserListeEtVoie(
+  client: RouterOSClient,
+  appHost: string,
+  routerId: string,
+  disabledHosts: string[],
+  adresses: string[],
+): Promise<boolean> {
   await ensureWalledGarden(client, appHost, disabledHosts);
   // Voie de paiement (session restreinte pour l'app Wave depuis la fenêtre
   // Wi-Fi captive) — voir payment-lane.ts. Dépend de la liste d'adresses du
-  // walled-garden posée juste au-dessus. Un échec n'empêche pas de marquer le
-  // walled-garden : la voie est un bonus, réessayé au prochain redémarrage.
-  await ensurePaymentLane(client, sanitizeAppAddresses(adresses), WALLED_GARDEN_ADDRESS_LIST).catch(
+  // walled-garden posée juste au-dessus.
+  return ensurePaymentLane(client, sanitizeAppAddresses(adresses), WALLED_GARDEN_ADDRESS_LIST).then(
+    () => true,
     (err: unknown) => {
       console.error(
         JSON.stringify({
@@ -478,13 +496,16 @@ export async function reconcileWalledGardenOnce(
           error: err instanceof Error ? err.message : String(err),
         }),
       );
+      return false;
     },
   );
-  reconciledRouters.set(routerId, key); // marqué seulement si ensureWalledGarden n'a pas levé
 }
 
 export type WalledGardenResult = {
+  /** Hôtes en place dans la table HTTP à la fin du passage (déjà là ou posés). */
   added: string[];
+  /** Entrées à nous retirées : en double, périmées ou désactivées. */
+  removed: number;
   /** Adresses de l'application épinglées sur le routeur (DNS + autorisation).
    *  Vide si la résolution a échoué côté SafeLinkHub. */
   pinned: string[];
@@ -495,145 +516,38 @@ export type WalledGardenResult = {
   failed: { host: string; reason: string }[];
 };
 
+type Ligne = Record<string, string>;
+
+/** Envoie les commandes par salves taguées ; chaque refus reste individuel. */
+async function envoyer(client: RouterOSClient, commandes: string[][], timeoutMs: number) {
+  const resultats: PromiseSettledResult<unknown>[] = [];
+  for (let i = 0; i < commandes.length; i += 25) {
+    resultats.push(...(await client.talkBatch(commandes.slice(i, i + 25), timeoutMs)));
+  }
+  return resultats;
+}
+
+const retraits = (path: string, ids: string[]) => ids.map((id) => [`${path}/remove`, `=numbers=${id}`]);
+
+/**
+ * Met le walled-garden du routeur au niveau de la liste courante, en n'écrivant
+ * QUE L'ÉCART : ce qui manque est ajouté, nos copies en trop et nos entrées
+ * périmées sont retirées, le reste n'est pas touché. Avant, tout était purgé
+ * puis reposé (~380 écritures, près d'une minute pendant laquelle un client
+ * pouvait ne plus joindre le paiement). Les entrées sans notre commentaire ne
+ * sont jamais modifiées.
+ *
+ * Lève si une table est illisible : sans l'avoir lue, on ne sait pas quoi
+ * écrire, et la prendre pour vide y ajoutait une deuxième copie de tout.
+ */
 export async function ensureWalledGarden(
   client: RouterOSClient,
   appHost: string,
   disabledHosts: string[] = [],
   timeoutMs = 15000,
 ): Promise<WalledGardenResult> {
-  // Purge des tables gérées (par commentaire) avant ré-ajout — idempotent.
-  // L'ancrage par adresse (app-ip-pin) vit aussi dans le DNS statique : il est
-  // purgé sous son propre commentaire, pour que les adresses suivent Cloudflare
-  // au lieu de s'empiler.
-  for (const [path, comment] of [
-    ["/ip/hotspot/walled-garden", WALLED_GARDEN_COMMENT],
-    ["/ip/hotspot/walled-garden/ip", WALLED_GARDEN_COMMENT],
-    ["/ip/hotspot/walled-garden/ip", APP_PIN_COMMENT],
-    ["/ip/dns/static", APP_PIN_COMMENT],
-    ["/ip/dns/static", WALLED_GARDEN_COMMENT],
-    // Seules NOS entrées statiques (commentaire de gestion) ; les entrées
-    // dynamiques nourries par le DNS portent « created for … » et restent.
-    ["/ip/firewall/address-list", WALLED_GARDEN_COMMENT],
-  ] as const) {
-    const existing = await client
-      .talk([`${path}/print`, `?comment=${comment}`], timeoutMs)
-      .catch(() => [] as Record<string, string>[]);
-    for (const entry of existing) {
-      const id = entry[".id"];
-      if (id) {
-        await client.talk([`${path}/remove`, `=numbers=${id}`], timeoutMs).catch(() => {});
-      }
-    }
-  }
-
-  const added: string[] = [];
-  const failed: { host: string; reason: string }[] = [];
-  for (const host of walledGardenHosts(appHost, disabledHosts)) {
-    try {
-      await client.talk(
-        [
-          "/ip/hotspot/walled-garden/add",
-          `=dst-host=${host}`,
-          "=action=allow",
-          `=comment=${WALLED_GARDEN_COMMENT}`,
-        ],
-        timeoutMs,
-      );
-      added.push(host);
-    } catch (err) {
-      // On continue les autres entrées, mais on GARDE la raison : un refus
-      // muet est ce qui a rendu ce défaut invisible pendant des mois.
-      failed.push({ host, reason: err instanceof Error ? err.message : "refus du routeur" });
-    }
-  }
-  // Entrées L3 (walled-garden ip, résolues en DNS) pour le HTTPS pré-auth des
-  // hôtes concrets — voir walledGardenIpEntries. tcp+udp 443 (TLS + HTTP/3).
-  for (const host of walledGardenIpEntries(appHost, disabledHosts)) {
-    for (const protocol of ["tcp", "udp"] as const) {
-      await client
-        .talk(
-          [
-            "/ip/hotspot/walled-garden/ip/add",
-            `=dst-host=${host}`,
-            "=action=accept",
-            `=protocol=${protocol}`,
-            "=dst-port=443",
-            `=comment=${WALLED_GARDEN_COMMENT}`,
-          ],
-          timeoutMs,
-        )
-        .catch((err: unknown) => {
-          failed.push({
-            host: `${host} (${protocol}/443)`,
-            reason: err instanceof Error ? err.message : "refus du routeur",
-          });
-        });
-    }
-  }
-  // Jokers du catalogue (*.wave.com…) : voir wildcardDomains. Une entrée DNS
-  // FWD par domaine, puis UNE paire de règles (tcp/udp 443) sur la liste.
-  await client
-    .talk(["/ip/dns/set", `=address-list-extra-time=${ADDRESS_LIST_EXTRA_TIME}`], timeoutMs)
-    .catch(() => {});
-  for (const { name: domain, matchSubdomain } of addressListDnsEntries(disabledHosts)) {
-    await client
-      .talk(
-        [
-          "/ip/dns/static/add",
-          `=name=${domain}`,
-          "=type=FWD",
-          `=forward-to=${WILDCARD_FORWARD_TO}`,
-          `=match-subdomain=${matchSubdomain ? "yes" : "no"}`,
-          `=address-list=${WALLED_GARDEN_ADDRESS_LIST}`,
-          `=comment=${WALLED_GARDEN_COMMENT}`,
-        ],
-        timeoutMs,
-      )
-      .catch((err: unknown) => {
-        failed.push({
-          host: `${matchSubdomain ? "*." : ""}${domain} (DNS FWD)`,
-          reason: err instanceof Error ? err.message : "refus du routeur",
-        });
-      });
-  }
-  for (const address of await resolvePinnedPaymentAddresses(disabledHosts)) {
-    await client
-      .talk(
-        [
-          "/ip/firewall/address-list/add",
-          `=list=${WALLED_GARDEN_ADDRESS_LIST}`,
-          `=address=${address}`,
-          `=comment=${WALLED_GARDEN_COMMENT}`,
-        ],
-        timeoutMs,
-      )
-      .catch((err: unknown) => {
-        failed.push({
-          host: `${address} (épinglage paiement)`,
-          reason: err instanceof Error ? err.message : "refus du routeur",
-        });
-      });
-  }
-  for (const protocol of ["tcp", "udp"] as const) {
-    await client
-      .talk(
-        [
-          "/ip/hotspot/walled-garden/ip/add",
-          `=dst-address-list=${WALLED_GARDEN_ADDRESS_LIST}`,
-          "=action=accept",
-          `=protocol=${protocol}`,
-          "=dst-port=443",
-          `=comment=${WALLED_GARDEN_COMMENT}`,
-        ],
-        timeoutMs,
-      )
-      .catch((err: unknown) => {
-        failed.push({
-          host: `${WALLED_GARDEN_ADDRESS_LIST} (${protocol}/443)`,
-          reason: err instanceof Error ? err.message : "refus du routeur",
-        });
-      });
-  }
+  const comment = WALLED_GARDEN_COMMENT;
+  const l7 = walledGardenHosts(appHost, disabledHosts);
   /* ANCRAGE PAR ADRESSE — voir app-ip-pin.ts. Autoriser l'application par son
      NOM suppose que le routeur sache résoudre ce nom, et que le téléphone
      tombe sur la même adresse que lui. Derrière Cloudflare, ça ne tient pas :
@@ -642,14 +556,96 @@ export async function ensureWalledGarden(
      donne donc au routeur les adresses résolues ICI : le DNS du routeur les
      sert aux téléphones, et le walled-garden les accepte en dur. */
   const pinned = await resolveAppAddresses(appHost).catch(() => [] as string[]);
-  for (const cmd of pinCommands(sanitizeAppHost(appHost), pinned)) {
-    await client.talk(cmd, timeoutMs).catch((err: unknown) => {
+  const ancrage = (path: string): Ligne[] =>
+    pinCommands(sanitizeAppHost(appHost), pinned)
+      .filter(([cmd]) => cmd === `${path}/add`)
+      .map(([, ...mots]) => Object.fromEntries(mots.map((m) => m.slice(1).split(/=(.*)/, 2))));
+  // Résolution ratée : on garde l'ancrage en place plutôt que de le retirer.
+  const geres = pinned.length > 0 ? [WALLED_GARDEN_COMMENT, APP_PIN_COMMENT] : [WALLED_GARDEN_COMMENT];
+
+  // tcp + udp 443 (TLS + HTTP/3) : RouterOS refuse un port sans protocole,
+  // une entrée unique par hôte est donc impossible ici.
+  const https = (cible: Ligne): Ligne[] =>
+    ["tcp", "udp"].map((protocol) => ({ ...cible, action: "accept", protocol, "dst-port": "443", comment }));
+
+  // [table, filtre de lecture, lignes voulues]. Les deux tables du hotspot sont
+  // lues en entier (une entrée identique de l'exploitant compte) ; le DNS et les
+  // listes d'adresses peuvent porter des milliers de lignes : les nôtres seules.
+  const tables: [string, string[], Ligne[]][] = [
+    ["/ip/hotspot/walled-garden", [], l7.map((h) => ({ "dst-host": h, action: "allow", comment }))],
+    [
+      "/ip/hotspot/walled-garden/ip",
+      [],
+      [
+        // Hôtes concrets : voir walledGardenIpEntries.
+        ...walledGardenIpEntries(appHost, disabledHosts).flatMap((h) => https({ "dst-host": h })),
+        // Jokers du catalogue (*.wave.com…) : voir wildcardDomains.
+        ...https({ "dst-address-list": WALLED_GARDEN_ADDRESS_LIST }),
+        ...ancrage("/ip/hotspot/walled-garden/ip"),
+      ],
+    ],
+    [
+      "/ip/dns/static",
+      [`?comment=${WALLED_GARDEN_COMMENT}`, `?comment=${APP_PIN_COMMENT}`, "?#|"],
+      [
+        ...addressListDnsEntries(disabledHosts).map(({ name, matchSubdomain }) => ({
+          name,
+          type: "FWD",
+          "forward-to": WILDCARD_FORWARD_TO,
+          "match-subdomain": matchSubdomain ? "yes" : "no",
+          "address-list": WALLED_GARDEN_ADDRESS_LIST,
+          comment,
+        })),
+        ...ancrage("/ip/dns/static"),
+      ],
+    ],
+    [
+      // Seules NOS entrées statiques ; les dynamiques nourries par le DNS
+      // portent « created for … » et restent.
+      "/ip/firewall/address-list",
+      [`?comment=${WALLED_GARDEN_COMMENT}`],
+      (await resolvePinnedPaymentAddresses(disabledHosts)).map((address) => ({
+        list: WALLED_GARDEN_ADDRESS_LIST,
+        address,
+        comment,
+      })),
+    ],
+  ];
+
+  const failed: { host: string; reason: string }[] = [];
+  let removed = 0;
+  for (const [path, filtre, voulues] of tables) {
+    const lire = () => client.talk([`${path}/print`, ...filtre], timeoutMs);
+    const { retirer, ajouter } = ecartRegles(await lire(), voulues, geres);
+    await envoyer(client, retraits(path, retirer), timeoutMs);
+    removed += retirer.length;
+    if (ajouter.length === 0) continue;
+
+    if (path === "/ip/dns/static") {
+      await client
+        .talk(["/ip/dns/set", `=address-list-extra-time=${ADDRESS_LIST_EXTRA_TIME}`], timeoutMs)
+        .catch(() => {});
+    }
+    const resultats = await envoyer(
+      client,
+      ajouter.map((l) => [`${path}/add`, ...Object.entries(l).map(([k, v]) => `=${k}=${v}`)]),
+      timeoutMs,
+    );
+    resultats.forEach((r, i) => {
+      if (r.status === "fulfilled") return;
+      const l = ajouter[i];
+      const cible = l["dst-host"] ?? l["dst-address"] ?? l["dst-address-list"] ?? l.name ?? l.address;
       failed.push({
-        host: `${cmd[1]?.replace(/^=\w+=/, "") ?? appHost} (ancrage)`,
-        reason: err instanceof Error ? err.message : "refus du routeur",
+        host: l.protocol ? `${cible} (${l.protocol}/443)` : l.type ? `${cible} (DNS FWD)` : cible,
+        reason: r.reason instanceof Error ? r.reason.message : "refus du routeur",
       });
     });
+    // Un autre passage (contrôle de santé, bouton, paiement) a pu poser les
+    // mêmes lignes pendant celui-ci : on relit et on ne garde qu'une copie.
+    const copies = doublons(await lire(), geres).flatMap((r) => r[".id"] ?? []);
+    await envoyer(client, retraits(path, copies), timeoutMs);
   }
 
-  return { added, failed, pinned };
+  const refuses = new Set(failed.map((f) => f.host));
+  return { added: l7.filter((h) => !refuses.has(h)), removed, failed, pinned };
 }

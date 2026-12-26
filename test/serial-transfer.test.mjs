@@ -70,7 +70,7 @@ test("l'interface impose de constater avant de transférer, avec confirmation no
   assert.match(panel, /confirming/);
   assert.match(panel, /scan\.holder\?\.orgName/);
   // Le panneau n'apparaît que pour un superadmin, et seulement si hors ligne.
-  assert.match(page, /isSuperAdmin\(session\?\.role\) && !online && <SerialLockPanel/);
+  assert.match(page, /isSuperAdmin\(session\?\.role\) && !online && !router\.serialBlocked && <SerialLockPanel/);
 });
 
 test("un verrou orphelin ne bloque plus personne", async () => {

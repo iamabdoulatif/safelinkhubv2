@@ -9,10 +9,12 @@ import { inspectPortalTls, portalTlsBroken, portalTlsDetail } from "./portal-tls
 import {
   inspectWalledGarden,
   walledGardenBloquant,
+  walledGardenANettoyer,
   walledGardenDetail,
   walledGardenIncomplet,
 } from "./walled-garden-inspect";
 import { inspectMikhmonApiLogins } from "./mikhmon-api-login";
+import { MENAGE_TACHE } from "./menage";
 import { resolveMikhmonContainerAddress } from "./mikhmon-tunnel-access";
 
 /**
@@ -45,6 +47,7 @@ export type AuditFixKind =
   | "services-cleanup"
   | "portal-tls"
   | "walled-garden"
+  | "menage"
   | null;
 
 export type AuditFinding = {
@@ -118,7 +121,8 @@ export async function auditRouter(
     add("warn", "Ressources", "cpu-high", "CPU très chargé", `Charge CPU à ${cpuLoad}% — le routeur peine, ce qui bride le débit et la réactivité.`);
   if (totalMemMb > 0 && freeMemMb / Math.max(1, totalMemMb) < 0.1)
     add("warn", "Ressources", "mem-low", "Mémoire presque saturée", `Seulement ${freeMemMb} Mo de RAM libre sur ${totalMemMb} Mo.`);
-  if (freeHddMb > 0 && freeHddMb < 5)
+  // Moins de 10 % aussi : la fiche affiche déjà « Critique » à ce niveau.
+  if (freeHddMb > 0 && (freeHddMb < 5 || num(res["free-hdd-space"]) < num(res["total-hdd-space"]) * 0.1))
     add("warn", "Ressources", "flash-low", "Flash presque pleine", `Seulement ${freeHddMb} Mo libres — un conteneur ou une sauvegarde peut échouer.`);
 
   // ── Tickets : format de la date d'expiration ────────────────────────────
@@ -171,6 +175,27 @@ export async function auditRouter(
     );
   else if (sweeps.total > 0)
     add("ok", "Tickets", "expiry-sweep", "Balayage d'expiration à jour", `Les ${sweeps.total} balayage(s) savent lire l'horloge de RouterOS 7.24.`);
+
+  if (hotspotUsers.length > 0 && !schedulers.some((s) => s.name === MENAGE_TACHE && s.disabled !== "true"))
+    add(
+      "info",
+      "Tickets",
+      "menage-absent",
+      "Ménage de nuit non installé",
+      "Chaque nuit à 4 h 40, le routeur peut retirer lui-même les tickets périmés oubliés, leurs cookies et les planificateurs vides. Les tickets en stock, en cours ou connectés et l'historique des ventes sont conservés.",
+      "menage",
+    );
+
+  // Oublié après une intervention, il ramènerait le routeur des semaines en arrière.
+  const recharges = schedulers.filter((s) => s.disabled !== "true" && /\/?system[ /]+backup[ /]+load/.test(s["on-event"] ?? ""));
+  if (recharges.length > 0)
+    add(
+      "warn",
+      "Système",
+      "backup-load-scheduled",
+      "Une tâche recharge une ancienne sauvegarde",
+      `Planificateur : ${recharges.map((s) => s.name).join(", ")}. S'il aboutit, le routeur redémarre sur une vieille configuration et les tickets créés depuis sont perdus. À désactiver dans System > Scheduler s'il n'est plus voulu.`,
+    );
 
   // L'autre moitié : le script qui ÉCRIT la date à la première connexion.
   const profilsHotspot = await client
@@ -251,16 +276,19 @@ export async function auditRouter(
      affiche « Connexion à safelinkhub.io impossible depuis ce WiFi » et
      PERSONNE ne peut acheter — quel que soit l'état du SMS ou du paiement. */
   if (opts.walledGarden) {
-    const [l7Rows, ipRows] = await Promise.all([
-      client.talk(["/ip/hotspot/walled-garden/print"], t).catch(() => []),
-      client.talk(["/ip/hotspot/walled-garden/ip/print"], t).catch(() => []),
-    ]);
-    const wg = inspectWalledGarden(
-      l7Rows as Record<string, string>[],
-      ipRows as Record<string, string>[],
-      opts.walledGarden,
-    );
-    if (walledGardenBloquant(wg))
+    const l7Rows = await client.talk(["/ip/hotspot/walled-garden/print"], t).catch(() => null);
+    const ipRows = await client.talk(["/ip/hotspot/walled-garden/ip/print"], t).catch(() => null);
+    // Une lecture ratée n'est PAS une table vide : ne rien accuser sans avoir lu.
+    const wg = l7Rows && ipRows && inspectWalledGarden(l7Rows, ipRows, opts.walledGarden);
+    if (!wg)
+      add(
+        "warn",
+        "Portail",
+        "walled-garden",
+        "Walled-garden non vérifié",
+        "Le routeur n'a pas répondu à la lecture de cette liste. Relancez le diagnostic.",
+      );
+    else if (walledGardenBloquant(wg))
       add(
         "error",
         "Portail",
@@ -269,12 +297,12 @@ export async function auditRouter(
         walledGardenDetail(wg, opts.walledGarden.appHost),
         "walled-garden",
       );
-    else if (walledGardenIncomplet(wg))
+    else if (walledGardenIncomplet(wg) || walledGardenANettoyer(wg))
       add(
         "warn",
         "Portail",
         "walled-garden",
-        "Walled-garden incomplet",
+        walledGardenIncomplet(wg) ? "Walled-garden incomplet" : "Walled-garden à nettoyer",
         walledGardenDetail(wg, opts.walledGarden.appHost),
         "walled-garden",
       );
@@ -539,7 +567,7 @@ export async function auditRouter(
         "Système",
         "rb-firmware",
         "Firmware RouterBOARD périmé",
-        `Le firmware du RouterBOARD est resté en ${fw.current} alors que le RouterOS installé embarque ${fw.target}. Le paquet RouterOS et le firmware du bootloader se mettent à jour séparément : après une montée de RouterOS, le firmware reste en arrière tant qu'on ne lance pas /system/routerboard/upgrade puis un reboot — d'où un décalage fréquent. Le correctif le met à niveau en un clic ; il est STAGÉ et ne s'applique qu'au prochain redémarrage (à planifier hors-pointe), sans coupure immédiate des clients.`,
+        `Le firmware du RouterBOARD est resté en ${fw.current} alors que le RouterOS installé embarque ${fw.target}. Les deux se mettent à jour séparément. Le correctif prépare le nouveau firmware sans couper personne, puis vous propose de redémarrer le routeur d'ici pour l'appliquer.`,
         "rb-firmware",
       );
     else if (fw.routerboard)

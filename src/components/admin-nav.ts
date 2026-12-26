@@ -2,10 +2,13 @@ import {
   Coins,
   CreditCard,
   LayoutDashboard,
+  Building2,
   Router,
   ShieldCheck,
   Ticket,
   Users,
+  Wifi,
+  Wrench,
 } from "lucide-react";
 import type { Capability } from "@/lib/auth/roles";
 import type { AdminDictionary } from "@/lib/i18n/admin/fr";
@@ -44,10 +47,40 @@ export type SectionKey = keyof NavDict["sections"];
    membres, y compris un Lecteur : ce sont les écrans de consultation. Masquer
    plutôt que laisser cliquer vers un refus — un menu qui mène à « accès
    refusé » apprend à se méfier de tout le menu. */
-export type NavLink = { href: string; key: NavKey; need?: Capability };
+/* `advanced` = masquée par le « menu simple », choisi par l'utilisateur. La page
+   reste ouverte par son adresse, par l'Atelier et par les espaces. */
+export type NavLink = { href: string; key: NavKey; need?: Capability; advanced?: true };
 export type NavGroup = { key: SectionKey; icon: typeof LayoutDashboard; links: NavLink[] };
 
 export const dashboard: NavLink = { href: "/admin", key: "dashboard" };
+/** L'Atelier : tous les outils, rangés par ce qu'on veut faire. */
+export const atelier: NavLink = { href: "/admin/atelier", key: "atelier" };
+/** Hors groupe : la page d'accueil et la boîte à outils. */
+export const topLinks = [
+  { ...dashboard, icon: LayoutDashboard },
+  { ...atelier, icon: Wrench },
+];
+
+/* Trois façons de regarder le même compte. Un espace est une PAGE d'accueil de
+   métier, pas un filtre : rien ne disparaît du menu quand on en change. */
+export type SpaceKey = keyof NavDict["spaces"];
+export const spaces: { key: SpaceKey; href: string; link: NavKey; icon: typeof LayoutDashboard; need?: Capability }[] = [
+  { key: "wifi", href: "/admin/wifi", link: "wifiSpace", icon: Wifi },
+  { key: "enterprise", href: "/admin/entreprise", link: "enterpriseSpace", icon: Building2 },
+  { key: "network", href: "/admin/router", link: "routers", icon: Router, need: "routers" },
+];
+
+const SPACE_PAGES: Record<SpaceKey, string[]> = {
+  wifi: ["/admin/wifi", "/admin/packages", "/admin/vouchers", "/admin/agent", "/admin/sales", "/admin/conversion", "/admin/roaming"],
+  enterprise: ["/admin/entreprise", "/admin/sites", "/admin/members", "/admin/users"],
+  network: ["/admin/router", "/admin/remote-access", "/admin/mikhmon-online", "/admin/usage-analytics", "/admin/router-transfers"],
+};
+
+/** Espace auquel la page appartient ; null = page commune (réglages, compte…). */
+export function spaceOf(pathname: string | null): SpaceKey | null {
+  const keys = Object.keys(SPACE_PAGES) as SpaceKey[];
+  return keys.find((key) => SPACE_PAGES[key].some((base) => pathname === base || pathname?.startsWith(`${base}/`))) ?? null;
+}
 
 const businessGroups: NavGroup[] = [
   {
@@ -61,11 +94,9 @@ const businessGroups: NavGroup[] = [
       // plus la restauration ». Elle vit ici, avec les autres pages du réseau.
       { href: "/admin/router/backups", key: "backups", need: "routers" },
       { href: "/admin/remote-access", key: "remoteAccess", need: "routers" },
-      { href: "/admin/roaming", key: "roaming", need: "routers" },
+      { href: "/admin/roaming", key: "roaming", need: "routers", advanced: true },
       // Casse officielle du produit : MikHmon.
-      { href: "/admin/mikhmon-online", key: "mikhmon", need: "routers" },
-      // L'application de bureau qui prépare un routeur depuis le réseau local.
-      { href: "/admin/agent-local", key: "localAgent", need: "routers" },
+      { href: "/admin/mikhmon-online", key: "mikhmon", need: "routers", advanced: true },
       // Utilisateurs actifs + routeurs en ligne : de la supervision réseau,
       // pas de l'analyse commerciale (à ne pas confondre avec « Analyse
       // commerciale », côté superadmin — d'où le renommage).
@@ -80,20 +111,20 @@ const businessGroups: NavGroup[] = [
       // « Vouchers » était le seul libellé anglais de la sidebar, alors que la
       // page elle-même s'intitule « Station Tickets » et compte des « tickets ».
       { href: "/admin/vouchers", key: "tickets", need: "tickets" },
-      { href: "/admin/agent", key: "agents", need: "tickets" },
+      { href: "/admin/agent", key: "agents", need: "tickets", advanced: true },
       { href: "/admin/sales", key: "sales" },
       // La page est l'entonnoir des commandes du portail captif (combien
       // atteignent le checkout, combien paient). « Conversion paiement »
       // laissait croire à un réglage de moyens de paiement.
-      { href: "/admin/conversion", key: "conversion" },
+      { href: "/admin/conversion", key: "conversion", advanced: true },
     ],
   },
   {
     key: "finance",
     icon: Coins,
     links: [
-      { href: "/admin/transactions", key: "transactions" },
-      { href: "/admin/float", key: "float", need: "billing" },
+      { href: "/admin/transactions", key: "transactions", advanced: true },
+      { href: "/admin/float", key: "float", need: "billing", advanced: true },
       { href: "/admin/expenses", key: "expenses", need: "billing" },
     ],
   },
@@ -104,10 +135,10 @@ const businessGroups: NavGroup[] = [
       { href: "/admin/users", key: "users" },
       // Regroupement des routeurs par agence/succursale — fondation de l'offre
       // entreprise. Même capacité que le parc : organiser, c'est gérer le parc.
-      { href: "/admin/sites", key: "sites", need: "routers" },
+      { href: "/admin/sites", key: "sites", need: "routers", advanced: true },
       { href: "/admin/members", key: "members", need: "members" },
-      { href: "/admin/router-transfers", key: "transfers", need: "routers" },
-      { href: "/admin/verification", key: "verification" },
+      { href: "/admin/router-transfers", key: "transfers", need: "routers", advanced: true },
+      { href: "/admin/verification", key: "verification", advanced: true },
       { href: "/admin/settings/general", key: "settings", need: "settings" },
     ],
   },
@@ -136,6 +167,7 @@ const superadminLinks: NavLink[] = [
   { href: "/admin/blog", key: "blog" },
   { href: "/admin/formations", key: "training" },
   { href: "/admin/marketing", key: "marketing" },
+  { href: "/admin/ui-kit", key: "uiKit" },
 ];
 
 /** Quel groupe de la barre latérale est déplié.
@@ -196,6 +228,9 @@ export function navTrail(
   superadmin: boolean,
 ): { section: SectionKey | null; link: NavLink; deeper: boolean } | null {
   if (isNavActive(dashboard.href, pathname)) return { section: null, link: dashboard, deeper: false };
+  if (isNavActive(atelier.href, pathname)) return { section: null, link: atelier, deeper: pathname !== atelier.href };
+  const space = spaces.find((s) => s.key !== "network" && s.href === pathname);
+  if (space) return { section: null, link: { href: space.href, key: space.link }, deeper: false };
   for (const group of navGroups(superadmin)) {
     const link = group.links.find((l) => isNavActive(l.href, pathname));
     if (link) {

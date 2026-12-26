@@ -1,8 +1,11 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { reconcileVoucherExpiries } from "@/lib/vouchers/reconcile";
 import { reconcilePortalOrders } from "@/lib/portal/reconcile";
 import { retryAllPendingRoamingBindings } from "@/lib/roaming/pending-binding-retry";
 import { bearerMatches } from "@/lib/auth/bearer";
+import { readStalestMikhmonSales } from "@/lib/sales/zone-revenue";
+import { activatePendingPaidAccesses } from "@/lib/billing/remote-access-authorization-service";
+import { closeExpiredRemoteAccess, remindExpiringRemoteAccess } from "@/lib/remote-access/expiry";
 
 export const maxDuration = 300;
 
@@ -23,13 +26,25 @@ export async function GET(request: NextRequest) {
     return new Response("Unauthorized", { status: 401 });
   }
 
+  // Journal des ventes MikHmon, deux routeurs par passage : après la réponse, pour
+  // qu'une lecture lente ne retarde ni les tickets ni les paiements.
+  after(() => readStalestMikhmonSales().catch((e) => console.warn("[ventes mikhmon]", e instanceof Error ? e.message : e)));
+
   try {
-    const [vouchers, portalOrders, roamingBindings] = await Promise.all([
+    const [vouchers, portalOrders, roamingBindings, remoteAccess, remoteAccessReminders] = await Promise.all([
       reconcileVoucherExpiries(),
       reconcilePortalOrders(),
       retryAllPendingRoamingBindings(),
+      // Accès distants arrivés à leur date de fin : fermés (voir expiry.ts).
+      // D'abord les accès payés pas encore ouverts : un accès gratuit qui finit
+      // est prolongé par ce qui est payé, au lieu d'être fermé.
+      activatePendingPaidAccesses()
+        .catch((e) => console.error("[acces-distant] rattrapage", String(e)))
+        .then(async (paid) => ({ paid, ...(await closeExpiredRemoteAccess()) })),
+      // … et rappelés par e-mail 7 jours avant.
+      remindExpiringRemoteAccess(),
     ]);
-    return Response.json({ vouchers, portalOrders, roamingBindings });
+    return Response.json({ vouchers, portalOrders, roamingBindings, remoteAccess, remoteAccessReminders });
   } catch (e) {
     return Response.json(
       { error: e instanceof Error ? e.message : "reconcile failed" },

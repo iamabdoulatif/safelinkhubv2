@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter, usePathname } from "next/navigation";
-import { useTransition } from "react";
+import { useOptimistic, useTransition } from "react";
+import type { AdminDictionary } from "@/lib/i18n/admin/fr";
 
 function toParam(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
@@ -19,18 +20,29 @@ export default function DateRangePicker({
   from,
   to,
   activePreset,
+  labels,
+  periodTransition,
+  loadingLabel,
 }: {
   from: string;
   to: string;
   activePreset: string | null;
+  labels: AdminDictionary["dashboard"]["datePicker"];
+  /** Partagée avec les exports qui doivent attendre le résultat de la navigation. */
+  periodTransition?: ReturnType<typeof useTransition>;
+  loadingLabel?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [pending, startTransition] = useTransition();
+  const localTransition = useTransition();
+  const [pending, startTransition] = periodTransition ?? localTransition;
+  const [dates, setDates] = useOptimistic({ from, to });
 
   function apply(nextFrom: string, nextTo: string) {
     if (!nextFrom || !nextTo) return;
     startTransition(() => {
+      // Deux champs modifiés rapidement doivent composer la dernière période demandée.
+      if (periodTransition) setDates({ from: nextFrom, to: nextTo });
       router.replace(`${pathname}?from=${nextFrom}&to=${nextTo}`, { scroll: false });
     });
   }
@@ -52,10 +64,10 @@ export default function DateRangePicker({
     <div
       className={`flex flex-wrap items-center gap-x-3 gap-y-2 transition-opacity ${pending ? "opacity-60" : ""}`}
       role="group"
-      aria-label="Période du tableau de bord"
+      aria-label={labels.group}
     >
       {/* Même contrôle segmenté que les filtres du parc de routeurs. */}
-      <div className="inline-flex gap-1 rounded-full bg-line-soft p-1">
+      <div className="inline-flex gap-1 rounded-full bg-clay p-1">
         {PRESETS.map((p) => (
           <button
             key={p.key}
@@ -68,32 +80,33 @@ export default function DateRangePicker({
                 : "border-transparent font-medium text-ink-soft hover:text-ink"
             }`}
           >
-            {p.label}
+            {labels[p.key]}
           </button>
         ))}
       </div>
       <label className="flex items-center gap-2 text-[13px] font-medium text-ink-soft">
-        Du
+        {labels.from}
         <input
           type="date"
           name="from"
-          value={from}
-          max={to}
-          onChange={(e) => apply(e.target.value, to)}
+          value={dates.from}
+          max={dates.to}
+          onChange={(e) => apply(e.target.value, dates.to)}
           className="field h-9 w-auto px-2.5 text-[13px] tabular-nums sm:h-9"
         />
       </label>
       <label className="flex items-center gap-2 text-[13px] font-medium text-ink-soft">
-        au
+        {labels.to}
         <input
           type="date"
           name="to"
-          value={to}
-          min={from}
-          onChange={(e) => apply(from, e.target.value)}
+          value={dates.to}
+          min={dates.from}
+          onChange={(e) => apply(dates.from, e.target.value)}
           className="field h-9 w-auto px-2.5 text-[13px] tabular-nums sm:h-9"
         />
       </label>
+      {pending && loadingLabel && <span role="status" className="text-sm font-medium">{loadingLabel}</span>}
     </div>
   );
 }

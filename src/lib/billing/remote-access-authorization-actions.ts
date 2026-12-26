@@ -12,17 +12,22 @@ import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session"
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { createGeniusPayment, isGeniusPayCheckoutEnabled } from "@/lib/payment-gateways/geniuspay";
 import { getUserGeniusCustomer } from "@/lib/payment-gateways/customer";
+import { createIntlCheckout, enabledIntlProviders } from "@/lib/payment-gateways/international";
+import { isIntlProvider, type IntlProvider } from "./international-providers";
 import { getWalletBalanceCents } from "@/lib/wallet/balance";
 import { getSafecoinBalance, appendSafecoinDebit } from "@/lib/safecoin/ledger";
 import { vpnActivationChargeScCents } from "@/lib/safecoin/service-charges";
 import { scCentsToFcfa } from "@/lib/safecoin/pricing";
 import { DEFAULT_SC_RATE_FCFA } from "@/lib/safecoin/constants";
+import { getAppUrl } from "@/lib/net/app-url";
 import { pickBalanceSource } from "./balance-source";
 import { awardVpnYearlyReferral } from "@/lib/referrals/service";
 import {
   createPendingRemoteAccessPayment,
   attachRemoteAccessPaymentReference,
   createApprovedRemoteAccessAuthorization,
+  activatePaidRemoteAccess,
+  type ActivationChoice,
   markRemoteAccessAuthorizationRejected,
 } from "./remote-access-authorization-service";
 import {
@@ -48,6 +53,15 @@ import {
   decideRemoteAccessAuthorization,
   getRemoteAccessGateStatus,
 } from "./remote-access-authorization-service";
+
+/** Choix d'adresse MikHmon joint au paiement ; tout ce qui est inconnu est ignoré. */
+function activationChoice(formData: FormData): ActivationChoice | undefined {
+  const mode = formData.get("mikhmonMode");
+  const edition = formData.get("mikhmonEdition");
+  const slug = String(formData.get("mikhmonSlug") ?? "").trim().slice(0, 63);
+  if (mode !== "relay" && mode !== "cloud") return undefined;
+  return { mode, ...(edition === "v6" || edition === "v7" ? { edition } : {}), ...(slug ? { slug } : {}) };
+}
 
 export async function submitRemoteAccessAuthorizationRequest(formData: FormData): Promise<
   | { success: true; requestId: string; whatsappUrl: string; emailSent: boolean; proofUploaded: boolean }
@@ -93,6 +107,7 @@ export async function submitRemoteAccessAuthorizationRequest(formData: FormData)
     routerName: router.name,
     service,
     billingPeriod,
+    activation: activationChoice(formData),
     amountFcfa,
     paymentMethod,
     proofUrl: uploaded.url,
@@ -172,17 +187,21 @@ export async function getRemoteAccessContactPublic(): Promise<{ whatsappNumber: 
   return { whatsappNumber: getManualPaymentContact().whatsappNumber };
 }
 
-/** Le paiement en ligne GeniusPay est-il VISIBLE (clés + drapeau d'activation) ? */
-export async function getRemoteAccessPaymentConfigPublic(): Promise<{ geniusPayEnabled: boolean }> {
-  return { geniusPayEnabled: isGeniusPayCheckoutEnabled() };
+/** Moyens en ligne VISIBLES : GeniusPay (clés + drapeau), Stripe et Binance (clés). */
+export async function getRemoteAccessPaymentConfigPublic(): Promise<{
+  geniusPayEnabled: boolean;
+  intlProviders: IntlProvider[];
+}> {
+  return { geniusPayEnabled: isGeniusPayCheckoutEnabled(), intlProviders: enabledIntlProviders() };
 }
 
 /**
- * Démarre un paiement GeniusPay pour un accès distant (org → plateforme).
+ * Démarre un paiement en ligne pour un accès distant (org → plateforme) :
+ * GeniusPay, ou Stripe / Binance Pay si `provider` est fourni.
  * Le tarif est imposé côté serveur (remoteAccessPriceFcfa), jamais fourni par
  * le client. Crée une demande "pending", ouvre un checkout GeniusPay et renvoie
- * son URL ; c'est le webhook payment.success qui approuvera la demande, après
- * quoi un nouveau clic sur le service ouvre l'accès (consommation de la porte).
+ * son URL ; c'est le webhook payment.success qui approuvera la demande et
+ * ouvrira l'accès (activatePaidRemoteAccess).
  */
 export async function startRemoteAccessPayment(formData: FormData): Promise<
   { paymentUrl: string } | { error: string }
@@ -200,7 +219,9 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
   if (!routerId) return { error: "Routeur manquant." };
   if (!isRemoteAccessService(service)) return { error: "Service invalide." };
   if (!isBillingPeriod(billingPeriod)) return { error: "Durée invalide." };
-  if (!isGeniusPayCheckoutEnabled()) {
+  const requested = String(formData.get("provider") ?? "");
+  const intl = isIntlProvider(requested) ? requested : null;
+  if (intl ? !enabledIntlProviders().includes(intl) : !isGeniusPayCheckoutEnabled()) {
     return { error: "Le paiement en ligne n'est pas encore disponible. Utilisez le paiement manuel." };
   }
 
@@ -223,30 +244,41 @@ export async function startRemoteAccessPayment(formData: FormData): Promise<
     routerName: router.name,
     service,
     billingPeriod,
+    activation: activationChoice(formData),
     amountFcfa,
-  });
+  }, intl ?? "geniuspay");
 
   const hdrs = await headers();
   const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "";
   const proto = hdrs.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const origin = host ? `${proto}://${host}` : "";
-  const returnUrl = origin ? `${origin}/admin/remote-access` : undefined;
+  const returnUrl = origin ? `${origin}/admin/remote-access/${router.id}` : undefined;
 
-  const payment = await createGeniusPayment({
-    amountFcfa,
-    description: `Accès distant ${serviceLabel(service)} — ${periodLabel(billingPeriod)} — ${router.name ?? "routeur"}`,
-    customer: { ...(await getUserGeniusCustomer(session.userId)), ...(phoneInput ? { phone: phoneInput } : {}) },
-    metadata: {
-      kind: "remote_access",
-      authorizationId: row.id,
-      orgId: session.orgId,
-      routerId: router.id,
-      service,
-      billingPeriod,
-    },
-    successUrl: returnUrl,
-    errorUrl: returnUrl,
-  });
+  const description = `Accès distant ${serviceLabel(service)} — ${periodLabel(billingPeriod)} — ${router.name ?? "routeur"}`;
+  const payment = intl
+    ? await createIntlCheckout(intl, {
+        id: row.id,
+        amountFcfa,
+        description,
+        email: session.email,
+        origin: origin || getAppUrl(),
+        cancelUrl: returnUrl ?? getAppUrl(),
+      })
+    : await createGeniusPayment({
+        amountFcfa,
+        description,
+        customer: { ...(await getUserGeniusCustomer(session.userId)), ...(phoneInput ? { phone: phoneInput } : {}) },
+        metadata: {
+          kind: "remote_access",
+          authorizationId: row.id,
+          orgId: session.orgId,
+          routerId: router.id,
+          service,
+          billingPeriod,
+        },
+        successUrl: returnUrl,
+        errorUrl: returnUrl,
+      });
 
   if (!payment.ok) {
     // Ne pas laisser une demande "pending" fantôme : on la marque rejetée.
@@ -284,7 +316,7 @@ export async function getRemoteAccessBalancesPublic(): Promise<{
 /**
  * Paie un accès distant DEPUIS LE SOLDE : débite le portefeuille XOF en
  * priorité, sinon les Safecoins, puis APPROUVE l'autorisation immédiatement
- * (l'accès s'ouvre au prochain clic sur le service). Le tarif est imposé côté
+ * et ouvre l'accès. Le tarif est imposé côté
  * serveur. Renvoie la source débitée, ou une erreur si les deux soldes sont
  * insuffisants.
  */
@@ -337,6 +369,7 @@ export async function payRemoteAccessFromBalance(formData: FormData): Promise<
     routerName: router.name,
     service,
     billingPeriod,
+    activation: activationChoice(formData),
     amountFcfa,
     paymentMethod: source,
     adminNote: source === "wallet" ? "Payé avec le portefeuille (XOF)" : "Payé avec les Safecoins",
@@ -367,6 +400,9 @@ export async function payRemoteAccessFromBalance(formData: FormData): Promise<
   // passe donc ni par le webhook ni par la validation admin — la prime « 1 an »
   // doit être versée ici aussi.
   await awardVpnYearlyReferral(session.orgId, billingPeriod);
+  // Le paiement ouvre l'accès, ou le prolonge s'il est déjà ouvert. Un échec
+  // ici ne perd rien : le cron reprend l'ouverture.
+  await activatePaidRemoteAccess(auth.id).catch(() => "waiting");
 
   revalidatePath("/admin/remote-access");
   revalidatePath("/admin/authorizations");

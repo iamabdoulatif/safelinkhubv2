@@ -177,6 +177,7 @@ export async function findMikhmonContainer(client: RouterOSClient, timeoutMs = 1
 export async function ensureMikhmonUiFiles(client: RouterOSClient, timeoutMs = 20000): Promise<number> {
   const c = await findMikhmonContainer(client, timeoutMs);
   if (!c) return -1;
+  if (!isSfFamilyImage(c.remoteImage)) return 0;
   const base = getAppUrl().replace(/\/+$/, "");
   let ok = 0;
   for (const f of UI_FILES) {
@@ -378,7 +379,7 @@ export async function reconcileMikhmonAutoUpdate(client: RouterOSClient, routerI
       const price = await ensureMikhmonPriceFix(client).catch(() => -1);
       const code = await ensureMikhmonCodeFiles(client).catch(() => -1);
       // Version posée seulement si le rapport est complet (ou non concerné : v3).
-      if (n > 0 && price >= 0 && (code === 0 || code === CODE_FILES.length)) {
+      if (n === UI_FILES.length && price >= 0 && (code === 0 || code === CODE_FILES.length)) {
         await getDb()
           .update(routers)
           .set({ mikhmonUiVersion: MIKHMON_UI_VERSION })

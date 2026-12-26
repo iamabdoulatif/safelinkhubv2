@@ -1,5 +1,30 @@
 @import "tailwindcss";
 
+/* Onest, hébergée ici : le navigateur ne la télécharge que si la console
+   d'administration (.console) l'emploie. Fichier variable, licence OFL. */
+@font-face {
+  font-family: "Onest";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/onest-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Onest";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/onest-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113;
+}
+
+/* Écran d'installation seulement (.terminal-pluie .pixel). */
+@font-face {
+  font-family: "VT323";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/vt323-400-latin.woff2") format("woff2");
+}
+
 /* ════════════════════════════════════════════════════════════
    BITUME — Design system SafeLinkHub
    Éditorial brut : moutarde + anthracite, bordures épaisses,
@@ -53,7 +78,7 @@
 
   /* Verts profonds des bandeaux Slate. Déclarés ici pour que les utilitaires
      Tailwind résolvent partout ; seule la landing (.theme-slate) les emploie. */
-  --slate-deep:      #12301D;
+  --slate-deep:      #102F20;
   --slate-deep-line: #24462F;
   --slate-deep-soft: #A9BFB0;
 
@@ -186,7 +211,7 @@ body {
    à la ligne au lieu de déborder horizontalement */
 .code-block {
   background: #1c1917;
-  color: #eab308;
+  color: var(--brand);
   font-family: var(--font-geist-mono), monospace;
   font-size: 0.75rem;
   line-height: 1.55;
@@ -224,79 +249,46 @@ body {
    splash (#slh-splash, .slh-*) ont été retirés avec la refonte de la landing :
    ils n'animaient que IsoRouterScene et SplashLoader, tous deux supprimés.
    iso-packet et iso-led restent au-dessus — ils servent encore à
-   /admin/router/backups (RestoreTopology). */
+   /admin/router/backups (RestoreLive). */
 
 /* ── Restauration en direct (/admin/router/backups, RestoreLive) ──────
-   Deux photos produit sur une scène 3D CSS (perspective + oscillation),
-   un convoi de paquets entre elles (iso-packet) et des compteurs à barre
-   « comète ». Tout suit les jetons de thème. */
+   Deux photos produit, un convoi de paquets entre elles (iso-packet) et des
+   compteurs à barre. Aplats seulement : ni ombre portée, ni fausse 3D.
+   Tout suit les jetons de thème. */
 .rl-root {
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--paper);
   padding: 1rem;
 }
+/* Téléphone : les deux boîtiers côte à côte, les compteurs dessous. Empilés,
+   ils repoussaient les chiffres hors de l'écran. */
 .rl-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 1rem;
   align-items: center;
 }
+.rl-lane { grid-column: 1 / -1; order: 1; }
 @media (min-width: 640px) {
   .rl-grid { grid-template-columns: 150px 1fr 150px; }
+  .rl-lane { grid-column: auto; order: 0; }
 }
 .rl-device { text-align: center; min-width: 0; }
 .rl-stage {
   position: relative;
   height: 150px;
-  perspective: 900px;
   display: grid;
   place-items: center;
 }
-.rl-photo {
-  position: relative;
-  z-index: 1;
-  width: 130px;
-  height: 130px;
-  object-fit: contain;
-  transform-style: preserve-3d;
-  transform: rotateY(-16deg) rotateX(6deg);
-  filter: drop-shadow(0 14px 18px rgb(0 0 0 / 0.28));
-  transition: transform 0.6s ease;
-}
+.rl-photo { position: relative; z-index: 1; width: 130px; height: 130px; object-fit: contain; }
 .rl-video { width: 150px; height: 150px; }
 .rl-photo-generic {
   display: grid;
   place-items: center;
-  border: 2px solid var(--line);
-  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
   background: var(--clay);
-}
-.rl-device-target .rl-photo { transform: rotateY(16deg) rotateX(6deg); }
-.rl-device.is-active .rl-photo { animation: rl-hover 5.5s ease-in-out infinite; }
-.rl-device-target.is-active .rl-photo { animation-name: rl-hover-mirror; animation-delay: -2.75s; }
-@keyframes rl-hover {
-  0%, 100% { transform: rotateY(-18deg) rotateX(7deg) translateY(0); }
-  50%      { transform: rotateY(-8deg)  rotateX(3deg) translateY(-9px); }
-}
-@keyframes rl-hover-mirror {
-  0%, 100% { transform: rotateY(18deg) rotateX(7deg) translateY(0); }
-  50%      { transform: rotateY(8deg)  rotateX(3deg) translateY(-9px); }
-}
-/* Ombre au sol qui respire à l'inverse de la hauteur. */
-.rl-floor {
-  position: absolute;
-  bottom: 6px;
-  width: 96px;
-  height: 14px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(0 0 0 / 0.28), transparent);
-}
-.rl-device.is-active .rl-floor { animation: rl-floor 5.5s ease-in-out infinite; }
-.rl-device-target.is-active .rl-floor { animation-delay: -2.75s; }
-@keyframes rl-floor {
-  0%, 100% { transform: scaleX(1); opacity: 1; }
-  50%      { transform: scaleX(0.8); opacity: 0.6; }
 }
 /* Anneau de réception autour du rechange pendant l'écriture. */
 .rl-device-target.is-active .rl-stage::before {
@@ -314,36 +306,25 @@ body {
 .rl-counters { display: grid; gap: 0.6rem; margin-top: 0.25rem; }
 .rl-track {
   position: relative;
-  height: 6px;
-  margin-top: 4px;
+  height: 8px;
+  margin-top: 6px;
   border-radius: 999px;
-  background: var(--clay);
+  background: var(--line);
   overflow: hidden;
 }
 .rl-fill {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: var(--brand);
+  background: var(--info);
   transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .rl-counter.is-done .rl-fill { background: var(--ok); }
 .rl-counter.is-failed .rl-fill { background: var(--err); }
 .rl-counter.is-idle { opacity: 0.55; }
-/* Comète : reflet qui balaie la barre en cours. */
-.rl-counter.is-running .rl-fill {
-  background: linear-gradient(90deg, var(--brand) 0%, var(--brand) 55%, #fff8 75%, var(--brand) 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.6s linear infinite;
-}
-.rl-counter.is-running .rl-track::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, rgb(234 179 8 / 0.25), transparent);
-  background-size: 200% 100%;
-  animation: shimmer 2.2s linear infinite;
-}
+/* La barre en cours respire ; un aplat, pas un reflet. */
+.rl-counter.is-running .rl-fill { animation: rl-pulse 1.4s ease-in-out infinite; }
+@keyframes rl-pulse { 50% { opacity: 0.55; } }
 
 .rl-steps {
   display: flex;
@@ -352,7 +333,7 @@ body {
   margin-top: 0.9rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--line-soft);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-soft);
 }
 .rl-steps li { display: inline-flex; align-items: center; gap: 0.35rem; }
@@ -373,18 +354,8 @@ body {
   background: var(--brand);
   animation: iso-led 1.2s ease-in-out infinite;
 }
-/* Photos dans le schéma SVG (RestoreTopology) : flottement + faux pivot 3D. */
-.topo-photo {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  filter: drop-shadow(0 10px 10px rgb(0 0 0 / 0.25));
-  animation: topo-float 6s ease-in-out infinite;
-}
-.topo-photo.is-target { animation-delay: -3s; }
-.topo-floor { transform-box: fill-box; transform-origin: 50% 50%; animation: rl-floor 6s ease-in-out infinite; }
-@keyframes topo-float {
-  0%, 100% { transform: translateY(0) scaleX(1); }
-  50%      { transform: translateY(-6px) scaleX(0.94); }
+@media (prefers-reduced-motion: reduce) {
+  .rl-root * { animation: none !important; }
 }
 .rl-root.is-error { border-color: var(--err); }
 .rl-root.is-cancelled { border-color: var(--warn); }
@@ -408,6 +379,161 @@ body {
    conteneur la référence de tout `position: fixed` descendant — les fiches
    « plein écran » s'ouvraient alors en haut d'une longue page, et le téléphone
    ne montrait qu'un grand vide blanc (Accès distant, déc. 2026). */
+/* Conversation d'assistance. Plein écran sur téléphone, debout ou couché ;
+   sinon une fenêtre flottante, [data-volet], que l'on déplace (SupportChatPanel
+   en décide à l'ouverture). --vv-top et --vv-h suivent la zone VISIBLE :
+   clavier sorti, le champ de saisie reste au-dessus. */
+.chat-panel {
+  position: fixed;
+  z-index: 50;
+  inset: auto;
+  top: var(--vv-top, 0px);
+  left: 0;
+  width: 100%;
+  height: var(--vv-h, 100dvh);
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  container: chat / size;
+}
+/* --chat-x et --chat-y : la place voulue (deplacer.ts), jamais hors de l'écran. */
+.chat-panel[data-volet] {
+  --chat-l: min(var(--chat-l0, 26rem), 100% - 1rem);
+  --chat-h: min(var(--chat-h0, 42rem), var(--vv-h, 100dvh) - 3rem);
+  --chat-bord: 1.5rem;
+  left: clamp(0.5rem, var(--chat-x, 100% - var(--chat-l) - var(--chat-bord)), 100% - var(--chat-l) - 0.5rem);
+  top: calc(var(--vv-top, 0px) + clamp(0.5rem, var(--chat-y, var(--vv-h, 100dvh) - var(--chat-h) - var(--chat-bord)), var(--vv-h, 100dvh) - var(--chat-h) - 0.5rem));
+  width: var(--chat-l);
+  height: var(--chat-h);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-modal);
+}
+.chat-panel[data-volet] .chat-tete {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.chat-panel[data-volet] .chat-tete:active { cursor: grabbing; }
+.chat-poignee { display: none; }
+.chat-panel[data-volet] .chat-poignee { display: grid; cursor: inherit; }
+/* Noura : on travaille dans la page pendant qu'elle parle. Plus petite d'office,
+   et à la taille que l'utilisateur lui a donnée (--noura-l, --noura-h : deplacer.ts). */
+.chat-panel.chat-noura {
+  --chat-l0: var(--noura-l, 22rem);
+  --chat-h0: var(--noura-h, 32rem);
+}
+.chat-coin { display: none; }
+.chat-panel[data-volet]:not([data-mini]) .chat-coin {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-left: 3px solid var(--line-strong);
+  border-top: 3px solid var(--line-strong);
+  border-top-left-radius: 1rem;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.chat-coin:hover, .chat-coin:focus-visible { border-color: var(--ink); }
+.chat-panel.chat-noura[data-volet]:not([data-mini]) .chat-tete { padding-left: 1.75rem; }
+/* Auto-setup sur téléphone : une demi-hauteur, pour voir les cases se remplir. */
+@media (max-width: 639.98px), (max-height: 499.98px) {
+  .chat-panel[data-volet] {
+    --chat-l: min(26rem, 100% - 1rem);
+    --chat-h: min(var(--noura-h, clamp(20rem, var(--vv-h, 100dvh) * 0.5, 24rem)), var(--vv-h, 100dvh) - 1rem);
+    --chat-bord: 0.5rem;
+  }
+  /* On tape dans la page : le clavier prend déjà la moitié, Noura se réduit à sa tête. */
+  :root:has(.avec-noura :is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"])):focus) .chat-panel[data-volet] { --chat-h: 3.625rem; }
+}
+/* Une fenêtre à valider (paiement, suppression) passe devant elle. */
+:root:has([aria-modal="true"]:not(.chat-panel)) .chat-panel[data-volet] { z-index: 40; }
+/* Réduite : son visage, ce qu'elle dit et le micro. Plus haute quand elle attend
+   un accord, pour que la coupure annoncée se lise en entier. */
+.chat-panel[data-volet][data-mini] { --chat-l: min(20rem, 100% - 1rem); --chat-h: 8.125rem; }
+.chat-panel[data-volet][data-mini="accord"] { --chat-h: 15rem; }
+/* Pages remplies avec Noura : sa fenêtre ne doit couvrir ni les cases ni leurs
+   boutons. Écran large, elles se poussent tant qu'on ne l'a pas déplacée ;
+   sinon, on peut les faire remonter au-dessus d'elle. */
+@media (max-width: 1279.98px), (max-height: 499.98px) {
+  :root:has(.chat-panel[data-volet][open]) .avec-noura { padding-bottom: calc(var(--noura-h, 32rem) + 2rem); }
+}
+@media (max-width: 639.98px), (max-height: 499.98px) {
+  :root:has(.chat-panel[data-volet][open]) .avec-noura { padding-bottom: calc(var(--noura-h, 24rem) + 2rem); }
+}
+@media (min-width: 1280px) and (min-height: 500px) {
+  :root:has(.chat-panel[data-volet][open]:not([data-deplace], [data-mini])) .avec-noura { margin-right: calc(var(--noura-l, 22rem) + 1.5rem); }
+}
+:root:has(.chat-panel[data-mini][open]) .avec-noura { padding-bottom: 9rem; }
+/* Le bouton que Noura montre (montrer.ts). Le trait sombre le garde lisible sur fond clair. */
+.theme-slate.noura-cible {
+  position: fixed;
+  inset: auto;
+  z-index: 60;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  pointer-events: none;
+  background: none;
+  border: 3px solid var(--brand);
+  border-radius: 0.875rem;
+  box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 1px var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .noura-cible { animation: noura-cible 1.1s ease-in-out infinite alternate; }
+}
+@keyframes noura-cible {
+  from { scale: 1; }
+  to { scale: 1.04; }
+}
+/* Noura réfléchit ou écrit. Sans animation, les trois points restent lisibles. */
+.chat-points {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  vertical-align: middle;
+}
+.chat-points > span {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 9999px;
+  background: var(--ink-soft);
+}
+/* L'anneau de Noura : il suit la voix qu'elle entend, bat quand elle parle, s'efface en pause. */
+.chat-orbe {
+  box-shadow: 0 0 0 2px var(--line-strong);
+}
+.chat-orbe[data-scene="ecoute"] {
+  box-shadow: 0 0 0 calc(3px + var(--niveau, 0) * 8px) var(--brand);
+  transition: box-shadow 80ms linear;
+}
+.chat-orbe[data-scene="parle"] { box-shadow: 0 0 0 4px var(--brand); }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-points > span { animation: chat-point 1.2s ease-in-out infinite; }
+  .chat-points > span:nth-child(2) { animation-delay: 0.15s; }
+  .chat-points > span:nth-child(3) { animation-delay: 0.3s; }
+  .chat-orbe[data-scene="parle"] { animation: chat-parle 0.9s ease-in-out infinite alternate; }
+}
+@keyframes chat-point {
+  0%, 60%, 100% { opacity: 0.35; transform: none; }
+  30% { opacity: 1; transform: translateY(-0.25rem); }
+}
+@keyframes chat-parle {
+  from { box-shadow: 0 0 0 3px var(--brand); }
+  to { box-shadow: 0 0 0 8px var(--brand); }
+}
+/* Clavier sorti ou téléphone couché : la place va à la conversation. */
+@container chat (max-height: 26rem) {
+  .chat-extra { display: none; }
+}
+
 .animate-fade-in-up {
   animation: fade-in-up 0.5s ease-out backwards;
 }
@@ -703,9 +829,9 @@ html {
 .theme-slate {
   /* Neutres froids : blanc pur, bande alternée vert-gris très clair */
   --paper:      #FFFFFF;
-  --clay:       #F3F6EF;
-  --ink:        #10160F;
-  --ink-soft:   #5A625A;
+  --clay:       #F3F4EF;
+  --ink:        #080B09;
+  --ink-soft:   #6B716C;
   /* Bordures FINES et claires : en Slate le trait sépare, il ne cadre pas.
      Les composants passent donc de border-2 à border. */
   --line:       #E2E7DC;
@@ -713,12 +839,12 @@ html {
 
   /* Marque : le surligneur lime de Slate. --brand est l'aplat (texte noir
      dessus, jamais blanc) ; --brand-deep est le vert ENCRE, seul utilisable
-     en texte sur fond clair — #D6F344 ne tient que 1,25:1 sur blanc. */
-  --brand:      #D6F344;
-  --brand-deep: #3F6212;
+     en texte sur fond clair — #D5F43B ne tient que 1,25:1 sur blanc. */
+  --brand:      #D5F43B;
+  --brand-deep: #102F20;
 
   /* Vert profond des bandeaux et du pied de page */
-  --slate-deep:      #12301D;
+  --slate-deep:      #102F20;
   --slate-deep-line: #24462F;
   --slate-deep-soft: #A9BFB0;
 
@@ -727,7 +853,7 @@ html {
      commercial sortaient en brun, seule surface des écrans à ignorer le vert
      du produit.
 
-     Série 1 = le vert de marque. PAS le lime #D6F344 : mesuré à 1,25:1 sur
+     Série 1 = le vert de marque. PAS le lime #D5F43B : mesuré à 1,25:1 sur
      blanc, il disparaît en trait de 2 px (il reste parfait en APLAT — c'est
      lui que portent les barres des histogrammes).
 
@@ -786,7 +912,7 @@ html {
   color: #10160F;
   border: 1px solid #C5E23A;
 }
-.theme-slate .slate-btn-primary:hover { background: #CDE94A; }
+.theme-slate .slate-btn-primary:hover { background: #C6E530; }
 .theme-slate .slate-btn-dark {
   background: var(--slate-deep);
   color: #FFFFFF;
@@ -1223,8 +1349,11 @@ html {
     line-height: 1.25;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 150ms, border-color 150ms, color 150ms;
+    transition: background-color 150ms, border-color 150ms, color 150ms, translate 100ms;
   }
+  .btn:active:not(:disabled) { translate: 0 1px; }
+  /* Travail en cours : le mot reste lisible, la roue prend la place de l'icône. */
+  .btn[aria-busy="true"] { cursor: progress; }
   .btn:disabled,
   .btn[aria-disabled="true"] {
     cursor: not-allowed;
@@ -1239,6 +1368,10 @@ html {
     .btn-sm { height: 2rem; padding: 0 0.75rem; }
     .btn-md { height: 2.5rem; padding: 0 1rem; }
   }
+
+  /* Icône seule : carré à la hauteur du bouton, donc 40 px au doigt. Les
+     « w-8 px-0 » posés à la main restaient à 32 px sur téléphone. */
+  .btn-icon { aspect-ratio: 1; padding: 0; }
 
   /* Primary : UNE action principale par zone. Texte encre sur lime — jamais
      blanc (1,25:1). */
@@ -1299,7 +1432,7 @@ html {
   @media (min-width: 640px) {
     .field { height: 2.5rem; font-size: 0.875rem; }
   }
-  .field::placeholder { color: color-mix(in srgb, var(--ink-soft) 75%, transparent); }
+  .field::placeholder { color: var(--ink-soft); }
   .field:hover:not(:disabled) { border-color: var(--ink-soft); }
   .field:focus { border-color: var(--ink); outline: none; }
   .field:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -1311,7 +1444,17 @@ html {
     color: var(--ink-soft);
   }
   textarea.field { height: auto; min-height: 5rem; padding-block: 0.5rem; line-height: 1.5; }
-  select.field { padding-right: 2rem; }
+  /* Chevron dessiné : celui du navigateur colle à la bordure, à une place
+     différente selon le système. */
+  select.field:not([multiple]) {
+    appearance: none;
+    padding-right: 2.25rem;
+    text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235A625A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+  }
 
   /* Contrôle segmenté — filtres exclusifs (état, passerelle, période).
      Quatre recettes coexistaient (piste grise, pastilles bordées, pastille
@@ -1325,7 +1468,7 @@ html {
     overflow-x: auto;
     scrollbar-width: none;
     border-radius: 9999px;
-    background: var(--line-soft);
+    background: var(--clay);
     padding: 0.25rem;
   }
   .seg-item {
@@ -1345,23 +1488,208 @@ html {
   }
   .seg-item:hover { color: var(--ink); }
   .seg-item:is([aria-pressed="true"], [aria-current="page"], [aria-selected="true"]) {
-    border-color: var(--line);
-    background: var(--paper);
-    color: var(--ink);
+    /* Vert profond, pas lime : le lime dit « agir » ou « vous êtes ici ».
+       Un filtre choisi ne doit pas concurrencer le bouton principal. */
+    background: var(--slate-deep);
+    color: #fff;
     font-weight: 600;
   }
   .seg-count { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-weight: 500; }
+  .seg-item:is([aria-pressed="true"], [aria-current="page"], [aria-selected="true"]) .seg-count { color: var(--brand); }
 }
 
-/* Console d'administration : rayons resserrés. Une console de supervision se
-   lit à la précision de ses angles ; les 16 px de la vitrine publique
-   donnaient aux panneaux un air de cartes promotionnelles. Les utilitaires
-   rounded-* lisent ces variables, la vitrine garde les siennes. */
+/* ════════════════════════════════════════════════════════════
+   CONSOLE — identité de l'administration (DESIGN.md)
+   Palette officielle, chaque couleur a UN métier :
+   · vert forêt #102F20 : navigation, boutons, identité ;
+   · vert citron #D5F43B : sélection, repères, survol. En aplat seulement,
+     sous un texte forêt (11,6:1) : en texte sur blanc il ne tient que 1,25:1 ;
+   · noir graphite #080B09 : texte et panneaux premium ;
+   · gris ivoire #F3F4EF : fonds secondaires ; gris #6B716C : textes seconds.
+   Le rouge et l'ambre ne servent QUE d'états (panne, à surveiller).
+   Contrastes sur blanc : ink-soft 5,0 · ok 5,4 · err 6,6 · warn 5,9 ;
+   ink-soft sur ivoire 4,5.
+   ════════════════════════════════════════════════════════════ */
 .console {
-  --radius-xl: 0.625rem;
-  --radius-2xl: 0.75rem;
-  --radius-3xl: 1rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
+
+  --paper:       #FFFFFF;
+  --clay:        #F3F4EF;
+  --ink:         #080B09;
+  --ink-soft:    #6B716C;
+  --line:        #E1E4DC;
+  --line-soft:   #ECEEE8;
+  --line-strong: #7F867F;
+
+  --brand:       #D5F43B;
+  --brand-deep:  #102F20;
+
+  --slate-deep:      #102F20;
+  --slate-deep-line: #2A5540;
+  --slate-deep-soft: #B5C4BA;
+
+  --ok:   #1E7A46;  --ok-soft:   #EDF7F0;
+  --warn: #8A5A00;  --warn-soft: #FFF7DB;
+  --err:  #B42318;  --err-soft:  #FDF1EF;
+  --info: #3F4A43;  --info-soft: #F3F4EF;
+
+  /* Couple validé : daltonisme ΔE 18, vision normale 20,6, contraste ≥ 3:1. */
+  --chart-1: #0E6E3C;
+  --chart-2: #8A9E00;
+
+  --slh-accent: #D5F43B;
+
+  --font-instrument-sans: "Onest", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-syne: var(--font-instrument-sans);
+  --font-geist-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-family: var(--font-instrument-sans);
+  accent-color: var(--brand-deep);
 }
+.console ::selection { background: #D5F43B; color: #102F20; }
+
+/* Échelle des textes de la console. Les utilitaires Tailwind (text-sm, text-lg…)
+   lisent ces variables : le RÔLE (titre de page, section, paragraphe) règle la
+   taille, sans toucher aux pages. Paliers : 30 · 20 · 18 · 16 · 15 · 13.
+   Boutons, tableaux et filtres gardent 14 px : seuls leurs interlignes respirent. */
+.console {
+  --text-xs--line-height: 1.125rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base--line-height: 1.625rem;
+}
+.console :is(h1, h2, h3) { font-weight: 600; text-wrap: balance; }
+.console h1 {
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+  --tracking-tight: -0.02em;
+}
+.console h2 {
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.625rem;
+  --text-base: 1.125rem;
+  --text-base--line-height: 1.5rem;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5rem;
+  --tracking-tight: -0.015em;
+}
+.console h3 {
+  --text-sm: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+}
+.console p {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5rem;
+  text-wrap: pretty;
+}
+/* Présentation sous le titre de page : une ligne lisible, jamais toute la largeur. */
+.console :not(.text-center) > h1 + p { max-width: 65ch; }
+@media (min-width: 768px) {
+  .console h1 { --text-2xl: 1.875rem; --text-2xl--line-height: 2.25rem; }
+}
+
+/* Menu vert forêt : les composants clairs (menu du compte, langue, liens) gardent
+   leurs classes, seuls leurs jetons se retournent. L'élément actif reste
+   citron sous texte forêt (text-slate-deep, qui ne bascule pas). */
+.console .console-nuit {
+  --paper:       #102F20;
+  --clay:        #1B4230;
+  --ink:         #FFFFFF;
+  --ink-soft:    #B5C4BA;
+  --line:        #2A5540;
+  --line-soft:   #1B4230;
+  --line-strong: #6E9080;
+  --brand-deep:  #D5F43B;
+  --ok:          #6FCF97;
+  --err:         #FF9A8F;
+  --chart-1:     #D5F43B;
+  --chart-2:     #5FB383;
+  color-scheme: dark;
+  color: var(--ink);
+}
+/* Écran d'installation (étape 4) : terminal à pluie de signes, monde choisi pour
+   CET écran seulement. Les jetons se retournent, les cartes qu'il contient
+   suivent sans changer de classes. Angles vifs : rayons à zéro. */
+.console .terminal-pluie {
+  --paper:       #010101;
+  --clay:        #0a1a0d;
+  --ink:         #effee9;
+  --ink-soft:    #96b78a;
+  --line:        #2b5a33;
+  --line-soft:   #1a3a20;
+  --line-strong: #4ac05b;
+  --brand:       var(--line-strong);
+  --brand-deep:  #c0fa9f;
+  --slate-deep:  #4ac05b;
+  --ok:          #4ac05b;
+  --ok-soft:     #0a1a0d;
+  --warn:        #ecc861;
+  --warn-soft:   #171205;
+  --err:         #ff8a7a;
+  --err-soft:    #1c0b08;
+  --info:        #c0fa9f;
+  --info-soft:   #0a1a0d;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  color-scheme: dark;
+  position: relative;
+  background: var(--paper);
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+}
+.terminal-pluie ::selection { background: #c0fa9f; color: #010101; }
+.console .terminal-pluie :focus-visible { outline-color: #effee9; }
+.console .terminal-pluie :is(.btn, .field) { border-radius: 0; }
+.console .terminal-pluie .btn-primary { background: #4ac05b; color: #010101; border-color: #4ac05b; }
+.console .terminal-pluie .btn-primary:hover:not(:disabled) { background: #effee9; color: #010101; border-color: #effee9; }
+.console .terminal-pluie .btn-outline { border-color: var(--line-strong); }
+.console .terminal-pluie .pixel {
+  font-family: "VT323", ui-monospace, Menlo, Consolas, monospace;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* Repères de coin : le cadre du panneau actif. */
+.terminal-pluie .reperes::before,
+.terminal-pluie .reperes::after {
+  content: "";
+  position: absolute;
+  inset-block: -1px;
+  width: 0.75rem;
+  border-block: 2px solid var(--brand-deep);
+  pointer-events: none;
+}
+.terminal-pluie .reperes::before { left: -1px; }
+.terminal-pluie .reperes::after { right: -1px; }
+.console .console-graphite {
+  --paper:     #080B09;
+  --clay:      #1A201C;
+  --line:      #2B332D;
+  --line-soft: #1A201C;
+  --ink-soft:  #A9B2AB;
+}
+/* Le vert forêt porte l'action ; le citron répond au survol. Sur fond sombre,
+   le forêt disparaîtrait : l'action y passe en citron. */
+.console .btn-primary { background: var(--slate-deep); color: #FFFFFF; border-color: var(--slate-deep); }
+.console .btn-primary:hover:not(:disabled),
+.console .console-nuit .btn-primary { background: #D5F43B; color: #102F20; border-color: #D5F43B; }
+.console .console-nuit .btn-primary:hover:not(:disabled) { background: #FFFFFF; border-color: #FFFFFF; }
+.console .btn-secondary { background: var(--clay); color: var(--ink); border-color: var(--line); }
+.console .btn-secondary:hover:not(:disabled) { background: var(--line); }
+.console .console-nuit :focus-visible { outline-color: #D5F43B; }
+
+/* Attente : la forme de ce qui arrive, plutôt qu'une roue. */
+.squelette {
+  border-radius: 0.5rem;
+  background: var(--line-soft);
+  animation: squelette 1.4s ease-in-out infinite;
+}
+@keyframes squelette { 50% { background: var(--line); } }
+@media (prefers-reduced-motion: reduce) { .squelette { animation: none; } }
 
 /* ── Points d'état « vivants » ────────────────────────────────
    Vert (en ligne) : un battement lent et une onde qui s'élargit — le

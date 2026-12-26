@@ -59,7 +59,7 @@ export default function TestimonialForm({
         <label className="block">
           <span className="mb-1 block text-sm font-medium text-ink">{t.name}</span>
           <input
-            name="name"
+            name="name" autoComplete="name"
             required
             maxLength={120}
             className="w-full rounded-lg border border-line px-3 py-2 text-sm focus:border-slate-deep focus:outline-none focus:ring-2 focus:ring-brand"
@@ -79,7 +79,7 @@ export default function TestimonialForm({
       <label className="mt-4 block">
         <span className="mb-1 block text-sm font-medium text-ink">{t.company}</span>
         <input
-          name="company"
+          name="company" autoComplete="organization"
           maxLength={160}
           className="w-full rounded-lg border border-line px-3 py-2 text-sm focus:border-slate-deep focus:outline-none focus:ring-2 focus:ring-brand"
         />
@@ -102,7 +102,7 @@ export default function TestimonialForm({
                 className="-m-1 rounded-full p-2.5 hover:bg-clay"
               >
                 <Star
-                  className={`h-6 w-6 ${value <= rating ? "fill-brand text-brand" : "text-line"}`}
+                  className={`h-6 w-6 ${value <= rating ? "fill-brand-deep text-brand-deep" : "text-line"}`}
                 />
               </button>
             );

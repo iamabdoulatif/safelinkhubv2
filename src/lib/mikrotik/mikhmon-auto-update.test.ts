@@ -10,6 +10,7 @@ import {
   ensureMikhmonPriceFix,
   MIKHMON_DESIRED_IMAGE,
 } from "./mikhmon-auto-update";
+import { mikhmonModel, mikhmonModels } from "./mikhmon-models";
 import type { RouterOSClient } from "./client";
 
 const COUZA = "92eb5519-52b3-49cd-aace-6f5dd7ca2e76"; // routeur canari (allowlist)
@@ -176,5 +177,25 @@ test("ensureMikhmonPriceFix : prix-corrige / ui-* / v3 non concernés", async ()
     const r = priceClient(img, { "template.php": "8894" });
     assert.equal(await ensureMikhmonPriceFix(r.client), 0);
     assert.equal(r.calls.filter((c) => c[0] === "/tool/fetch").length, 0);
+  }
+});
+
+test("modèles MikHmon : seules les trois images prévues sont installables", () => {
+  assert.deepEqual(mikhmonModels.map(m => mikhmonModel(m.id).image), [
+    "ghcr.io/iamabdoulatif/mikhmon-v7:prix-corrige", V3, "naufkia/mikhmonv3:latest",
+  ]);
+  for (const invalid of [undefined, null, "__proto__", "other/image", { id: "v3" }]) {
+    assert.equal(mikhmonModel(invalid).id, "sf");
+  }
+});
+
+test("une synchronisation ne remplace jamais les interfaces v3 par celle de SF", async () => {
+  for (const model of mikhmonModels.slice(1)) {
+    const calls: string[][] = [];
+    const client = fakeClient(calls, row(model.image));
+    assert.equal(await ensureMikhmonUiFiles(client), 0);
+    assert.equal(await ensureMikhmonCodeFiles(client), 0);
+    assert.equal(await ensureMikhmonPriceFix(client), 0);
+    assert.ok(calls.every(words => words[0] === "/container/print"));
   }
 });

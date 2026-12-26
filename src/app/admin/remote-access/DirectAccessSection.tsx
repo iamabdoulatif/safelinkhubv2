@@ -39,6 +39,8 @@ type RouterRow = {
   supportsContainers?: boolean | null;
   /** Sous-domaine que recevrait l'instance MikHmon hébergée. */
   mikhmonCloudPreview?: string;
+  /** Services déjà payés mais pas encore ouverts → durée payée. */
+  paidPeriods?: Record<string, BillingPeriod>;
 };
 
 type MikhmonMode = "relay" | "cloud";
@@ -60,6 +62,8 @@ export type ForwardRow = {
   expiresAt: Date | null;
   cloudDomain?: string | null;
 };
+
+const ALL_SERVICES = ["winbox", "webfig", "ssh", "mikhmon"] as const;
 
 const SERVICE_LABELS: Record<string, string> = {
   winbox: "WinBox",
@@ -312,6 +316,7 @@ function RouterDirectAccess({
 
   const defaultPlan = (service: string): AccessPlan => {
     if (quotaExpiresAt) return "__quota__";
+    if (router.paidPeriods?.[service]) return router.paidPeriods[service];
     return selectedPlans[service] ?? (unlimited ? "__unlimited__" : "monthly");
   };
 
@@ -335,6 +340,18 @@ function RouterDirectAccess({
       cancelled = true;
     };
   }, [hasActiveAccess, router.id]);
+
+  // Accès payé en cours d'ouverture : la page se met à jour seule, 3 min au plus.
+  const awaitingPaid = ALL_SERVICES.some((service) => router.paidPeriods?.[service] && !activeServices.has(service));
+  useEffect(() => {
+    if (!awaitingPaid) return;
+    let left = 36;
+    const timer = setInterval(() => {
+      if (left-- > 0) navRouter.refresh();
+      else clearInterval(timer);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [awaitingPaid, navRouter]);
 
   function closeConfirmation() {
     setConfirmation(null);
@@ -361,19 +378,28 @@ function RouterDirectAccess({
     setConfirmation({ kind: "enable-all", services: inactive });
   }
 
+  /* L'attente ne s'efface qu'AVEC les données à jour : sinon l'interrupteur
+     repassait sur « Privé » le temps du rechargement, comme si rien n'était fait. */
+  function finish(failure?: string) {
+    startTransition(() => {
+      if (failure) setError(failure);
+      else navRouter.refresh();
+      setPendingService(null);
+    });
+  }
+
   function runEnable(service: string, plan: BillingPeriod) {
     setPendingService(service);
     setError(null);
     startTransition(async () => {
       const res = await enablePortForward(router.id, service, plan, undefined, undefined, mikhmonMode);
-      setPendingService(null);
       // Accès distant payant : ouvrir le paywall au lieu d'afficher l'erreur.
       if (res && "needsAuthorization" in res && res.needsAuthorization) {
+        setPendingService(null);
         setPaywall({ service, period: plan });
         return;
       }
-      if (res?.error) setError(res.error);
-      else navRouter.refresh();
+      finish(res?.error);
     });
   }
 
@@ -382,13 +408,9 @@ function RouterDirectAccess({
     setError(null);
     startTransition(async () => {
       const res = await disablePortForward(forwardId);
-      setPendingService(null);
-      if (res?.error) setError(res.error);
-      else navRouter.refresh();
+      finish(res?.error);
     });
   }
-
-  const ALL_SERVICES = ["winbox", "webfig", "ssh", "mikhmon"] as const;
 
   function runEnableAll() {
     setError(null);
@@ -536,7 +558,12 @@ function RouterDirectAccess({
                   </div>
 
                   <div className="flex items-center gap-3">
-                    {!isPublic && (
+                    {!isPublic && !quotaExpiresAt && router.paidPeriods?.[service] ? (
+                      <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-ok-soft px-2.5 text-xs font-semibold text-ok">
+                        <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                        Payé · {BILLING_PERIOD_LABELS[router.paidPeriods[service]]}
+                      </span>
+                    ) : !isPublic && (
                       <select
                         value={defaultPlan(service)}
                         onChange={(e) =>
@@ -592,6 +619,19 @@ function RouterDirectAccess({
                   </div>
                 </div>
 
+                {busy && (
+                  <p role="status" className="mt-2 text-xs text-ink-soft">
+                    {isPublic ? "Fermeture" : "Ouverture"} en cours, gardez cette page ouverte…
+                  </p>
+                )}
+                {!busy && !isPublic && router.paidPeriods?.[service] && (
+                  <p className="mt-2 text-xs text-ink-soft">
+                    {router.status === "online"
+                      ? "Paiement reçu. L'accès s'ouvre automatiquement, en moins de deux minutes."
+                      : "Paiement reçu. L'accès s'ouvrira dès que le routeur sera en ligne."}
+                  </p>
+                )}
+
                 {forward && address && (
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <CopyableAddress value={address} />
@@ -609,8 +649,19 @@ function RouterDirectAccess({
                     {!unlimited && planLabel && (
                       <span className="text-xs text-ink-soft">
                         Plan {planLabel}
-                        {expiry && <> · renouvellement le {expiry}</>}
+                        {expiry && <> · fermé le {expiry} sans prolongation</>}
                       </span>
+                    )}
+                    {/* Achat cumulable : la durée payée s'ajoute aux jours
+                        restants, sur la même adresse. */}
+                    {!unlimited && forward.expiresAt && router.tunnelIp && (
+                      <button
+                        type="button"
+                        onClick={() => setPaywall({ service, period: "monthly" })}
+                        className="inline-flex h-8 items-center rounded-lg border border-line px-2.5 text-xs font-semibold text-ink hover:border-brand-deep"
+                      >
+                        Prolonger
+                      </button>
                     )}
                   </div>
                 )}
@@ -642,7 +693,7 @@ function RouterDirectAccess({
           <dl className="mt-2 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line-soft sm:grid-cols-4 lg:grid-cols-7">
             {details.map(([label, value]) => (
               <div key={label} className="min-w-0 bg-paper px-3 py-2.5">
-                <dt className="text-[11px] text-ink-soft">{label}</dt>
+                <dt className="text-xs text-ink-soft">{label}</dt>
                 <dd className="mt-0.5 truncate font-mono text-xs text-ink" title={String(value)}>
                   {value}
                 </dd>
@@ -660,8 +711,12 @@ function RouterDirectAccess({
           routerId={router.id}
           service={paywall.service}
           initialPeriod={paywall.period}
+          activation={paywall.service === "mikhmon" ? { mode: mikhmonMode } : undefined}
           latestStatus={null}
-          onSubmitted={() => setPaywall(null)}
+          onSubmitted={() => {
+            setPaywall(null);
+            navRouter.refresh();
+          }}
         />
       )}
 

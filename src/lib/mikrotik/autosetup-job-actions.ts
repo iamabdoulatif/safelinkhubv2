@@ -1,10 +1,11 @@
 "use server";
 
 import { after } from "next/server";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerRestoreJobs, routers } from "@/lib/db/schema";
-import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
+import { denyRouterForSession } from "@/lib/org/member-sites";
+import { getSession, requireCapability } from "@/lib/auth/session";
 import { getAutoSetupGateStatus } from "@/lib/billing/auto-setup-authorization-actions";
 import { provisionHotspotStack, type HotspotStackOptions } from "./container-setup";
 import { getOrgDial } from "@/lib/portal/org-dial";
@@ -33,6 +34,7 @@ import { routerOsWifiCountry } from "./wifi-compat";
 // Même seuil que backup-actions : sans battement de cœur depuis 2 min, le
 // conteneur a redémarré en plein travail.
 const JOB_STALE_MS = 120_000;
+const RECENT_JOB_MS = 2 * 60 * 60_000;
 
 export type AutoSetupJobProgress = {
   phase: "autosetup";
@@ -75,17 +77,28 @@ export async function startRepairJob(routerId: string) {
 }
 
 /**
- * Lance l'auto-setup pour un routeur DÉJÀ autorisé par la voie agent
- * (architecture A) : le paiement est vérifié et consommé en amont (autorisation
- * par numéro de série), donc pas de pré-contrôle ici. Réutilise exactement le
- * même moteur asynchrone que le SaaS.
+ * Dernier auto-setup lancé sur ce routeur il y a moins de 2 h, en cours ou fini.
+ * L'étape 4 s'y raccroche quand le navigateur n'a plus les réglages : ils sont
+ * effacés au succès, donc recharger la page pendant le redémarrage du routeur
+ * annonçait « rien n'a été installé » après une installation réussie.
  */
-export async function enqueueAgentAutoSetupJob(
-  orgId: string,
-  routerId: string,
-  opts: HotspotStackOptions,
-) {
-  return enqueue(orgId, routerId, opts, { precheckGate: false });
+export async function getRecentAutoSetupJob(routerId: string): Promise<string | null> {
+  const session = await requireCapability("routers");
+  if (!session || !(await ownedRouter(routerId, session))) return null;
+  const [job] = await getDb()
+    .select({ id: routerRestoreJobs.id })
+    .from(routerRestoreJobs)
+    .where(
+      and(
+        eq(routerRestoreJobs.targetRouterId, routerId),
+        eq(routerRestoreJobs.orgId, session.orgId),
+        sql`${routerRestoreJobs.progress}->>'phase' = 'autosetup'`,
+        gt(routerRestoreJobs.createdAt, new Date(Date.now() - RECENT_JOB_MS)),
+      ),
+    )
+    .orderBy(desc(routerRestoreJobs.createdAt))
+    .limit(1);
+  return job?.id ?? null;
 }
 
 async function ownedRouter(
@@ -93,11 +106,11 @@ async function ownedRouter(
   session: NonNullable<Awaited<ReturnType<typeof getSession>>>,
 ) {
   const [router] = await getDb()
-    .select({ id: routers.id, orgId: routers.orgId, lastAutoSetupConfig: routers.lastAutoSetupConfig })
+    .select({ id: routers.id, orgId: routers.orgId, siteId: routers.siteId, lastAutoSetupConfig: routers.lastAutoSetupConfig })
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
-  return router && (router.orgId === session.orgId || isSuperAdmin(session.role)) ? router : null;
+  return router && !(await denyRouterForSession(router, session)) ? router : null;
 }
 
 async function enqueue(
@@ -150,6 +163,9 @@ async function enqueue(
     // cours au lieu d'en lancer un second sur le même routeur.
     if ((running.progress as { phase?: string } | null)?.phase === "autosetup") {
       return { success: true as const, jobId: running.id, resumed: true };
+    }
+    if ((running.progress as { phase?: string } | null)?.phase === "update") {
+      return { error: "Mise à jour RouterOS et firmware en cours (quelques minutes, le routeur redémarre) : relancez l'auto-setup ensuite." };
     }
     return { error: "Une opération est déjà en cours sur ce routeur — attendez qu'elle finisse." };
   }

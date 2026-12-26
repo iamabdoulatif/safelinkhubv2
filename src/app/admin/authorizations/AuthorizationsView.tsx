@@ -12,6 +12,7 @@ import {
   mikrotikKindLabel,
   PAYMENT_METHODS,
 } from "@/lib/billing/auto-setup-gate-config";
+import { INTL_PROVIDERS } from "@/lib/billing/international-providers";
 import { serviceLabel, periodLabel } from "@/lib/billing/remote-access-gate-config";
 import { featureAccessLabel } from "@/lib/billing/feature-access-config";
 import { decideAutoSetupAuthorization } from "@/lib/billing/auto-setup-authorization-actions";
@@ -25,7 +26,7 @@ type BaseRow = {
   requesterEmail: string;
   /** Téléphone international du client (joint depuis la fiche utilisateur), ou null. */
   phone: string | null;
-  /** Référence GeniusPay de la transaction, ou null. */
+  /** Référence de la transaction (GeniusPay, Stripe, Binance Pay), ou null. */
   paymentReference: string | null;
   routerName: string | null;
   amountFcfa: number;
@@ -82,7 +83,7 @@ const STATUS_BADGE: Record<string, { label: string; className: string }> = {
 };
 
 function methodLabel(id: string) {
-  return PAYMENT_METHODS.find((m) => m.id === id)?.label ?? id;
+  return [...PAYMENT_METHODS, ...INTL_PROVIDERS].find((m) => m.id === id)?.label ?? id;
 }
 
 function DecisionButtons({ id, feature }: { id: string; feature: Tab }) {
@@ -173,7 +174,7 @@ function RequestCard({
               Moyen : <span className="text-ink">{methodLabel(row.paymentMethod)}</span>
             </span>
             <span className="sm:col-span-2">
-              Référence GeniusPay :{" "}
+              Référence du paiement :{" "}
               <span className="font-mono text-ink">{row.paymentReference ?? "—"}</span>
             </span>
             <span>

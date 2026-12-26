@@ -1,5 +1,6 @@
 import { Barlow, Barlow_Semi_Condensed } from "next/font/google";
 import { getSession } from "@/lib/auth/session";
+import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { gatewaySlug, getBuyerConversion, getPaidSales, getSalesZones } from "@/lib/sales/paid-orders";
 import { periodePrecedente, vueVentes } from "@/lib/sales/grille";
 import { resolveRange } from "@/lib/dashboard/range";
@@ -27,12 +28,14 @@ export default async function SalesPage({
   ]);
   const now = new Date();
   const range = resolveRange(params, now);
+  // Périmètre par site : un membre limité ne voit que l'argent de ses zones.
+  const scope = session ? await scopeRoutersClause(session) : undefined;
   const [allSales, previous, conversion, zones] = session
     ? await Promise.all([
-        getPaidSales(session.orgId, { from: range.from, to: range.to }),
-        getPaidSales(session.orgId, periodePrecedente(range)),
-        getBuyerConversion(session.orgId, { from: range.from, to: range.to }),
-        getSalesZones(session.orgId),
+        getPaidSales(session.orgId, { from: range.from, to: range.to }, scope),
+        getPaidSales(session.orgId, periodePrecedente(range), scope),
+        getBuyerConversion(session.orgId, { from: range.from, to: range.to }, scope),
+        getSalesZones(session.orgId, scope),
       ])
     : [[], [], { attempted: 0, paid: 0 }, []];
   // Filtre « caisse » par passerelle (?gw=saspay) : tout le reste de la page suit.
@@ -60,6 +63,7 @@ export default async function SalesPage({
         })}
         t={dict.finance.sales.grid}
         locale={locale}
+      datePickerLabels={dict.dashboard.datePicker}
         picker={{ from: range.fromParam, to: range.toParam, activePreset: range.activePreset }}
         gateways={gateways}
         gateway={gateway?.slug ?? null}

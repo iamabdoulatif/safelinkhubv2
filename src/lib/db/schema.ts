@@ -7,7 +7,9 @@ import {
   timestamp,
   numeric,
   bigint,
+  date,
   jsonb,
+  primaryKey,
   uniqueIndex,
   index,
   type AnyPgColumn,
@@ -243,6 +245,12 @@ export const routers = pgTable("routers", {
   // SafeLinkHub à la place du « 1234 » d'usine (hardening.ts), chiffré
   // (encryptSecret). Consultable par le propriétaire dans l'admin du routeur.
   mikhmonAdminPasswordEncrypted: text("mikhmon_admin_password_encrypted"),
+  // Compte WinBox « admin », chiffré (encryptSecret) : mot de passe imprimé
+  // sur l'étiquette (saisi ou scanné à l'ajout), puis celui choisi à la fin
+  // de l'auto-setup. Consultables par le propriétaire, comme MikHmon.
+  factoryPasswordEncrypted: text("factory_password_encrypted"),
+  adminPasswordEncrypted: text("admin_password_encrypted"),
+  adminPasswordChangedAt: timestamp("admin_password_changed_at"),
   // INVENTAIRE DU CONTENEUR MikHmon, relevé à chaque synchro.
   //
   // `reconcileMikhmonAutoUpdate` lisait déjà /container/print toutes les 5 min
@@ -274,6 +282,13 @@ export const routers = pgTable("routers", {
   // été posés. Borne le correctif à UN passage (≈7 appels API) au lieu de le
   // rejouer à chaque sync. Voir mikhmon-local-access.ts.
   mikhmonLocalAccessAt: timestamp("mikhmon_local_access_at"),
+  // Dernier relevé du journal des ventes MikHmon (voir mikhmon_daily_sales).
+  mikhmonSalesReadAt: timestamp("mikhmon_sales_read_at"),
+  // Numéro de série rattaché à un AUTRE compte : le tunnel marche, mais la
+  // synchro garde le routeur hors ligne. Null dès qu'il repasse en ligne.
+  serialBlocked: text("serial_blocked"),
+  // Noura visible sur le portail captif de CE routeur (l'exploitant peut la retirer).
+  portalNoura: boolean("portal_noura").notNull().default(true),
   installTokenHash: text("install_token_hash"),
   installTokenExpiresAt: timestamp("install_token_expires_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -407,7 +422,8 @@ export const routers = pgTable("routers", {
     updatedAt: string;
   }>(),
   // Passerelle de paiement du portail de CETTE zone : "genius_pay" | "saspay" |
-  // "sebpay", null = automatique (SasPay si activé, sinon GeniusPay, sinon SebPay). Voir
+  // "sebpay" | "feexpay", null = automatique (SasPay si activé, sinon GeniusPay,
+  // sinon SebPay, sinon FeexPay). Voir
   // lib/portal/router-gateway.ts.
   portalGateway: text("portal_gateway"),
   // « Appareils par code » propre à CE routeur : profil hotspot → nombre, « * » =
@@ -607,6 +623,7 @@ export const paymentGateways = pgTable("payment_gateways", {
   apiKeyV4Encrypted: text("api_key_v4_encrypted"),
   // Secret whsec_ du webhook de cette application v4 (dash.geniuspay.ci →
   // Intégration → Webhooks), saisi par l'org. Signe X-GeniusPay-Signature.
+  // Provider feexpay : même colonne pour son secret fxp_whsec_….
   webhookSecretV4Encrypted: text("webhook_secret_v4_encrypted"),
   // Clé pk_payout_… (dash.geniuspay.ci → Payout), saisie par l'org : retrait
   // de ses gains depuis SON wallet payout (lib/payment-gateways/geniuspay-payout.ts).
@@ -918,6 +935,46 @@ export const roamingGroupOffers = pgTable(
   ],
 );
 
+// Ventes du journal MikHmon, additionnées par zone et par jour. Lire le journal
+// prend 1 à 45 s par routeur : impossible au moment où l'on pose la question.
+// Garde aussi l'historique quand le journal est purgé du routeur.
+/** Mémoire de Noura : ce que chacun lui a demandé et ce qu'elle a répondu (90 jours). */
+export const agentExchanges = pgTable(
+  "agent_exchanges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    /** Apprentissage : une consigne ou un fait (dans `question`), gardé au-delà de 90 jours. */
+    durable: boolean("durable").notNull().default(false),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("agent_exchanges_user_created_at_idx").on(t.userId, t.orgId, t.createdAt)],
+);
+
+export const mikhmonDailySales = pgTable(
+  "mikhmon_daily_sales",
+  {
+    routerId: uuid("router_id")
+      .notNull()
+      .references(() => routers.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    sales: integer("sales").notNull(),
+    /** Francs entiers. */
+    amount: integer("amount").notNull(),
+    // Part déjà encaissée par une passerelle : à retirer du total MikHmon.
+    onlineSales: integer("online_sales").notNull(),
+    onlineAmount: integer("online_amount").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.routerId, t.day] })],
+);
+
 export const vouchers = pgTable(
   "vouchers",
   {
@@ -1180,6 +1237,9 @@ export const routerPortForwards = pgTable("router_port_forwards", {
   // see PLAN comment in port-forward.ts).
   billingPeriod: text("billing_period").notNull().default("monthly"), // "monthly" | "quarterly" | "semiannual" | "yearly" (1/3/6/12 months — see BillingPeriod in port-forward.ts)
   expiresAt: timestamp("expires_at"),
+  // Rappel « fermé le … sans prolongation » envoyé (remote-access/expiry.ts) ;
+  // remis à null quand expiresAt bouge, pour rappeler la nouvelle date.
+  expiryNotifiedAt: timestamp("expiry_notified_at"),
 });
 
 /** A MikHmon instance hosted by the SafeLinkHub relay for a router that
@@ -1574,9 +1634,9 @@ export const autoSetupAuthorizations = pgTable("auto_setup_authorizations", {
   supportsContainers: boolean("supports_containers").notNull(),
   // Montant déclaré par l'utilisateur, en XOF (XOF n'a pas de sous-unité).
   amountFcfa: integer("amount_fcfa").notNull(),
-  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay
+  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay | stripe | binance
   proofUrl: text("proof_url"), // capture de paiement (Vercel Blob)
-  // Référence GeniusPay (checkout plateforme) — rapprochement idempotent du
+  // Référence GeniusPay, Stripe ou Binance (compte plateforme) — rapprochement idempotent du
   // webhook payment.success. null pour les demandes manuelles.
   paymentReference: text("payment_reference"),
   status: text("status").notNull().default("pending"), // pending | approved | rejected
@@ -1608,8 +1668,10 @@ export const remoteAccessAuthorizations = pgTable("remote_access_authorizations"
   service: text("service").notNull(),
   // Durée demandée : monthly | quarterly | semiannual | yearly.
   billingPeriod: text("billing_period").notNull(),
+  // Adresse MikHmon choisie avant de payer : { mode, edition, slug }.
+  activation: jsonb("activation").$type<{ mode?: "relay" | "cloud"; edition?: "v6" | "v7"; slug?: string }>(),
   amountFcfa: integer("amount_fcfa").notNull(),
-  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay
+  paymentMethod: text("payment_method").notNull(), // wave | orange | moov | mtn | geniuspay | stripe | binance
   proofUrl: text("proof_url"),
   // Référence de la transaction GeniusPay (checkout plateforme) — sert au
   // rapprochement idempotent du webhook payment.success. null pour les

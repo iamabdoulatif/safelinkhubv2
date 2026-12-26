@@ -51,7 +51,7 @@ export async function streamMistralChat({
 
   const response = await fetch(ENDPOINT, {
     method: "POST",
-    signal,
+    signal: AbortSignal.any([AbortSignal.timeout(45_000), ...(signal ? [signal] : [])]),
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
@@ -68,10 +68,9 @@ export async function streamMistralChat({
   });
 
   if (!response.ok || !response.body) {
-    // Le corps d'erreur de Mistral peut contenir la requête complète : il est
-    // journalisé côté serveur, jamais renvoyé au visiteur.
-    const detail = await response.text().catch(() => "");
-    console.error("[mistral] %d %s", response.status, detail.slice(0, 500));
+    // Le fournisseur peut répéter le prompt dans son message d'erreur.
+    await response.body?.cancel().catch(() => {});
+    console.error("[mistral] statut HTTP", response.status);
     throw new MistralError("Le service de conversation est indisponible.", 502);
   }
 
@@ -79,10 +78,11 @@ export async function streamMistralChat({
 }
 
 /** Transforme le flux SSE de Mistral en flux de texte. */
-function decodeSseToText(source: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+export function decodeSseToText(source: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = "";
+  let finished = false;
 
   return source.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
@@ -90,24 +90,30 @@ function decodeSseToText(source: ReadableStream<Uint8Array>): ReadableStream<Uin
         buffer += decoder.decode(chunk, { stream: true });
         // Un événement se termine par une ligne vide ; un chunk réseau peut
         // couper au milieu d'un JSON, d'où le tampon conservé entre passages.
-        const events = buffer.split("\n\n");
+        const events = buffer.split(/\r?\n\r?\n/);
         buffer = events.pop() ?? "";
 
+        if (buffer.length > 65_536) throw new MistralError("Flux invalide.", 502);
         for (const event of events) {
+          if (event.length > 65_536) throw new MistralError("Flux invalide.", 502);
           for (const line of event.split("\n")) {
             if (!line.startsWith("data:")) continue;
             const payload = line.slice(5).trim();
-            if (!payload || payload === "[DONE]") continue;
+            if (!payload || finished) continue;
+            if (payload === "[DONE]") { finished = true; continue; }
             try {
               const parsed = JSON.parse(payload);
+              if (parsed?.error) throw new Error();
               const delta = parsed?.choices?.[0]?.delta?.content;
               if (typeof delta === "string" && delta) controller.enqueue(encoder.encode(delta));
             } catch {
-              /* Événement tronqué ou champ inconnu : on l'ignore plutôt que
-                 d'interrompre une réponse déjà commencée. */
+              throw new MistralError("Flux illisible.", 502);
             }
           }
         }
+      },
+      flush() {
+        if (!finished) throw new MistralError("Réponse interrompue.", 502);
       },
     }),
   );

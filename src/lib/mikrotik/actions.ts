@@ -1,13 +1,14 @@
 "use server";
 
+import { resumeReparationDates } from "./resume-reparation-dates";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { randomBytes, randomUUID } from "crypto";
-import { eq, count, isNotNull } from "drizzle-orm";
+import { and, eq, count, isNotNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers, organizations } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
-import { denyRouterForSession } from "@/lib/org/member-sites";
+import { denyRouterForSession, scopeRoutersClause } from "@/lib/org/member-sites";
 import { getAppUrl } from "@/lib/net/app-url";
 import { RouterOSClient } from "./client";
 import { encryptSecret } from "./crypto";
@@ -33,6 +34,7 @@ import {
   apiGroupPolicyCommand,
   rewriteIsoExpiryComments,
   repairExpirySweeps,
+  repairOwnerSweep,
   repairSalesDisplay,
   unbindMacBoundTickets,
   upgradeRouterboardFirmware,
@@ -50,6 +52,8 @@ import { getOrgWalledGardenDisabledHosts } from "./walled-garden-config";
 import { resolveMikhmonContainerAddress } from "./mikhmon-tunnel-access";
 import { createVpnInstall } from "./vpn-install";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
+import { expiredTickets, removeExpiredTickets } from "./expired-tickets";
+import { grosFichiers, installerMenage } from "./menage";
 import { writeMikhmonSession } from "./mikhmon-session";
 import { repostMikhmonSession } from "./mikhmon-session-repost";
 import { getOrCreateMikhmonAdminPassword } from "./mikhmon-admin-password";
@@ -128,8 +132,8 @@ export async function connectRouter(_prevState: unknown, formData: FormData) {
     return {
       error:
         err instanceof Error
-          ? `Could not connect to router: ${err.message}`
-          : "Could not connect to router.",
+          ? `Le routeur ne répond pas : ${err.message}`
+          : "Le routeur ne répond pas.",
     };
   } finally {
     client.close();
@@ -378,7 +382,8 @@ export async function upgradeRouterFirmware(routerId: string) {
     revalidatePath(`/admin/router/${routerId}`);
     return {
       success: true,
-      summary: `Firmware RouterBOARD ${res.current} → ${res.target} stagé. Il s'appliquera au PROCHAIN redémarrage du routeur (à planifier hors-pointe) — aucune coupure pour l'instant.`,
+      needsReboot: true as const,
+      summary: `Firmware RouterBOARD ${res.current} → ${res.target} prêt. Un redémarrage l'applique : le Wi-Fi est coupé 2 à 5 minutes. Lancez-le maintenant, ou plus tard aux heures creuses.`,
     };
   } catch (err) {
     return {
@@ -528,6 +533,18 @@ export async function fixRouterApiGroupPolicy(
     if (!res.applied) {
       return { success: true, summary: "Droits API déjà complets." };
     }
+    /* La tâche des revenus garde les droits d'AVANT : on la remet en état, par
+       une connexion NEUVE du compte de service (les droits d'une session sont
+       figés à son ouverture). Les droits sont déjà rendus : un échec ici ne
+       doit pas faire croire le contraire. */
+    const service = await connectToRouter(router).catch(() => null);
+    if (service) {
+      try {
+        await repairOwnerSweep(service);
+      } finally {
+        service.close();
+      }
+    }
     revalidatePath(`/admin/router/${routerId}`);
     return {
       success: true,
@@ -616,7 +633,7 @@ export async function fixAllRoutersMacBoundTickets(): Promise<
       unreachable: string[];
     }
 > {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
@@ -624,7 +641,7 @@ export async function fixAllRoutersMacBoundTickets(): Promise<
     .select()
     .from(routers)
     .where(
-      isSuperAdmin(session.role) ? isNotNull(routers.id) : eq(routers.orgId, session.orgId),
+      isSuperAdmin(session.role) ? isNotNull(routers.id) : and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)),
     );
   if (fleet.length === 0) return { error: "Aucun routeur enregistré." };
 
@@ -667,107 +684,52 @@ export async function fixAllRoutersMacBoundTickets(): Promise<
   };
 }
 
-/** Budget de temps d'un passage, sous la coupure Cloudflare (~100 s → 524).
- *  Le parc compte des dizaines de routeurs sondés en SÉRIE : sans borne, la
- *  Server Action était tuée en vol et l'opérateur n'apprenait ni ce qui avait
- *  été réparé, ni ce qui restait. On s'arrête proprement et on le dit. */
-const BUDGET_FLOTTE_MS = 70_000;
-
 /**
- * Même réparation, sur TOUT LE PARC de l'organisation (tous les routeurs pour
- * un superadmin).
+ * Répare les dates d'expiration d'UN routeur, en une seule connexion :
+ * balayage, dates des tickets, ventes. Rien n'est supprimé, et une date déjà au
+ * bon format n'est pas retouchée : on peut relancer.
  *
- * Chaque routeur est traité indépendamment : un routeur hors ligne est signalé
- * nommément et n'interrompt pas les autres. Idempotent — relancer après le
- * retour d'un routeur ne retouche que lui, puisqu'une date déjà au bon format
- * n'est plus reconnue comme de l'ISO. C'est cette idempotence qui rend le
- * découpage en plusieurs passages sûr : on relance, on continue.
+ * Remplace le passage sur tout le parc, qui s'arrêtait avant la fin faute de
+ * temps et annonçait des dizaines de routeurs non traités.
  */
-export async function fixAllRoutersTicketExpiryFormat(): Promise<
-  | { error: string }
-  | {
-      success: true;
-      routersScanned: number;
-      found: number;
-      rewritten: number;
-      /** Balayages remis en service — le correctif de fond. */
-      sweepsRepaired: number;
-      /** Ventes réécrites au format MikHmon — revenus de nouveau comptés. */
-      salesRewritten: number;
-      repaired: string[];
-      unreachable: string[];
-      /** Routeurs non traités faute de temps — relancer pour les reprendre. */
-      remaining: number;
-    }
-> {
-  const session = await getSession();
+export async function repairRouterTicketDates(
+  routerId: string,
+): Promise<{ error: string } | { success: true; summary: string }> {
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
 
   const db = getDb();
-  const fleet = await db
-    .select()
-    .from(routers)
-    .where(isSuperAdmin(session.role) ? isNotNull(routers.id) : eq(routers.orgId, session.orgId));
-  if (fleet.length === 0) return { error: "Aucun routeur enregistré." };
-
-  let found = 0;
-  let rewritten = 0;
-  let sweepsRepaired = 0;
-  let salesRewritten = 0;
-  const repaired: string[] = [];
-  const unreachable: string[] = [];
-  const echeance = Date.now() + BUDGET_FLOTTE_MS;
-  let traites = 0;
-
-  for (const router of fleet) {
-    if (Date.now() > echeance) break;
-    traites++;
-    let client: RouterOSClient;
-    try {
-      client = await connectToRouter(router);
-    } catch {
-      unreachable.push(router.name);
-      continue;
-    }
-    try {
-      /* Le balayage D'ABORD : réécrire des dates que personne ne lit ne
-         supprimerait toujours rien. */
-      const sweep = await repairExpirySweeps(client);
-      sweepsRepaired += sweep.repaired;
-      const res = await rewriteIsoExpiryComments(client);
-      found += res.found;
-      rewritten += res.rewritten;
-      /* L'AFFICHAGE est l'autre moitié de la même panne ISO : ventes/revenus
-         qui n'apparaissent plus dans les rapports. Même passage, même routeur. */
-      const disp = await repairSalesDisplay(client);
-      salesRewritten += disp.rewritten;
-      if (res.rewritten > 0 || sweep.repaired > 0 || disp.rewritten > 0) {
-        const detail = [
-          res.rewritten > 0 ? `${res.rewritten} date(s)` : null,
-          sweep.repaired > 0 ? `${sweep.repaired} balayage(s)` : null,
-          disp.rewritten > 0 ? `${disp.rewritten} vente(s)` : null,
-        ].filter(Boolean).join(", ");
-        repaired.push(`${router.name} (${detail})`);
-      }
-    } catch {
-      unreachable.push(router.name);
-    } finally {
-      client.close();
-    }
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) {
+    return { error: "Routeur introuvable." };
   }
 
-  revalidatePath("/admin/router");
-  return {
-    success: true as const,
-    routersScanned: traites - unreachable.length,
-    found,
-    rewritten,
-    sweepsRepaired,
-    salesRewritten,
-    repaired,
-    unreachable,
-    remaining: fleet.length - traites,
-  };
+  let client: RouterOSClient;
+  try {
+    client = await connectToRouter(router);
+  } catch {
+    return { error: "Routeur injoignable. Réessayez quand il sera en ligne." };
+  }
+  try {
+    /* Le balayage D'ABORD : réécrire des dates que personne ne lit ne
+       supprimerait toujours rien. */
+    const sweep = await repairExpirySweeps(client);
+    const dates = await rewriteIsoExpiryComments(client);
+    const ventes = await repairSalesDisplay(client);
+    revalidatePath(`/admin/router/${routerId}`);
+    return { success: true as const, summary: resumeReparationDates({
+      dates: dates.rewritten,
+      echecs: dates.failed,
+      reconstruites: dates.corrupted,
+      balayages: sweep.repaired,
+      connexions: sweep.onLoginRepaired,
+      ventes: ventes.rewritten,
+    }) };
+  } catch {
+    return { error: "Le routeur a cessé de répondre pendant la réparation. Relancez : ce qui est déjà réparé le reste." };
+  } finally {
+    client.close();
+  }
 }
 
 /**
@@ -891,7 +853,7 @@ export async function fixRouterWalledGarden(routerId: string) {
   try {
     const appHost = new URL(getAppUrl()).host;
     const desactives = await getOrgWalledGardenDisabledHosts(router.orgId).catch(() => []);
-    const { added, failed, pinned } = await ensureWalledGarden(client, appHost, desactives);
+    const { added, removed, failed, pinned } = await ensureWalledGarden(client, appHost, desactives);
     if (added.length === 0) {
       const raison = failed[0]?.reason ?? "aucune raison renvoyée";
       return { error: `Aucune entrée n'a pu être posée — le routeur a répondu : ${raison}` };
@@ -917,7 +879,7 @@ export async function fixRouterWalledGarden(routerId: string) {
         : ` ATTENTION : aucune adresse n'a pu être résolue pour ${appHost}, l'ancrage n'a pas été posé.`;
     return {
       success: true,
-      summary: `Walled-garden réinstallé : ${added.length} hôte(s) joignables avant connexion.${ancrage}${reste} Reprenez un achat depuis le portail pour vérifier.`,
+      summary: `Walled-garden à jour : ${added.length} hôte(s) joignables avant connexion${removed > 0 ? `, ${removed} entrée(s) en trop retirée(s)` : ""}.${ancrage}${reste} Reprenez un achat depuis le portail pour vérifier.`,
     };
   } catch (err) {
     return {
@@ -1016,7 +978,8 @@ export async function fixRouterExpirySweep(routerId: string) {
       res.stale === 0 &&
       res.onLoginRepaired === 0 &&
       disp.rewritten === 0 &&
-      disp.ownerSweep !== "added"
+      disp.ownerSweep !== "added" &&
+      disp.ownerSweep !== "repaired"
     ) {
       return { success: true, summary: `Les ${res.total} balayage(s) savent déjà lire l'horloge et les ventes sont lisibles — rien à corriger.` };
     }
@@ -1034,7 +997,9 @@ export async function fixRouterExpirySweep(routerId: string) {
           : "") +
         (disp.ownerSweep === "added"
           ? `, planificateur de revenus posé (RouterOS 7.24+)`
-          : "") +
+          : disp.ownerSweep === "repaired"
+            ? `, planificateur de revenus remis en état : les ventes retrouvent leur mois sous 2 min`
+            : "") +
         (res.failed > 0 ? `, ${res.failed} en échec` : "") +
         `. Les tickets périmés partiront au prochain passage (~2 min 30).`,
     };
@@ -1088,6 +1053,100 @@ export async function fixRouterTicketExpiryFormat(routerId: string) {
         (res.failed > 0 ? `, ${res.failed} en échec` : "") +
         `. Le balayage du routeur retirera les tickets périmés à son prochain passage (~2 min 30).`,
     };
+  } finally {
+    client.close();
+  }
+}
+
+/**
+ * Supprime les tickets dont la date est passée (voir expired-tickets.ts). La
+ * date est relue sur le routeur au moment du clic : ce que l'agent a compté
+ * une minute plus tôt ne fait pas foi.
+ */
+export async function purgeRouterExpiredTickets(routerId: string) {
+  const session = await requireCapability("routers");
+  if (!session) return { error: "Non authentifié." };
+
+  const db = getDb();
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) return { error: "Routeur introuvable." };
+
+  const client = await connectToRouter(router).catch(() => null);
+  if (!client) return { error: "Routeur injoignable : il doit être en ligne pour supprimer ses tickets." };
+  try {
+    const res = await removeExpiredTickets(client);
+    if (!res) return { error: "L'horloge du routeur est fausse : rien n'a été supprimé, des tickets valides auraient pu partir. Remettez-le à l'heure, puis recommencez." };
+    revalidatePath(`/admin/router/${routerId}`);
+    if (res.found === 0) return { success: true, summary: "Aucun ticket expiré sur ce routeur : rien à supprimer." };
+    return {
+      success: true,
+      summary:
+        `${res.removed} ticket(s) expiré(s) supprimé(s)` +
+        (res.removed < res.found ? `, ${res.found - res.removed} refusé(s) par le routeur` : "") +
+        `. Mémoire libre : ${res.freeBefore} Mo avant, ${res.freeAfter} Mo après.`,
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? `Suppression interrompue : ${err.message}` : "Suppression interrompue." };
+  } finally {
+    client.close();
+  }
+}
+
+/** Pose sur le routeur le ménage de nuit (menage.ts) et le lance une première fois. */
+export async function installRouterMenage(routerId: string) {
+  const session = await requireCapability("routers");
+  if (!session) return { error: "Non authentifié." };
+
+  const db = getDb();
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) return { error: "Routeur introuvable." };
+
+  const client = await connectToRouter(router).catch(() => null);
+  if (!client) return { error: "Routeur injoignable : il doit être en ligne pour recevoir le ménage de nuit." };
+  try {
+    // Une horloge en avance ferait partir des tickets encore valides.
+    const [horloge] = await client.talk(["/system/clock/print", "=.proplist=date,time"], 20_000);
+    if (!expiredTickets([], horloge)) return { error: "L'horloge du routeur est fausse : ménage non installé, des tickets valides auraient pu partir. Remettez-le à l'heure, puis recommencez." };
+    const rapport = await installerMenage(client);
+    const gros = grosFichiers(await client.talk(["/file/print", "=.proplist=name,size"], 20_000).catch(() => []));
+    revalidatePath(`/admin/router/${routerId}`);
+    return {
+      success: true,
+      summary:
+        "Ménage installé, chaque nuit à 4 h 40. " +
+        (rapport ? `Premier passage : ${rapport}.` : "Premier passage lancé ; son compte rendu sera dans le journal du routeur.") +
+        (gros.length > 0 ? ` Plus gros fichiers du stockage : ${gros.join(", ")}.` : ""),
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? `Ménage non installé : ${err.message}` : "Ménage non installé." };
+  } finally {
+    client.close();
+  }
+}
+
+/** Redémarre le routeur, seul geste qui vide vraiment sa mémoire vive. */
+export async function rebootRouterNow(routerId: string) {
+  const session = await requireCapability("routers");
+  if (!session) return { error: "Non authentifié." };
+
+  const db = getDb();
+  const [router] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+  if (!router || (await denyRouterForSession(router, session))) return { error: "Routeur introuvable." };
+
+  const client = await connectToRouter(router).catch(() => null);
+  if (!client) return { error: "Routeur injoignable : il doit être en ligne pour redémarrer." };
+  try {
+    const containers = await client.talk(["/container/print", "=.proplist=root-dir"], 20_000).catch(() => []);
+    if (containers.some((c) => /^\/?tmp\//.test(c["root-dir"] ?? ""))) {
+      return { error: "MikHmon est installé en mémoire vive : un redémarrage l'effacerait. Appliquez d'abord « Déplacer sur la flash »." };
+    }
+    // Un refus arrive tout de suite ; accepté, le routeur coupe la liaison sans répondre.
+    const refusal = await client.talk(["/system/reboot"], 8_000).then(
+      () => null,
+      (err: unknown) => (err instanceof Error && /permission|policy|not allowed|failure/i.test(err.message) ? err.message : null),
+    );
+    if (refusal) return { error: `Redémarrage refusé par le routeur (${refusal}). Lancez-le depuis WinBox : System, Reboot.` };
+    return { success: true, summary: "Redémarrage lancé. Le Wi-Fi revient dans 2 à 5 minutes." };
   } finally {
     client.close();
   }
@@ -1788,15 +1847,22 @@ export async function generateInstallScript(
     .limit(1);
   if (!org) return { error: "Organization not found." };
 
+  // Mot de passe de l'étiquette : facultatif, borné, sans caractère de contrôle.
+  const factoryPassword = String(formData.get("factoryPassword") ?? "").trim();
+  if (factoryPassword && (factoryPassword.length > 64 || /[\x00-\x1f]/.test(factoryPassword))) {
+    return { error: "Mot de passe d'usine invalide." };
+  }
+
   const { routerId, command } = await createVpnInstall({
     orgId: session.orgId,
     orgSlug: org.slug,
     name,
     location: readLocation(formData),
+    factoryPassword: factoryPassword || undefined,
   });
 
   revalidatePath("/admin/settings/router-setup");
-  return { success: true, routerId, command };
+  return { success: true, routerId, command, name };
 }
 
 /**
@@ -2208,6 +2274,10 @@ export async function checkRouterConnection(routerId: string) {
     timeoutMs: 15000,
     markOfflineOnFailure: false,
   });
+  // Le tunnel marche : inutile de laisser croire à un script raté.
+  if ("serialBlocked" in result && result.serialBlocked) {
+    return { connected: false, blocked: { serial: result.serialBlocked, superadmin: isSuperAdmin(session.role) } };
+  }
   if (!result.success) return { connected: false };
 
   revalidatePath("/admin/router");
@@ -2261,13 +2331,13 @@ export async function fixRouterMikhmonLocalAccess(routerId: string) {
 export async function fixAllRoutersMikhmonLocalAccess(): Promise<
   { error: string } | { success: true; routersScanned: number; opened: string[]; already: string[]; unreachable: string[] }
 > {
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Non authentifié." };
   const db = getDb();
   const fleet = await db
     .select()
     .from(routers)
-    .where(isSuperAdmin(session.role) ? isNotNull(routers.id) : eq(routers.orgId, session.orgId));
+    .where(isSuperAdmin(session.role) ? isNotNull(routers.id) : and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session)));
   if (fleet.length === 0) return { error: "Aucun routeur enregistré." };
 
   const opened: string[] = [];

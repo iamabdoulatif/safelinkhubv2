@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Copy, Plug, ShieldCheck } from "lucide-react";
+import { Plug, ShieldCheck } from "lucide-react";
 import GenerateScriptForm from "./GenerateScriptForm";
 import ConnectRouterForm from "./ConnectRouterForm";
 import TargetProfileCard from "./TargetProfileCard";
-import { DEVICE_MODE_UNLOCK_COMMAND } from "@/lib/mikrotik/provisioning-commands";
+import CopyCommand from "./CopyCommand";
 
 /**
  * Active l'API et la réserve au serveur SafeLinkHub, en une ligne.
@@ -21,22 +21,6 @@ export function enableApiScript(serverIp: string | null) {
   return `/ip service set api port=8728 address=${serverIp ?? "<ip-du-serveur-safelinkhub>"}/32 disabled=no`;
 }
 
-const DEVICE_MODE_UNLOCK_SCRIPT = `${DEVICE_MODE_UNLOCK_COMMAND}
-# Confirmez ensuite physiquement dans les 10 minutes : bouton reset/mode ou coupure d'alimentation froide.
-/system/device-mode/print`;
-
-// Commandes pour un MikroTik NEUF / scellé (jamais configuré). Après CHAQUE
-// commande, appui long ~15 s sur le bouton "reset" puis relâcher, pour
-// confirmer physiquement le changement de device-mode.
-const DEVICE_MODE_SEALED_STEPS = `# a. Mise à niveau du routerboard
-/system/device-mode/update routerboard=yes
-# b. Passage en mode avancé
-/system/device-mode/update mode=advanced
-# c. Activer le container + les fonctions requises par l'auto-setup
-/system/device-mode/update container=yes hotspot=yes scheduler=yes fetch=yes
-# d. Vérifier les fonctionnalités activées
-/system/device-mode/print`;
-
 export default function MethodTabs({ serverIp = null }: { serverIp?: string | null }) {
   const apiScript = enableApiScript(serverIp);
   const [method, setMethod] = useState<"vpn" | "direct">("vpn");
@@ -44,7 +28,7 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
   return (
     <div>
       <div className="flex justify-center">
-        <div role="group" aria-label="Méthode de connexion" className="flex w-full max-w-md gap-1 rounded-full bg-line-soft p-1">
+        <div role="group" aria-label="Méthode de connexion" className="flex w-full flex-col gap-1 rounded-2xl bg-clay p-1 sm:w-auto sm:flex-row sm:rounded-full">
           {(
             [
               ["vpn", "Automatique (tunnel VPN)"],
@@ -56,7 +40,7 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
               type="button"
               aria-pressed={method === key}
               onClick={() => setMethod(key)}
-              className={`flex min-h-10 flex-1 items-center justify-center rounded-full border px-3 py-1.5 text-center text-[13px] leading-tight transition-colors ${
+              className={`flex min-h-11 items-center justify-center rounded-full border px-4 text-center text-[13px] transition-colors sm:h-9 sm:min-h-0 sm:whitespace-nowrap ${
                 method === key
                   ? "border-line bg-paper font-semibold text-ink"
                   : "border-transparent font-medium text-ink-soft hover:text-ink"
@@ -70,69 +54,11 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
 
       {method === "vpn" ? (
         <div className="mt-8 space-y-6">
-          {/* Étape 0 EN TÊTE et dépliée : un MikroTik neuf refuse le script
-              d'installation tant que son device-mode n'est pas ouvert. Ces
-              consignes vivaient repliées DANS la note d'erreur, APRÈS le
-              script — un nouvel utilisateur ne les trouvait qu'une fois
-              bloqué. */}
-          <details open className="group rounded-xl border border-brand-deep/25 bg-paper">
-            <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl bg-brand/15 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-deep text-sm font-semibold text-white">
-                0
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-ink">
-                  MikroTik neuf ou jamais configuré ? Préparez-le d&apos;abord
-                </span>
-                <span className="block text-[13px] text-ink-soft">
-                  5 minutes, une seule fois. Déjà en service ? Repliez et passez à l&apos;étape 1.
-                </span>
-              </span>
-              <ChevronDown
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-ink-soft transition-transform group-open:rotate-180"
-              />
-            </summary>
-            <ol className="space-y-3 px-5 pb-5 pt-4 text-sm leading-6 text-ink-soft">
-              <li className="flex gap-3">
-                <StepNumber n={1} />
-                <span>
-                  Munissez-vous d&apos;un ordinateur (Windows ou macOS) relié au MikroTik, avec
-                  accès à internet. Installez la <strong className="font-semibold text-ink">dernière version de RouterOS</strong> correspondant
-                  à votre modèle.
-                </span>
-              </li>
-              <li className="flex gap-3">
-                <StepNumber n={2} />
-                <span>
-                  Relevez les identifiants par défaut sur la notice ou l&apos;étiquette : login{" "}
-                  <code className="rounded bg-clay px-1 font-mono text-ink">admin</code> et le mot de passe imprimé.
-                </span>
-              </li>
-              <li className="flex gap-3">
-                <StepNumber n={3} />
-                <span>
-                  Dans Winbox : <strong className="font-semibold text-ink">System → Reset Configuration</strong>, cochez uniquement{" "}
-                  <strong className="font-semibold text-ink">« No Default Configuration »</strong>, puis{" "}
-                  <strong className="font-semibold text-ink">« Reset Configuration »</strong>.
-                </span>
-              </li>
-              <li className="flex gap-3">
-                <StepNumber n={4} />
-                <span className="min-w-0 flex-1">
-                  Ouvrez <strong className="font-semibold text-ink">New Terminal</strong> et tapez les commandes une par une.{" "}
-                  <strong className="font-semibold text-ink">Après chaque commande</strong>, appuyez environ{" "}
-                  <strong className="font-semibold text-ink">15 secondes</strong> sur le bouton{" "}
-                  <strong className="font-semibold text-ink">reset</strong>{" "}puis relâchez : c&apos;est la confirmation physique
-                  exigée par RouterOS.
-                  <span className="relative mt-3 block">
-                    <pre className="code-block rounded-lg px-4 py-3 pr-28 whitespace-pre-wrap">{DEVICE_MODE_SEALED_STEPS}</pre>
-                    <CopyButton text={DEVICE_MODE_SEALED_STEPS} className="absolute right-2 top-2" />
-                  </span>
-                </span>
-              </li>
-            </ol>
-          </details>
+          <p className="rounded-xl border border-brand-deep/25 bg-brand/15 px-5 py-4 text-sm text-ink-soft">
+            <strong className="font-semibold text-ink">MikroTik neuf ?</strong> Rien à préparer : la commande de
+            l&apos;étape 1 ouvre son device-mode, vous demande une seule coupure de courant, puis termine seule
+            l&apos;installation. Gardez sa configuration d&apos;usine, câble internet sur le port 1.
+          </p>
 
           <div className="rounded-xl border border-line bg-paper p-6">
             <div className="flex items-center gap-3">
@@ -164,17 +90,6 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
               <GenerateScriptForm />
             </div>
 
-            <div className="mt-4 rounded-lg border border-warn/30 bg-warn-soft px-4 py-3 text-[13px] text-ink-soft">
-              <p>
-                <strong className="font-semibold text-warn">Erreur « not allowed by device mode » ?</strong>{" "}
-                Exécutez cette commande sur le routeur, puis confirmez physiquement dans les 10
-                minutes (bouton reset ou coupure d&apos;alimentation) :
-              </p>
-              <span className="relative mt-2 block">
-                <pre className="code-block rounded-lg px-3 py-2 pr-28">{DEVICE_MODE_UNLOCK_SCRIPT}</pre>
-                <CopyButton text={DEVICE_MODE_UNLOCK_SCRIPT} className="absolute right-2 top-2" />
-              </span>
-            </div>
           </div>
         </div>
       ) : (
@@ -195,10 +110,7 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
               <h3 className="text-sm font-medium text-ink">
                 Script d&apos;activation de l&apos;API
               </h3>
-              <span className="relative mt-2 block">
-                <pre className="code-block whitespace-pre-wrap rounded-lg p-4 pr-28">{apiScript}</pre>
-                <CopyButton text={apiScript} className="absolute right-2 top-2" />
-              </span>
+              <CopyCommand command={apiScript} />
               <p className="mt-2 rounded-lg bg-clay px-3 py-2 text-xs text-warn">
                 Ne fonctionne que si le routeur a une IP publique joignable depuis internet (pas
                 derrière une box ou un opérateur 4G qui partage l&apos;adresse). L&apos;API 8728
@@ -231,36 +143,5 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
         <TargetProfileCard />
       </div>
     </div>
-  );
-}
-
-function StepNumber({ n }: { n: number }) {
-  return (
-    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-clay text-xs font-semibold text-ink">
-      {n}
-    </span>
-  );
-}
-
-/** Copie dans le presse-papiers ; confirme deux secondes. */
-function CopyButton({ text, className = "" }: { text: string; className?: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 2000);
-        } catch {
-          /* presse-papiers refusé : le texte reste sélectionnable à la main */
-        }
-      }}
-      className={`btn btn-sm btn-outline ${className}`}
-    >
-      {copied ? <Check aria-hidden="true" className="h-3.5 w-3.5" /> : <Copy aria-hidden="true" className="h-3.5 w-3.5" />}
-      <span aria-live="polite">{copied ? "Copié" : "Copier"}</span>
-    </button>
   );
 }

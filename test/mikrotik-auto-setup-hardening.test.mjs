@@ -7,19 +7,12 @@ const containerSetupSource = () =>
 const mikhmonTunnelAccessSource = () =>
   readFile(new URL("../src/lib/mikrotik/mikhmon-tunnel-access.ts", import.meta.url), "utf8");
 
-test("auto-setup installs the mikhmon-sf-v1 image and cleans up the legacy v3 container", async () => {
+test("auto-setup uses the approved model and preserves existing v3 installations", async () => {
   const source = await containerSetupSource();
-
-  // Image active : notre couche mince sur l'image de l'exploitant
-  // (deploy/mikhmon-v7), qui corrige le prix imprimé sur les tickets. Le
-  // contenu reste celui de mikhmon-sf-v1 — seuls les trois modèles changent.
-  // Le registre est épinglé : un nom nu serait résolu sur Docker Hub, et le
-  // routeur lancerait l'image d'un inconnu avec ses propres identifiants.
-  assert.match(source, /REMOTE_IMAGE = "ghcr\.io\/iamabdoulatif\/mikhmon-v7:[a-z-]+"/);
-  assert.match(source, /CONTAINER_NAME = "mikhmon-sf-v1:latest"/);
-  // The previous v3 container must still be referenced so it is removed as a
-  // legacy container during provisioning (in-place migration).
-  assert.match(source, /LEGACY_CONTAINER_NAMES = \["mikhmonv3-safelinkhub:latest"\]/);
+  assert.match(source, /const selected = mikhmonModel\(opts.mikhmonModel\)/);
+  assert.ok(source.includes("=remote-image=${selected.image}"));
+  assert.ok(source.includes("MikHmon v3 déjà installé"));
+  assert.doesNotMatch(source, /LEGACY_CONTAINER_NAMES/);
 });
 
 test("MikHmon container commands only use RouterOS 7.23 supported properties and fail fast", async () => {

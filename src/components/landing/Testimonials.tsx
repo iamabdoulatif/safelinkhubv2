@@ -28,7 +28,7 @@ function Stars({ rating, label }: { rating: number; label: string }) {
         <Star
           key={i}
           aria-hidden="true"
-          className={`h-3.5 w-3.5 ${i < rating ? "fill-brand text-brand" : "text-line"}`}
+          className={`h-3.5 w-3.5 ${i < rating ? "fill-brand-deep text-brand-deep" : "text-line"}`}
         />
       ))}
     </span>

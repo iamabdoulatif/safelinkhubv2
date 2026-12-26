@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -97,5 +98,27 @@ describe("le compte de service ne peut pas s'accorder « policy » lui-même", (
       () => ensureApiGroupPolicy(client as any),
       /Read timed out/,
     );
+  });
+});
+
+describe("compléter les droits n'en retire jamais", () => {
+  it("garde « reboot », ajoute « policy »", async () => {
+    let ecrit = "";
+    const client = {
+      async talk(words: string[]) {
+        if (words[0] === "/user/group/print") return [{ ".id": "*1", policy: "ssh,ftp,reboot,read,write,test,sensitive,api,!policy,!local" }];
+        ecrit = words.find((w) => w.startsWith("=policy=")) ?? "";
+        return [];
+      },
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    assert.equal((await ensureApiGroupPolicy(client as any)).applied, true);
+    assert.equal(ecrit, "=policy=ssh,ftp,reboot,read,write,test,sensitive,api,policy");
+  });
+
+  it("l'auto-setup n'écrit plus « !policy » dans le groupe de service", () => {
+    const source = readFileSync(new URL("./container-setup.ts", import.meta.url), "utf8");
+    assert.doesNotMatch(source, /=policy=[^`"]*!policy|"read,write[^"]*!policy/);
+    assert.match(source, /ensureApiGroupPolicy\(client\)/);
   });
 });

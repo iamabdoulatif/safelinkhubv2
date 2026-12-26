@@ -4,13 +4,20 @@ import { getSession, isSuperAdmin } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { autoSetupAuthorizations, organizations, remoteAccessAuthorizations, users } from "@/lib/db/schema";
 import {
+  dayKey,
   filterPlatformSalesRows,
   previousRange,
   summarizePlatformSales,
   type PlatformSaleRow,
 } from "@/lib/admin/platform-analytics";
-import DateRangePicker from "../DateRangePicker";
+import { Barlow, Barlow_Semi_Condensed } from "next/font/google";
+import { getAdminDict } from "@/lib/i18n/admin";
+import { adminFr } from "@/lib/i18n/admin/fr";
 import PlatformAnalyticsView from "./PlatformAnalyticsView";
+
+/* Mêmes caractères que la page Ventes : les deux se lisent l'une après l'autre. */
+const texte = Barlow({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-barlow" });
+const titre = Barlow_Semi_Condensed({ subsets: ["latin"], weight: ["500", "600"], variable: "--font-barlow-etroit" });
 
 function toParam(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
@@ -61,6 +68,7 @@ export default async function PlatformAnalyticsPage({
 }) {
   const session = await getSession();
   if (!isSuperAdmin(session?.role)) redirect("/admin");
+  const dict = await getAdminDict();
 
   const params = await searchParams;
   const { from, to, toEnd } = parseRange(params);
@@ -171,21 +179,17 @@ export default async function PlatformAnalyticsPage({
     { from: precedent.from, to: precedent.toEnd },
   );
   const now = new Date();
-  const fromParam = toParam(from);
-  const toParamValue = toParam(to);
-  const rangeLabel = `${new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(from)} – ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(to)}`;
 
   return (
-    <>
-      <div className="mb-5 flex justify-end">
-        <DateRangePicker from={fromParam} to={toParamValue} activePreset={activePreset(from, to, now)} />
-      </div>
+    <div className={`${texte.variable} ${titre.variable}`}>
       <PlatformAnalyticsView
         report={report}
         previousKpis={rapportPrecedent.kpis}
-        rows={reportableRows}
-        rangeLabel={rangeLabel}
+        rows={reportableRows.map((row) => ({ ...row, day: dayKey(row.createdAt) }))}
+        period={adminFr.finance.sales.period(from, to, now)}
+        picker={{ from: toParam(from), to: toParam(to), activePreset: activePreset(from, to, now) }}
+        datePickerLabels={dict.dashboard.datePicker}
       />
-    </>
+    </div>
   );
 }

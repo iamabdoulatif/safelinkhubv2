@@ -22,19 +22,23 @@ import { captiveTemplates, routers } from "@/lib/db/schema";
 import { portailAReposer } from "@/lib/captive-templates/portail-a-reposer";
 
 /** À bumper pour re-soigner tout le parc (une passe par routeur). */
-export const PORTAL_FLOW_VERSION = "pay-direct-1";
+// noura-2 : la bulle Noura est gravée dans login.html, et la page est allégée.
+export const PORTAL_FLOW_VERSION = "noura-2";
 
-/** Déploiement PROGRESSIF : au plus N re-poses par process. Chaque re-pose ouvre
- * une connexion au routeur (installTemplateOnRouter) ; sans plafond, la première
- * synchro après déploiement en ouvrirait une pour CHAQUE routeur non encore
- * soigné du même passage — un pic de handshakes au relais. Le reste du parc est
- * soigné aux passes suivantes. Même esprit que IMAGE_UPDATE_MAX_PER_WINDOW. */
-const MAX_HEALS_PER_PROCESS = 4;
-let healedThisProcess = 0;
+/** Déploiement PROGRESSIF : au plus N re-poses par fenêtre de 10 min. Chaque
+ * re-pose ouvre une connexion au routeur (installTemplateOnRouter) ; sans
+ * plafond, la première synchro après déploiement en ouvrirait une pour CHAQUE
+ * routeur non encore soigné du même passage — un pic de handshakes au relais.
+ * Le reste du parc est soigné aux fenêtres suivantes (~50 routeurs en 2 h ; un
+ * plafond par process n'en soignait que 4 par déploiement). Même esprit que
+ * IMAGE_UPDATE_MAX_PER_WINDOW. */
+const MAX_HEALS_PER_WINDOW = 4;
+const HEAL_WINDOW_MS = 10 * 60_000;
+let recentHeals: number[] = [];
 
-/** Tests uniquement : remet le compteur de process à zéro. */
+/** Tests uniquement : vide la fenêtre. */
 export function resetPortalFlowHealStateForTests(): void {
-  healedThisProcess = 0;
+  recentHeals = [];
 }
 
 /**
@@ -83,9 +87,11 @@ export async function reconcilePortalFlowOnce(routerId: string): Promise<void> {
     return;
   }
 
-  // Plafond atteint : différé au prochain process (NON marqué → sera repris).
-  if (healedThisProcess >= MAX_HEALS_PER_PROCESS) return;
-  healedThisProcess++;
+  // Plafond atteint : différé à la fenêtre suivante (NON marqué → sera repris).
+  const now = Date.now();
+  recentHeals = recentHeals.filter((t) => now - t < HEAL_WINDOW_MS);
+  if (recentHeals.length >= MAX_HEALS_PER_WINDOW) return;
+  recentHeals.push(now);
 
   // Import dynamique : évite le cycle router-sync → portal-flow-sync → actions
   // → router-sync (actions importe connectToRouter de router-sync).

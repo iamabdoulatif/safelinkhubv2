@@ -9,7 +9,7 @@ import { getDb } from "@/lib/db";
 import { portalOrders, packages, routers, voucherRouters, vouchers } from "@/lib/db/schema";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import { isOrgSmsEnabled, sendOrgSms } from "@/lib/sms/send";
-import { sendWhatsappCloud } from "@/lib/notifications/whatsapp-broadcast";
+import { isWhatsappConfigured, sendWhatsappCloud } from "@/lib/notifications/whatsapp-broadcast";
 import { getOrgGeniusCreds, getOrgPaymentStatus } from "@/lib/payment-gateways/geniuspay-org";
 import { voucherProfileForPackage } from "@/lib/mikrotik/package-voucher-profile";
 import { inferVoucherDuration, voucherCodePrefix } from "@/lib/mikrotik/voucher-profiles";
@@ -24,6 +24,7 @@ import { closePaymentLane } from "@/lib/mikrotik/payment-lane";
 import { persistRouterLoginHost } from "@/lib/portal/router-login-url";
 import { getAppUrl } from "@/lib/net/app-url";
 import { shouldAttemptPortalSms } from "@/lib/portal/sms-delivery";
+import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 
 import { randomAccessCode as randomCode } from "@/lib/access-code";
 
@@ -543,11 +544,83 @@ export async function holdPortalTicketSms(orderId: string): Promise<void> {
     .where(and(eq(portalOrders.id, orderId), eq(portalOrders.smsStatus, "pending")));
 }
 
-/** Modèle WhatsApp (Meta) du ticket, si l'API WhatsApp Cloud de la plateforme
- * est configurée ; sinon null (SMS seul). */
+/** Modèle WhatsApp du ticket, si l'API WhatsApp (Kapso) de la plateforme est
+ * configurée ; sinon null (SMS seul). */
 export function ticketWhatsappTemplate(): string | null {
-  if (!process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_PHONE_ID) return null;
+  if (!isWhatsappConfigured()) return null;
   return process.env.WHATSAPP_TICKET_TEMPLATE || null;
+}
+
+/** Écrit le code au numéro de l'ACHAT : SMS de l'org d'abord, WhatsApp sinon. */
+async function transmettreCode(
+  db: ReturnType<typeof getDb>,
+  order: typeof portalOrders.$inferSelect,
+  code: string,
+  { smsOn, waTemplate }: { smsOn: boolean; waTemplate: string | null },
+): Promise<{ ok: true; messageId?: string | null } | { ok: false; error: string }> {
+  let packageName = "";
+  if (order.packageId) {
+    const [pkg] = await db
+      .select({ name: packages.name })
+      .from(packages)
+      .where(eq(packages.id, order.packageId))
+      .limit(1);
+    packageName = pkg?.name ?? "";
+  }
+
+  const message = packageName
+    ? `Forfait ${packageName} activé. Votre code WiFi : ${code}. Saisissez-le sur le portail WiFi pour vous connecter.`
+    : `Forfait WiFi activé. Votre code WiFi : ${code}. Saisissez-le sur le portail WiFi pour vous connecter.`;
+
+  // SMS de l'org (Wassoya) s'il est activé ; WhatsApp (Kapso, modèle « forfait
+  // {{1}}, ticket {{2}} ») sinon, ou si le SMS échoue. messageId préfixé
+  // « whatsapp: » = canal utilisé.
+  let sms: { ok: true; messageId?: string | null } | { ok: false; error: string } = { ok: false, error: "Aucun canal." };
+  if (smsOn) {
+    try {
+      sms = await sendOrgSms({ orgId: order.orgId, to: order.phone, content: message });
+    } catch (e) {
+      sms = { ok: false, error: e instanceof Error ? e.message : "Échec d'envoi SMS." };
+    }
+  }
+  if (!sms.ok && waTemplate) {
+    const wa = await sendWhatsappCloud(order.phone.replace(/\D/g, ""), [packageName || "WiFi", code], { template: waTemplate });
+    sms = wa.ok ? { ok: true, messageId: `whatsapp:${wa.messageId ?? ""}` } : { ok: false, error: `WhatsApp : ${wa.error}` };
+  }
+  return sms;
+}
+
+export type RenvoiCode = { envoye: true; canal: "SMS" | "WhatsApp" } | { envoye: false; motif: "aucun_canal" | "trop" | "echec" };
+
+/**
+ * Client qui a perdu son code (ou son téléphone) : on le RÉÉCRIT au numéro de
+ * l'achat, même s'il avait déjà été envoyé. Jamais rendu à l'appelant : taper
+ * le numéro de quelqu'un ne doit pas suffire à prendre son ticket.
+ */
+export async function renvoyerCode(orderId: string): Promise<RenvoiCode> {
+  const db = getDb();
+  const [order] = await db.select().from(portalOrders).where(eq(portalOrders.id, orderId)).limit(1);
+  const code = order ? await codeForOrder(db, order.voucherId) : "";
+  if (!order || !code) return { envoye: false, motif: "echec" };
+  const canal = (id: string | null | undefined) => (id?.startsWith("whatsapp:") ? "WhatsApp" : "SMS");
+  // Parti à l'instant (la recherche vient d'honorer la commande) : pas de doublon.
+  if (order.smsStatus === "sent" && order.smsSentAt && Date.now() - order.smsSentAt.getTime() < 60_000) {
+    return { envoye: true, canal: canal(order.smsMessageId) };
+  }
+  const voies = { smsOn: await isOrgSmsEnabled(order.orgId), waTemplate: ticketWhatsappTemplate() };
+  if (!voies.smsOn && !voies.waTemplate) return { envoye: false, motif: "aucun_canal" };
+  // Chaque message est payé par l'exploitant, et dérange le propriétaire du numéro.
+  if (!(await enforcePublicSubmissionRateLimit("portal_renvoi", order.phone)).allowed) return { envoye: false, motif: "trop" };
+  const envoi = await transmettreCode(db, order, code, voies);
+  if (!envoi.ok) {
+    console.warn("[portal:renvoi] échec", { orderId, error: envoi.error });
+    return { envoye: false, motif: "echec" };
+  }
+  await db
+    .update(portalOrders)
+    .set({ smsStatus: "sent", smsMessageId: envoi.messageId ?? null, smsError: null, smsSentAt: new Date() })
+    .where(eq(portalOrders.id, order.id));
+  return { envoye: true, canal: canal(envoi.messageId) };
 }
 
 /**
@@ -603,34 +676,7 @@ async function trySendPortalSms(
     .returning({ id: portalOrders.id });
   if (claim.length === 0) return false;
 
-  let packageName = "";
-  if (order.packageId) {
-    const [pkg] = await db
-      .select({ name: packages.name })
-      .from(packages)
-      .where(eq(packages.id, order.packageId))
-      .limit(1);
-    packageName = pkg?.name ?? "";
-  }
-
-  const message = packageName
-    ? `Forfait ${packageName} activé. Votre code WiFi : ${code}. Saisissez-le sur le portail WiFi pour vous connecter.`
-    : `Forfait WiFi activé. Votre code WiFi : ${code}. Saisissez-le sur le portail WiFi pour vous connecter.`;
-
-  // WhatsApp d'abord (modèle Meta « forfait {{1}}, ticket {{2}} »), SMS de
-  // l'org en repli. messageId préfixé « whatsapp: » = canal utilisé.
-  let sms: { ok: true; messageId?: string | null } | { ok: false; error: string } = { ok: false, error: "Aucun canal." };
-  if (waTemplate) {
-    const wa = await sendWhatsappCloud(order.phone.replace(/\D/g, ""), [packageName || "WiFi", code], { template: waTemplate });
-    sms = wa.ok ? { ok: true, messageId: `whatsapp:${wa.messageId ?? ""}` } : { ok: false, error: `WhatsApp : ${wa.error}` };
-  }
-  if (!sms.ok && smsOn) {
-    try {
-      sms = await sendOrgSms({ orgId: order.orgId, to: order.phone, content: message });
-    } catch (e) {
-      sms = { ok: false, error: e instanceof Error ? e.message : "Échec d'envoi SMS." };
-    }
-  }
+  const sms = await transmettreCode(db, order, code, { smsOn, waTemplate });
 
   await db
     .update(portalOrders)
@@ -753,108 +799,84 @@ export type RecoverCodeResult =
       code: string;
       orderId: string;
       packageName: string | null;
-      smsSent: boolean;
       pendingPayment: boolean; // true = un paiement est encore en attente de confirmation
+      expiresAt: Date | null; // fin du ticket, si le routeur l'a déjà remontée
     };
 
+const JOUR_MS = 24 * 60 * 60 * 1000;
+/** Un forfait dure un mois au plus : au-delà, le ticket est mort de toute façon. */
+const RECHERCHE_MS = 45 * JOUR_MS;
+/** Un paiement si récent est encore en route : ne pas répondre par un vieux code. */
+const PAIEMENT_EN_COURS_MS = 15 * 60 * 1000;
+
 /**
- * « J'ai déjà payé — retrouver mon code » : retrouve la DERNIÈRE commande d'un
- * numéro (paiement mobile money terminé sur le téléphone, navigateur jamais
- * revenu). Confirme le paiement / honore si besoin, puis renvoie le code.
- * Le code est de toute façon délivré à ce même numéro par SMS : le révéler à
- * son propriétaire ne divulgue rien de plus.
+ * « J'ai déjà payé — retrouver mon code » : le dernier ticket PAYÉ d'un numéro.
+ * Confirme le paiement / honore si besoin. Une commande abandonnée depuis ne
+ * masque plus l'achat qui la précède.
+ *
+ * Le code rendu ici ne doit être AFFICHÉ qu'à qui prouve son achat (voir
+ * recover-code/route.ts) ; sinon il part par message (renvoyerCode).
  */
-export async function recoverLatestPortalCode(
-  orgId: string,
-  phone: string,
-  lookbackMs = 24 * 60 * 60 * 1000,
-): Promise<RecoverCodeResult> {
+export async function recoverLatestPortalCode(orgId: string, phone: string): Promise<RecoverCodeResult> {
   const db = getDb();
-  const since = new Date(Date.now() - lookbackMs);
-  const [order] = await db
+  const orders = await db
     .select()
     .from(portalOrders)
     .where(
       and(
         eq(portalOrders.orgId, orgId),
         eq(portalOrders.phone, phone),
-        gte(portalOrders.createdAt, since),
+        gte(portalOrders.createdAt, new Date(Date.now() - RECHERCHE_MS)),
       ),
     )
     .orderBy(desc(portalOrders.createdAt))
-    .limit(1);
-  if (!order) return { found: false };
+    .limit(20);
+  if (orders.length === 0) return { found: false };
 
-  const packageName = order.packageId
-    ? (
-        await db
-          .select({ name: packages.name })
-          .from(packages)
-          .where(eq(packages.id, order.packageId))
-          .limit(1)
-      )[0]?.name ?? null
-    : null;
-
-  // Déjà honorée : renvoyer le code directement.
-  if (order.status === "fulfilled") {
-    const code = await codeForOrder(db, order.voucherId);
+  const rendre = async (order: typeof portalOrders.$inferSelect, code: string): Promise<RecoverCodeResult> => {
+    const [pkg] = order.packageId
+      ? await db.select({ name: packages.name }).from(packages).where(eq(packages.id, order.packageId)).limit(1)
+      : [];
+    const [ticket] = code
+      ? await db.select({ expiresAt: vouchers.expiresAt }).from(vouchers).where(eq(vouchers.username, code)).limit(1)
+      : [];
     return {
       found: true,
       ready: Boolean(code),
       code,
       orderId: order.id,
-      packageName,
-      smsSent: order.smsStatus === "sent",
-      pendingPayment: false,
+      packageName: pkg?.name ?? null,
+      pendingPayment: !code && order.status === "pending",
+      expiresAt: ticket?.expiresAt ?? null,
     };
-  }
-
-  // Encore `pending` avec une référence : re-vérifier le paiement et honorer.
-  if (order.status === "pending" && order.paymentReference) {
-    const confirmed = await confirmAndFulfillPortalByReference(order.paymentReference);
-    if (confirmed.fulfilled) {
-      const [fresh] = await db
-        .select({ voucherId: portalOrders.voucherId, smsStatus: portalOrders.smsStatus })
-        .from(portalOrders)
-        .where(eq(portalOrders.id, order.id))
-        .limit(1);
-      const code = await codeForOrder(db, fresh?.voucherId ?? null);
-      return {
-        found: true,
-        ready: Boolean(code),
-        code,
-        orderId: order.id,
-        packageName,
-        smsSent: fresh?.smsStatus === "sent",
-        pendingPayment: false,
-      };
-    }
-  }
-
-  // paid | fulfilling : tenter l'honneur (routeur peut-être temporairement KO).
-  if (order.status === "paid" || order.status === "fulfilling") {
-    const result = await fulfillPortalOrder(order.id);
-    if (result.ok) {
-      return {
-        found: true,
-        ready: Boolean(result.code),
-        code: result.code,
-        orderId: order.id,
-        packageName,
-        smsSent: result.smsSent,
-        pendingPayment: false,
-      };
-    }
-  }
-
-  // Commande trouvée mais paiement pas encore confirmé (ou échec transitoire).
-  return {
-    found: true,
-    ready: false,
-    code: "",
-    orderId: order.id,
-    packageName,
-    smsSent: false,
-    pendingPayment: order.status === "pending",
   };
+
+  // Chaque vérification interroge la passerelle de paiement : trois au plus.
+  let essais = 0;
+  for (const order of orders) {
+    const age = Date.now() - order.createdAt.getTime();
+    let code = "";
+    if (order.status === "fulfilled") {
+      code = await codeForOrder(db, order.voucherId);
+    } else if (order.status === "pending" && order.paymentReference && age < JOUR_MS && essais++ < 3) {
+      // Encore `pending` avec une référence : re-vérifier le paiement et honorer.
+      const confirmed = await confirmAndFulfillPortalByReference(order.paymentReference);
+      if (confirmed.fulfilled) {
+        const [fresh] = await db
+          .select({ voucherId: portalOrders.voucherId })
+          .from(portalOrders)
+          .where(eq(portalOrders.id, order.id))
+          .limit(1);
+        code = await codeForOrder(db, fresh?.voucherId ?? null);
+      }
+    } else if ((order.status === "paid" || order.status === "fulfilling") && essais++ < 3) {
+      // Tenter l'honneur (routeur peut-être temporairement KO).
+      const result = await fulfillPortalOrder(order.id);
+      if (result.ok) code = result.code;
+    }
+    if (code) return rendre(order, code);
+    const enRoute = order.paymentReference && age < PAIEMENT_EN_COURS_MS && order.status !== "failed";
+    if (enRoute || order.status === "paid" || order.status === "fulfilling") return rendre(order, "");
+  }
+  return rendre(orders[0], "");
 }

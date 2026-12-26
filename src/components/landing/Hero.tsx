@@ -63,7 +63,7 @@ export default function Hero({
   return (
     <div className="bg-[#080A0E]">
       <ScrollFilm {...FILM} stages={[...t.film]} scrollLabel={t.scroll}>
-        <p className="font-mono text-xs uppercase tracking-[0.3em] text-[#A5F32E]">{t.eyebrow}</p>
+        <p className="font-mono text-xs uppercase tracking-[0.3em] text-[#D5F43B]">{t.eyebrow}</p>
         <h1 className="mt-5 text-balance text-5xl font-semibold leading-[1.02] tracking-tight sm:text-7xl">
           {t.titleA}
           <span className="block text-white/60">{t.titleMark}</span>
@@ -86,11 +86,11 @@ export default function Hero({
             type="email"
             autoComplete="email"
             placeholder={t.emailPlaceholder}
-            className="min-h-12 min-w-0 flex-1 rounded-full border border-white/15 bg-white/5 px-5 text-sm text-white placeholder:text-white/40 focus:border-[#A5F32E] focus:outline-none"
+            className="min-h-12 min-w-0 flex-1 rounded-full border border-white/15 bg-white/5 px-5 text-sm text-white placeholder:text-white/40 focus:border-[#D5F43B] focus:outline-none"
           />
           <button
             type="submit"
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-[#080A0E] transition-colors hover:bg-[#A5F32E]"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-[#080A0E] transition-colors hover:bg-[#D5F43B]"
           >
             {t.submit}
             <ArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -108,10 +108,10 @@ export default function Hero({
       <div className="border-t border-white/10">
         <dl className="stagger mx-auto flex max-w-6xl flex-wrap gap-px bg-white/10">
           {chiffres.map((c) => (
-            <div key={c.label} className="reveal min-w-0 flex-1 basis-[11rem] bg-[#080A0E] px-6 py-6">
+            <div key={c.label} className="reveal min-w-0 flex-1 basis-[9rem] bg-[#080A0E] px-6 py-6">
               <dt className="text-xs text-white/50">{c.label}</dt>
               <dd className="mt-1 text-2xl font-semibold tabular-nums text-white sm:text-3xl">{c.value}</dd>
-              <dd className="mt-1 line-clamp-2 text-xs text-white/40">{c.sub}</dd>
+              <dd className="mt-1 text-xs leading-relaxed text-white/70">{c.sub}</dd>
             </div>
           ))}
         </dl>

@@ -189,3 +189,28 @@ En place depuis le 10/12/2026.
 - **Règles Cloudflare** (zone `safelinkhub.io`, Sécurité → Règles) : `/api/cron/` et `/api/internal/` réservés au VPS ; chemins et outils de pirates bloqués (`.env`, `.git`, `*.php`, `*.sql`, sqlmap…) — donc **ne jamais servir de `.php` ou `.sql` public** ; vérification pour Tor sur `/auth` et `/admin` ; 300 requêtes / 10 s par IP, hors `/admin`, portail, paiements et routeurs (une page d'admin en envoie plus de 100 d'un coup).
 - **Chiffrement** : TLS 1.2 minimum, mode Full (strict).
 - **À laisser désactivés** : *Bot Fight Mode* (bloquerait les routeurs et les webhooks de paiement) et *Always Use HTTPS* (casserait le renouvellement Let's Encrypt, en HTTP).
+## Sauvegarde nocturne sur le VPS
+
+Sur un VPS où le service et le timer `router-backup` existent déjà, installer
+la surcharge pour appeler Next.js depuis le conteneur, sans passer par le proxy.
+Conserver un seul déclencheur à 02 h 30 UTC. Vérifier avec `crontab -l` que
+`slh-cron router-backup` ne lance pas une seconde passe.
+
+```sh
+sudo install -D -m 0644 deploy/router-backup.cjs /usr/local/lib/slh/router-backup.cjs
+sudo install -D -m 0644 deploy/router-backup.service.d/local.conf /etc/systemd/system/router-backup.service.d/local.conf
+sudo systemctl daemon-reload
+sudo systemctl enable --now router-backup.timer
+sudo systemctl list-timers router-backup.timer
+sudo journalctl -u router-backup.service -n 10
+```
+
+Le script utilise le secret du conteneur et retente une fois chaque échec
+explicite, en série. Un échec persistant fait échouer le service. Ne pas
+relancer le lot entier pour un seul appareil, la rétention est de deux captures.
+
+Sur le VPS de production, la crontab de root exécute déjà `router-health-check`,
+`voucher-expiry-sync` et `conversion-alert` via `slh-cron`. Ne pas activer les
+timers systemd correspondants en parallèle. Les instructions de la phase 1
+concernent un serveur neuf sans ces entrées. Vérifier les réponses et les
+horaires dans `/var/log/slh-cron.log`.

@@ -14,6 +14,8 @@ import TrafficHistoryChart, {
   trafficTime,
   type ChartPeriod,
 } from "./TrafficHistoryChart";
+import { useTr } from "@/lib/i18n/phrases/client";
+import type { Tr } from "@/lib/i18n/phrases/translate";
 
 type Data = Exclude<
   Awaited<ReturnType<typeof readRouterTrafficHistory>>,
@@ -21,8 +23,8 @@ type Data = Exclude<
 >;
 const dateInput = (at: number) => new Date(at).toISOString().slice(0, 16);
 const parseInput = (v: string) => Date.parse(v + ":00Z");
-const bytes = (n: number) =>
-  `${(n / 1e9).toLocaleString("fr-FR", { maximumFractionDigits: 3 })} Go`;
+const bytes = (tr: Tr, n: number) =>
+  tr("{0} Go", [(n / 1e9).toLocaleString(tr.locale, { maximumFractionDigits: 3 })]);
 const KIND = {
   fup: "Limitation FUP",
   restriction: "Restriction",
@@ -41,6 +43,7 @@ export default function TrafficHistoryPanel({
 }: {
   routerId: string;
 }) {
+  const tr = useTr();
   const [range, setRange] = useState<{ start: number; end: number }>(() => {
     const end = Date.now();
     return { start: end - 86400000, end };
@@ -99,7 +102,7 @@ export default function TrafficHistoryPanel({
       .then((result) => {
         if (cancelled) return;
         if ("error" in result) {
-          setError(result.error ?? "Historique indisponible.");
+          setError(result.error ?? tr("Historique indisponible."));
           setData(null);
         } else {
           setData(result);
@@ -112,7 +115,7 @@ export default function TrafficHistoryPanel({
       })
       .catch(() => {
         if (!cancelled) {
-          setError("Historique indisponible. Réessayez dans un instant.");
+          setError(tr("Historique indisponible. Réessayez dans un instant."));
           setData(null);
         }
       })
@@ -122,7 +125,7 @@ export default function TrafficHistoryPanel({
     return () => {
       cancelled = true;
     };
-  }, [routerId, range]);
+  }, [routerId, range, tr]);
   const run = (
     task: () => Promise<{ error?: string; ok?: boolean }>,
     success: string,
@@ -132,13 +135,13 @@ export default function TrafficHistoryPanel({
       try {
         const result = await task();
         if (result.error) {
-          setMessage(result.error ?? "Export indisponible.");
+          setMessage(result.error ?? tr("Export indisponible."));
           return;
         }
         await load();
         setMessage(success);
       } catch {
-        setMessage("L’opération n’a pas abouti. Veuillez réessayer.");
+        setMessage(tr("L’opération n’a pas abouti. Veuillez réessayer."));
       }
     });
   const link = data?.links.find((l) => l.id === selected);
@@ -158,7 +161,7 @@ export default function TrafficHistoryPanel({
           range.end,
         );
         if ("error" in result) {
-          setMessage(result.error ?? "Export indisponible.");
+          setMessage(result.error ?? tr("Export indisponible."));
           return;
         }
         const url = URL.createObjectURL(
@@ -170,7 +173,7 @@ export default function TrafficHistoryPanel({
         anchor.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       } catch {
-        setMessage("Export indisponible. Réessayez.");
+        setMessage(tr("Export indisponible. Réessayez."));
       }
     });
   return (
@@ -179,10 +182,10 @@ export default function TrafficHistoryPanel({
         <div>
           <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
             <Activity className="h-5 w-5 text-brand-deep" aria-hidden="true" />
-            Historique du trafic
+            {tr("Historique du trafic")}
           </h2>
           <p className="mt-1 text-sm text-ink-soft">
-            Relevés toutes les 5 minutes · Horaires UTC · Volumes en Go décimaux
+            {tr("Relevés toutes les 5 minutes · Horaires UTC · Volumes en Go décimaux")}
           </p>
         </div>
         <button
@@ -192,17 +195,17 @@ export default function TrafficHistoryPanel({
           className={BUTTON}
         >
           <Download className="h-4 w-4" aria-hidden="true" />
-          Exporter les relevés CSV
+          {tr("Exporter les relevés CSV")}
         </button>
       </div>
       <div
         className="flex flex-wrap items-center gap-2"
-        aria-label="Période de l’historique"
+        aria-label={tr("Période de l’historique")}
       >
         {[
           { days: 1, label: "24 h" },
-          { days: 7, label: "7 jours" },
-          { days: 30, label: "30 jours" },
+          { days: 7, label: tr("7 jours") },
+          { days: 30, label: tr("30 jours") },
         ].map((p) => (
           <button
             type="button"
@@ -225,7 +228,7 @@ export default function TrafficHistoryPanel({
             }
             className={BUTTON}
           >
-            {p.label}
+            {tr(p.label)}
           </button>
         ))}
         <button
@@ -238,13 +241,13 @@ export default function TrafficHistoryPanel({
           aria-pressed={custom}
           className={BUTTON}
         >
-          Période personnalisée
+          {tr("Période personnalisée")}
         </button>
         <button
           type="button"
           className={BUTTON}
           disabled={loading}
-          aria-label="Actualiser l’historique"
+          aria-label={tr("Actualiser l’historique")}
           onClick={() => {
             const end = Date.now();
             setRange(
@@ -266,7 +269,7 @@ export default function TrafficHistoryPanel({
           }}
         >
           <label className="text-sm">
-            Du (UTC)
+            {tr("Du (UTC)")}
             <input
               className="field mt-1"
               type="datetime-local"
@@ -276,7 +279,7 @@ export default function TrafficHistoryPanel({
             />
           </label>
           <label className="text-sm">
-            Au (UTC)
+            {tr("Au (UTC)")}
             <input
               className="field mt-1"
               type="datetime-local"
@@ -285,10 +288,9 @@ export default function TrafficHistoryPanel({
               onChange={(e) => setFinish(e.target.value)}
             />
           </label>
-          <button className={BUTTON}>Afficher</button>
+          <button className={BUTTON}>{tr("Afficher")}</button>
           <p className="text-xs text-ink-soft">
-            31 jours maximum par consultation. Les relevés plus anciens restent
-            conservés.
+            {tr("31 jours maximum par consultation. Les relevés plus anciens restent conservés.")}
           </p>
         </form>
       )}
@@ -298,7 +300,7 @@ export default function TrafficHistoryPanel({
           className="flex items-center gap-2 text-sm text-ink-soft"
         >
           <Loader2 className="h-4 w-4 animate-spin" />
-          Chargement de l’historique…
+          {tr("Chargement de l’historique…")}
         </p>
       )}
       {error && (
@@ -306,20 +308,18 @@ export default function TrafficHistoryPanel({
           role="alert"
           className="rounded-lg border border-err/30 bg-err-soft p-4 text-sm text-err"
         >
-          {error}
+          {tr(error)}
         </p>
       )}
       {data && !loading && (
         <>
           {!data.links.length ? (
             <p className="rounded-xl border border-line bg-paper p-5 text-sm text-ink-soft">
-              Aucune liaison Starlink identifiée. Configurez les interfaces dans
-              Budget Starlink par liaison, ou indiquez le type
-              Starlink dans Consommation.
+              {tr("Aucune liaison Starlink identifiée. Configurez les interfaces dans Budget Starlink par liaison, ou indiquez le type Starlink dans Consommation.")}
             </p>
           ) : (
             <label className="block max-w-sm text-sm font-semibold text-ink">
-              Liaison Starlink
+              {tr("Liaison Starlink")}
               <select
                 className="field mt-1"
                 value={selected}
@@ -338,9 +338,7 @@ export default function TrafficHistoryPanel({
               role="status"
               className="rounded-xl border border-line bg-paper p-5 text-sm text-ink-soft"
             >
-              Aucun relevé sur cette période. L’historique commence à
-              l’activation de cette fonction ; les données antérieures ne sont
-              pas reconstituées.
+              {tr("Aucun relevé sur cette période. L’historique commence à l’activation de cette fonction ; les données antérieures ne sont pas reconstituées.")}
             </p>
           )}
           {link && (
@@ -348,22 +346,22 @@ export default function TrafficHistoryPanel({
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
                   {
-                    label: "Volume reçu",
-                    text: link.measured ? bytes(link.rxBytes) : "—",
+                    label: tr("Volume reçu"),
+                    text: link.measured ? bytes(tr, link.rxBytes) : "—",
                   },
                   {
-                    label: "Volume envoyé",
-                    text: link.measured ? bytes(link.txBytes) : "—",
+                    label: tr("Volume envoyé"),
+                    text: link.measured ? bytes(tr, link.txBytes) : "—",
                   },
                   {
-                    label: "Sessions connectées",
+                    label: tr("Sessions connectées"),
                     text:
                       data.latestConnected === null
                         ? "—"
                         : String(data.latestConnected),
                   },
                   {
-                    label: "Sessions échangeant des données",
+                    label: tr("Sessions échangeant des données"),
                     text:
                       data.latestExchanging === null
                         ? "—"
@@ -374,68 +372,57 @@ export default function TrafficHistoryPanel({
                     key={c.label}
                     className="rounded-xl border border-line bg-paper p-4"
                   >
-                    <p className="text-xs text-ink-soft">{c.label}</p>
+                    <p className="text-xs text-ink-soft">{tr(c.label)}</p>
                     <p className="mt-2 text-xl font-bold tabular-nums text-ink">
-                      {c.text}
+                      {tr(c.text)}
                     </p>
                   </div>
                 ))}
               </div>
               <p className="text-xs leading-5 text-ink-soft">
                 {data.latestAt
-                  ? `Dernier relevé dans la période : ${trafficTime(data.latestAt)} UTC. `
+                  ? tr("Dernier relevé dans la période : {0} UTC. ", [trafficTime(tr, data.latestAt)])
                   : ""}
-                Les sessions Hotspot et PPP sont comptées pour le routeur
-                entier, sans attribution à une Starlink. « Échangent » signifie
-                qu’un compteur de session a augmenté entre deux relevés ; une
-                session terminée entre deux passages peut ne pas être comptée.
+                {tr("Les sessions Hotspot et PPP sont comptées pour le routeur entier, sans attribution à une Starlink. « Échangent » signifie qu’un compteur de session a augmenté entre deux relevés ; une session terminée entre deux passages peut ne pas être comptée.")}
               </p>
               <p className="text-xs text-ink-soft">
-                Relevés exploitables pour cette liaison : {link.measured} sur
-                environ {Math.ceil((data.end - data.start) / 300000)} attendus.
-                Les volumes affichés correspondent aux intervalles mesurables.
+                {tr("Relevés exploitables pour cette liaison : ")}{link.measured}{tr(" sur environ ")}{Math.ceil((data.end - data.start) / 300000)}{tr(" attendus. Les volumes affichés correspondent aux intervalles mesurables.")}
               </p>
               <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-ink-soft">
-                <p>{fitToData ? "Vue ajustée aux relevés disponibles ; les lacunes restent visibles." : "Période complète, y compris avant le début de la collecte."} Horaires UTC.</p>
+                <p>{fitToData ? tr("Vue ajustée aux relevés disponibles ; les lacunes restent visibles.") : tr("Période complète, y compris avant le début de la collecte.")}{tr(" Horaires UTC.")}</p>
                 <button type="button" className={BUTTON} aria-pressed={!fitToData} onClick={() => setFitToData(!fitToData)}>
-                  {fitToData ? "Afficher la période complète" : "Ajuster aux relevés"}
+                  {fitToData ? tr("Afficher la période complète") : tr("Ajuster aux relevés")}
                 </button>
               </div>
               <TrafficHistoryChart
                 points={link.points}
                 fitToData={fitToData}
-                title={`Débit de ${link.name} (Mbit/s)`}
+                title={tr("Débit de {0} (Mbit/s)", [link.name])}
                 periods={periods}
               />
               <TrafficHistoryChart
                 points={link.points}
                 fitToData={fitToData}
-                title="Sessions du routeur"
+                title={tr("Sessions du routeur")}
                 users
                 periods={periods}
               />
               <p className="text-xs leading-5 text-ink-soft">
                 {data.step === 3600000
-                  ? "Courbes moyennées par heure ; le CSV conserve les relevés de 5 minutes. "
-                  : "Chaque point représente un relevé. "}
-                Les trous ne sont pas remplacés par zéro. Les volumes mesurables
-                pendant une lacune sont conservés dans le CSV avec leur durée
-                réelle ; les intervalles débutant avant la période sélectionnée
-                sont exclus des totaux. Les zones colorées correspondent aux
-                événements ci-dessous.
+                  ? tr("Courbes moyennées par heure ; le CSV conserve les relevés de 5 minutes. ")
+                  : tr("Chaque point représente un relevé. ")}
+                {tr("Les trous ne sont pas remplacés par zéro. Les volumes mesurables pendant une lacune sont conservés dans le CSV avec leur durée réelle ; les intervalles débutant avant la période sélectionnée sont exclus des totaux. Les zones colorées correspondent aux événements ci-dessous.")}
               </p>
             </>
           )}
           <section className="rounded-xl border border-line bg-paper p-4 sm:p-5">
-            <h3 className="font-bold text-ink">Limitations et incidents</h3>
+            <h3 className="font-bold text-ink">{tr("Limitations et incidents")}</h3>
             <p className="mt-1 text-sm text-ink-soft">
-              Une baisse de débit seule ne confirme pas un FUP Starlink. Les
-              constats MikroTik et les déclarations sont distingués.
+              {tr("Une baisse de débit seule ne confirme pas un FUP Starlink. Les constats MikroTik et les déclarations sont distingués.")}
             </p>
             {!periods.length ? (
               <p className="mt-4 text-sm text-ink-soft">
-                Aucun incident consigné ou constaté dans les relevés
-                disponibles. Cela ne prouve pas l’absence d’incident.
+                {tr("Aucun incident consigné ou constaté dans les relevés disponibles. Cela ne prouve pas l’absence d’incident.")}
               </p>
             ) : (
               <ul className="mt-4 divide-y divide-line-soft">
@@ -452,20 +439,20 @@ export default function TrafficHistoryPanel({
                           className={`rounded-full px-2.5 py-1 text-xs font-bold ${p.certainty === "confirmed" ? "bg-warn-soft text-warn" : "border border-dashed border-warn text-warn"}`}
                         >
                           {p.certainty === "confirmed"
-                            ? "Confirmé"
-                            : "Suspecté"}
+                            ? tr("Confirmé")
+                            : tr("Suspecté")}
                         </span>
                         <span className="text-sm font-semibold">
-                          {KIND[p.kind]} · {SOURCE[p.source]}
+                          {tr(KIND[p.kind])} · {SOURCE[p.source]}
                         </span>
                         <span className="text-xs text-ink-soft">
-                          {"id" in p ? "Déclaration" : "Constat automatique"}
+                          {"id" in p ? tr("Déclaration") : tr("Constat automatique")}
                         </span>
                       </div>
                       <p className="text-xs text-ink-soft">
-                        {trafficTime(p.start)} →{" "}
-                        {p.end === null ? "en cours" : trafficTime(p.end)} UTC
-                        {"id" in p ? "" : " · bornes des relevés observés"}
+                        {trafficTime(tr, p.start)} →{" "}
+                        {p.end === null ? tr("en cours") : trafficTime(tr, p.end)} UTC
+                        {"id" in p ? "" : tr(" · bornes des relevés observés")}
                       </p>
                       <p className="text-sm text-ink-soft">{p.evidence}</p>
                       {"id" in p && p.end === null && data.canManage && (
@@ -481,11 +468,11 @@ export default function TrafficHistoryPanel({
                                   String(p.id),
                                   Date.now(),
                                 ),
-                              "Fin de l’incident enregistrée.",
+                              tr("Fin de l’incident enregistrée."),
                             )
                           }
                         >
-                          Terminer maintenant
+                          {tr("Terminer maintenant")}
                         </button>
                       )}
                     </li>
@@ -494,8 +481,7 @@ export default function TrafficHistoryPanel({
             )}
             {data.incidentsTruncated && (
               <p className="mt-3 text-sm text-warn">
-                Plus de 500 déclarations sur cette période. Réduisez la période
-                pour toutes les consulter.
+                {tr("Plus de 500 déclarations sur cette période. Réduisez la période pour toutes les consulter.")}
               </p>
             )}
           </section>
@@ -503,7 +489,7 @@ export default function TrafficHistoryPanel({
             <>
               <details className="rounded-xl border border-line bg-paper p-4 sm:p-5">
                 <summary className="cursor-pointer text-sm font-bold text-ink">
-                  Consigner un incident fournisseur ou une restriction
+                  {tr("Consigner un incident fournisseur ou une restriction")}
                 </summary>
                 <form
                   className="mt-4 grid gap-3 sm:grid-cols-2"
@@ -522,7 +508,7 @@ export default function TrafficHistoryPanel({
                             ? parseInput(incident.finish)
                             : null,
                         }),
-                      "Événement enregistré avec sa source.",
+                      tr("Événement enregistré avec sa source."),
                     );
                   }}
                 >
@@ -540,7 +526,7 @@ export default function TrafficHistoryPanel({
                     >
                       {Object.entries(KIND).map(([k, v]) => (
                         <option key={k} value={k}>
-                          {v}
+                          {tr(v)}
                         </option>
                       ))}
                     </select>
@@ -559,13 +545,13 @@ export default function TrafficHistoryPanel({
                     >
                       {Object.entries(SOURCE).map(([k, v]) => (
                         <option key={k} value={k}>
-                          {v}
+                          {tr(v)}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label className="text-sm">
-                    Qualification
+                    {tr("Qualification")}
                     <select
                       className="field mt-1"
                       value={incident.certainty}
@@ -577,14 +563,14 @@ export default function TrafficHistoryPanel({
                         }))
                       }
                     >
-                      <option value="suspected">Suspecté</option>
+                      <option value="suspected">{tr("Suspecté")}</option>
                       <option value="confirmed">
-                        Confirmé par un constat explicite
+                        {tr("Confirmé par un constat explicite")}
                       </option>
                     </select>
                   </label>
                   <label className="text-sm">
-                    Début (UTC)
+                    {tr("Début (UTC)")}
                     <input
                       className="field mt-1"
                       type="datetime-local"
@@ -596,7 +582,7 @@ export default function TrafficHistoryPanel({
                     />
                   </label>
                   <label className="text-sm">
-                    Fin (UTC, vide si en cours)
+                    {tr("Fin (UTC, vide si en cours)")}
                     <input
                       className="field mt-1"
                       type="datetime-local"
@@ -607,13 +593,13 @@ export default function TrafficHistoryPanel({
                     />
                   </label>
                   <label className="text-sm sm:col-span-2">
-                    Source du constat / référence
+                    {tr("Source du constat / référence")}
                     <textarea
                       className="field mt-1"
                       required
                       minLength={5}
                       maxLength={1000}
-                      placeholder="Ex. : message du compte Starlink, alerte de l’antenne, constat terrain…"
+                      placeholder={tr("Ex. : message du compte Starlink, alerte de l’antenne, constat terrain…")}
                       value={incident.evidence}
                       onChange={(e) =>
                         setIncident((v) => ({ ...v, evidence: e.target.value }))
@@ -629,28 +615,23 @@ export default function TrafficHistoryPanel({
                     }}
                     className={`${BUTTON} text-slate-deep sm:col-span-2`}
                   >
-                    Enregistrer pour la liaison sélectionnée
+                    {tr("Enregistrer pour la liaison sélectionnée")}
                   </button>
                 </form>
               </details>
               <details className="rounded-xl border border-line bg-paper p-4 sm:p-5">
                 <summary className="cursor-pointer text-sm font-bold text-ink">
-                  Graphiques natifs MikroTik
+                  {tr("Graphiques natifs MikroTik")}
                 </summary>
                 <p className="mt-3 text-sm leading-6 text-ink-soft">
-                  Active l’historique local des interfaces suivies, avec
-                  sauvegarde toutes les 5 minutes. L’historique central
-                  SafeLinkHub fonctionne indépendamment. L’accès aux graphiques
-                  locaux est réservé au réseau privé de gestion indiqué
-                  ci-dessous ; le service web du routeur reste inchangé.
+                  {tr("Active l’historique local des interfaces suivies, avec sauvegarde toutes les 5 minutes. L’historique central SafeLinkHub fonctionne indépendamment. L’accès aux graphiques locaux est réservé au réseau privé de gestion indiqué ci-dessous ; le service web du routeur reste inchangé.")}
                 </p>
                 {data.graphing && (
                   <p className="mt-2 text-sm text-ok">
-                    Activation demandée le{" "}
-                    {trafficTime(Date.parse(data.graphing.at))} UTC pour{" "}
+                    {tr("Activation demandée le")}{" "}
+                    {trafficTime(tr, Date.parse(data.graphing.at))}{tr(" UTC pour")}{" "}
                     {data.graphing.interfaces.join(", ")} ·{" "}
-                    {data.graphing.allowAddress}. État à revérifier après une
-                    restauration de configuration.
+                    {data.graphing.allowAddress}{tr(". État à revérifier après une restauration de configuration.")}
                   </p>
                 )}
                 <form
@@ -659,12 +640,12 @@ export default function TrafficHistoryPanel({
                     e.preventDefault();
                     run(
                       () => activateRouterTrafficGraphing(routerId, cidr),
-                      "Graphiques MikroTik activés.",
+                      tr("Graphiques MikroTik activés."),
                     );
                   }}
                 >
                   <label className="text-sm">
-                    Réseau privé autorisé (CIDR IPv4)
+                    {tr("Réseau privé autorisé (CIDR IPv4)")}
                     <input
                       className="field mt-1"
                       required
@@ -678,13 +659,11 @@ export default function TrafficHistoryPanel({
                     disabled={pending || !data.links.length}
                     className={BUTTON}
                   >
-                    Activer les graphiques
+                    {tr("Activer les graphiques")}
                   </button>
                 </form>
                 <p className="mt-2 text-xs text-ink-soft">
-                  127.0.0.1/32 limite l’accès au routeur lui-même. Indiquez
-                  votre réseau de gestion pour consulter les pages /graphs/
-                  depuis ce réseau.
+                  {tr("127.0.0.1/32 limite l’accès au routeur lui-même. Indiquez votre réseau de gestion pour consulter les pages /graphs/ depuis ce réseau.")}
                 </p>
               </details>
             </>
@@ -693,7 +672,7 @@ export default function TrafficHistoryPanel({
       )}
       {pending && (
         <p role="status" className="text-sm text-ink-soft">
-          Enregistrement en cours…
+          {tr("Enregistrement en cours…")}
         </p>
       )}
       {message && (
@@ -701,7 +680,7 @@ export default function TrafficHistoryPanel({
           role="status"
           className="rounded-lg border border-line bg-paper p-4 text-sm text-ink"
         >
-          {message}
+          {tr(message)}
         </p>
       )}
     </div>

@@ -43,7 +43,7 @@ function entryLabel(entry: Entry) {
   if (entry.entryType === "topup") return "Recharge Safecoin";
   if (entry.entryType === "vpn_charge") return "Accès VPN";
   if (entry.entryType === "auto_setup_charge") return "Auto-Setup";
-  if (entry.entryType === "multiwan_charge") return "Multi-WAN Premium";
+  if (entry.entryType === "multiwan_charge") return "Partage de charge Premium";
   if (entry.entryType === "fee") return "Frais de service";
   if (entry.entryType === "reversal" || entry.entryType === "refund") return "Correction / remboursement";
   return "Opération Safecoin";
@@ -136,7 +136,7 @@ export default function SafecoinWalletCard({
     <section className="rounded-xl border border-line bg-paper p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-soft">
+          <h2 className="flex items-center gap-1.5 text-base font-semibold text-ink">
             <Coins className="h-3.5 w-3.5" aria-hidden="true" /> Solde Safecoin
           </h2>
           <p className="mt-1 font-display text-3xl font-bold tabular-nums text-ink">
@@ -162,7 +162,7 @@ export default function SafecoinWalletCard({
 
       <div className="mt-6 border-t border-line-soft pt-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Mouvements</h3>
+          <h3 className="text-sm font-semibold text-ink">Mouvements</h3>
           <div className="flex items-center gap-2">
             {cleanableCount > 0 && (
               <button

@@ -9,7 +9,7 @@ test("l'archivage est limité à l'organisation et ne contacte pas RouterOS", as
   const source = await readActions();
 
   assert.match(source, /export async function archiveVouchers/);
-  assert.match(source, /requireAdminSession\(\)/);
+  assert.match(source, /requireCapability\("tickets"\)/);
   assert.match(source, /eq\(vouchers\.orgId, session\.orgId\)/);
   assert.match(source, /deletedAt: new Date\(\)/);
   assert.doesNotMatch(source, /archiveVouchers[\s\S]*removeHotspotUser/);

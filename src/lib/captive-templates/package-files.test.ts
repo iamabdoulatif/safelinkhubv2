@@ -205,6 +205,7 @@ describe("renderPackageFile", () => {
       flow.includes('addEventListener("submit", loginEnClair, true)'),
       "rejoué avant chaque envoi",
     );
+    assert.ok(flow.includes('addEventListener("submit", codeColle, true)'), "code collé : mot de passe recopié à l'envoi");
     assert.doesNotThrow(() => new Function(flow), "script toujours syntaxiquement valide");
   });
 
@@ -367,3 +368,21 @@ describe("renderPackageFile — espace compte ({{ACCOUNT_LOGIN_HTML}})", () => {
   });
 });
 
+
+describe("portail avant connexion : rien d'extérieur ne doit manquer ni bloquer", () => {
+  const page = (content: string, vars = {}) =>
+    renderPackageFile({ path: "login.html", encoding: "utf8", content } as never, { ssid: "T", plans: [], appUrl: "https://app.test", slug: "s", routerId: "r", ...vars } as never).toString();
+
+  it("grave la bulle de Noura et sa photo dans la page, sauf si elle est coupée", () => {
+    const html = page("<body></body>");
+    assert.match(html, /a\.id = "slh-noura"/);
+    assert.match(html, /data:image\/webp;base64,/);
+    assert.doesNotMatch(page("<body></body>", { noura: false }), /a\.id = "slh-noura"/);
+  });
+
+  it("n'attend ni Google Fonts ni unpkg", () => {
+    const html = page('<head><link href="https://fonts.googleapis.com/css2?family=X" rel="stylesheet"><script src="https://unpkg.com/html5-qrcode"></script></head><body></body>');
+    assert.match(html, /<script async src="https:\/\/unpkg\.com/);
+    assert.match(html, /rel="stylesheet" media="print" onload=/);
+  });
+});

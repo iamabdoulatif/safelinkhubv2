@@ -220,7 +220,7 @@ export default function VpnAccessVault({ inventory }: { inventory: VpnAccessInve
                   <ChevronDown className={`h-4 w-4 shrink-0 text-ink-soft transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
                 </button>
                 {open && (
-                  <div className="border-t border-line-soft bg-[#fcfbf8] px-4 py-4">
+                  <div className="border-t border-line-soft bg-clay px-4 py-4">
                     <div className="grid gap-3 md:grid-cols-[1fr_auto]">
                       <div className="grid gap-2 sm:grid-cols-2">
                         {group.services.map((service) => (

@@ -3,6 +3,7 @@
 import { getSession, isSuperAdmin } from "@/lib/auth/session";
 import {
   getWhatsappRecipients,
+  isWhatsappConfigured,
   sendWhatsappCloud,
   type WhatsappRecipient,
 } from "./whatsapp-broadcast";
@@ -13,7 +14,7 @@ export async function loadWhatsappBroadcast(): Promise<
   const session = await getSession();
   if (!session || !isSuperAdmin(session.role)) return { error: "Réservé au superadmin." };
   const recipients = await getWhatsappRecipients();
-  const apiConfigured = Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_ID);
+  const apiConfigured = isWhatsappConfigured();
   return { recipients, apiConfigured };
 }
 

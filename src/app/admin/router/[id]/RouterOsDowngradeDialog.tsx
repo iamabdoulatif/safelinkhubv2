@@ -9,6 +9,7 @@ import {
   JOB_STALE_MESSAGE,
 } from "@/app/admin/settings/router-setup/follow-job";
 import { useDismiss } from "@/components/ui/useDismiss";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type Result = { error?: string; rebooting?: boolean; from?: string; to?: string; arch?: string };
 
@@ -29,6 +30,7 @@ export default function RouterOsDowngradeDialog({
   routerName: string;
   onClose: () => void;
 }) {
+  const tr = useTr();
   const closeButton = useRef<HTMLButtonElement>(null);
   const [version, setVersion] = useState("");
   const [phase, setPhase] = useState<"form" | "running" | "done" | "error">("form");
@@ -49,7 +51,7 @@ export default function RouterOsDowngradeDialog({
     const target = version.trim();
     if (!target) {
       setPhase("error");
-      setMessage("Indiquez la version cible (ex. 7.8).");
+      setMessage(tr("Indiquez la version cible (ex. 7.8)."));
       return;
     }
     setPhase("running");
@@ -58,7 +60,7 @@ export default function RouterOsDowngradeDialog({
     const started = await startRouterOsDowngradeJob(routerId, target);
     if (!started || "error" in started) {
       setPhase("error");
-      setMessage(started?.error ?? "Impossible de lancer la rétrogradation.");
+      setMessage(started?.error ?? tr("Impossible de lancer la rétrogradation."));
       return;
     }
     const outcome = await followAutoSetupJob<Result>(started.jobId, {
@@ -86,8 +88,8 @@ export default function RouterOsDowngradeDialog({
     const r = outcome.result;
     setMessage(
       r?.to
-        ? `Rétrogradation lancée vers RouterOS ${r.to}${r.from ? ` (depuis ${r.from})` : ""}. Le routeur redémarre : il repassera en ligne sur la nouvelle version d'ici quelques minutes.`
-        : "Rétrogradation lancée. Le routeur redémarre et repassera en ligne sur la nouvelle version d'ici quelques minutes.",
+        ? tr("Rétrogradation lancée vers RouterOS {0}{1}. Le routeur redémarre : il repassera en ligne sur la nouvelle version d'ici quelques minutes.", [r.to, r.from ? ` (depuis ${r.from})` : ""])
+        : tr("Rétrogradation lancée. Le routeur redémarre et repassera en ligne sur la nouvelle version d'ici quelques minutes."),
     );
   }
 
@@ -96,7 +98,7 @@ export default function RouterOsDowngradeDialog({
   });
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-[#12301D]/55 p-3 sm:p-6"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-deep/55 p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ros-downgrade-title"
@@ -111,16 +113,16 @@ export default function RouterOsDowngradeDialog({
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="ros-downgrade-title" className="text-base font-bold leading-snug text-ink">
-              Rétrograder RouterOS
+              {tr("Rétrograder RouterOS")}
             </h2>
-            <p className="mt-1 text-sm leading-6 text-ink-soft">Routeur : {routerName}</p>
+            <p className="mt-1 text-sm leading-6 text-ink-soft">{tr("Routeur : ")}{routerName}</p>
           </div>
           <button
             ref={closeButton}
             type="button"
             onClick={onClose}
             disabled={busy}
-            aria-label="Fermer"
+            aria-label={tr("Fermer")}
             className="rounded-full p-1.5 text-ink-soft transition hover:bg-clay hover:text-ink disabled:opacity-50"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -132,53 +134,49 @@ export default function RouterOsDowngradeDialog({
             <div className="flex gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warn" aria-hidden="true" />
               <div className="min-w-0 text-sm leading-6 text-ink-soft">
-                <p className="font-bold text-ink">Le routeur va redémarrer.</p>
+                <p className="font-bold text-ink">{tr("Le routeur va redémarrer.")}</p>
                 <p className="mt-1">
-                  Il télécharge d&apos;abord le paquet par son WAN, puis installe la version plus
-                  ancienne et redémarre : le Wi-Fi est coupé quelques minutes. Un retour en{" "}
-                  <strong className="text-ink">6.x</strong> (ex. 7.25 → 6.49) n&apos;est possible que
-                  si le matériel le permet — SafeLinkHub lit son plancher et refuse sinon.
+                  {tr("Il télécharge d'abord le paquet par son WAN, puis installe la version plus ancienne et redémarre : le Wi-Fi est coupé quelques minutes. Un retour en")}{" "}
+                  <strong className="text-ink">6.x</strong>{tr(" (ex. 7.25 → 6.49) n'est possible que si le matériel le permet — SafeLinkHub lit son plancher et refuse sinon.")}
                 </p>
                 <p className="mt-2">
-                  Franchir la majeure 7 → 6 peut <strong className="text-ink">corrompre la
-                  configuration</strong> (incompatible entre branches) : réinitialisez le routeur
-                  après coup si le hotspot ne repart pas.
+                  {tr("Franchir la majeure 7 → 6 peut ")}<strong className="text-ink">{tr("corrompre la configuration")}</strong>{tr(" (incompatible entre branches) : réinitialisez le routeur après coup si le hotspot ne repart pas.")}
                 </p>
               </div>
             </div>
           </section>
 
           <label className="block">
-            <span className="text-xs font-bold uppercase tracking-[0.13em] text-ink-soft">Version cible</span>
+            <span className="text-xs font-bold uppercase tracking-[0.13em] text-ink-soft">{tr("Version cible")}</span>
             <input
               type="text"
               inputMode="decimal"
               value={version}
               onChange={(e) => setVersion(e.target.value)}
               disabled={busy || phase === "done"}
-              placeholder="7.8 ou 6.49.18"
+              placeholder={tr("7.8 ou 6.49.18")}
               className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 font-mono text-sm text-ink outline-none focus:border-brand disabled:opacity-60"
             />
             <span className="mt-1 block text-xs text-ink-soft">
-              Doit être inférieure à la version actuelle (ex. 7.8, 7.15.3, 6.49.18).
+              {tr("Doit être inférieure à la version actuelle (ex. 7.8, 7.15.3, 6.49.18).")}
             </span>
           </label>
 
           {phase === "running" && (
             <p role="status" className="flex items-center gap-2 rounded-lg bg-clay px-3 py-2 text-sm font-medium text-ink">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              {STEP_LABEL[step] ?? "Opération en cours…"}
+              {tr(STEP_LABEL[step] ?? "Opération en cours…")}
             </p>
           )}
           {phase === "done" && message && (
             <p role="status" className="flex items-start gap-2 rounded-lg bg-clay px-3 py-2 text-sm font-medium text-ok">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              {message}
+              {tr(message)}
             </p>
           )}
           {phase === "error" && message && (
             <p role="alert" className="rounded-lg bg-err-soft px-3 py-2 text-sm text-err">
-              {message}
+              {tr(message)}
             </p>
           )}
 
@@ -189,7 +187,7 @@ export default function RouterOsDowngradeDialog({
               disabled={busy}
               className="rounded-full border border-line px-4 py-2 text-sm font-bold text-ink-soft transition hover:bg-clay disabled:opacity-60"
             >
-              {phase === "done" ? "Fermer" : "Annuler"}
+              {phase === "done" ? tr("Fermer") : tr("Annuler")}
             </button>
             {phase !== "done" && (
               <button
@@ -199,7 +197,7 @@ export default function RouterOsDowngradeDialog({
                 className="inline-flex items-center gap-2 rounded-full border border-warn/50 bg-paper px-4 py-2 text-sm font-bold text-warn transition hover:bg-warn hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                {busy ? "Rétrogradation…" : "Rétrograder"}
+                {busy ? tr("Rétrogradation…") : tr("Rétrograder")}
               </button>
             )}
           </div>

@@ -1,3 +1,6 @@
+import type { SessionPayload } from "@/lib/auth/session";
+import { backupScope } from "./backup-scope";
+import { openBackup, encodeBackup } from "./backup-envelope";
 import { gzipSync, gunzipSync } from "zlib";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
@@ -362,7 +365,7 @@ export async function captureRouterBackup(
     };
 
     const raw = Buffer.from(JSON.stringify(snapshot), "utf8");
-    const payload = gzipSync(raw).toString("base64");
+    const payload = encodeBackup(gzipSync(raw).toString("base64"), router.orgId, "snapshot");
     const counts = Object.fromEntries(
       Object.entries(sections).map(([k, v]) => [k, v.length]),
     );
@@ -491,8 +494,8 @@ async function pruneOldBackups(routerId: string) {
     .where(and(eq(routerBackups.routerId, routerId), lt(routerBackups.createdAt, createdAt)));
 }
 
-export function decodeSnapshot(payload: string): BackupSnapshot {
-  return JSON.parse(gunzipSync(Buffer.from(payload, "base64")).toString("utf8"));
+export function decodeSnapshot(payload: string, orgId: string): BackupSnapshot {
+  return JSON.parse(gunzipSync(Buffer.from(openBackup(payload, orgId, "snapshot"), "base64")).toString("utf8"));
 }
 
 /**
@@ -722,7 +725,7 @@ export async function restoreBackupToRouter(
 
   let snapshot: BackupSnapshot;
   try {
-    snapshot = decodeSnapshot(backup.payload);
+    snapshot = decodeSnapshot(backup.payload, backup.orgId);
   } catch {
     return { error: "Sauvegarde illisible (payload corrompu)." };
   }
@@ -1913,7 +1916,7 @@ export async function scanRestoreTarget(backupId: string, targetRouterId: string
 
   let snapshot: BackupSnapshot;
   try {
-    snapshot = decodeSnapshot(backup.payload);
+    snapshot = decodeSnapshot(backup.payload, backup.orgId);
   } catch {
     return { error: "Sauvegarde illisible (payload corrompu)." };
   }
@@ -1943,7 +1946,7 @@ export async function scanRestoreTarget(backupId: string, targetRouterId: string
 }
 
 /** Sauvegardes d'une org, sans le payload (lourd) — pour l'affichage. */
-export async function listOrgBackups(orgId: string) {
+export async function listOrgBackups(session: SessionPayload) {
   const db = getDb();
   return db
     .select({
@@ -1962,7 +1965,7 @@ export async function listOrgBackups(orgId: string) {
       orphan: sql<boolean>`${routerBackups.routerId} is null`,
     })
     .from(routerBackups)
-    .where(eq(routerBackups.orgId, orgId))
+    .where(and(eq(routerBackups.orgId, session.orgId), await backupScope(session, routerBackups.routerId)))
     .orderBy(desc(routerBackups.createdAt));
 }
 

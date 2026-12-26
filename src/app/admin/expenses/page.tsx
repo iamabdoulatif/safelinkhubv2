@@ -1,42 +1,20 @@
 import { eq, desc } from "drizzle-orm";
-import { Receipt } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { expenses } from "@/lib/db/schema";
 import { getSession } from "@/lib/auth/session";
 import AddExpenseModal from "./AddExpenseModal";
 import DeleteExpenseButton from "./DeleteExpenseButton";
+import ExpenseRow, { EXPENSE_CATEGORIES } from "./ExpenseRow";
 import { getAdminDict } from "@/lib/i18n/admin";
 import { getLocale } from "@/lib/i18n/server";
-import type { AdminDictionary } from "@/lib/i18n/admin";
 
-const expenseCategoryKeys = {
-  "Internet / Bande passante": "bandwidth",
-  Électricité: "electricity",
-  Équipement: "equipment",
-  Loyer: "rent",
-  Salaires: "salaries",
-  Maintenance: "maintenance",
-  Autre: "other",
-} as const;
+// Les dates sont saisies au jour et enregistrées à minuit UTC : les relire dans
+// le même fuseau évite de les afficher la veille.
+const ZONE = "Africa/Abidjan";
+const monthKey = (date: Date) => new Intl.DateTimeFormat("fr-CA", { timeZone: ZONE, year: "numeric", month: "2-digit" }).format(date);
 
-function formatFcfa(cents: number, locale: string) {
-  return `XOF ${cents.toLocaleString(locale)}`;
-}
-
-function formatDate(date: Date, locale: string) {
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(date);
-}
-
-function isSameMonth(a: Date, b: Date) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
-}
-
-function displayExpenseCategory(
-  category: string,
-  labels: AdminDictionary["finance"]["expenses"]["categories"],
-) {
-  const key = expenseCategoryKeys[category as keyof typeof expenseCategoryKeys];
-  return key ? labels[key] : category;
+function formatFcfa(amount: number, locale: string) {
+  return `${amount.toLocaleString(locale)} F`;
 }
 
 export default async function ExpensesPage() {
@@ -52,105 +30,67 @@ export default async function ExpensesPage() {
         .orderBy(desc(expenses.expenseDate))
     : [];
 
-  const now = new Date();
-  const totalCents = orgExpenses.reduce((sum, e) => sum + e.amountCents, 0);
-  const monthCents = orgExpenses
-    .filter((e) => isSameMonth(e.expenseDate, now))
-    .reduce((sum, e) => sum + e.amountCents, 0);
+  const sum = (rows: typeof orgExpenses) => rows.reduce((total, e) => total + e.amountCents, 0);
+  const day = new Intl.DateTimeFormat(locale, { timeZone: ZONE, day: "numeric", month: "short" });
+  const monthName = new Intl.DateTimeFormat(locale, { timeZone: ZONE, month: "long", year: "numeric" });
+  // Déjà triées par date : les mois sortent du plus récent au plus ancien.
+  const months = [...Map.groupBy(orgExpenses, (e) => monthKey(e.expenseDate))];
+  const thisMonth = months.find(([key]) => key === monthKey(new Date()))?.[1] ?? [];
+  const label = (value: string) => {
+    const known = EXPENSE_CATEGORIES.find((c) => c.value === value);
+    return known ? t.categories[known.key] : value;
+  };
 
   return (
-    <div className="mx-auto max-w-4xl animate-fade-in-up">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Receipt className="h-5 w-5 text-ink" />
-          <h1 className="text-ink text-2xl font-semibold tracking-tight">{t.title}</h1>
+    <div className="mx-auto max-w-4xl animate-fade-in-up space-y-6 pb-20">
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">{t.title}</h1>
+          <p className="mt-1 text-sm text-ink-soft">{t.description}</p>
         </div>
         <AddExpenseModal t={{ ...t.modal, categories: t.categories }} />
-      </div>
-      <p className="mt-1 text-sm text-ink-soft">
-        {t.description}
-      </p>
+      </header>
 
-      {/* Deux cartes jumelles ne disaient pas laquelle regarder. Le cumul
-          porte la page ; le mois en cours est ce qui le fait bouger. */}
-      <section className="mt-6 rounded-xl border border-line bg-paper p-5 sm:p-6">
-        <p className="text-sm text-ink-soft">{t.total}</p>
-        <p className="mt-1 font-display text-3xl font-extrabold tabular-nums text-ink sm:text-4xl">
-          {formatFcfa(totalCents, locale)}
-        </p>
-        <p className="mt-4 border-t border-line-soft pt-4 text-sm text-ink-soft">
-          {t.thisMonth}{" "}
-          <span className="font-semibold tabular-nums text-ink">{formatFcfa(monthCents, locale)}</span>
+      {/* Le mois en cours porte la page : c'est le chiffre qui bouge. */}
+      <section className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 rounded-2xl bg-slate-deep p-5 text-white sm:p-6">
+        <div>
+          <p className="text-sm">{t.thisMonth}</p>
+          <p className="mt-1 text-4xl font-semibold leading-none tracking-tight tabular-nums text-brand">{formatFcfa(sum(thisMonth), locale)}</p>
+        </div>
+        <p className="text-sm">
+          {t.total} <span className="ml-1 font-semibold tabular-nums">{formatFcfa(sum(orgExpenses), locale)}</span>
         </p>
       </section>
 
-      {orgExpenses.length === 0 ? (
-        <div className="mt-6 rounded-xl border border-dashed border-line-soft bg-paper p-10 text-center">
-          <p className="font-display text-lg font-bold text-ink">{t.empty}</p>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-ink-soft">{t.description}</p>
-        </div>
+      {months.length === 0 ? (
+        <p className="rounded-xl border border-line bg-paper px-4 py-10 text-center text-sm font-medium text-ink">{t.empty}</p>
       ) : (
-      <div className="mt-6 overflow-hidden rounded-xl border border-line bg-paper">
-        {/* Cartes sous md : la table imposait 640 px et un défilement latéral,
-            qui séparait le montant de sa date. */}
-        <ul role="list" className="divide-y divide-line-soft md:hidden">
-          {orgExpenses.map((e) => (
-            <li key={`m-${e.id}`} className="flex items-start justify-between gap-3 p-4">
-              <div className="min-w-0">
-                <p className="font-medium text-ink">{displayExpenseCategory(e.category, t.categories)}</p>
-                <p className="mt-1 text-xs text-ink-soft">
-                  {formatDate(e.expenseDate, locale)}
-                  {e.note ? ` · ${e.note}` : ""}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <span className="font-semibold tabular-nums text-ink">
-                  −{formatFcfa(e.amountCents, locale)}
-                </span>
-                <DeleteExpenseButton expenseId={e.id} title={t.modal.delete} />
-              </div>
-            </li>
-          ))}
-        </ul>
-
-        <table className="hidden w-full text-left text-sm md:table">
-          <thead className="border-b border-line-soft bg-clay text-ink-soft">
-            <tr>
-              <th className="px-4 py-3 font-medium">{t.date}</th>
-              <th className="px-4 py-3 font-medium">{t.category}</th>
-              <th className="px-4 py-3 text-right font-medium">{t.amount}</th>
-              <th className="px-4 py-3 font-medium">{t.note}</th>
-              <th className="w-10 px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line-soft">
-            {orgExpenses.map((e) => (
-              <tr key={e.id} className="hover:bg-clay">
-                <td className="whitespace-nowrap px-4 py-3 text-ink-soft">
-                  {formatDate(e.expenseDate, locale)}
-                </td>
-                <td className="px-4 py-3 text-ink">{displayExpenseCategory(e.category, t.categories)}</td>
-                {/* Une page de dépenses n'affiche que des sorties : les peindre
-                    toutes en rouge ne distingue rien. Le signe suffit. */}
-                <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums text-ink">
-                  −{formatFcfa(e.amountCents, locale)}
-                </td>
-                <td className="px-4 py-3 text-ink-soft">{e.note ?? t.noNote}</td>
-                <td className="px-4 py-3">
-                  <DeleteExpenseButton expenseId={e.id} title={t.modal.delete} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot className="border-t border-line bg-clay">
-            <tr className="font-semibold text-ink">
-              <td className="px-4 py-3" colSpan={2}>{t.total}</td>
-              <td className="px-4 py-3 text-right tabular-nums">−{formatFcfa(totalCents, locale)}</td>
-              <td className="px-4 py-3" colSpan={2} />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+        months.map(([key, rows]) => (
+          <section key={key}>
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 className="text-sm font-semibold text-ink first-letter:uppercase">{monthName.format(rows[0].expenseDate)}</h2>
+              <p className="text-[13px] tabular-nums text-ink-soft">−{formatFcfa(sum(rows), locale)}</p>
+            </div>
+            <ul role="list" className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper">
+              {rows.map((e) => (
+                <ExpenseRow
+                  key={e.id}
+                  category={e.category}
+                  label={label(e.category)}
+                  detail={[day.format(e.expenseDate), e.note].filter(Boolean).join(" · ")}
+                  amount={formatFcfa(e.amountCents, locale)}
+                  action={
+                    <DeleteExpenseButton
+                      expenseId={e.id}
+                      title={`${t.modal.delete} : ${label(e.category)}, ${day.format(e.expenseDate)}`}
+                      confirmText={t.modal.deleteConfirm}
+                    />
+                  }
+                />
+              ))}
+            </ul>
+          </section>
+        ))
       )}
     </div>
   );

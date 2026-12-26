@@ -531,4 +531,69 @@ alter table users add column if not exists sessions_valid_from timestamp;
   { id: "0046_router_devices_per_profile", sql: `
 alter table routers add column if not exists devices_per_profile jsonb;
 `.trim() },
+  // Fermeture des accès distants à leur date de fin : les accès DÉJÀ expirés
+  // reçoivent 7 jours pour être prolongés avant la première fermeture (décision
+  // du 16/12/2026). Jouée une seule fois. Miroir : scripts/grace-remote-access-expiry.sql.
+  { id: "0047_remote_access_expiry_grace", sql: `
+update router_port_forwards set expires_at = now() + interval '7 days'
+where status = 'active' and expires_at < now();
+`.trim() },
+  // Rappel par e-mail 7 jours avant la fermeture d'un accès distant.
+  // Miroir : scripts/add-remote-access-expiry-notice.sql.
+  { id: "0048_remote_access_expiry_notice", sql: `
+alter table router_port_forwards add column if not exists expiry_notified_at timestamp;
+`.trim() },
+  // Identifiants WinBox du compte admin, chiffrés : mot de passe d'usine
+  // (étiquette) et celui posé à la fin de l'auto-setup.
+  // Miroir : scripts/add-router-winbox-credentials.sql.
+  { id: "0049_router_winbox_credentials", sql: `
+alter table routers add column if not exists factory_password_encrypted text;
+alter table routers add column if not exists admin_password_encrypted text;
+alter table routers add column if not exists admin_password_changed_at timestamp;
+`.trim() },
+  // Ventes du journal MikHmon par zone et par jour, pour le point des revenus.
+  // Miroir : scripts/create-mikhmon-daily-sales.sql.
+  { id: "0050_mikhmon_daily_sales", sql: `
+create table if not exists mikhmon_daily_sales (
+  router_id uuid not null references routers(id) on delete cascade,
+  day date not null,
+  sales integer not null,
+  amount integer not null,
+  online_sales integer not null,
+  online_amount integer not null,
+  primary key (router_id, day)
+);
+alter table routers add column if not exists mikhmon_sales_read_at timestamp;
+`.trim() },
+  // Pourquoi un routeur joignable reste hors ligne : série rattachée ailleurs.
+  // Miroir : scripts/add-router-serial-blocked.sql.
+  { id: "0051_router_serial_blocked", sql: `
+alter table routers add column if not exists serial_blocked text;
+`.trim() },
+  // Mémoire de Noura, par utilisateur, 90 jours.
+  // Miroir : scripts/create-agent-exchanges.sql.
+  { id: "0052_agent_exchanges", sql: `
+create table if not exists agent_exchanges (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organizations(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  question text not null,
+  answer text not null,
+  created_at timestamp not null default now()
+);
+create index if not exists agent_exchanges_user_created_at_idx on agent_exchanges (user_id, org_id, created_at);
+`.trim() },
+  { id: "0053_agent_exchanges_durable", sql: `
+alter table agent_exchanges add column if not exists durable boolean not null default false;
+`.trim() },
+  // Bulle Noura sur le portail captif : partout, désactivable zone par zone.
+  // Miroir : scripts/add-router-portal-noura.sql.
+  { id: "0054_router_portal_noura", sql: `
+alter table routers add column if not exists portal_noura boolean not null default true;
+`.trim() },
+  // Adresse MikHmon choisie avant de payer, pour l'ouverture automatique.
+  // Miroir : scripts/add-remote-access-activation.sql.
+  { id: "0055_remote_access_activation", sql: `
+alter table remote_access_authorizations add column if not exists activation jsonb;
+`.trim() },
 ];

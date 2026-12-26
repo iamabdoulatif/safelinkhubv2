@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { ShieldCheck } from "lucide-react";
 import GenerateScriptForm from "../settings/router-setup/GenerateScriptForm";
 import GenerateOpenvpnScriptForm from "./GenerateOpenvpnScriptForm";
 
@@ -41,53 +40,44 @@ export default function RemoteAccessTabs({ initialMethod = "wireguard" }: { init
 
   return (
     <div>
-      <div role="group" aria-label="Type de tunnel" className="mt-6 flex flex-wrap items-center justify-center gap-2">
+      <div role="group" aria-label="Type de tunnel" className="grid gap-2 sm:grid-cols-3">
         {(Object.keys(METHODS) as Method[]).map((key) => (
           <button
             key={key}
             type="button"
             aria-pressed={method === key}
             onClick={() => setMethod(key)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium ${
-              method === key ? "bg-ink text-white" : "bg-clay text-ink-soft hover:text-ink"
-            }`}
+            className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-2.5 text-left hover:border-line-strong aria-pressed:border-ink aria-pressed:bg-clay sm:flex-col sm:items-start sm:justify-start sm:gap-0.5"
           >
-            {METHODS[key].label}
-            <span className={`ml-1.5 text-xs font-normal ${method === key ? "text-white/70" : "text-ink-soft"}`}>
-              {METHODS[key].hint}
-            </span>
+            <span className="text-sm font-semibold text-ink">{METHODS[key].label}</span>
+            <span className="text-xs text-ink-soft">{METHODS[key].hint}</span>
           </button>
         ))}
       </div>
 
-      <div className="mt-6 border border-line bg-paper p-6 rounded-xl">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-ok" />
-          <h2 className="font-semibold text-ink">Nouveau tunnel {m.label}</h2>
-        </div>
-        <p className="mt-1 text-sm text-ink-soft">{m.description}</p>
+      <h3 className="mt-6 text-base font-semibold text-ink">Nouveau tunnel {m.label}</h3>
+      <p className="mt-1 text-sm leading-6 text-ink-soft">{m.description}</p>
 
-        <div className="mt-4">
-          {method === "wireguard" ? (
-            <GenerateScriptForm />
-          ) : (
-            <GenerateOpenvpnScriptForm key={method} tunnel={method} />
-          )}
-        </div>
-
-        {/* device-mode n'existe qu'à partir de RouterOS 7 : la note n'a de sens
-            que pour WireGuard. */}
-        {method === "wireguard" && (
-          <div className="mt-4 rounded-lg bg-clay px-3 py-2.5 text-xs text-warn">
-            <p className="font-medium">
-              Note : Si vous obtenez une erreur &quot;not allowed by device mode&quot;, exécutez
-              cette commande sur le routeur, puis confirmez physiquement dans les 10 minutes
-              pour débloquer l&apos;exécution de scripts :
-            </p>
-            <pre className="mt-1.5 code-block px-3 py-2">{DEVICE_MODE_UNLOCK_SCRIPT}</pre>
-          </div>
+      <div className="mt-5">
+        {method === "wireguard" ? (
+          <GenerateScriptForm />
+        ) : (
+          <GenerateOpenvpnScriptForm key={method} tunnel={method} />
         )}
       </div>
+
+      {/* device-mode n'existe qu'à partir de RouterOS 7 : la note n'a de sens
+          que pour WireGuard. */}
+      {method === "wireguard" && (
+        <div className="mt-6 rounded-xl border border-line bg-clay px-4 py-3 text-xs leading-5 text-ink-soft">
+          <p>
+            <strong className="font-semibold text-ink">« not allowed by device mode » ?</strong>{" "}
+            Exécutez cette commande sur le routeur, puis confirmez physiquement dans les 10 minutes
+            pour débloquer l&apos;exécution de scripts :
+          </p>
+          <pre className="mt-2 code-block px-3 py-2">{DEVICE_MODE_UNLOCK_SCRIPT}</pre>
+        </div>
+      )}
     </div>
   );
 }

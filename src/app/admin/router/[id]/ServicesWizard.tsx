@@ -33,30 +33,33 @@ import {
   GATEWAY_IP_PRESETS,
   getImpactNote,
 } from "@/lib/net/subnet";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type Port = { name: string; type: string; running: boolean; disabled: boolean };
 
 
 function StatusDot({ port }: { port: Port }) {
+  const tr = useTr();
   const color = port.disabled ? "bg-err" : port.running ? "bg-ok" : "bg-line-soft";
-  const label = port.disabled ? "désactivée" : port.running ? "active" : "inactive";
+  const label = port.disabled ? tr("désactivée") : port.running ? "active" : "inactive";
   return (
     <span
       aria-hidden="true"
-      title={label}
+      title={tr(label)}
       className={`h-2 w-2 shrink-0 rounded-full ${color}`}
     />
   );
 }
 
 function Stepper({ current }: { current: 1 | 2 | 3 }) {
+  const tr = useTr();
   const steps = [
-    "Sélection des interfaces",
-    "Configuration des services",
-    "Application & révision",
+    tr("Sélection des interfaces"),
+    tr("Configuration des services"),
+    tr("Application & révision"),
   ] as const;
   return (
-    <ol className="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Étapes de configuration">
+    <ol className="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label={tr("Étapes de configuration")}>
       {steps.map((label, i) => {
         const n = (i + 1) as 1 | 2 | 3;
         const done = n < current;
@@ -80,7 +83,7 @@ function Stepper({ current }: { current: 1 | 2 | 3 }) {
                 active ? "font-bold text-ink" : "font-medium text-ink-soft"
               }`}
             >
-              {label}
+              {tr(label)}
             </span>
             {n < steps.length && (
               <span aria-hidden="true" className="hidden h-0.5 w-8 bg-line-soft sm:block" />
@@ -152,6 +155,7 @@ function Toggle({
   description: string;
   icon: typeof Wifi;
 }) {
+  const tr = useTr();
   return (
     <label
       className={`flex cursor-pointer items-start gap-3 border p-4 transition-colors duration-150 ${
@@ -175,15 +179,16 @@ function Toggle({
       <span className="min-w-0">
         <span className="flex items-center gap-2 font-display text-sm font-bold text-ink">
           <Icon aria-hidden="true" className="h-4 w-4" />
-          {label}
+          {tr(label)}
         </span>
-        <span className="mt-0.5 block text-xs leading-5 text-ink-soft">{description}</span>
+        <span className="mt-0.5 block text-xs leading-5 text-ink-soft">{tr(description)}</span>
       </span>
     </label>
   );
 }
 
 export default function ServicesWizard({ routerId }: { routerId: string }) {
+  const tr = useTr();
   const router = useRouter();
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
@@ -293,13 +298,13 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
   if (loadError) {
     return (
       <div className="border border-err bg-err-soft p-4">
-        <p className="text-sm font-medium text-err">{loadError}</p>
+        <p className="text-sm font-medium text-err">{tr(loadError)}</p>
         <button
           type="button"
           onClick={loadPorts}
           className="mt-3 border border-line bg-paper px-3 py-1.5 text-sm font-bold text-ink hover:bg-clay rounded-xl"
         >
-          Réessayer
+          {tr("Réessayer")}
         </button>
       </div>
     );
@@ -309,7 +314,7 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
     return (
       <div className="flex flex-col items-center gap-2 border border-line bg-paper py-10 text-sm text-ink-soft rounded-xl">
         <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />
-        Lecture des interfaces du routeur...
+        {tr("Lecture des interfaces du routeur...")}
       </div>
     );
   }
@@ -322,20 +327,18 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
             <Check aria-hidden="true" className="h-4 w-4 text-slate-deep" />
           </span>
           <h3 className="font-display text-lg font-bold text-ink">
-            Topologie appliquée sur le routeur
+            {tr("Topologie appliquée sur le routeur")}
           </h3>
         </div>
         <p className="mt-2 text-sm leading-6 text-ink-soft">
-          Les bridges et adresses IP sont en place. Lancez maintenant
-          l&apos;auto-setup complet pour provisionner DHCP, serveur hotspot et
-          portail captif.
+          {tr("Les bridges et adresses IP sont en place. Lancez maintenant l'auto-setup complet pour provisionner DHCP, serveur hotspot et portail captif.")}
         </p>
 
         {applied.bootstrapCommand && (
           <div className="mt-4">
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono text-xs font-semibold uppercase tracking-widest text-ink-soft">
-                Commande de bootstrap (terminal MikroTik)
+                {tr("Commande de bootstrap (terminal MikroTik)")}
               </p>
               <button
                 type="button"
@@ -352,7 +355,7 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
                 ) : (
                   <Copy aria-hidden="true" className="h-3.5 w-3.5" />
                 )}
-                {copied ? "Copié" : "Copier"}
+                {copied ? tr("Copié") : tr("Copier")}
               </button>
             </div>
             <pre className="code-block mt-2 p-3">{applied.bootstrapCommand}</pre>
@@ -364,7 +367,7 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
             href="/admin/settings/router-setup"
             className="btn btn-md btn-primary flex items-center gap-2"
           >
-            Lancer l&apos;auto-setup complet
+            {tr("Lancer l'auto-setup complet")}
             <ArrowRight aria-hidden="true" className="h-4 w-4" />
           </Link>
           <button
@@ -376,7 +379,7 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
             }}
             className="border border-line bg-paper px-4 py-2 text-sm font-bold text-ink transition-colors duration-150 hover:bg-clay rounded-xl"
           >
-            Reconfigurer
+            {tr("Reconfigurer")}
           </button>
         </div>
       </div>
@@ -392,9 +395,9 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
           <section>
             <h3 className="flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wide text-ink">
               <Globe aria-hidden="true" className="h-4 w-4" />
-              Interface WAN
+              {tr("Interface WAN")}
               <span className="font-sans text-xs font-medium normal-case tracking-normal text-ink-soft">
-                (liaison internet — ether1 recommandé)
+                {tr("(liaison internet — ether1 recommandé)")}
               </span>
             </h3>
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -413,8 +416,7 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
               ))}
             </div>
             <p className="mt-2 text-xs text-ink-soft">
-              L&apos;interface WAN est exclue des sélections PPPoE et Hotspot pour ne
-              jamais couper votre liaison montante.
+              {tr("L'interface WAN est exclue des sélections PPPoE et Hotspot pour ne jamais couper votre liaison montante.")}
             </p>
           </section>
 
@@ -423,24 +425,24 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
               checked={pppoeEnabled}
               onChange={setPppoeEnabled}
               icon={Network}
-              label="Activer le serveur PPPoE"
-              description="Accès filaire facturé pour clients résidentiels et bureaux."
+              label={tr("Activer le serveur PPPoE")}
+              description={tr("Accès filaire facturé pour clients résidentiels et bureaux.")}
             />
             <Toggle
               checked={hotspotEnabled}
               onChange={setHotspotEnabled}
               icon={Wifi}
               label="Activer Hotspot / Portail captif"
-              description="Portail de connexion Wi-Fi pour vouchers et forfaits prépayés."
+              description={tr("Portail de connexion Wi-Fi pour vouchers et forfaits prépayés.")}
             />
           </div>
 
           {pppoeEnabled && (
             <section className="animate-fade-in">
               <h3 className="font-display text-sm font-bold uppercase tracking-wide text-ink">
-                Ports LAN PPPoE
+                {tr("Ports LAN PPPoE")}
                 <span className="ml-2 font-sans text-xs font-medium normal-case tracking-normal text-ink-soft">
-                  (multi-sélection)
+                  {tr("(multi-sélection)")}
                 </span>
               </h3>
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -460,9 +462,9 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
           {hotspotEnabled && (
             <section className="animate-fade-in">
               <h3 className="font-display text-sm font-bold uppercase tracking-wide text-ink">
-                Interfaces Hotspot
+                {tr("Interfaces Hotspot")}
                 <span className="ml-2 font-sans text-xs font-medium normal-case tracking-normal text-ink-soft">
-                  (multi-sélection — toutes rejoignent le bridge hotspot)
+                  {tr("(multi-sélection — toutes rejoignent le bridge hotspot)")}
                 </span>
               </h3>
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -487,11 +489,11 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
               title={
                 step1Valid
                   ? undefined
-                  : "Choisissez une interface WAN, activez au moins un service et assignez-lui des interfaces"
+                  : tr("Choisissez une interface WAN, activez au moins un service et assignez-lui des interfaces")
               }
               className="flex items-center gap-2 border border-line bg-brand px-5 py-2.5 text-sm font-semibold text-slate-deep transition-colors duration-150 hover:bg-brand/80 disabled:cursor-not-allowed disabled:opacity-50 rounded-full"
             >
-              Suivant : configurer les services
+              {tr("Suivant : configurer les services")}
               <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </button>
           </div>
@@ -504,12 +506,12 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
             <section className="border border-line bg-paper p-4 sm:p-5 rounded-xl">
               <h3 className="flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wide text-ink">
                 <Wifi aria-hidden="true" className="h-4 w-4" />
-                Configuration Hotspot
+                {tr("Configuration Hotspot")}
               </h3>
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="sw-bridge-name" className="block text-sm font-semibold text-ink">
-                    Nom du bridge
+                    {tr("Nom du bridge")}
                   </label>
                   <input
                     id="sw-bridge-name"
@@ -520,7 +522,7 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
                 </div>
                 <div>
                   <label htmlFor="sw-gateway" className="block text-sm font-semibold text-ink">
-                    IP de la passerelle
+                    {tr("IP de la passerelle")}
                   </label>
                   <input
                     id="sw-gateway"
@@ -537,16 +539,16 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
                       lequel est risqué en aval d'une box FAI. Le champ reste
                       libre : le sélecteur le remplit, il ne le remplace pas. */}
                   <select
-                    aria-label="Choisir une passerelle courante"
+                    aria-label={tr("Choisir une passerelle courante")}
                     value={GATEWAY_IP_PRESETS.includes(gatewayIp) ? gatewayIp : ""}
                     onChange={(e) => {
                       if (e.target.value) setGatewayIp(e.target.value);
                     }}
                     className="mt-2 w-full border border-line-soft bg-paper px-3 py-1.5 font-mono text-xs text-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink rounded-lg"
                   >
-                    <option value="">Passerelles courantes…</option>
+                    <option value="">{tr("Passerelles courantes…")}</option>
                     {GATEWAY_IP_PRESET_GROUPS.map((group) => (
-                      <optgroup key={group.label} label={group.label}>
+                      <optgroup key={group.label} label={tr(group.label)}>
                         {group.ips.map((ip) => (
                           <option key={ip} value={ip}>
                             {ip}
@@ -558,7 +560,7 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
                 </div>
                 <div>
                   <label htmlFor="sw-subnet" className="block text-sm font-semibold text-ink">
-                    Taille du réseau (CIDR)
+                    {tr("Taille du réseau (CIDR)")}
                   </label>
                   <select
                     id="sw-subnet"
@@ -575,7 +577,7 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
                         courant, en tête. */}
                     {[...CLASS_PREFIX_OPTIONS.any].reverse().map((bits) => (
                       <option key={bits} value={bits}>
-                        /{bits} — {(Math.pow(2, 32 - bits) - 2).toLocaleString("fr-FR")} adresses
+                        /{bits} — {(Math.pow(2, 32 - bits) - 2).toLocaleString(tr.locale)}{tr(" adresses")}
                       </option>
                     ))}
                   </select>
@@ -588,15 +590,15 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
                     checked={preventSharing}
                     onChange={setPreventSharing}
                     icon={Wifi}
-                    label="Anti-partage de connexion"
-                    description="Bloque le partage du voucher via TTL (un appareil par code)."
+                    label={tr("Anti-partage de connexion")}
+                    description={tr("Bloque le partage du voucher via TTL (un appareil par code).")}
                   />
                 </div>
               </div>
               <p className="mt-3 border-t border-line-soft pt-3 text-xs leading-5 text-ink-soft">
-                Les interfaces assignées au Hotspot rejoignent le bridge{" "}
+                {tr("Les interfaces assignées au Hotspot rejoignent le bridge")}{" "}
                 <span className="font-mono font-semibold text-ink">{bridgeName || HOTSPOT_BRIDGE_NAME}</span>{" "}
-                : tous les clients connectés passent par le portail captif.
+                {tr(": tous les clients connectés passent par le portail captif.")}
               </p>
             </section>
           )}
@@ -605,14 +607,11 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
             <section className="border border-line bg-paper p-4 sm:p-5 rounded-xl">
               <h3 className="flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wide text-ink">
                 <Network aria-hidden="true" className="h-4 w-4" />
-                Configuration PPPoE
+                {tr("Configuration PPPoE")}
               </h3>
               <p className="mt-2 text-sm leading-6 text-ink-soft">
-                Les ports sélectionnés ({pppoePorts.map((p) => p).join(", ") || "—"})
-                sont regroupés dans un bridge dédié{" "}
-                <span className="font-mono font-semibold text-ink">PPPOE-BRIDGE</span> en
-                10.50.0.1/24. Le serveur PPPoE et les profils clients seront
-                provisionnés par l&apos;auto-setup.
+                {tr("Les ports sélectionnés (")}{pppoePorts.map((p) => p).join(", ") || "—"}{tr(") sont regroupés dans un bridge dédié")}{" "}
+                <span className="font-mono font-semibold text-ink">PPPOE-BRIDGE</span>{tr(" en 10.50.0.1/24. Le serveur PPPoE et les profils clients seront provisionnés par l'auto-setup.")}
               </p>
             </section>
           )}
@@ -624,7 +623,7 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
               className="flex items-center gap-2 border border-line bg-paper px-4 py-2.5 text-sm font-bold text-ink transition-colors duration-150 hover:bg-clay rounded-xl"
             >
               <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-              Retour
+              {tr("Retour")}
             </button>
             <button
               type="button"
@@ -632,7 +631,7 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
               onClick={() => setStep(3)}
               className="flex items-center gap-2 border border-line bg-brand px-5 py-2.5 text-sm font-semibold text-slate-deep transition-colors duration-150 hover:bg-brand/80 disabled:cursor-not-allowed disabled:opacity-50 rounded-full"
             >
-              Suivant : révision
+              {tr("Suivant : révision")}
               <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </button>
           </div>
@@ -643,15 +642,15 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
         <div className="animate-fade-in mt-6 space-y-6">
           <section className="border border-line bg-paper">
             <h3 className="border-b border-line bg-clay px-4 py-2.5 font-display text-sm font-bold uppercase tracking-wide text-ink">
-              Récapitulatif
+              {tr("Récapitulatif")}
             </h3>
             <dl className="divide-y divide-line-soft px-4 text-sm">
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="text-ink-soft">Interface WAN</dt>
+                <dt className="text-ink-soft">{tr("Interface WAN")}</dt>
                 <dd className="font-mono font-semibold text-ink">{wan}</dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="text-ink-soft">Hotspot / Portail captif</dt>
+                <dt className="text-ink-soft">{tr("Hotspot / Portail captif")}</dt>
                 <dd className="font-semibold text-ink">
                   {hotspotEnabled ? (
                     <>
@@ -661,39 +660,36 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
                       </span>
                     </>
                   ) : (
-                    "Désactivé"
+                    tr("Désactivé")
                   )}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="text-ink-soft">Serveur PPPoE</dt>
+                <dt className="text-ink-soft">{tr("Serveur PPPoE")}</dt>
                 <dd className="font-semibold text-ink">
                   {pppoeEnabled ? (
                     <span className="font-mono">{pppoePorts.join(", ")}</span>
                   ) : (
-                    "Désactivé"
+                    tr("Désactivé")
                   )}
                 </dd>
               </div>
               {hotspotEnabled && (
                 <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="text-ink-soft">Anti-partage (TTL)</dt>
-                  <dd className="font-semibold text-ink">{preventSharing ? "Activé" : "Désactivé"}</dd>
+                  <dt className="text-ink-soft">{tr("Anti-partage (TTL)")}</dt>
+                  <dd className="font-semibold text-ink">{preventSharing ? tr("Activé") : tr("Désactivé")}</dd>
                 </div>
               )}
             </dl>
           </section>
 
           <p className="border border-line bg-clay px-4 py-3 text-xs leading-5 text-ink rounded-xl">
-            L&apos;application crée les bridges, y attache les interfaces et pose
-            les adresses IP sur le routeur — sans toucher au WAN. Le
-            provisionnement complet (DHCP, serveur hotspot, portail) se lance
-            ensuite depuis l&apos;auto-setup.
+            {tr("L'application crée les bridges, y attache les interfaces et pose les adresses IP sur le routeur — sans toucher au WAN. Le provisionnement complet (DHCP, serveur hotspot, portail) se lance ensuite depuis l'auto-setup.")}
           </p>
 
           {applyError && (
             <p role="alert" className="border border-err bg-err-soft px-3 py-2.5 text-sm font-medium text-err">
-              {applyError}
+              {tr(applyError)}
             </p>
           )}
 
@@ -705,7 +701,7 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
               className="flex items-center gap-2 border border-line bg-paper px-4 py-2.5 text-sm font-bold text-ink transition-colors duration-150 hover:bg-clay disabled:opacity-50 rounded-xl"
             >
               <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-              Retour
+              {tr("Retour")}
             </button>
             <button
               type="button"
@@ -716,11 +712,11 @@ export default function ServicesWizard({ routerId }: { routerId: string }) {
               {isApplying ? (
                 <>
                   <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-                  Application en cours...
+                  {tr("Application en cours...")}
                 </>
               ) : (
                 <>
-                  Appliquer la configuration
+                  {tr("Appliquer la configuration")}
                   <Check aria-hidden="true" className="h-4 w-4" />
                 </>
               )}

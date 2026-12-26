@@ -66,6 +66,8 @@ function Row({ hidden = false }: { hidden?: boolean }) {
                    l'encombrement, pas la hauteur de casse. */
                 style={{
                   maxHeight: logo.cap,
+                  width: Math.min(92, logo.cap * logo.width / logo.height),
+                  height: Math.min(logo.cap, 92 * logo.height / logo.width),
                   maxWidth: 92,
                   mixBlendMode: logo.opaque ? "multiply" : undefined,
                 }}

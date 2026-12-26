@@ -5,7 +5,7 @@ import { timingSafeEqual } from "node:crypto";
  * attendu. Les contrats service-à-service (CRON_SECRET, N8N_INTERNAL_TOKEN) se
  * comparaient avec `===`, qui court-circuite au premier octet divergent — le
  * reste du code authentifie déjà par `timingSafeEqual` (roaming) ou par lookup
- * du hash en base (install-token, agent-link). On aligne ces derniers points.
+ * du hash en base (install-token). On aligne ces derniers points.
  *
  * `secret` absent → false (jamais « autorisé » faute de secret configuré).
  */

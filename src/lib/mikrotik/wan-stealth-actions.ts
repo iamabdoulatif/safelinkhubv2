@@ -335,7 +335,7 @@ export async function restoreWanIdentity(routerId: string) {
  * Budget d'un passage, sous la coupure Cloudflare (~100 s → 524). Le parc se
  * traite en SÉRIE : sans borne, la Server Action serait tuée en vol et
  * l'opérateur n'apprendrait ni ce qui a été posé, ni ce qui reste. Même motif
- * que fixAllRoutersTicketExpiryFormat.
+ * que les autres passages de parc.
  */
 const BUDGET_FLOTTE_MS = 70_000;
 

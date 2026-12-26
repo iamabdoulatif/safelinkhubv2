@@ -2,9 +2,9 @@
 //
 // Deux voies, le même contenu :
 //   1. lien wa.me prêt à envoyer (clic → WhatsApp s'ouvre, l'opérateur envoie) ;
-//   2. envoi automatique via l'API WhatsApp Cloud de Meta (si configurée).
+//   2. envoi automatique via l'API WhatsApp de Kapso (si configurée).
 //
-// Aucun secret n'est codé en dur : l'API lit WHATSAPP_TOKEN, WHATSAPP_PHONE_ID
+// Aucun secret n'est codé en dur : l'API lit KAPSO_API_KEY, WHATSAPP_PHONE_ID
 // et (pour un envoi « à froid ») WHATSAPP_TEMPLATE_NAME — un modèle APPROUVÉ par
 // Meta est obligatoire hors fenêtre de 24 h. Sans ces variables, seule la voie
 // wa.me (manuelle) fonctionne.
@@ -53,18 +53,23 @@ export async function getWhatsappRecipients(): Promise<WhatsappRecipient[]> {
 
 export type WhatsappSendResult = { ok: boolean; error?: string; configured: boolean; messageId?: string };
 
-/** Envoi via l'API WhatsApp Cloud (Meta). Modèle approuvé requis pour un envoi à froid. */
+/** API WhatsApp de la plateforme (Kapso) branchée ? WHATSAPP_PHONE_ID = phone_number_id Kapso. */
+export function isWhatsappConfigured(): boolean {
+  return Boolean(process.env.KAPSO_API_KEY && process.env.WHATSAPP_PHONE_ID);
+}
+
+/** Envoi WhatsApp via Kapso. Modèle approuvé requis pour un envoi à froid (hors fenêtre de 24 h). */
 export async function sendWhatsappCloud(
   digits: string,
   message: string | string[], // tableau = un paramètre {{n}} du modèle par case
   opts: { template?: string } = {},
 ): Promise<WhatsappSendResult> {
-  const token = process.env.WHATSAPP_TOKEN;
+  const apiKey = process.env.KAPSO_API_KEY;
   const phoneId = process.env.WHATSAPP_PHONE_ID;
   const template = opts.template ?? process.env.WHATSAPP_TEMPLATE_NAME;
   const lang = process.env.WHATSAPP_TEMPLATE_LANG || "fr";
-  if (!token || !phoneId) {
-    return { ok: false, configured: false, error: "WHATSAPP_TOKEN / WHATSAPP_PHONE_ID absents." };
+  if (!apiKey || !phoneId) {
+    return { ok: false, configured: false, error: "KAPSO_API_KEY / WHATSAPP_PHONE_ID absents." };
   }
   // Avec modèle approuvé : notification à froid. Sinon texte (fenêtre 24 h only).
   const body = template
@@ -80,9 +85,10 @@ export async function sendWhatsappCloud(
       }
     : { messaging_product: "whatsapp", to: digits, type: "text", text: { body: [message].flat().join(" ") } };
   try {
-    const res = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, {
+    // Kapso relaie l'API Meta à l'identique (même corps, même réponse).
+    const res = await fetch(`https://api.kapso.ai/meta/whatsapp/v24.0/${phoneId}/messages`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      headers: { "X-API-Key": apiKey, "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
     if (!res.ok) {

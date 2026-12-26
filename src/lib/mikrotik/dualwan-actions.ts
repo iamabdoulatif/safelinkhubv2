@@ -3,7 +3,7 @@
 import { and, desc, eq, ne } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { bridges, routerDualwanJobs, routerPortForwards } from "@/lib/db/schema";
-import { getSession, isSuperAdmin } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { getRouterForOrg } from "@/lib/org/member-sites";
 import { getAppUrl } from "@/lib/net/app-url";
 import { decryptSecret } from "./crypto";
@@ -30,8 +30,8 @@ const WEBHOOK_URL =
 const STALE_MS = 10 * 60 * 1000;
 const IDENT = /^[A-Za-z0-9_.-]+$/;
 
-async function autorise(routerId: string) {
-  const session = await getSession();
+async function autorise(routerId: string, mode: "read" | "write") {
+  const session = mode === "read" ? await getSession() : await requireCapability("routers");
   if (!session) return null;
   // Point de passage : org + périmètre de sites (RBAC) + bypass superadmin.
   const router = await getRouterForOrg(routerId, session);
@@ -44,7 +44,7 @@ function isStale(job: typeof routerDualwanJobs.$inferSelect) {
 }
 
 export async function readDualWanJobs(routerId: string) {
-  if (!(await autorise(routerId))) return { error: "Routeur introuvable." };
+  if (!(await autorise(routerId, "read"))) return { error: "Routeur introuvable." };
   const jobs = await getDb()
     .select()
     .from(routerDualwanJobs)
@@ -118,7 +118,7 @@ export async function dualWanEngineReady(): Promise<{ ready: boolean; reason?: s
 }
 
 export async function startDualWan(routerId: string, f: DualWanForm) {
-  const router = await autorise(routerId);
+  const router = await autorise(routerId, "write");
   if (!router) return { error: "Routeur introuvable." };
   if (!process.env.N8N_INTERNAL_TOKEN) return { error: "N8N_INTERNAL_TOKEN n'est pas configuré sur la plateforme." };
   if (!["complet", "complement"].includes(f.mode) || !["cas1", "cas2", "cas3", "cas4"].includes(f.cas)) {
@@ -208,7 +208,7 @@ export async function startDualWan(routerId: string, f: DualWanForm) {
  */
 export async function startDualWanAfterAutoSetup(routerId: string, cas: DualWanForm["cas"]) {
   const session = await getSession();
-  const router = await autorise(routerId);
+  const router = await autorise(routerId, "write");
   if (!router) return { error: "Routeur introuvable." };
   if (!starlinkPair(cas)) return { error: "Appairage Starlink inconnu." };
 
@@ -217,7 +217,7 @@ export async function startDualWanAfterAutoSetup(routerId: string, cas: DualWanF
     if (!auth || !dualWanPaidFor(getAutoSetupGateConfig(), auth)) {
       return {
         error:
-          "L'option dual WAN n'est pas payée pour ce routeur : reprenez l'étape 3 et réglez le tarif avec l'option.",
+          "L'option Partage de charge n'est pas payée pour ce routeur : reprenez l'étape 3 et réglez le tarif avec l'option.",
       };
     }
   }
@@ -240,7 +240,7 @@ export async function startDualWanAfterAutoSetup(routerId: string, cas: DualWanF
 
 /** Retire une ligne d'historique (jamais un job en cours : son callback arriverait dans le vide). */
 export async function deleteDualWanJob(routerId: string, jobId: string) {
-  if (!(await autorise(routerId))) return { error: "Routeur introuvable." };
+  if (!(await autorise(routerId, "write"))) return { error: "Routeur introuvable." };
   await getDb()
     .delete(routerDualwanJobs)
     .where(and(eq(routerDualwanJobs.id, jobId), eq(routerDualwanJobs.routerId, routerId), ne(routerDualwanJobs.status, "running")));
@@ -249,7 +249,7 @@ export async function deleteDualWanJob(routerId: string, jobId: string) {
 
 /** Vide l'historique terminé du routeur. */
 export async function clearDualWanJobs(routerId: string) {
-  if (!(await autorise(routerId))) return { error: "Routeur introuvable." };
+  if (!(await autorise(routerId, "write"))) return { error: "Routeur introuvable." };
   await getDb()
     .delete(routerDualwanJobs)
     .where(and(eq(routerDualwanJobs.routerId, routerId), ne(routerDualwanJobs.status, "running")));
@@ -262,7 +262,7 @@ export async function clearDualWanJobs(routerId: string) {
  * comme un job « removed » pour que l'historique raconte aussi le retour arrière.
  */
 export async function removeDualWan(routerId: string, f: { wan2Interface: string; returnWan2ToBridge: string; dryRun?: boolean }) {
-  const router = await autorise(routerId);
+  const router = await autorise(routerId, "write");
   if (!router) return { error: "Routeur introuvable." };
   const wan2 = f.wan2Interface.trim() || "E2-WAN-FAI";
   const bridge = f.returnWan2ToBridge.trim();

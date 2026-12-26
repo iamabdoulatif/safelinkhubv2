@@ -1,12 +1,12 @@
 // Retraits multi-fournisseurs : une seule interface (envoyer, relire, soldes)
-// au-dessus de GeniusPay, PawaPay, SasPay et Paystack. Module serveur.
+// au-dessus de GeniusPay, PawaPay, SasPay, Paystack et FeexPay. Module serveur.
 //
 // Statuts normalisés (ceux de GeniusPay) : pending | processing | succeeded |
 // failed | cancelled | reversed. `ambiguous` = on ne sait pas si le fournisseur
 // a pris la demande → le flux passe le retrait en « unknown », jamais relancé.
 //
 // Clé utilisée : la clé payout de la carte du fournisseur ; à défaut, pour
-// PawaPay/SasPay/Paystack, la clé API de collecte (une même clé y sert aux
+// PawaPay/SasPay/Paystack/FeexPay, la clé API de collecte (une même clé y sert aux
 // deux, si la passerelle est activée). GeniusPay exige sa clé pk_payout_.
 
 import { and, eq } from "drizzle-orm";
@@ -15,12 +15,14 @@ import { paymentGateways } from "@/lib/db/schema";
 import { decryptSecret } from "@/lib/mikrotik/crypto";
 import { createPayout, getPayout, getPayoutWalletBalance } from "./geniuspay-payout";
 import { baseUrl as saspayBase } from "./saspay";
-import type { PayoutCountry, PayoutMethod, PayoutProviderId } from "./payout-catalog";
+import { feexpayAmbiguous, feexpayBase, feexpayMessage, feexpayStatus } from "./feexpay";
+import { PAYOUT_CATALOG, type PayoutCountry, type PayoutMethod, type PayoutProviderId } from "./payout-catalog";
 
 export type ProviderPayout = { id: string; status: string; fee: number | null; failureReason: string | null };
 export type SendResult = { ok: true; payout: ProviderPayout } | { ok: false; error: string; ambiguous: boolean };
 export type ReadResult = { ok: true; payout: ProviderPayout } | { ok: false; error: string };
-export type Balance = { currency: string; amount: number };
+/** `label` : solde d'un seul opérateur (FeexPay les sépare). */
+export type Balance = { currency: string; amount: number; label?: string };
 export type BalancesResult = { ok: true; balances: Balance[] } | { ok: false; error: string };
 
 export type PayoutTarget = {
@@ -39,6 +41,9 @@ export type PayoutTarget = {
 type GatewayRow = typeof paymentGateways.$inferSelect;
 
 function keyEnc(row: GatewayRow): string | null {
+  // Passerelle sans retrait (SebPay) : absente du catalogue.
+  if (!(row.provider in PAYOUT_CATALOG)) return null;
+  if (row.provider === "feexpay" && !row.merchantId?.trim()) return null;
   if (row.provider === "genius_pay") return row.enabled ? row.payoutKeyEncrypted : null;
   return row.payoutKeyEncrypted ?? (row.enabled ? row.apiKeyEncrypted : null);
 }
@@ -49,6 +54,7 @@ export async function listOrgPayoutProviders(orgId: string): Promise<PayoutProvi
   return rows.filter((r) => keyEnc(r)).map((r) => r.provider as PayoutProviderId);
 }
 
+/** Clé du fournisseur ; pour FeexPay, « boutique:clé » (il exige les deux). */
 export async function getOrgPayoutCreds(orgId: string, provider: string): Promise<string | null> {
   const [row] = await getDb()
     .select()
@@ -58,7 +64,9 @@ export async function getOrgPayoutCreds(orgId: string, provider: string): Promis
   const enc = row ? keyEnc(row) : null;
   if (!enc) return null;
   try {
-    return decryptSecret(enc).trim() || null;
+    const key = decryptSecret(enc).trim();
+    if (!key) return null;
+    return provider === "feexpay" ? `${row.merchantId!.trim()}:${key}` : key;
   } catch {
     return null;
   }
@@ -361,6 +369,74 @@ async function paystackBalances(key: string, f: typeof fetch): Promise<BalancesR
   return { ok: true, balances: sumBalances((r.json.data as unknown[]) ?? [], "balance", 100) };
 }
 
+// ── FeexPay (docs.feexpay.me v2 — POST /payouts/public/<réseau>) ─────────────
+
+function feexpayCreds(shopAndKey: string): { shop: string; key: string } {
+  const i = shopAndKey.indexOf(":");
+  return { shop: shopAndKey.slice(0, i), key: shopAndKey.slice(i + 1) };
+}
+
+/** Statut FeexPay → statut normalisé. Pure (testée). */
+export function mapFeexpayPayoutStatus(raw: unknown): string {
+  const s = feexpayStatus(raw);
+  return s === "completed" ? "succeeded" : s === "failed" ? "failed" : "processing";
+}
+
+async function feexpaySend(creds: string, t: PayoutTarget, f: typeof fetch): Promise<SendResult> {
+  const { shop, key } = feexpayCreds(creds);
+  const [path, network] = t.method.code.split("#");
+  const body = {
+    shop,
+    amount: Math.round(t.amount),
+    phoneNumber: digits(t.phone),
+    motif: "Retrait SafeLinkHub", // 30 caractères au plus, sans caractère spécial
+    callback_info: t.reference,
+    ...(network ? { network } : {}),
+  };
+  const r = await retrying(async () => {
+    const res = await http(
+      `${feexpayBase()}/payouts/public/${path}`,
+      { method: "POST", key, body, headers: { "Idempotency-Key": t.reference } },
+      f,
+    );
+    return { ...res, network: feexpayAmbiguous(res.status, res.json) };
+  });
+  const id = str(r.json?.reference);
+  if (r.status >= 200 && r.status < 300 && id) {
+    return { ok: true, payout: { id, status: mapFeexpayPayoutStatus(r.json?.status), fee: null, failureReason: str(r.json?.reason) } };
+  }
+  const msg = feexpayMessage(r.json);
+  if (r.status === 403 && /IP/.test(`${r.json?.code} ${msg}`)) {
+    return { ok: false, error: "FeexPay refuse l'IP du serveur : ajoutez-la dans « IP List » (app-v2.feexpay.me).", ambiguous: false };
+  }
+  if (/low balance/i.test(msg ?? "")) {
+    return { ok: false, error: `Solde ${t.method.label} insuffisant chez FeexPay (un solde par opérateur, frais compris).`, ambiguous: false };
+  }
+  return { ok: false, error: msg ?? `FeexPay (${r.status}).`, ambiguous: r.network };
+}
+
+async function feexpayRead(creds: string, id: string, f: typeof fetch): Promise<ReadResult> {
+  const { key } = feexpayCreds(creds);
+  const r = await http(`${feexpayBase()}/payouts/status/public/${encodeURIComponent(id)}`, { method: "GET", key }, f);
+  if (!r.json || r.status >= 400) return { ok: false, error: feexpayMessage(r.json) ?? `FeexPay (${r.status}).` };
+  return { ok: true, payout: { id, status: mapFeexpayPayoutStatus(r.json.status), fee: null, failureReason: str(r.json.reason) } };
+}
+
+async function feexpayBalances(creds: string, f: typeof fetch): Promise<BalancesResult> {
+  const { shop, key } = feexpayCreds(creds);
+  const r = await http(`${feexpayBase()}/balance/public/getByShop/${encodeURIComponent(shop)}`, { method: "GET", key }, f);
+  if (!r.json || r.status >= 400) return { ok: false, error: feexpayMessage(r.json) ?? `FeexPay (${r.status}).` };
+  // Forme documentée : data.data.balances { "MTN CI": 0, "WAVE CI": 1200, … }.
+  const outer = obj(r.json.data);
+  const raw = obj(outer.data).balances ?? outer.balances ?? r.json.balances;
+  if (!raw) return { ok: false, error: "Solde FeexPay illisible." };
+  const balances = Object.entries(obj(raw)).flatMap(([label, v]): Balance[] => {
+    const amount = num(v);
+    return amount ? [{ label, amount, currency: label.endsWith(" CG") ? "XAF" : "XOF" }] : [];
+  });
+  return { ok: true, balances: balances.length ? balances : [{ currency: "XOF", amount: 0 }] };
+}
+
 // ── Aiguillage ───────────────────────────────────────────────────────────────
 
 export async function sendPayout(provider: string, key: string, t: PayoutTarget, f: typeof fetch = fetch): Promise<SendResult> {
@@ -386,6 +462,8 @@ export async function sendPayout(provider: string, key: string, t: PayoutTarget,
       return saspaySend(key, t, f);
     case "paystack":
       return paystackSend(key, t, f);
+    case "feexpay":
+      return feexpaySend(key, t, f);
     default:
       return { ok: false, error: `Fournisseur inconnu : ${provider}.`, ambiguous: false };
   }
@@ -401,6 +479,8 @@ export async function readPayout(provider: string, key: string, id: string, f: t
       return saspayRead(key, id, f);
     case "paystack":
       return paystackRead(key, id, f);
+    case "feexpay":
+      return feexpayRead(key, id, f);
     default:
       return { ok: false, error: `Fournisseur inconnu : ${provider}.` };
   }
@@ -419,6 +499,8 @@ export async function readBalances(provider: string, key: string, f: typeof fetc
       return saspayBalances(key, f);
     case "paystack":
       return paystackBalances(key, f);
+    case "feexpay":
+      return feexpayBalances(key, f);
     default:
       return { ok: false, error: `Fournisseur inconnu : ${provider}.` };
   }

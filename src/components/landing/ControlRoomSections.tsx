@@ -29,7 +29,7 @@ const METRIC_ICONS = [Gauge, Cpu, Activity, Users, KeyRound];
 export function CockpitSection({ dict }: { dict: Dictionary }) {
   const t = dict.controlRoom.cockpit;
   return (
-    <section aria-label={t.aria} className="relative overflow-hidden bg-[#080A0E] py-20 text-white sm:py-28">
+    <section aria-label={t.aria} className="relative overflow-hidden bg-slate-deep py-20 text-white sm:py-28">
       <Image
         src="/landing/control-room/network.webp"
         alt=""
@@ -37,23 +37,23 @@ export function CockpitSection({ dict }: { dict: Dictionary }) {
         sizes="100vw"
         className="object-cover opacity-35"
       />
-      <div aria-hidden="true" className="absolute inset-0 bg-[#080A0E]/60" />
+      <div aria-hidden="true" className="absolute inset-0 bg-slate-deep/60" />
       <div className="relative mx-auto max-w-6xl px-5 sm:px-8">
-        <p className="font-mono text-xs uppercase tracking-[0.3em] text-[#A5F32E]">{t.eyebrow}</p>
+        <p className="font-mono text-xs uppercase tracking-[0.3em] text-[#D5F43B]">{t.eyebrow}</p>
         <h2 className="mt-4 max-w-3xl text-balance text-3xl font-semibold tracking-tight sm:text-5xl">{t.title}</h2>
         <p className="mt-5 max-w-2xl text-lg leading-relaxed text-white/65">{t.lead}</p>
         <ul role="list" className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 lg:grid-cols-3">
           {t.vendors.map((v, i) => {
             const Icon = VENDOR_ICONS[i] ?? Activity;
             return (
-              <li key={v.name} className="reveal lift bg-[#080A0E]/90 p-6 sm:p-7">
-                <Icon aria-hidden="true" className="h-5 w-5 text-[#A5F32E]" />
+              <li key={v.name} className="reveal lift bg-slate-deep/90 p-6 sm:p-7">
+                <Icon aria-hidden="true" className="h-5 w-5 text-[#D5F43B]" />
                 <p className="mt-5 text-lg font-semibold">{v.name}</p>
                 <p className="text-sm text-white/50">{v.role}</p>
                 <ul role="list" className="mt-5 space-y-2 text-sm text-white/75">
                   {v.points.map((p) => (
                     <li key={p} className="flex items-center gap-2.5">
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#A5F32E]" />
+                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#D5F43B]" />
                       {p}
                     </li>
                   ))}
@@ -75,7 +75,7 @@ export function AutopilotSection({ dict }: { dict: Dictionary }) {
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.3em] text-brand-deep">{t.eyebrow}</p>
           <h2 className="mt-4 text-balance text-3xl font-semibold tracking-tight text-ink sm:text-5xl">{t.title}</h2>
-          <div className="relative mt-10 aspect-[16/9] overflow-hidden rounded-2xl bg-[#080A0E]">
+          <div className="relative mt-10 aspect-[16/9] overflow-hidden rounded-2xl bg-slate-deep">
             <Image src="/landing/control-room/ports.webp" alt="" fill sizes="(min-width: 1024px) 40vw, 100vw" className="object-cover" />
           </div>
         </div>

@@ -26,6 +26,8 @@ import {
   formatFcfa,
   mikrotikKindLabel,
 } from "@/lib/billing/auto-setup-gate-config";
+import type { IntlProvider } from "@/lib/billing/international-providers";
+import IntlPayButtons from "@/components/billing/IntlPayButtons";
 import {
   submitAutoSetupAuthorizationRequest,
   getAutoSetupGateConfigPublic,
@@ -33,6 +35,7 @@ import {
   getAutoSetupBalancesPublic,
   payAutoSetupFromBalance,
 } from "@/lib/billing/auto-setup-authorization-actions";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type PublicConfig = {
   priceWithContainerFcfa: number;
@@ -40,6 +43,7 @@ type PublicConfig = {
   dualWanOptionFcfa: number;
   whatsappNumber: string;
   geniusPayEnabled: boolean;
+  intlProviders: IntlProvider[];
 };
 
 export default function AutoSetupPaywallModal({
@@ -61,6 +65,7 @@ export default function AutoSetupPaywallModal({
   latestStatus: string | null;
   onSubmitted: () => void;
 }) {
+  const tr = useTr();
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [method, setMethod] = useState<PaymentMethodId>("wave");
   const [phone, setPhone] = useState<string>("");
@@ -122,7 +127,7 @@ export default function AutoSetupPaywallModal({
     setError(null);
     const amountFcfa = Number(amount);
     if (!Number.isInteger(amountFcfa) || amountFcfa <= 0) {
-      setError("Indiquez le montant payé (XOF).");
+      setError(tr("Indiquez le montant payé (XOF)."));
       return;
     }
     const fd = new FormData();
@@ -146,15 +151,16 @@ export default function AutoSetupPaywallModal({
     });
   }
 
-  // Paiement en ligne : ouvre le checkout GeniusPay. Tarif imposé côté serveur ;
-  // l'auto-setup se débloque dès le webhook payment.success.
-  function payOnline() {
+  // Paiement en ligne : ouvre la page GeniusPay, Stripe ou Binance Pay. Tarif
+  // imposé côté serveur ; l'auto-setup se débloque dès le paiement confirmé.
+  function payOnline(provider?: IntlProvider) {
     setError(null);
     const fd = new FormData();
     fd.set("routerId", routerId);
     fd.set("supportsContainers", supportsContainers ? "1" : "0");
     fd.set("dualWan", dualWan ? "1" : "0");
-    if (phone.trim()) fd.set("phone", phone.trim());
+    if (provider) fd.set("provider", provider);
+    else if (phone.trim()) fd.set("phone", phone.trim());
     startTransition(async () => {
       const res = await startAutoSetupPayment(fd);
       if ("error" in res) {
@@ -204,12 +210,12 @@ export default function AutoSetupPaywallModal({
         <div className="flex items-center gap-2">
           <Lock className="h-4.5 w-4.5 text-brand-deep" aria-hidden="true" />
           <h2 id="paywall-title" className="text-sm font-semibold text-ink">
-            Débloquer l&apos;auto-setup
+            {tr("Débloquer l'auto-setup")}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer"
+            aria-label={tr("Fermer")}
             className="ml-auto -mr-1 rounded-lg p-1 text-ink-soft hover:bg-clay"
           >
             <X className="h-4.5 w-4.5" />
@@ -221,11 +227,10 @@ export default function AutoSetupPaywallModal({
             <div className="flex items-start gap-2 rounded-lg bg-ok-soft p-3">
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-ok" aria-hidden="true" />
               <div className="text-sm text-ok">
-                <p className="font-medium">Demande envoyée</p>
+                <p className="font-medium">{tr("Demande envoyée")}</p>
                 <p className="mt-1">
-                  Elle est en attente de validation par l&apos;administrateur. Envoyez votre preuve
-                  de paiement via WhatsApp si la fenêtre ne s&apos;est pas ouverte.
-                  {done.emailSent ? " Un email a aussi été envoyé à l'admin." : ""}
+                  {tr("Elle est en attente de validation par l'administrateur. Envoyez votre preuve de paiement via WhatsApp si la fenêtre ne s'est pas ouverte.")}
+                  {done.emailSent ? tr(" Un email a aussi été envoyé à l'admin.") : ""}
                 </p>
                 <a
                   href={done.whatsappUrl}
@@ -233,7 +238,7 @@ export default function AutoSetupPaywallModal({
                   rel="noopener noreferrer"
                   className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-brand-deep px-3 py-1.5 text-xs font-medium text-white"
                 >
-                  Ouvrir WhatsApp <ExternalLink className="h-3.5 w-3.5" />
+                  {tr("Ouvrir WhatsApp ")}<ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </div>
             </div>
@@ -242,7 +247,7 @@ export default function AutoSetupPaywallModal({
                 onClick={onClose}
                 className="btn btn-md btn-outline"
               >
-                Fermer
+                {tr("Fermer")}
               </button>
             </div>
           </div>
@@ -251,11 +256,10 @@ export default function AutoSetupPaywallModal({
             <div className="flex items-start gap-2 rounded-lg bg-ok-soft p-3">
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-ok" aria-hidden="true" />
               <div className="text-sm text-ok">
-                <p className="font-medium">Configuration débloquée !</p>
+                <p className="font-medium">{tr("Configuration débloquée !")}</p>
                 <p className="mt-1">
-                  Payé avec{" "}
-                  {balanceDone === "wallet" ? "votre portefeuille (XOF)" : "vos Safecoins"}. Fermez
-                  cette fenêtre et relancez l&apos;auto-setup.
+                  {tr("Payé avec")}{" "}
+                  {balanceDone === "wallet" ? tr("votre portefeuille (XOF)") : tr("vos Safecoins")}{tr(". Fermez cette fenêtre et relancez l'auto-setup.")}
                 </p>
               </div>
             </div>
@@ -264,7 +268,7 @@ export default function AutoSetupPaywallModal({
                 onClick={onClose}
                 className="rounded-lg bg-brand-deep px-4 py-2 text-sm font-medium text-white hover:opacity-90"
               >
-                Fermer
+                {tr("Fermer")}
               </button>
             </div>
           </div>
@@ -272,22 +276,21 @@ export default function AutoSetupPaywallModal({
           <>
             {latestStatus === "pending" && (
               <p className="mt-4 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
-                Une demande est déjà <strong>en attente de validation</strong> pour ce routeur.
+                {tr("Une demande est déjà ")}<strong>{tr("en attente de validation")}</strong>{tr(" pour ce routeur.")}
               </p>
             )}
             {latestStatus === "rejected" && (
               <p className="mt-4 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">
-                Votre dernière demande a été <strong>refusée</strong>. Vérifiez le paiement puis
-                réessayez.
+                {tr("Votre dernière demande a été ")}<strong>{tr("refusée")}</strong>{tr(". Vérifiez le paiement puis réessayez.")}
               </p>
             )}
 
             {/* Montant unique, mis en avant — seul le tarif du routeur détecté. */}
             <div className="mt-5 text-center">
               <p className="text-xs text-ink-soft">
-                Routeur détecté {mikrotikKindLabel(supportsContainers).toLowerCase()} · paiement unique
+                {tr("Routeur détecté ")}{mikrotikKindLabel(supportsContainers).toLowerCase()}{tr(" · paiement unique")}
                 {dualWan && config
-                  ? ` · dual WAN +${formatFcfa(config.dualWanOptionFcfa)}`
+                  ? ` · partage de charge +${formatFcfa(config.dualWanOptionFcfa)}`
                   : ""}
               </p>
               {priceLabel ? (
@@ -301,7 +304,7 @@ export default function AutoSetupPaywallModal({
               <>
                 <label className="mt-5 block">
                   <span className="text-xs font-medium text-ink-soft">
-                    Numéro de téléphone (mobile money)
+                    {tr("Numéro de téléphone (mobile money)")}
                   </span>
                   <input
                     type="tel"
@@ -314,7 +317,7 @@ export default function AutoSetupPaywallModal({
                 </label>
                 <button
                   type="button"
-                  onClick={payOnline}
+                  onClick={() => payOnline()}
                   disabled={pending || applicable === null}
                   className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-deep px-4 py-3 text-[15px] font-semibold text-white hover:opacity-90 disabled:opacity-60"
                 >
@@ -323,27 +326,34 @@ export default function AutoSetupPaywallModal({
                   ) : (
                     <CreditCard className="h-4.5 w-4.5" />
                   )}
-                  Payer {priceLabel ?? ""}
+                  {tr("Payer ")}{priceLabel ?? ""}
                 </button>
 
                 <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
-                  <span className="text-xs text-ink-soft">via GeniusPay ·</span>
+                  <span className="text-xs text-ink-soft">{tr("via GeniusPay ·")}</span>
                   {PAYMENT_METHODS.map((m) => (
                     <span
                       key={m.id}
                       className="rounded-full bg-clay px-2 py-0.5 text-xs font-medium text-ink"
                     >
-                      {m.label}
+                      {tr(m.label)}
                     </span>
                   ))}
                 </div>
 
                 <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-ok">
                   <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  Paiement sécurisé · l&apos;auto-setup se débloque automatiquement dès confirmation.
+                  {tr("Paiement sécurisé · l'auto-setup se débloque automatiquement dès confirmation.")}
                 </p>
               </>
             )}
+
+            <IntlPayButtons
+              providers={config?.intlProviders ?? []}
+              amountFcfa={applicable}
+              disabled={pending || applicable === null}
+              onPay={payOnline}
+            />
 
             {/* Paiement depuis le solde — même offre que l'accès distant :
                 portefeuille XOF en priorité, sinon Safecoins. */}
@@ -360,14 +370,14 @@ export default function AutoSetupPaywallModal({
                   ) : (
                     <Wallet className="h-4 w-4" />
                   )}
-                  Payer avec mon solde {priceLabel ?? ""}
+                  {tr("Payer avec mon solde ")}{priceLabel ?? ""}
                 </button>
                 <p className="mt-1.5 text-xs text-ink-soft">
-                  Portefeuille : {formatFcfa(balances.walletFcfa)} · Safecoins : ≈{" "}
+                  {tr("Portefeuille : ")}{formatFcfa(balances.walletFcfa)}{tr(" · Safecoins : ≈")}{" "}
                   {formatFcfa(balances.safecoinFcfa)}.{" "}
                   {canPayFromBalance
-                    ? "Débité immédiatement (portefeuille en priorité), l’auto-setup se débloque aussitôt."
-                    : "Solde insuffisant — rechargez, ou payez en ligne / manuellement."}
+                    ? tr("Débité immédiatement (portefeuille en priorité), l’auto-setup se débloque aussitôt.")
+                    : tr("Solde insuffisant — rechargez, ou payez en ligne / manuellement.")}
                 </p>
               </div>
             )}
@@ -383,14 +393,14 @@ export default function AutoSetupPaywallModal({
                   aria-controls="manual-payment"
                   className="flex w-full items-center justify-center gap-1.5 text-sm text-ink-soft hover:text-ink"
                 >
-                  J&apos;ai payé autrement (preuve manuelle)
+                  {tr("J'ai payé autrement (preuve manuelle)")}
                   <ChevronDown
                     className={`h-4 w-4 transition-transform ${manualExpanded ? "rotate-180" : ""}`}
                   />
                 </button>
               ) : (
                 <p className="text-xs font-medium uppercase tracking-wide text-ink-soft">
-                  Paiement manuel
+                  {tr("Paiement manuel")}
                 </p>
               )}
 
@@ -398,12 +408,11 @@ export default function AutoSetupPaywallModal({
                 <div id="manual-payment" className="mt-4 space-y-3">
                   {!geniusOn && (
                     <p className="text-sm text-ink-soft">
-                      Effectuez le paiement par mobile money, puis soumettez votre preuve : un
-                      administrateur validera l&apos;accès.
+                      {tr("Effectuez le paiement par mobile money, puis soumettez votre preuve : un administrateur validera l'accès.")}
                     </p>
                   )}
                   <label className="block">
-                    <span className="text-xs font-medium text-ink-soft">Moyen utilisé</span>
+                    <span className="text-xs font-medium text-ink-soft">{tr("Moyen utilisé")}</span>
                     <select
                       value={method}
                       onChange={(e) => setMethod(e.target.value as PaymentMethodId)}
@@ -411,13 +420,13 @@ export default function AutoSetupPaywallModal({
                     >
                       {PAYMENT_METHODS.map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.label}
+                          {tr(m.label)}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-ink-soft">Montant payé (XOF)</span>
+                    <span className="text-xs font-medium text-ink-soft">{tr("Montant payé (XOF)")}</span>
                     <input
                       type="number"
                       min={1}
@@ -428,7 +437,7 @@ export default function AutoSetupPaywallModal({
                   </label>
                   <label className="block">
                     <span className="text-xs font-medium text-ink-soft">
-                      Preuve de paiement (capture — optionnel, à joindre aussi via WhatsApp)
+                      {tr("Preuve de paiement (capture — optionnel, à joindre aussi via WhatsApp)")}
                     </span>
                     <input
                       type="file"
@@ -443,14 +452,14 @@ export default function AutoSetupPaywallModal({
                     className="btn btn-md btn-outline inline-flex w-full items-center justify-center gap-2"
                   >
                     {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-                    J&apos;ai payé — envoyer la demande
+                    {tr("J'ai payé — envoyer la demande")}
                   </button>
                 </div>
               )}
             </div>
 
             {error && (
-              <p className="mt-4 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{error}</p>
+              <p className="mt-4 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{tr(error)}</p>
             )}
           </>
         )}

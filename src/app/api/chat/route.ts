@@ -1,7 +1,7 @@
 /**
  * L'assistant du site — point d'entrée public.
  *
- * Endpoint OUVERT (le visiteur n'est pas connecté) qui déclenche un appel
+ * POST OUVERT (le visiteur n'est pas connecté) qui déclenche un appel
  * payant : tout ce qui arrive ici est donc borné avant d'atteindre Mistral —
  * nombre de messages, taille de chaque message, cadence par IP. Le cadrage
  * (ce que l'assistant a le droit de dire) est ajouté ICI, côté serveur : posé
@@ -10,10 +10,19 @@
 
 import { NextResponse } from "next/server";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
+import { officialStream } from "@/lib/ai/assistant-links";
 import { buildAssistantSystemPrompt } from "@/lib/ai/assistant-prompt";
 import { parseChatRequest } from "@/lib/ai/chat-request";
-import { MistralError, streamMistralChat } from "@/lib/ai/mistral";
+import { isMistralConfigured, MistralError, streamMistralChat } from "@/lib/ai/mistral";
 import { getDictionary } from "@/lib/i18n/dictionaries";
+
+/** Indicateur local uniquement. Aucun appel au fournisseur, aucune donnée de session. */
+export async function GET() {
+  return NextResponse.json(
+    { available: isMistralConfigured() },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -48,7 +57,14 @@ export async function POST(request: Request) {
   // La FAQ publiée EST la base de connaissances : l'assistant et la page
   // disent alors la même chose, et corriger l'une corrige l'autre.
   const dict = await getDictionary(locale);
-  const system = buildAssistantSystemPrompt({ locale, faqs: dict.content.faqs });
+  const system = buildAssistantSystemPrompt({
+    locale,
+    faqs: dict.content.faqs,
+    presentation: [
+      ...[...dict.content.platformFeatures, ...dict.content.processSteps].map((f) => `${f.title} : ${f.description}`),
+      ...dict.content.hardware.map((h) => `${h.name} : ${h.description}`),
+    ],
+  });
 
   try {
     const stream = await streamMistralChat({
@@ -56,7 +72,7 @@ export async function POST(request: Request) {
       signal: request.signal,
     });
 
-    return new Response(stream, {
+    return new Response(officialStream(stream), {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "no-store",
@@ -67,7 +83,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     const status = error instanceof MistralError ? error.status : 500;
-    if (!(error instanceof MistralError)) console.error("[chat]", error);
+    if (!(error instanceof MistralError)) console.error("[chat] indisponible");
     return NextResponse.json(
       {
         error:

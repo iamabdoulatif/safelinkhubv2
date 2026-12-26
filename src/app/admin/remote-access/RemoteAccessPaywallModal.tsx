@@ -19,6 +19,8 @@ import {
   remoteAccessPriceFcfa,
   serviceLabel,
 } from "@/lib/billing/remote-access-gate-config";
+import type { IntlProvider } from "@/lib/billing/international-providers";
+import IntlPayButtons from "@/components/billing/IntlPayButtons";
 import {
   submitRemoteAccessAuthorizationRequest,
   startRemoteAccessPayment,
@@ -36,6 +38,7 @@ export default function RemoteAccessPaywallModal({
   initialPeriod,
   latestStatus,
   onSubmitted,
+  activation,
 }: {
   open: boolean;
   onClose: () => void;
@@ -44,6 +47,8 @@ export default function RemoteAccessPaywallModal({
   initialPeriod: BillingPeriod;
   latestStatus: string | null;
   onSubmitted: (period?: BillingPeriod) => void;
+  /** Adresse MikHmon déjà choisie, transmise pour l'ouverture automatique. */
+  activation?: { mode: "relay" | "cloud"; edition?: string; slug?: string };
 }) {
   // Le modal est monté à neuf à chaque ouverture ({paywall && …}), donc
   // initialiser l'état depuis les props suffit — pas d'effet de reset (qui
@@ -60,6 +65,7 @@ export default function RemoteAccessPaywallModal({
   // sont configurées côté serveur. Récupéré à l'ouverture ; tant qu'inconnu, on
   // n'affiche pas le bouton en ligne (le flux manuel reste toujours possible).
   const [onlineEnabled, setOnlineEnabled] = useState(false);
+  const [intlProviders, setIntlProviders] = useState<IntlProvider[]>([]);
   // Soldes de l'org pour le paiement « depuis le solde » (portefeuille / Safecoins).
   const [balances, setBalances] = useState<{ walletFcfa: number; safecoinFcfa: number } | null>(null);
   const [balanceDone, setBalanceDone] = useState<"wallet" | "safecoin" | null>(null);
@@ -68,7 +74,9 @@ export default function RemoteAccessPaywallModal({
     let cancelled = false;
     getRemoteAccessPaymentConfigPublic()
       .then((c) => {
-        if (!cancelled) setOnlineEnabled(c.geniusPayEnabled);
+        if (cancelled) return;
+        setOnlineEnabled(c.geniusPayEnabled);
+        setIntlProviders(c.intlProviders);
       })
       .catch(() => {});
     getRemoteAccessBalancesPublic()
@@ -92,6 +100,13 @@ export default function RemoteAccessPaywallModal({
     setAmount(String(remoteAccessPriceFcfa(service, p)));
   }
 
+  function addActivation(fd: FormData) {
+    if (!activation) return;
+    fd.set("mikhmonMode", activation.mode);
+    if (activation.edition) fd.set("mikhmonEdition", activation.edition);
+    if (activation.slug) fd.set("mikhmonSlug", activation.slug);
+  }
+
   function submit() {
     setError(null);
     const amountFcfa = Number(amount);
@@ -103,6 +118,7 @@ export default function RemoteAccessPaywallModal({
     fd.set("routerId", routerId);
     fd.set("service", service);
     fd.set("billingPeriod", period);
+    addActivation(fd);
     fd.set("amountFcfa", String(amountFcfa));
     fd.set("paymentMethod", method);
     if (proof) fd.set("proof", proof);
@@ -119,16 +135,18 @@ export default function RemoteAccessPaywallModal({
     });
   }
 
-  // Paiement en ligne : ouvre le checkout GeniusPay. Le tarif est imposé côté
-  // serveur (on n'envoie pas de montant), et l'accès s'ouvre automatiquement
-  // dès réception du webhook payment.success.
-  function payOnline() {
+  // Paiement en ligne : ouvre la page GeniusPay, Stripe ou Binance Pay. Le tarif
+  // est imposé côté serveur (on n'envoie pas de montant), et l'accès s'ouvre
+  // automatiquement dès le paiement confirmé.
+  function payOnline(provider?: IntlProvider) {
     setError(null);
     const fd = new FormData();
     fd.set("routerId", routerId);
     fd.set("service", service);
     fd.set("billingPeriod", period);
-    if (phone.trim()) fd.set("phone", phone.trim());
+    addActivation(fd);
+    if (provider) fd.set("provider", provider);
+    else if (phone.trim()) fd.set("phone", phone.trim());
     startTransition(async () => {
       const res = await startRemoteAccessPayment(fd);
       if ("error" in res) {
@@ -148,6 +166,7 @@ export default function RemoteAccessPaywallModal({
     fd.set("routerId", routerId);
     fd.set("service", service);
     fd.set("billingPeriod", period);
+    addActivation(fd);
     startTransition(async () => {
       const res = await payRemoteAccessFromBalance(fd);
       if ("error" in res) {
@@ -216,7 +235,7 @@ export default function RemoteAccessPaywallModal({
                 <p className="font-medium">Accès autorisé !</p>
                 <p className="mt-1">
                   Payé avec {balanceDone === "wallet" ? "votre portefeuille (XOF)" : "vos Safecoins"}.
-                  Fermez cette fenêtre et réessayez d&apos;ouvrir le service.
+                  L&apos;accès s&apos;ouvre automatiquement.
                 </p>
               </div>
             </div>
@@ -287,7 +306,7 @@ export default function RemoteAccessPaywallModal({
                 </label>
                 <button
                   type="button"
-                  onClick={payOnline}
+                  onClick={() => payOnline()}
                   disabled={pending}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-deep px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
                 >
@@ -304,6 +323,13 @@ export default function RemoteAccessPaywallModal({
                 </p>
               </div>
             )}
+
+            <IntlPayButtons
+              providers={intlProviders}
+              amountFcfa={price}
+              disabled={pending}
+              onPay={payOnline}
+            />
 
             {balances && (
               <div className="mt-4">
@@ -326,7 +352,7 @@ export default function RemoteAccessPaywallModal({
               </div>
             )}
 
-            {(onlineEnabled || balances) && (
+            {(onlineEnabled || intlProviders.length > 0 || balances) && (
               <div className="mt-4 flex items-center gap-2 text-xs uppercase tracking-wide text-ink-soft">
                 <span className="h-px flex-1 bg-line-soft" /> ou paiement manuel{" "}
                 <span className="h-px flex-1 bg-line-soft" />

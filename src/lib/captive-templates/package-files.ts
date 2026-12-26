@@ -1,7 +1,9 @@
 import { readFileSync } from "fs";
 import path from "path";
 import { COUNTRIES, countryFlag } from "../intl/countries";
+import { createHash } from "crypto";
 import { dataCapLabel } from "../mikrotik/voucher-data-cap";
+import { scriptBulle } from "../portal/bulle";
 
 export type PackageFile = {
   path: string;
@@ -53,6 +55,8 @@ export type PackageBrandingVars = {
   // de repli STABLE quand l'id gravé devient orphelin (ré-enrôlement). Voir
   // lib/portal/router-resolve + l'endpoint /initiate.
   serial?: string | null;
+  /** false = l'exploitant a coupé Noura sur ce routeur : sa bulle n'est pas gravée. */
+  noura?: boolean;
   // Pays où opère le routeur (déduit de l'org) : préfixe d'appel injecté dans
   // le champ téléphone du portail (ex. CI → 🇨🇮 +225). Le client saisit son
   // numéro local, le serveur reconstitue l'international.
@@ -1088,6 +1092,22 @@ const PORTAL_PAY_SCRIPT = `(function(){
   // formulaire apres coup ne doit pas reintroduire le defaut.
   slhReady(loginEnClair);
   document.addEventListener("submit", loginEnClair, true);
+
+  // ===== Code de ticket COLLE : le mot de passe cache = le code =====
+  // Les portails type MikHmon ne recopient le code dans le mot de passe cache
+  // qu a la frappe (onkeyup) : un code colle (bouton "Copier le code") partait
+  // sans mot de passe -> "invalid username or password" (BROUNON, 16/12).
+  // Phase de capture : passe AVANT le onsubmit du portail qui hache en CHAP.
+  // Mot de passe visible (mode "Compte") ou formulaire tout cache (sendin) :
+  // on ne touche a rien.
+  function codeColle(e){
+    var f = e && e.target, u = f && f.username, p = f && f.password;
+    if(!u || !p || u.type === "hidden" || p.type !== "hidden") return;
+    u.value = String(u.value || "").trim();
+    try { if(typeof u.onkeyup === "function"){ u.onkeyup(); return; } } catch(err){}
+    if(!p.value) p.value = u.value;
+  }
+  document.addEventListener("submit", codeColle, true);
   // 1) affiche les vrais prix du SaaS dans le conteneur du portail (renderInlinePlans),
   // 2) sinon (aucun conteneur) monte le bouton flottant. Un 2e passage differe
   // rattrape un portail qui remplit ses forfaits tardivement (rendu async).
@@ -1098,6 +1118,7 @@ const PORTAL_PAY_SCRIPT = `(function(){
 })();`;
 
 /** Bloc <script> injecté en fin de login.html : config + flux de paiement. */
+const PAY_SCRIPT_LEGER = sansCommentaires(PORTAL_PAY_SCRIPT);
 function portalPayInjection(vars: PackageBrandingVars): string {
   const iso2 = (vars.countryIso2 ?? "").toUpperCase();
   const config = JSON.stringify({
@@ -1121,13 +1142,51 @@ function portalPayInjection(vars: PackageBrandingVars): string {
   // SLH_PLANS : forfaits de l'org injectés en JSON pour l'overlay de paiement
   // (bouton flottant + sélecteur) des portails ÉTRANGERS sans bouton de forfait.
   const plansJson = renderPlansJson(vars.plans);
-  return `\n<script>window.SLH_PORTAL=${config};window.SLH_PLANS=${plansJson};</script>\n<script>${PORTAL_PAY_SCRIPT}</script>\n`;
+  return `\n<script>window.SLH_PORTAL=${config};window.SLH_PLANS=${plansJson};</script>\n<script>${PAY_SCRIPT_LEGER}</script>\n`;
 }
 
+/**
+ * Bulle Noura, gravée dans la page : elle s'affiche même si le téléphone ne
+ * joint pas encore l'app. Le script distant qui suit la retire si l'exploitant
+ * l'a coupée pour ce routeur ; `async` : rien ne l'attend.
+ */
+function nouraInjection(vars: PackageBrandingVars): string {
+  if (!vars.slug) return "";
+  const q = new URLSearchParams({ routerId: vars.routerId ?? "", serial: vars.serial ?? "" });
+  const gravee = vars.noura === false ? "" : `<script>${scriptBulle(vars.appUrl ?? "", vars.slug, vars.routerId ?? "")}</script>\n`;
+  return `${gravee}<script async src="${vars.appUrl}/api/portal/${encodeURIComponent(vars.slug)}/noura?${q.toString().replace("&", "&amp;")}"></script>\n`;
+}
+
+/** Logos d'origine (512 px, 78 Ko à eux quatre), recopiés dans presque tous les portails enregistrés : on sert la version 192 px, 6 Ko. */
+const LOGOS_LOURDS: Record<string, string> = {
+  afb46a1a3f94: "mtn-momo.png",
+  e672730123e4: "wave.png",
+  "3aa10c4a1091": "orange.png",
+  ec1e78be371a: "moov.png",
+};
+function alleger(image: Buffer): Buffer {
+  const leger = LOGOS_LOURDS[createHash("sha256").update(image).digest("hex").slice(0, 12)];
+  return leger ? readFileSync(path.join(process.cwd(), "src/lib/captive-templates/packages/safelinkhub-default/images", leger)) : image;
+}
+
+/** Le routeur n'envoie rien compressé : les lignes de commentaire et l'indentation n'ont pas à voyager. */
+function sansCommentaires(js: string) {
+  return js.replace(/^[ \t]*\/\/.*\n/gm, "").replace(/^[ \t]+/gm, "");
+}
+
+/**
+ * Avant connexion, le Wi-Fi bloque Google Fonts et unpkg : chargés en tête de
+ * page, ils retenaient tout le portail. Ils arrivent maintenant quand ils peuvent.
+ */
+const sansAttente = (html: string) =>
+  html
+    .replace(/<script src="(https:\/\/unpkg\.com\/html5-qrcode[^"]*)">/g, '<script async src="$1">')
+    .replace(/<link href="(https:\/\/fonts\.googleapis\.com\/[^"]+)" rel="stylesheet">/g, `<link href="$1" rel="stylesheet" media="print" onload="this.media='all'">`);
+
 export function renderPackageFile(file: PackageFile, vars: PackageBrandingVars): Buffer {
-  if (file.encoding === "base64") return Buffer.from(file.content, "base64");
+  if (file.encoding === "base64") return alleger(Buffer.from(file.content, "base64"));
   const supportPhoneDigits = (vars.supportPhone ?? "").replace(/[^0-9]/g, "");
-  const rendered = file.content
+  const rendered = (/\.html$/i.test(file.path) ? sansAttente(file.content) : file.content)
     .replaceAll("{{SSID}}", vars.ssid)
     .replaceAll("{{VENDORS_HTML}}", renderVendorsHtml(vars.vendors))
     .replaceAll("{{STORES_SECTION_HTML}}", renderStoresSectionHtml(vars.vendors))
@@ -1161,7 +1220,7 @@ export function renderPackageFile(file: PackageFile, vars: PackageBrandingVars):
     const alreadyHasPaymentLogos =
       /payment-logos|slh-pay-methods|moyens de paiement/i.test(rendered);
     const paymentLogosBlock = alreadyHasPaymentLogos ? "" : renderPaymentLogosHtml(vars.appUrl);
-    const injection = paymentLogosBlock + portalPayInjection(vars);
+    const injection = paymentLogosBlock + portalPayInjection(vars) + nouraInjection(vars);
     const out = /<\/body>/i.test(rendered)
       ? rendered.replace(/<\/body>/i, `${injection}</body>`)
       : rendered + injection;

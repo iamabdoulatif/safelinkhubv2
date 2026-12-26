@@ -38,6 +38,15 @@ describe("reconnaissance d'un balayage", () => {
     assert.equal(handlesIsoClock(buildSweepScript("JOUR")), true);
   });
 
+  it("reconnaît la conversion des MikHmon récents, qui testent les deux tirets", () => {
+    const recent = BALAYAGE_PERIME.replace(
+      " :local today",
+      ' :if ([:pick $date 4 5] = "-" and [:pick $date 7 8] = "-") do={:set nowyear [:pick $date 0 4];}; :local today',
+    );
+    assert.equal(handlesIsoClock(recent), true);
+    assert.deepEqual(inspectSweepSchedulers([{ ".id": "*1", name: "4-PERS", "on-event": recent }]), { total: 1, stale: [] });
+  });
+
   it("la conversion doit porter sur $date, pas seulement sur $exp", () => {
     /* C'est `$date` — le jour courant — qui décide de la comparaison. Un
        script qui convertit `$exp` mais pas `$date` reste aveugle : c'est
@@ -119,12 +128,12 @@ describe("le correctif est branché, et conserve le planificateur", () => {
     assert.match(src, /"expiry-sweep",?\s*\n?\s*\);/);
   });
 
-  it("le balayage est réparé AVANT les dates, sur la flotte", async () => {
+  it("le balayage est réparé AVANT les dates", async () => {
     /* Réécrire des dates que personne ne lit ne supprimerait toujours rien :
        l'ordre porte le sens du correctif. */
     const src = await readFile(new URL("./actions.ts", import.meta.url), "utf8");
     const bloc = src.slice(
-      src.indexOf("export async function fixAllRoutersTicketExpiryFormat"),
+      src.indexOf("export async function repairRouterTicketDates"),
       src.indexOf("export async function fixRouterExpirySweep"),
     );
     assert.ok(

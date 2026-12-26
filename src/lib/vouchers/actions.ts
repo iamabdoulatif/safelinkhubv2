@@ -5,8 +5,8 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { packages, vouchers, voucherRouters, routers } from "@/lib/db/schema";
-import { requireAdminSession } from "@/lib/auth/session";
-import { scopeRoutersClause } from "@/lib/org/member-sites";
+import { requireAdminSession, requireCapability } from "@/lib/auth/session";
+import { scopeRoutersClause, scopeVouchersClause } from "@/lib/org/member-sites";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import type { RouterOSClient } from "@/lib/mikrotik/client";
 import {
@@ -47,8 +47,8 @@ function sanitizePrefix(raw: string): string {
  * forcément sur le(s) routeur(s).
  */
 export async function generateVouchers(_prevState: unknown, formData: FormData) {
-  const session = await requireAdminSession();
-  if (!session) return { error: "Non authentifié." };
+  const session = await requireCapability("tickets");
+  if (!session) return { error: "Votre rôle ne permet pas de gérer les tickets." };
 
   const packageId = String(formData.get("packageId") ?? "");
   const routerIds = formData
@@ -95,7 +95,7 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
   const orgRouters = await db
     .select()
     .from(routers)
-    .where(and(inArray(routers.id, routerIds), eq(routers.orgId, session.orgId)));
+    .where(and(inArray(routers.id, routerIds), eq(routers.orgId, session.orgId), await scopeRoutersClause(session)));
   if (orgRouters.length === 0) return { error: "Routeur introuvable." };
 
   // Codes uniques dans le lot (préfixe inclus), puis on écarte ceux déjà en
@@ -236,8 +236,8 @@ export async function generateVouchers(_prevState: unknown, formData: FormData) 
  * d'effet distant rend la restauration exacte, même si un routeur est hors ligne.
  */
 export async function archiveVouchers(ids: string[]) {
-  const session = await requireAdminSession();
-  if (!session) return { error: "Non authentifié." };
+  const session = await requireCapability("tickets");
+  if (!session) return { error: "Votre rôle ne permet pas de gérer les tickets." };
   if (!Array.isArray(ids) || ids.length === 0) return { error: "Aucun voucher." };
 
   const db = getDb();
@@ -248,10 +248,11 @@ export async function archiveVouchers(ids: string[]) {
       and(
         inArray(vouchers.id, ids),
         eq(vouchers.orgId, session.orgId),
+        await scopeVouchersClause(session),
         isNull(vouchers.deletedAt),
       ),
     );
-  if (rows.length === 0) return { error: "Aucun ticket actif à archiver." };
+  if (rows.length === 0) return { error: "Aucun ticket à archiver dans votre périmètre." };
 
   await db
     .update(vouchers)
@@ -269,8 +270,8 @@ export async function archiveVouchers(ids: string[]) {
  * zone restent donc intacts et la corbeille permet une restauration exacte.
  */
 export async function archiveImportedVouchers() {
-  const session = await requireAdminSession();
-  if (!session) return { error: "Non authentifié." };
+  const session = await requireCapability("tickets");
+  if (!session) return { error: "Votre rôle ne permet pas de gérer les tickets." };
 
   const db = getDb();
   const rows = await db
@@ -280,6 +281,7 @@ export async function archiveImportedVouchers() {
       and(
         eq(vouchers.orgId, session.orgId),
         isNull(vouchers.deletedAt),
+        await scopeVouchersClause(session),
         sql`lower(trim(coalesce(${vouchers.useCase}, ''))) like 'imported%'`,
       ),
     );
@@ -331,7 +333,7 @@ export async function deleteVouchers(
   scope: VoucherDeleteScope,
 ): Promise<VoucherDeleteResult | { error: string }> {
   const session = await requireAdminSession();
-  if (!session) return { error: "Non authentifié." };
+  if (!session) return { error: "Seul un administrateur supprime définitivement des tickets." };
   if (!Array.isArray(ids) || ids.length === 0) return { error: "Aucun ticket." };
   if (!isVoucherDeleteScope(scope)) return { error: "Portée de suppression invalide." };
 
@@ -343,7 +345,7 @@ export async function emptyVoucherTrash(
   scope: VoucherDeleteScope,
 ): Promise<VoucherDeleteResult | { error: string }> {
   const session = await requireAdminSession();
-  if (!session) return { error: "Non authentifié." };
+  if (!session) return { error: "Seul un administrateur supprime définitivement des tickets." };
   if (!isVoucherDeleteScope(scope)) return { error: "Portée de suppression invalide." };
 
   return deleteTrashedVouchers(session.orgId, scope, null);
@@ -476,8 +478,8 @@ async function deleteTrashedVouchers(
 
 /** Restaure les tickets de la corbeille avec leurs liaisons de routeur intactes. */
 export async function restoreVouchers(ids: string[]) {
-  const session = await requireAdminSession();
-  if (!session) return { error: "Non authentifié." };
+  const session = await requireCapability("tickets");
+  if (!session) return { error: "Votre rôle ne permet pas de gérer les tickets." };
   if (!Array.isArray(ids) || ids.length === 0) return { error: "Aucun voucher." };
 
   const db = getDb();
@@ -488,10 +490,11 @@ export async function restoreVouchers(ids: string[]) {
       and(
         inArray(vouchers.id, ids),
         eq(vouchers.orgId, session.orgId),
+        await scopeVouchersClause(session),
         isNotNull(vouchers.deletedAt),
       ),
     );
-  if (rows.length === 0) return { error: "Aucun ticket archivé à restaurer." };
+  if (rows.length === 0) return { error: "Aucun ticket à restaurer dans votre périmètre." };
 
   await db
     .update(vouchers)
@@ -515,8 +518,8 @@ const MAX_CSV_IMPORT_BYTES = 2 * 1024 * 1024;
  * aucun. Le mot de passe CSV est éliminé par le parseur et n'est jamais stocké.
  */
 export async function importCsvTickets(_prevState: unknown, formData: FormData) {
-  const session = await requireAdminSession();
-  if (!session) return { error: "Non authentifié." };
+  const session = await requireCapability("tickets");
+  if (!session) return { error: "Votre rôle ne permet pas de gérer les tickets." };
 
   const routerId = String(formData.get("routerId") ?? "");
   const file = formData.get("voucherCsv");
@@ -567,10 +570,29 @@ export async function importCsvTickets(_prevState: unknown, formData: FormData) 
   const inTrash = existing.filter((voucher) => voucher.deletedAt !== null).length;
   const alreadyTracked = existing.length - inTrash;
   const rowsByUsername = new Map(parsed.rows.map((row) => [row.username, row]));
-  const archivedImported = existing.filter(
+  const archivedCandidates = existing.filter(
     (voucher) =>
       voucher.deletedAt !== null && isImportedVoucherUseCase(voucher.useCase) && rowsByUsername.has(voucher.username),
   );
+  // `existing` cherche les codes sur TOUTE la base (username unique) : on ne
+  // réactive que ceux de l'organisation et des sites du membre.
+  const restorable = new Set(
+    archivedCandidates.length === 0
+      ? []
+      : (
+          await db
+            .select({ id: vouchers.id })
+            .from(vouchers)
+            .where(
+              and(
+                inArray(vouchers.id, archivedCandidates.map((voucher) => voucher.id)),
+                eq(vouchers.orgId, session.orgId),
+                await scopeVouchersClause(session),
+              ),
+            )
+        ).map((row) => row.id),
+  );
+  const archivedImported = archivedCandidates.filter((voucher) => restorable.has(voucher.id));
   const unmatchedProfiles = candidates.filter(
     (row) => row.profileName && !matchPackageForProfile(row.profileName, orgPackages),
   ).length;
@@ -669,8 +691,8 @@ export async function importCsvTickets(_prevState: unknown, formData: FormData) 
  * exactement comme le fait le décompte partagé.
  */
 export async function importMikhmonTickets(_prevState: unknown, formData: FormData) {
-  const session = await requireAdminSession();
-  if (!session) return { error: "Non authentifié." };
+  const session = await requireCapability("tickets");
+  if (!session) return { error: "Votre rôle ne permet pas de gérer les tickets." };
 
   const routerIds = formData
     .getAll("routerIds")
@@ -684,7 +706,7 @@ export async function importMikhmonTickets(_prevState: unknown, formData: FormDa
   const orgRouters = await db
     .select()
     .from(routers)
-    .where(and(inArray(routers.id, routerIds), eq(routers.orgId, session.orgId)));
+    .where(and(inArray(routers.id, routerIds), eq(routers.orgId, session.orgId), await scopeRoutersClause(session)));
   if (orgRouters.length === 0) return { error: "Routeur introuvable." };
 
   // Les profils MikHmon sont rapprochés des forfaits avec la même normalisation

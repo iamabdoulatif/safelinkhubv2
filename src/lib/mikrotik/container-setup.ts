@@ -1,7 +1,6 @@
 "use server";
 
-
-
+import { mikhmonModel, type MikhmonModel } from "./mikhmon-models";
 import { and, asc, eq, isNull, notInArray, or } from "drizzle-orm";
 import type { AutoSetupHooks, AutoSetupStep } from "./autosetup-steps";
 import { getDb } from "@/lib/db";
@@ -10,6 +9,8 @@ import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session"
 import { denyRouterForSession } from "@/lib/org/member-sites";
 import { devicesForProfile, type RouterDevices } from "@/lib/org/devices-rules";
 import { migrateMikhmonToFlash } from "./mikhmon-flash";
+import { sweepFactoryFirewall, sweepFactoryNetwork } from "./factory-defaults";
+import { API_GROUP_NAME, ensureApiGroupPolicy, REQUIRED_API_GROUP_POLICIES } from "./router-audit-fixes";
 import { connectToRouter } from "./router-sync";
 import { RouterOSClient } from "./client";
 import { decryptSecret } from "./crypto";
@@ -94,18 +95,8 @@ const VETH_NAME = "MIKHMON";
 const VETH_ADDRESS = "11.11.11.11/28";
 const VETH_GATEWAY = "11.11.11.1";
 const DOCKER_NETWORK = "11.11.11.0/28";
-// Image MikHmon installée par l'auto-setup. Repassée à mikhmon-sf-v1 (choix
-// explicite de l'opérateur) : image multi-arch (arm/v6+v7, arm64, amd64), ~12 Mo,
-// qui tient dans le tmpfs des petits boards (hAP ax lite/ax²). L'ancienne v3
-// devient legacy → nettoyée au provisioning.
+// Nom RouterOS stable, indépendant de l’interface choisie.
 const CONTAINER_NAME = "mikhmon-sf-v1:latest";
-const LEGACY_CONTAINER_NAMES = ["mikhmonv3-safelinkhub:latest"];
-/* Notre couche mince sur l'image de l'exploitant : même contenu, avec le prix
-   des tickets corrigé (deploy/mikhmon-v7). Publiée en arm/v7 + arm64 + amd64,
-   sans quoi elle ne démarrerait sur aucun MikroTik du parc — vérifié en lisant
-   les modèles dans la variante arm64 avant cette bascule, et le paquet GHCR
-   répond bien en anonyme, seul mode dont disposent les routeurs. */
-const REMOTE_IMAGE = "ghcr.io/iamabdoulatif/mikhmon-v7:prix-corrige";
 const NTP_SERVERS = ["196.200.131.160", "196.10.52.57"]; // Côte d'Ivoire NTP
 
 function rosBoolean(value: string | undefined) {
@@ -228,6 +219,7 @@ async function provisionDockerStack(
   run: RunFn,
   opts: {
     supportsContainers: boolean;
+    mikhmonModel?: MikhmonModel;
     hasUsbStorage: boolean;
     hasLargeOnboardStorage?: boolean;
     // eMMC enterprise (CCR/CRS) : disque interne, jamais tmpfs (scénario 3).
@@ -282,6 +274,14 @@ async function provisionDockerStack(
   }
 
   if (containerPackageReady) {
+    // Ne pas réécrire la session ou le stockage d'une installation v3.
+    const installed = await client.talk(["/container/print", "detail"]).catch(() => null);
+    if (!installed) return { status: "failed", message: "Inventaire des conteneurs indisponible." };
+    if (installed.some(c => /mikhmonv3/i.test(c.name ?? "") || /mikhmonv3/i.test(c["remote-image"] ?? ""))) {
+      log.push("SKIP: installation MikHmon v3 existante conservée");
+      return { status: "skipped", message: "MikHmon v3 déjà installé, interface conservée." };
+    }
+
     // DOCKERS bridge + veth pair: gives the MikHmon container its own
     // subnet, isolated from the hotspot LAN, router as gateway.
     await migrateLegacyDockerBridge(client, log);
@@ -434,11 +434,14 @@ async function provisionDockerStack(
         // creation property on /disk/add); passing =slot= made the format fail
         // and fall through to the WinBox manual step below. See the matching
         // fix in the install-vpn bootstrap script.
-        await run(
-          ["/disk/format-drive", `=numbers=${usbDisk[".id"]}`, "=file-system=ext4"],
-          `format USB stick (${usbSlot}, ext4)`,
-          60000,
-        );
+        // RouterOS 7.25 a renommé la commande en /disk/format (format-drive
+        // n'y existe plus) ; les versions antérieures n'ont que format-drive.
+        const formatArgs = [`=numbers=${usbDisk[".id"]}`, "=file-system=ext4"];
+        const formatted = await client
+          .talk(["/disk/format", ...formatArgs], 60000)
+          .then(() => true, () => false);
+        if (formatted) log.push(`OK: format USB stick (${usbSlot}, ext4)`);
+        else await run(["/disk/format-drive", ...formatArgs], `format USB stick (${usbSlot}, ext4)`, 60000);
       } else if (!usbDisk) {
         log.push(
           "SKIP (format USB stick): no USB disk detected (slot usb*) — plug the USB stick in and re-run auto-setup before MikHmon can use it.",
@@ -551,10 +554,6 @@ async function provisionDockerStack(
     }
     log.push(`OK: Scénario ${scenario} sélectionné (${scenarioLabel(scenario)})`);
 
-    for (const name of LEGACY_CONTAINER_NAMES) {
-      await client.talk(["/container/remove", `=numbers=${name}`]).catch(() => {});
-    }
-
     // Session MikHmon auto-configurée : on pose un envlist "mikhmon" que l'image
     // lit au démarrage pour écrire sa « Paramètres de session » (nom, IP MikroTik
     // = passerelle du veth, user/pass API, nom hotspot, DNS, devise) — l'admin
@@ -607,7 +606,7 @@ async function provisionDockerStack(
       if (added > 0 && !envFailed) mikhmonEnvlist = MIKHMON_ENVLIST;
     }
 
-    let containers = await client.talk(["/container/print"]).catch(() => [] as Sentence[]);
+    let containers = installed;
 
     // MIGRATION tmpfs → flash (scénario 2, routeurs DÉJÀ installés). Un conteneur
     // MikHmon posé sur le tmpfs RAM (root-dir « tmp/… », l'ancien comportement)
@@ -690,11 +689,13 @@ async function provisionDockerStack(
       if (!containerUpdated.ok) return { status: "failed", message: containerUpdated.error };
       log.push("OK: existing MikHmon container download preserved");
     } else {
+      const selected = mikhmonModel(opts.mikhmonModel);
+      log.push("MikHmon : " + selected.label);
       const containerAddCommand = [
         "/container/add",
         `=interface=${VETH_NAME}`,
         `=name=${CONTAINER_NAME}`,
-        `=remote-image=${REMOTE_IMAGE}`,
+        `=remote-image=${selected.image}`,
         `=root-dir=${containerRootDir}`,
         "=start-on-boot=yes",
         ...(mikhmonEnvlist ? [`=envlist=${mikhmonEnvlist}`] : []),
@@ -918,6 +919,7 @@ export type HotspotStackOptions = {
   // falls back to "HSPT-<first word of hotspotName>" as before, so existing
   // callers that never set this keep their previous behavior.
   identity?: string;
+  mikhmonModel?: MikhmonModel;
   hasUsbStorage: boolean; // ax2 / hAP ax lite have none; some boards take a USB stick
   // True on boards with enough onboard flash (RB4011, etc.) to skip both
   // USB and tmpfs and use a plain "disk1" Files directory instead. Ignored
@@ -1113,7 +1115,7 @@ export async function provisionHotspotStack(
       /* best-effort */
     }
   };
-  const session = await getSession();
+  const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
 
   if (!opts.hotspotAddress.trim()) return { error: "L'adresse du hotspot est requise." };
@@ -1245,7 +1247,7 @@ export async function provisionHotspotStack(
   } catch (err) {
     return {
       error:
-        err instanceof Error ? `Could not connect: ${err.message}` : "Could not connect.",
+        err instanceof Error ? `Le routeur ne répond pas : ${err.message}` : "Le routeur ne répond pas.",
     };
   }
 
@@ -1578,6 +1580,11 @@ export async function provisionHotspotStack(
       }
       await client.talk(["/interface/bridge/remove", `=numbers=${staleBridgeName}`]).catch(() => {});
     }
+
+    // Configuration d'usine (« defconf ») : 192.168.88.1, son DHCP, son bridge,
+    // ses membres de listes. Avant la lecture des listes ci-dessous, sinon le
+    // membre d'usine WAN=E1-WAN-FAI compterait comme déjà posé.
+    await sweepFactoryNetwork(client, bridgeName, log);
 
     // Interface lists (WAN / LAN) used for NAT/firewall scoping. RouterOS
     // keeps these entries between runs and refuses duplicate adds, so read
@@ -2027,6 +2034,9 @@ export async function provisionHotspotStack(
     // ddns-enabled gives the router a reachable hostname even behind CGNAT;
     // dns-name on the hotspot profile is the captive-portal domain.
     await step("firewall");
+    // Règles d'usine (« defconf ») : juste avant la mascarade
+    // ci-dessous, pour ne jamais laisser le réseau sans NAT.
+    await sweepFactoryFirewall(client, log);
     await run(["/ip/cloud/set", "=ddns-enabled=yes"], "IP cloud DDNS");
     // Factory-default RouterOS config commonly already runs a DHCP client
     // on the WAN port for plug-and-play internet — RouterOS only allows one
@@ -2167,7 +2177,8 @@ export async function provisionHotspotStack(
       ["/ip/firewall/raw/add", "=chain=prerouting", "=in-interface-list=WAN", "=protocol=tcp", "=dst-port=8291", "=action=accept"],
       "raw: allow Winbox from WAN",
     );
-    const wanBlockedTcpPorts = [8728, 22, 21, 23, 80, 443, 8080, 8729, DOCKER_WEB_PORT, TUNNEL_ACCESS_PORT];
+    // 53 : sans le pare-feu d'usine, le DNS TCP serait ouvert au WAN.
+    const wanBlockedTcpPorts = [8728, 22, 21, 23, 53, 80, 443, 8080, 8729, DOCKER_WEB_PORT, TUNNEL_ACCESS_PORT];
     for (const port of wanBlockedTcpPorts) {
       await run(
         ["/ip/firewall/raw/add", "=chain=prerouting", "=in-interface-list=WAN", "=protocol=tcp", `=dst-port=${port}`, "=action=drop"],
@@ -2184,6 +2195,7 @@ export async function provisionHotspotStack(
     await step("mikhmon");
     const containerSetup = await provisionDockerStack(client, log, run, {
       supportsContainers: opts.supportsContainers,
+      mikhmonModel: opts.mikhmonModel,
       hasUsbStorage: opts.hasUsbStorage,
       hasLargeOnboardStorage: opts.hasLargeOnboardStorage,
       hasEmmcStorage: opts.hasEmmcStorage,
@@ -2551,29 +2563,22 @@ export async function provisionHotspotStack(
     // never actually received any files. The FTP *server* is disabled
     // outright below instead, closing the door this was originally meant
     // to close without breaking /tool fetch.
-    // Idempotent : on MET À JOUR le groupe s'il existe déjà, sinon on le crée.
-    // L'ancienne approche (remove puis add) échouait en « group with the same
-    // name already exists » : `/user group remove =numbers=<nom>` ne résout pas
-    // un groupe par son NOM (numbers attend un .id), donc le remove ne faisait
-    // rien et l'add retombait sur le groupe existant. On lit son .id et on /set
-    // la policy — ce qui réapplique le bon jeu de droits dans tous les cas.
-    const apiGroupPolicy =
-      "read,write,test,sensitive,api,ssh,ftp,!local,!telnet,!reboot,!policy,!winbox,!password,!web,!sniff,!romon,!rest-api";
-    const existingApiGroup = (
-      await client
-        .talk(["/user/group/print", "?name=safelinkhub-group"])
-        .catch(() => [] as Record<string, string>[])
-    )[0];
-    if (existingApiGroup?.[".id"]) {
+    // On COMPLÈTE les droits du compte de service, on n'en retire jamais. Cette
+    // étape réécrivait le groupe avec « !policy,!reboot » : l'installation
+    // venait de les donner, l'auto-setup les reprenait, et le compte ne pouvait
+    // plus se les rendre (« not enough permissions (9) ») — ni mise à jour
+    // RouterOS/RouterBOARD, ni mot de passe WinBox. Constaté sur 10 routeurs le
+    // 24/12/2026.
+    const apiRights = await ensureApiGroupPolicy(client);
+    if (!apiRights.found) {
       await run(
-        ["/user/group/set", `=numbers=${existingApiGroup[".id"]}`, `=policy=${apiGroupPolicy}`],
+        ["/user/group/add", `=name=${API_GROUP_NAME}`, `=policy=${REQUIRED_API_GROUP_POLICIES.join(",")}`],
         "SafeLinkHub API user group",
       );
+    } else if (apiRights.refused) {
+      log.push(`SKIP: SafeLinkHub API user group — droits manquants (${apiRights.missing.join(", ")}), à donner avec le compte admin du routeur.`);
     } else {
-      await run(
-        ["/user/group/add", "=name=safelinkhub-group", `=policy=${apiGroupPolicy}`],
-        "SafeLinkHub API user group",
-      );
+      log.push("OK: SafeLinkHub API user group");
     }
 
     // Manual backup helper: exports the full config plus hotspot/NAT/filter
@@ -2767,6 +2772,7 @@ export async function reinstallMikhmonContainer(routerId: string) {
       };
       const installed = await provisionDockerStack(client, log, run, {
         supportsContainers: true,
+        mikhmonModel: mikhmonModel((router.lastAutoSetupConfig as HotspotStackOptions | null)?.mikhmonModel).id,
         hasUsbStorage: false, // redétecté en direct sur l'appareil
       });
       if (installed.status === "failed") {

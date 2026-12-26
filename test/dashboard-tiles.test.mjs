@@ -42,7 +42,7 @@ test("les huit compteurs du modèle sont couverts, sans doublon", async () => {
     assert.equal(occurrences, 1, `${champ} doit figurer dans UNE seule tuile`);
   }
   // La barre segmentée du parc survit à la disparition de sa carte.
-  assert.match(bloc, /i < online \? "bg-ok" : "bg-err"/);
+  assert.match(bloc, /i < online \? "bg-ok" : i < online \+ offline\.length \? "bg-err" : "bg-line-strong"/);
   // Et l'appel à lier un premier routeur n'est pas perdu avec la carte vide.
   assert.match(bloc, /t\.tiles\.routersEmpty/);
   assert.match(bloc, /t\.fleet\.link/);
@@ -106,16 +106,15 @@ test("les tuiles se lisent comme un relevé, sans décor", async () => {
   assert.doesNotMatch(grille(src), /icon=\{/, "les appels ne passent plus d'icône");
 });
 
-test("les histogrammes portent UNE seule couleur, celle de la marque", async () => {
-  /* `--chart-1` est l'ocre de :root, que la peau Slate de l'administration ne
-     redéfinit pas : les barres sortaient en brun, seule surface de l'écran à
-     ignorer le lime du produit. */
+test("les histogrammes portent UNE seule couleur, lisible sur blanc", async () => {
+  /* Le citron de la marque ne fait que 1,25:1 sur blanc : une barre s'y efface.
+     `--chart-1` est le vert de la palette, redéfini par la peau de l'administration. */
   const chart = await read("src/components/charts/BarChart.tsx");
-  assert.doesNotMatch(chart, /var\(--chart-1\)/, "plus d'ocre hors charte");
-  assert.match(chart, /background: hover === i \? "var\(--brand-deep\)" : "var\(--brand\)"/);
+  assert.match(chart, /background: hover === i \? "var\(--brand-deep\)" : "var\(--chart-1\)"/);
   // Une seule teinte au repos : aucune couleur par série ni par index.
   const teintes = [...chart.matchAll(/var\(--(brand[a-z-]*|chart-\d|ok|err|ink)\)/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(teintes)].sort(), ["brand", "brand-deep"]);
+  assert.deepEqual([...new Set(teintes)].sort(), ["brand-deep", "chart-1"]);
+  assert.match(await read("src/app/globals.css"), /\.console \{[\s\S]*?--chart-1: #0E6E3C/);
 });
 
 test("les graphiques mensuels donnent plus d'espace aux deux indicateurs principaux", async () => {

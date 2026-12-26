@@ -232,13 +232,13 @@ export async function register(_prevState: unknown, formData: FormData) {
   const slugBase = name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "org";
   const slug = `${slugBase}-${Math.random().toString(36).slice(2, 7)}`;
 
-  // Essai gratuit d'accès distant VPN dès l'inscription : 10 jours de quota
+  // Essai gratuit d'accès distant VPN dès l'inscription : 30 jours de quota
   // `free_until` couvrant TOUS les services (WebFig, WinBox, MikHmon,
   // SSH/FileZilla) sur TOUS les routeurs. C'est le mécanisme reconnu de bout en
   // bout — evaluateRemoteAccessGate autorise (reason "quota"), l'expiration de
   // l'accès est plafonnée à la fin de l'essai, et aucun débit n'est fait
   // (shouldChargeVpnActivation renvoie false tant que le quota est gratuit).
-  // Après 10 jours, le quota expire → l'accès distant redevient payant.
+  // Après 30 jours, le quota expire → l'accès distant redevient payant.
   const vpnTrial = computeVpnQuotaGrant("free_30_days");
   const [org] = await db
     .insert(organizations)

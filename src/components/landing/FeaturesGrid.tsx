@@ -31,7 +31,7 @@ export default function FeaturesGrid({ dict }: { dict: Dictionary }) {
                 <GeoIcon
                   name={f.icon}
                   className="h-9 w-9"
-                  accent={f.featured ? "#12301D" : "#3F6212"}
+                  accent={f.featured ? "#102F20" : "#3F6212"}
                 />
               </div>
               <h3

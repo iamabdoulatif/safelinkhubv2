@@ -33,18 +33,21 @@ export const REQUIRED_API_GROUP_POLICIES = [
   "ftp",
 ] as const;
 
+/** Permissions ACTIVES d'un champ `policy=` (« ; » en console, « , » par l'API ; « !x » = refusée). */
+export function activePolicies(policyField: string | undefined | null): string[] {
+  return (policyField ?? "")
+    .split(/[,;]/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0 && !p.startsWith("!"));
+}
+
 /**
  * Policies MANQUANTES dans un champ `policy=` RouterOS (ex.
  * "ssh,ftp,read,write,test,sensitive,api,!policy,…"). Ne compte que les
  * permissions ACTIVES (on ignore celles préfixées de `!`).
  */
 export function missingApiGroupPolicies(policyField: string | undefined | null): string[] {
-  const present = new Set(
-    (policyField ?? "")
-      .split(",")
-      .map((p) => p.trim())
-      .filter((p) => p.length > 0 && !p.startsWith("!")),
-  );
+  const present = new Set(activePolicies(policyField));
   return REQUIRED_API_GROUP_POLICIES.filter((p) => !present.has(p));
 }
 
@@ -98,7 +101,8 @@ export async function ensureApiGroupPolicy(
       [
         "/user/group/set",
         `=numbers=${group[".id"]}`,
-        `=policy=${REQUIRED_API_GROUP_POLICIES.join(",")}`,
+        // Union : un droit déjà donné (« reboot » des mises à jour) est gardé.
+        `=policy=${[...activePolicies(group.policy), ...missing].join(",")}`,
       ],
       timeoutMs,
     );
@@ -393,14 +397,34 @@ export async function repairExpirySweeps(
 
 // ── Affichage des ventes (revenus) aveugle à l'horloge ISO ───────────────
 export type SalesDisplayResult = {
-  /** Planificateur qui rend leur owner aux ventes (7.24+) : posé, déjà là, ou non pertinent. */
-  ownerSweep: "added" | "present" | "skipped";
+  /** Planificateur qui rend leur owner aux ventes (7.24+) : posé, droit rendu, déjà là, ou non pertinent. */
+  ownerSweep: "added" | "repaired" | "present" | "skipped";
   /** Ventes au format ISO trouvées (nom/owner illisibles par les rapports). */
   found: number;
   /** Ventes réécrites au format MikHmon. */
   rewritten: number;
   failed: number;
 };
+
+/** La tâche qui rend leur mois aux ventes : posée ou remise en état, sur RouterOS 7.24+ seulement. Ne lève jamais. */
+export async function repairOwnerSweep(
+  client: RouterOSClient,
+  timeoutMs = 30000,
+): Promise<SalesDisplayResult["ownerSweep"]> {
+  try {
+    const res = (await client.talk(
+      ["/system/resource/print", "=.proplist=version"],
+      timeoutMs,
+    )) as Record<string, string>[];
+    // Le planificateur owner ne sert QUE là où RouterOS écrase le owner (7.24+).
+    // Version inconnue → on s'abstient de poser un planificateur inutile ;
+    // la réécriture des ventes existantes, elle, reste sans risque.
+    if (overwritesSaleOwner(res[0]?.version ?? "")) return await ensureOwnerSweep(client, timeoutMs);
+  } catch {
+    /* version illisible ou refus : le reste de la réparation continue. */
+  }
+  return "skipped";
+}
 
 /**
  * L'AUTRE symptôme de l'horloge ISO : les ventes (et donc revenus du jour/mois)
@@ -422,21 +446,7 @@ export async function repairSalesDisplay(
   client: RouterOSClient,
   timeoutMs = 60000,
 ): Promise<SalesDisplayResult> {
-  let ownerSweep: SalesDisplayResult["ownerSweep"] = "skipped";
-  try {
-    const res = (await client.talk(
-      ["/system/resource/print", "=.proplist=version"],
-      timeoutMs,
-    )) as Record<string, string>[];
-    // Le planificateur owner ne sert QUE là où RouterOS écrase le owner (7.24+).
-    // Version inconnue → on s'abstient de poser un planificateur inutile ;
-    // la réécriture des ventes existantes, elle, reste sans risque.
-    if (overwritesSaleOwner(res[0]?.version ?? "")) {
-      ownerSweep = await ensureOwnerSweep(client, timeoutMs);
-    }
-  } catch {
-    /* version illisible : on garde ownerSweep="skipped" et on réécrit quand même. */
-  }
+  const ownerSweep = await repairOwnerSweep(client, timeoutMs);
   const sales = await rewriteIsoSalesRecords(client, timeoutMs);
   return { ownerSweep, found: sales.found, rewritten: sales.rewritten, failed: sales.failed };
 }

@@ -55,7 +55,7 @@ export default async function KycAdminPage({
           même contrôle segmenté que le parc de routeurs. */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <nav aria-label="Filtrer par statut" className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-          <div className="inline-flex gap-1 rounded-full bg-line-soft p-1">
+          <div className="inline-flex gap-1 rounded-full bg-clay p-1">
             {KYC_TABS.map((t) => {
               const actif = t.key === onglet;
               const n = compteurs[t.key] ?? 0;

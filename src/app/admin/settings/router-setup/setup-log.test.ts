@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatElapsed, summarizeSetupLog } from "./setup-log";
+import { formatElapsed, summarizeSetupLog, PORTAL_LABEL } from "./setup-log";
 
 test("le journal se réduit à ce qui demande une action", () => {
   const s = summarizeSetupLog([
@@ -13,6 +13,12 @@ test("le journal se réduit à ce qui demande une action", () => {
   assert.equal(s.ok, 2);
   assert.deepEqual(s.failures, [{ label: "hotspot server", message: "already have such address" }]);
   assert.deepEqual(s.skipped, [{ label: "captive portal", message: "désactivé pour cette exécution" }]);
+});
+
+test("une page de connexion non envoyée n'est jamais comptée comme posée", () => {
+  const s = summarizeSetupLog(["SKIP (captive portal): 15/15 fichiers n'ont pas pu être envoyés (login.html: failure)"]);
+  assert.equal(s.failures[0].label, PORTAL_LABEL);
+  assert.deepEqual(s.skipped, []);
 });
 
 test("un journal absent ne casse pas l'écran", () => {

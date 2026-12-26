@@ -7,11 +7,8 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import UsersControlCenter from "./UsersControlCenter";
 import { UsersDirectoryIndex } from "./UsersDirectoryIndex";
-import { UsersRegisterPriority } from "./UsersRegisterPriority";
 import type { OrganizationFocus } from "./organization-focus";
 import type { UserControlRow } from "./users-control-center";
-
-const summary = { attentionCount: 3, freeCount: 18, paidCount: 14, organizationCount: 17 };
 
 const focus: OrganizationFocus = {
   id: "org-1",
@@ -53,16 +50,6 @@ const appRouter = {
   prefetch: () => undefined,
 } as unknown as AppRouterInstance;
 
-function assertMarkupOrder(markup: string, labels: string[]) {
-  const positions = labels.map((label) => markup.indexOf(`>${label}<`));
-  positions.forEach((position) => assert.notEqual(position, -1));
-  positions.slice(1).forEach((position, index) => assert.ok(positions[index] < position));
-}
-
-function priorityCellClassTokens(markup: string) {
-  return Array.from(markup.matchAll(/<div class="([^"]*min-w-0[^"]*)">/g), ([, className]) => new Set(className.split(" ")));
-}
-
 function openingTagsWithClassTokens(markup: string, tagName: "div" | "span", requiredTokens: string[]) {
   return Array.from(markup.matchAll(new RegExp(`<${tagName}\\b[^>]*>`, "g"))).flatMap((match) => {
     const className = match[0].match(/\bclass="([^"]*)"/)?.[1];
@@ -74,7 +61,7 @@ function openingTagsWithClassTokens(markup: string, tagName: "div" | "span", req
 }
 
 describe("users register presentation", () => {
-  it("places register priorities and the directory before temporary access", () => {
+  it("places the filters and the directory before temporary access", () => {
     const markup = renderToStaticMarkup(
       <UsersControlCenter
         rows={controlCenterRows}
@@ -89,16 +76,16 @@ describe("users register presentation", () => {
       />,
     );
 
-    const priorityPosition = markup.indexOf('aria-label="Repères du registre"');
+    const filtersPosition = markup.indexOf('aria-label="Filtres utilisateurs"');
     // Ancré sur l'annuaire lui-même : l'en-tête « Personne » appartenait à la
     // table, remplacée par une liste. L'ordre des sections, lui, n'a pas changé.
     const personPosition = markup.indexOf('aria-label="Utilisateurs correspondant aux filtres actifs"');
     const temporaryAccessPosition = markup.indexOf(">Passes d’accès temporaire<");
 
-    assert.notEqual(priorityPosition, -1);
+    assert.notEqual(filtersPosition, -1);
     assert.notEqual(personPosition, -1);
     assert.notEqual(temporaryAccessPosition, -1);
-    assert.ok(priorityPosition < personPosition);
+    assert.ok(filtersPosition < personPosition);
     assert.ok(personPosition < temporaryAccessPosition);
 
     /* L'identité n'est plus rendue DEUX fois (une carte mobile + une ligne de
@@ -155,85 +142,50 @@ describe("users register presentation", () => {
     assert.equal(markup.includes("Organisation étrangère"), false);
   });
 
-  it("renders the global register priorities in order", () => {
+  it("masque les filtres d'accès VPN à un simple membre", () => {
     const markup = renderToStaticMarkup(
-      <UsersRegisterPriority summary={summary} focusedOrganization={null} />,
+      <UsersControlCenter
+        rows={controlCenterRows}
+        superadmin={false}
+        routersByOrg={{}}
+        temporaryAccess={null}
+        organizationFocus={null}
+      />,
     );
 
-    assertMarkupOrder(markup, ["À traiter maintenant", "Quota gratuit", "VPN payant", "Organisations actives"]);
-    assert.match(markup, />3</);
-    const priorityCells = priorityCellClassTokens(markup);
-    assert.equal(priorityCells.length, 4);
-    const [first, second, third, fourth] = priorityCells;
-    assert.ok(first.has("border-b"));
-    assert.ok(second.has("border-b"));
-    assert.ok(third.has("border-b"));
-    assert.equal(fourth.has("border-b"), false);
-    assert.ok(first.has("sm:border-r"));
-    assert.equal(first.has("sm:border-b-0"), false);
-    assert.equal(second.has("sm:border-r"), false);
-    assert.equal(second.has("sm:border-b-0"), false);
-    assert.ok(third.has("sm:border-r"));
-    assert.ok(third.has("sm:border-b-0"));
-    assert.equal(fourth.has("sm:border-r"), false);
-    assert.equal(fourth.has("sm:border-b-0"), false);
-    assert.ok(second.has("xl:border-r"));
-    assert.ok(third.has("xl:border-r"));
-    assert.ok(first.has("xl:border-b-0"));
-    assert.ok(second.has("xl:border-b-0"));
-    assert.ok(third.has("sm:border-b-0"));
-    assert.equal(fourth.has("xl:border-r"), false);
-  });
-
-  it("renders organization-scoped priorities in order without global totals", () => {
-    const markup = renderToStaticMarkup(
-      <UsersRegisterPriority summary={summary} focusedOrganization={focus} />,
-    );
-
-    assertMarkupOrder(markup, ["Organisation ciblée", "Membres visibles", "Routeurs du parc", "À traiter"]);
-    assert.doesNotMatch(markup, />Quota gratuit</);
-    assert.doesNotMatch(markup, />Organisations actives</);
+    assert.doesNotMatch(markup, /Filtres utilisateurs|VPN payant/);
+    assert.match(markup, /Rechercher un utilisateur/);
   });
 
   it("renders the controlled directory index controls and their states", () => {
+    const controls = {
+      filterCounts,
+      filters,
+      onQueryChange: () => undefined,
+      onFilterChange: () => undefined,
+      onReset: () => undefined,
+      roleFilter: "all",
+      roleOptions: [
+        { value: "admin", label: "Administrateur" },
+        { value: "editor", label: "Éditeur" },
+      ],
+      onRoleChange: () => undefined,
+    };
     const markup = renderToStaticMarkup(
-      <UsersDirectoryIndex
-        query="amine"
-        activeFilter="paid"
-        resultCount={14}
-        filterCounts={filterCounts}
-        filters={filters}
-        onQueryChange={() => undefined}
-        onFilterChange={() => undefined}
-        onReset={() => undefined}
-      />,
+      <UsersDirectoryIndex {...controls} query="amine" activeFilter="paid" resultCount={14} />,
     );
 
     assert.match(markup, /aria-label="Rechercher un utilisateur"/);
-    assert.match(markup, /<label class="[^"]*focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink/);
-    assert.match(markup, />14 affichés</);
-    assert.match(markup, /aria-live="polite"/);
-    assert.match(markup, /Réinitialiser/);
-    assert.match(markup, /aria-label="Filtres utilisateurs"/);
-    assert.match(markup, /aria-pressed="true" class="[^"]*border-ink bg-ink text-paper/);
-    assert.match(markup, /aria-pressed="false" class="[^"]*border-line bg-paper/);
-    assert.match(markup, />Tous<span class="font-semibold tabular-nums">32</);
-    assert.match(markup, />VPN payant<span class="font-semibold tabular-nums">14</);
-    assert.doesNotMatch(markup, /<button[^>]*disabled=""[^>]*>.*Réinitialiser/);
+    assert.match(markup, /aria-label="Filtrer par rôle"/);
+    assert.match(markup, /aria-live="polite"[^>]*><span>14 résultats</);
+    assert.match(markup, /Effacer les filtres/);
+    assert.match(markup, /aria-pressed="false"[^>]*>Tous<span class="seg-count">32</);
+    assert.match(markup, /aria-pressed="true"[^>]*>VPN payant<span class="seg-count">14</);
 
-    const resetMarkup = renderToStaticMarkup(
-      <UsersDirectoryIndex
-        query=""
-        activeFilter="all"
-        resultCount={32}
-        filterCounts={filterCounts}
-        filters={filters}
-        onQueryChange={() => undefined}
-        onFilterChange={() => undefined}
-        onReset={() => undefined}
-      />,
+    // Sans filtre, rien à effacer : ni compte redondant, ni bouton éteint.
+    const idle = renderToStaticMarkup(
+      <UsersDirectoryIndex {...controls} query="" activeFilter="all" resultCount={32} />,
     );
-
-    assert.match(resetMarkup, /<button[^>]*disabled=""[^>]*>.*Réinitialiser/);
+    assert.doesNotMatch(idle, /Effacer les filtres|résultat/);
   });
 });

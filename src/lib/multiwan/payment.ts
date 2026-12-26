@@ -67,7 +67,7 @@ export async function purchaseMultiwanOnConnection(
           "Solde portefeuille insuffisant. Rechargez votre compte.",
         );
       await client.query(
-        "insert into wallet_transactions(org_id,type,purpose,amount_cents,status,payment_reference,note,created_by) values($1,'charge','multiwan',$2,'completed',$3,'Multi-WAN Premium — paiement unique par routeur',$4)",
+        "insert into wallet_transactions(org_id,type,purpose,amount_cents,status,payment_reference,note,created_by) values($1,'charge','multiwan',$2,'completed',$3,'Partage de charge Premium — paiement unique par routeur',$4)",
         [input.orgId, MULTIWAN_PRICE_FCFA, reference, input.userId],
       );
     } else {
@@ -87,7 +87,7 @@ export async function purchaseMultiwanOnConnection(
       if (!account.rowCount)
         throw new Error("Solde SafeCoin insuffisant ou compte inactif.");
       await client.query(
-        "insert into safecoin_ledger(account_id,org_id,entry_type,amount_sc_cents,reference_fcfa_cents,status,idempotency_key,reference_type,reference_id,note,created_by) values($1,$2,'multiwan_charge',$3,$4,'completed',$5,'multiwan',$6,'Multi-WAN Premium — paiement unique par routeur',$7)",
+        "insert into safecoin_ledger(account_id,org_id,entry_type,amount_sc_cents,reference_fcfa_cents,status,idempotency_key,reference_type,reference_id,note,created_by) values($1,$2,'multiwan_charge',$3,$4,'completed',$5,'multiwan',$6,'Partage de charge Premium — paiement unique par routeur',$7)",
         [
           account.rows[0].id,
           input.orgId,

@@ -486,24 +486,33 @@ export async function restartWedgedCloudMikhmon(
     // sonde la racine de chacun sur son port publié, relance les muets.
     // `docker port <c> 80` → « 127.0.0.1:20003 » ; on en tire le port.
     const script =
-      `for c in $(${DOCKER} ps --filter name=${CLOUD_CONTAINER_PREFIX} --format '{{.Names}}'); do ` +
+      `containers=$(${DOCKER} ps --filter name=${CLOUD_CONTAINER_PREFIX} --format '{{.Names}}') || exit 1; ` +
+      `for c in $containers; do ` +
+      `echo "$c" | grep -Eq '^${CLOUD_CONTAINER_PREFIX}[a-f0-9]{32}$' || continue; ` +
       `p=$(${DOCKER} port "$c" 80 2>/dev/null | grep -oE '[0-9]+$' | head -1); ` +
-      `[ -z "$p" ] && continue; ` +
+      `if [ -z "$p" ]; then echo "unbound $c"; continue; fi; ` +
       // On se fie au CODE DE SORTIE de curl, pas à son texte : curl rend 0 pour
       // TOUTE réponse HTTP (302/401/500…) et non-0 sur timeout/refus de
       // connexion — exactement « le serveur a répondu » vs « figé/mort ». (Se
       // fier au corps piégeait : un timeout imprime « 000 » ET « || echo 000 »
       // ajoutait « 000 » → « 000000 », qui n'égalait jamais « 000 ».)
       `if curl -s -o /dev/null -m 5 "http://127.0.0.1:$p/"; then :; ` +
-      `else ${DOCKER} restart "$c" >/dev/null 2>&1 && echo "restarted $c"; fi; ` +
+      // Une seconde sonde écarte une saturation passagère du panneau.
+      `elif curl -s -o /dev/null -m 5 "http://127.0.0.1:$p/"; then :; ` +
+      `elif ${DOCKER} restart "$c" >/dev/null 2>&1; then echo "restarted $c"; ` +
+      `else echo "failed $c"; fi; ` +
       `done`;
     const out = await run(`sh -c ${shellArg(script)}`);
+    for (const line of out.split("\n")) {
+      if (/^(failed|unbound) slh-mikhmon-[a-f0-9]{32}$/.test(line)) console.warn("[mikhmon-cloud]", line);
+    }
     return out
       .split("\n")
       .map((l) => l.trim())
       .filter((l) => l.startsWith("restarted "))
       .map((l) => l.slice("restarted ".length));
   } catch {
+    console.warn("[mikhmon-cloud] Contrôle indisponible sur le relais");
     return [];
   }
 }

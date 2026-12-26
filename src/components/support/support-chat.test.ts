@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readPath } from "./SupportChat";
+import { dansParcours, readPath } from "./SupportChat";
 
 describe("portée de l'assistant", () => {
   it("se retire là où il n'a rien à faire", () => {
@@ -17,6 +17,11 @@ describe("portée de l'assistant", () => {
     }
   });
 
+  it("Noura n'apparaît d'elle-même que dans l'auto-setup", () => {
+    for (const chemin of ["/admin/settings/router-setup", "/admin/settings/router-setup/telephone"]) assert.ok(dansParcours(chemin), chemin);
+    for (const chemin of ["/admin", "/admin/settings/general", "/admin/router", "/"]) assert.ok(!dansParcours(chemin), chemin);
+  });
+
   it("parle la langue de la page", () => {
     assert.equal(readPath("/en/services").locale, "en");
     assert.equal(readPath("/en").locale, "en");
@@ -24,4 +29,10 @@ describe("portée de l'assistant", () => {
     assert.equal(readPath("/english-page").locale, "fr");
     assert.equal(readPath("/vpn").locale, "fr");
   });
+});
+
+it("le préfixe anglais ne fait pas réapparaître le bouton public sur les pages exclues", () => {
+  for (const path of ["/en/auth/register", "/en/auth/login", "/en/portal/pay", "/en/admin"]) {
+    assert.deepEqual(readPath(path), { locale: "en", hidden: true });
+  }
 });

@@ -6,8 +6,8 @@ import Button from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { setRoutersPortalGateway } from "@/lib/portal/router-gateway-actions";
 
-type Gateway = "genius_pay" | "saspay" | "sebpay";
-const LABEL: Record<Gateway, string> = { genius_pay: "Genius Pay", saspay: "SasPay", sebpay: "SebPay" };
+type Gateway = "genius_pay" | "saspay" | "sebpay" | "feexpay";
+const LABEL: Record<Gateway, string> = { genius_pay: "Genius Pay", saspay: "SasPay", sebpay: "SebPay", feexpay: "FeexPay" };
 
 export type Zone = {
   id: string;
@@ -20,7 +20,7 @@ export type Zone = {
 
 type Filter = "all" | Gateway | "none";
 
-/** Interrupteur à 4 positions Auto / SasPay / Genius / SebPay : les choix restent
+/** Interrupteur à 5 positions Auto / SasPay / Genius / SebPay / FeexPay : les choix restent
  *  visibles, un toucher suffit. Une passerelle non activée est grisée. */
 function GatewaySwitch({
   label,
@@ -47,12 +47,13 @@ function GatewaySwitch({
     { v: "saspay", text: "SasPay", title: "SasPay", ok: available.includes("saspay") },
     { v: "genius_pay", text: "Genius", title: "Genius Pay", ok: available.includes("genius_pay") },
     { v: "sebpay", text: "SebPay", title: "SebPay", ok: available.includes("sebpay") },
+    { v: "feexpay", text: "FeexPay", title: "FeexPay", ok: available.includes("feexpay") },
   ];
   return (
     <div
       role="radiogroup"
       aria-label={label}
-      className={`grid w-full grid-cols-4 overflow-hidden rounded-lg border sm:w-80 ${dark ? "border-white/30" : "border-line"}`}
+      className={`grid w-full grid-cols-5 overflow-hidden rounded-lg border sm:w-96 ${dark ? "border-white/30" : "border-line"}`}
     >
       {opts.map((o) => {
         const on = value === o.v;
@@ -65,7 +66,7 @@ function GatewaySwitch({
             title={o.ok ? o.title : `${o.title} n'est pas activé`}
             disabled={disabled || !o.ok}
             onClick={() => !on && onChange(o.v)}
-            className={`px-2 py-2 text-sm font-bold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`px-1 py-2 text-xs font-bold sm:text-sm transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
               on
                 ? "bg-brand text-slate-deep"
                 : dark
@@ -105,7 +106,7 @@ export default function ZoneGateways({
   const [rowSaving, setRowSaving] = useState<string | null>(null);
 
   const counts = useMemo(() => {
-    const c = { all: zones.length, genius_pay: 0, saspay: 0, sebpay: 0, none: 0 };
+    const c = { all: zones.length, genius_pay: 0, saspay: 0, sebpay: 0, feexpay: 0, none: 0 };
     for (const z of zones) c[z.effective ?? "none"]++;
     return c;
   }, [zones]);
@@ -178,6 +179,7 @@ export default function ZoneGateways({
     { key: "saspay", label: "SasPay" },
     { key: "genius_pay", label: "Genius Pay" },
     { key: "sebpay", label: "SebPay" },
+    { key: "feexpay", label: "FeexPay" },
     ...(counts.none > 0 ? [{ key: "none" as const, label: "Sans passerelle" }] : []),
   ];
 
@@ -293,7 +295,7 @@ export default function ZoneGateways({
               </Button>
             </>
           ) : null}
-          {msg ? <span className={`text-sm ${msg.ok ? "text-brand" : "text-err"}`}>{msg.text}</span> : null}
+          {msg ? <span className={`text-sm ${msg.ok ? "text-ok" : "text-err"}`}>{msg.text}</span> : null}
         </div>
       ) : null}
     </section>

@@ -13,10 +13,14 @@
 //    (pas de XOF) ; mobile money au Ghana et au Kenya. `code` = mot cherché dans
 //    le nom de l'opérateur renvoyé par GET /bank?type=mobile_money (le
 //    bank_code exact est lu à l'exécution, jamais deviné).
-// Aucun des quatre ne verse vers une carte bancaire classique : la seule
-// « carte » est Djamo (carte Visa ivoirienne rechargée par son numéro) chez GeniusPay.
+//  - FeexPay : docs.feexpay.me « Payout » v2 (lu le 21/12/2026). `code` = fin de
+//    l'URL, puis « # » et le champ `network` quand une URL sert deux réseaux.
+//    Orange et Wave Burkina non repris : ils exigent un code tapé par le
+//    bénéficiaire au moment de l'envoi, or nos retraits partent en différé.
+// Aucun ne verse vers une carte bancaire classique : la seule « carte » est Djamo
+// (carte Visa ivoirienne rechargée par son numéro) chez GeniusPay et FeexPay.
 
-export type PayoutProviderId = "genius_pay" | "pawapay" | "saspay" | "paystack";
+export type PayoutProviderId = "genius_pay" | "pawapay" | "saspay" | "paystack" | "feexpay";
 
 export type PayoutMethod = {
   id: string;
@@ -39,6 +43,7 @@ export const PAYOUT_PROVIDER_LABELS: Record<PayoutProviderId, string> = {
   pawapay: "PawaPay",
   saspay: "SasPay",
   paystack: "Paystack",
+  feexpay: "FeexPay",
 };
 
 const m = (id: string, label: string, code: string, kind: PayoutMethod["kind"] = "mobile_money"): PayoutMethod => ({
@@ -112,6 +117,14 @@ export const PAYOUT_CATALOG: Record<PayoutProviderId, PayoutCountry[]> = {
   paystack: [
     { iso2: "GH", name: "Ghana", dial: "233", currency: "GHS", methods: [m("mtn_money", MTN, "mtn"), m("telecel", "Telecel (Vodafone) Cash", "vodafone|telecel"), m("airteltigo", "AirtelTigo Money", "airteltigo|airtel tigo")] },
     { iso2: "KE", name: "Kenya", dial: "254", currency: "KES", methods: [m("mpesa", "M-Pesa", "m-pesa|mpesa")] },
+  ],
+  feexpay: [
+    { iso2: "CI", name: "Côte d'Ivoire", dial: "225", currency: "XOF", methods: [m("wave", WAVE, "wave_ci"), m("orange_money", ORANGE, "orange_ci"), m("mtn_money", MTN, "mtn_ci"), m("moov_money", MOOV, "moov_ci"), m("djamo", "Carte Djamo", "djamo_ci", "card")] },
+    { iso2: "BJ", name: "Bénin", dial: "229", currency: "XOF", methods: [m("mtn_money", MTN, "transfer/global#MTN"), m("moov_money", MOOV, "transfer/global#MOOV"), m("celtiis", "Celtiis Cash", "celtiis_bj#CELTIIS BJ")] },
+    { iso2: "SN", name: "Sénégal", dial: "221", currency: "XOF", methods: [m("orange_money", ORANGE, "orange_sn"), m("wave", WAVE, "wave_sn"), m("free_money", "Free Money", "free_sn")] },
+    { iso2: "TG", name: "Togo", dial: "228", currency: "XOF", methods: [m("moov_money", MOOV, "togo#MOOV TG"), m("togocel", "T-Money (Togocel)", "togo#TOGOCOM TG")] },
+    { iso2: "BF", name: "Burkina Faso", dial: "226", currency: "XOF", methods: [m("moov_money", MOOV, "moov_bf")] },
+    { iso2: "CG", name: "Congo", dial: "242", currency: "XAF", methods: [m("mtn_money", MTN, "mtn_cg")] },
   ],
 };
 

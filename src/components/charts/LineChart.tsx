@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Courbe temporelle réutilisable — le seul graphique de séries dans le SaaS.
@@ -26,17 +26,23 @@ export type ChartSeries = {
   label: string;
   /** Variable CSS de la charte : "var(--chart-1)" | "var(--chart-2)". */
   color: string;
-  values: number[];
+  /** null = pas de mesure : la courbe s'interrompt, elle ne tombe pas à zéro. */
+  values: (number | null)[];
 };
 
-const W = 720;
+/** Largeur avant mesure (rendu serveur). Ensuite 1 unité = 1 px : le texte ne rétrécit jamais. */
+const W0 = 720;
 const H = 200;
 const PAD_L = 8;
 const PAD_R = 8;
 const PAD_T = 14;
 const PAD_B = 26;
 
-function formatValue(value: number, unit: "fcfa" | "count") {
+type Unit = "fcfa" | "count" | "mbps";
+
+function formatValue(value: number | null, unit: Unit) {
+  if (value === null) return "—";
+  if (unit === "mbps") return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mb/s`;
   if (unit === "fcfa") return `${value.toLocaleString("fr-FR")} XOF`;
   return value.toLocaleString("fr-FR");
 }
@@ -57,15 +63,25 @@ export default function LineChart({
 }: {
   labels: string[];
   series: ChartSeries[];
-  unit?: "fcfa" | "count";
+  unit?: Unit;
   ariaLabel: string;
   emptyLabel?: string;
 }) {
-  const gradientId = useId();
   const [hover, setHover] = useState<number | null>(null);
+  const [W, setW] = useState(W0);
+  const figure = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!figure.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      if (width > 0) setW(width);
+    });
+    observer.observe(figure.current);
+    return () => observer.disconnect();
+  }, []);
 
   const points = labels.length;
-  const total = series.reduce((sum, s) => sum + s.values.reduce((a, b) => a + b, 0), 0);
+  const total = series.reduce((sum, s) => sum + s.values.reduce<number>((a, b) => a + (b ?? 0), 0), 0);
   if (points === 0 || total === 0) {
     return (
       <p className="mt-4 border border-dashed border-line-soft px-4 py-10 text-center text-sm text-ink-soft">
@@ -74,37 +90,41 @@ export default function LineChart({
     );
   }
 
-  const max = niceMax(Math.max(...series.flatMap((s) => s.values), 1));
+  const max = niceMax(Math.max(...series.flatMap((s) => s.values.map((v) => v ?? 0)), 1));
   const plotW = W - PAD_L - PAD_R;
   const plotH = H - PAD_T - PAD_B;
   // Un seul point ne trace pas de segment : on le centre.
   const x = (i: number) => (points === 1 ? W / 2 : PAD_L + (plotW * i) / (points - 1));
   const y = (v: number) => PAD_T + plotH - (plotH * v) / max;
 
-  // Au plus ~7 étiquettes d'axe, sinon elles se chevauchent.
-  const labelEvery = Math.max(1, Math.ceil(points / 7));
+  /** Tronçons mesurés d'une série : un null coupe la courbe. */
+  const runs = (values: (number | null)[]) =>
+    values.reduce<{ i: number; v: number }[][]>((acc, v, i) => {
+      if (v === null) return acc;
+      if (i > 0 && values[i - 1] !== null) acc[acc.length - 1].push({ i, v });
+      else acc.push([{ i, v }]);
+      return acc;
+    }, []);
+  const line = (run: { i: number; v: number }[]) => run.map(({ i, v }, k) => `${k ? "L" : "M"} ${x(i)} ${y(v)}`).join(" ");
+
+  // Une étiquette d'axe tous les ~70 px, sinon elles se chevauchent.
+  const labelEvery = Math.max(1, Math.ceil(points / Math.max(2, Math.min(9, Math.floor(plotW / 70)))));
 
   return (
-    <figure className="mt-4">
+    <figure ref={figure} className="mt-4">
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label={ariaLabel}
-        className="w-full touch-none"
-        onMouseLeave={() => setHover(null)}
-        onMouseMove={(event) => {
+        className="block w-full touch-pan-y"
+        onPointerLeave={() => setHover(null)}
+        onPointerMove={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
           const ratio = (event.clientX - rect.left) / rect.width;
           const index = Math.round(ratio * W * ((points - 1) / plotW) - PAD_L / plotW);
           setHover(Math.min(points - 1, Math.max(0, index)));
         }}
       >
-        <defs>
-          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={series[0].color} stopOpacity="0.18" />
-            <stop offset="100%" stopColor={series[0].color} stopOpacity="0" />
-          </linearGradient>
-        </defs>
 
         {/* Grille RÉCESSIVE : elle situe, elle ne se regarde pas. */}
         {[0, 0.5, 1].map((ratio) => (
@@ -118,23 +138,23 @@ export default function LineChart({
             strokeWidth="1"
           />
         ))}
-        <text x={PAD_L} y={PAD_T - 4} fontSize="10" fill="var(--ink-soft)" fontFamily="var(--font-geist-mono), monospace">
+        <text x={PAD_L} y={PAD_T - 4} fontSize="11" fill="var(--ink-soft)">
           {formatValue(max, unit)}
         </text>
 
         {/* Aplat sous la première série : rappelle l'identité de marque sans
             reposer sur elle pour lire la valeur. */}
         <path
-          d={`M ${x(0)} ${PAD_T + plotH} ${series[0].values
-            .map((v, i) => `L ${x(i)} ${y(v)}`)
-            .join(" ")} L ${x(points - 1)} ${PAD_T + plotH} Z`}
-          fill={`url(#${gradientId})`}
+          d={runs(series[0].values)
+            .map((run) => `${line(run)} L ${x(run[run.length - 1].i)} ${PAD_T + plotH} L ${x(run[0].i)} ${PAD_T + plotH} Z`)
+            .join(" ")}
+          fill={series[0].color} fillOpacity={0.10}
         />
 
         {series.map((s, seriesIndex) => (
-          <polyline
+          <path
             key={s.key}
-            points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}
+            d={runs(s.values).map(line).join(" ")}
             pathLength={1}
             className="chart-line-draw"
             style={{ animationDelay: `${seriesIndex * 120}ms` }}
@@ -158,11 +178,11 @@ export default function LineChart({
               strokeWidth="1"
               strokeDasharray="3 3"
             />
-            {series.map((s) => (
+            {series.filter((s) => s.values[hover] !== null).map((s) => (
               <circle
                 key={s.key}
                 cx={x(hover)}
-                cy={y(s.values[hover])}
+                cy={y(s.values[hover]!)}
                 r="4.5"
                 fill={s.color}
                 stroke="var(--paper)"
@@ -179,9 +199,9 @@ export default function LineChart({
               x={x(i)}
               y={H - 8}
               textAnchor={i === 0 ? "start" : i === points - 1 ? "end" : "middle"}
-              fontSize="10"
+              fontSize="11"
               fill="var(--ink-soft)"
-              fontFamily="var(--font-geist-mono), monospace"
+             
             >
               {label}
             </text>
@@ -194,12 +214,12 @@ export default function LineChart({
       <figcaption className="mt-2 min-h-[1.75rem] text-sm">
         {hover !== null ? (
           <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="font-mono text-xs text-ink-soft">{labels[hover]}</span>
+            <span className="text-xs text-ink-soft">{labels[hover]}</span>
             {series.map((s) => (
               <span key={s.key} className="inline-flex items-center gap-1.5">
                 <span aria-hidden className="inline-block h-2.5 w-2.5" style={{ background: s.color }} />
                 <span className="text-ink-soft">{s.label}</span>
-                <strong className="font-mono text-ink">{formatValue(s.values[hover], unit)}</strong>
+                <strong className="tabular-nums text-ink">{formatValue(s.values[hover], unit)}</strong>
               </span>
             ))}
           </span>

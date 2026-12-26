@@ -48,9 +48,13 @@ export function sweptProfile(onEvent: string): string | null {
  * script peut convertir `$exp` (la valeur du planificateur) sans convertir
  * `$date` : c'est exactement le cas des scripts MikHmon d'origine, et c'est
  * `$date` qui décide.
+ *
+ * Pas de parenthèse fermante exigée : les MikHmon récents écrivent
+ * `… = "-" and [:pick $date 7 8] = "-")`. L'exiger déclarait « hors service »
+ * 26 balayages sains sur 8 routeurs (24/12/2026).
  */
 export function handlesIsoClock(onEvent: string): boolean {
-  return /:if\s*\(\[:pick \$date 4 5\]\s*=\s*"-"\)/.test(onEvent);
+  return /:if\s*\(\[:pick \$date 4 5\]\s*=\s*"-"/.test(onEvent);
 }
 
 /**

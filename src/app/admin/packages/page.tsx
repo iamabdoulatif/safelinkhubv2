@@ -2,7 +2,7 @@ import { and, eq, asc, desc } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { packages, routers } from "@/lib/db/schema";
 import { getSession } from "@/lib/auth/session";
-import { scopeRoutersClause } from "@/lib/org/member-sites";
+import { routerScopeForSession, scopeRoutersClause } from "@/lib/org/member-sites";
 import CreatePackageModal from "./CreatePackageModal";
 import PackageCatalog from "./PackageCatalog";
 import DevicesPerVoucherCard from "./DevicesPerVoucherCard";
@@ -48,6 +48,7 @@ export default async function PackagesPage() {
         .orderBy(asc(routers.name))
     : [];
 
+  const allowGlobal = session ? !(await routerScopeForSession(session)).restricted : false;
   const devicesPerVoucher = session ? await getOrgDevicesPerVoucher(session.orgId) : 1;
   const reglages = new Map(orgRouters.map((r) => [r.id, r.devices]));
   const zones = grouperForfaits(
@@ -56,6 +57,8 @@ export default async function PackagesPage() {
       appareils: devicesForProfile(reglages.get(p.routerId ?? ""), p.name, devicesPerVoucher),
     })),
   );
+  // Le groupe des forfaits globaux est listé, mais ce n'est pas une zone.
+  const nbZones = zones.filter((z) => z.cle !== "__global__").length;
   const zonesARevoir = zones.filter((z) => z.forfaits.some((f) => f.inversion)).length;
   // Forfaits proposés dans « Appareils par code » : ceux du routeur, sinon les
   // forfaits globaux ; "" = tous routeurs confondus.
@@ -78,7 +81,7 @@ export default async function PackagesPage() {
             </p>
           ) : (
             <p className="mt-1 text-sm text-ink-soft">
-              {zones.length} zone{zones.length > 1 ? "s" : ""} · {orgPackages.length} forfait
+              {nbZones} zone{nbZones > 1 ? "s" : ""} · {orgPackages.length} forfait
               {orgPackages.length > 1 ? "s" : ""}
               {zonesARevoir > 0 && (
                 <span className="font-medium text-warn">
@@ -89,7 +92,10 @@ export default async function PackagesPage() {
             </p>
           )}
         </div>
-        <CreatePackageModal routers={orgRouters.map(({ id, name }) => ({ id, name }))} />
+        <CreatePackageModal
+          routers={orgRouters.map(({ id, name }) => ({ id, name }))}
+          allowGlobal={allowGlobal}
+        />
       </div>
 
       {session ? (

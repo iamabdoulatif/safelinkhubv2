@@ -202,6 +202,24 @@ export function buildCustomProfileLabel(
   return `${amount} ${amount === 1 ? singular : plural}${suffix}`;
 }
 
+const UNITE_DITE: [RegExp, DurationUnit][] = [
+  [/^mo/, "mo"],
+  [/^m/, "m"],
+  [/^h/, "h"],
+  [/^[dj]/, "d"],
+  [/^[ws]/, "w"],
+];
+
+/** « 1h=100; 1 jour=500 » → les forfaits dictés à Noura ; `null` si un morceau ne se lit pas. */
+export function lireForfaits(texte: string): { duree: number; unite: DurationUnit; prix: number }[] | null {
+  const lus = texte.split(/[;\n]+/).filter((m) => m.trim()).map((morceau) => {
+    const m = /^\s*(\d+)\s*([a-z]+)\s*[=:]\s*(\d[\d\s]*)\D*$/i.exec(morceau);
+    const unite = m && UNITE_DITE.find(([mot]) => mot.test(m[2].toLowerCase()))?.[1];
+    return m && unite ? { duree: Number(m[1]), unite, prix: Number(m[3].replace(/\s/g, "")) } : null;
+  });
+  return lus.length && lus.every((f) => f !== null) ? lus : null;
+}
+
 /**
  * RouterOS scheduler intervals only accept w/d/h/m/s — no "month" unit
  * exists at all, and "w" works directly but the bundled presets express

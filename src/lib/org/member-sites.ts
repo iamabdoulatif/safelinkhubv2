@@ -8,9 +8,9 @@
 // bundlent avec esbuild — or `server-only` est un module virtuel fourni par
 // Next, irrésolvable hors build Next. La protection reste assurée par getDb()
 // (pg casserait un bundle client) et les frontières "use server".
-import { and, eq, inArray, type SQL } from "drizzle-orm";
+import { and, eq, inArray, or, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { routers, siteMembers } from "@/lib/db/schema";
+import { routers, siteMembers, voucherRouters, vouchers } from "@/lib/db/schema";
 import { isSuperAdmin, type SessionPayload } from "@/lib/auth/session";
 import { resolveRouterScope, routerInScope, type RouterScope } from "./router-scope";
 
@@ -99,4 +99,44 @@ export async function getRouterForOrg(
   if (router.orgId !== session.orgId) return null;
   const scope = await routerScopeForSession(session);
   return routerInScope(scope, router.siteId) ? router : null;
+}
+
+/**
+ * Pendant de `scopeRoutersClause` pour les tickets, en lecture comme en écriture :
+ * un membre limité à des sites ne voit et ne touche que les tickets posés sur au
+ * moins un de leurs routeurs (`voucher_routers` couvre les tickets multi-zones).
+ * Un ticket sans routeur est hors périmètre, comme un routeur non rangé.
+ */
+export async function scopeVouchersClause(session: SessionPayload): Promise<SQL | undefined> {
+  const clause = await scopeRoutersClause(session);
+  if (!clause) return undefined;
+  const db = getDb();
+  const siteRouters = db
+    .select({ id: routers.id })
+    .from(routers)
+    .where(and(eq(routers.orgId, session.orgId), clause));
+  return or(
+    inArray(vouchers.routerId, siteRouters),
+    inArray(
+      vouchers.id,
+      db
+        .select({ id: voucherRouters.voucherId })
+        .from(voucherRouters)
+        .where(and(eq(voucherRouters.orgId, session.orgId), inArray(voucherRouters.routerId, siteRouters))),
+    ),
+  );
+}
+
+/**
+ * Faut-il REFUSER l'écriture d'un forfait rattaché à ce routeur ? (true = refuser.)
+ * Un forfait global (routerId null) vaut pour tout le parc : un membre limité à
+ * des sites n'y touche pas.
+ */
+export async function denyPackageForSession(
+  routerId: string | null,
+  session: SessionPayload,
+): Promise<boolean> {
+  const scope = await routerScopeForSession(session);
+  if (!scope.restricted) return false;
+  return routerId === null || (await getRouterForOrg(routerId, session)) === null;
 }

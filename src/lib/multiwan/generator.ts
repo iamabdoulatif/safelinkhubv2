@@ -29,7 +29,7 @@ export function generateMultiwanScript(
         ? ` routing-table=${q(table(t))}`
         : ` routing-mark=${q(table(t))}`;
   const lines = [
-    `# SafeLinkHub Multi-WAN Premium | routeur ${routerId}`,
+    `# SafeLinkHub Partage de charge Premium | routeur ${routerId}`,
     `# RouterOS ${c.version} | ${n} WAN | ${c.failover} | ${c.network === "routed" ? "PCC LAN routé" : "Hotspot : basculement dans la table principale"}`,
     "# Exporter une sauvegarde avant import et utiliser le Safe Mode de WinBox/Terminal.",
     "# WAN déjà adressés (DHCP ou IP statique) ; passerelles et interfaces vérifiées.",
@@ -154,7 +154,7 @@ export function generateMultiwanScript(
         );
     }
   lines.push(
-    '  :put "SafeLinkHub Multi-WAN : objets générés. Vérifier les routes actives, la navigation et chaque panne WAN."',
+    '  :put "SafeLinkHub Partage de charge : objets générés. Vérifier les routes actives, la navigation et chaque panne WAN."',
     "}",
   );
   lines.push(

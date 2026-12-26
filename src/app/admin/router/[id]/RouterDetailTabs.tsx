@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
-import { Gauge, SlidersHorizontal, LayoutGrid, Stethoscope, ShieldBan, Activity } from "lucide-react";
+import { useId } from "react";
+import { useSearchParams } from "next/navigation";
 import ResourcesPanel from "./ResourcesPanel";
 import ServicesWizard from "./ServicesWizard";
 import AuditPanel from "./AuditPanel";
@@ -13,32 +13,44 @@ import DualWanPanel from "./DualWanPanel";
 import WanStealthPanel from "./WanStealthPanel";
 import MultiwanPremiumPanel from "./MultiwanPremiumPanel";
 import TrafficHistoryPanel from "./TrafficHistoryPanel";
-import TicketDiagnosisPanel from "./TicketDiagnosisPanel";
+import MaintenancePanel from "./MaintenancePanel";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 export type TabKey = "overview" | "multiwan" | "history" | "diagnostic" | "filter" | "usage" | "resources" | "services";
 
 /* Ordre = fréquence d'usage : ce qu'on regarde tous les jours d'abord, la
-   configuration (une fois) en dernier.
-   Le diagnostic de tickets vit dans « Diagnostic » — il était rendu en bas de
-   CHAQUE onglet, y compris ceux où il n'a aucun sens. */
-const TABS: { key: TabKey; label: string; icon: typeof Gauge }[] = [
-  { key: "overview", label: "Vue d'ensemble", icon: LayoutGrid },
-  { key: "history", label: "Historique", icon: Activity },
-  { key: "multiwan", label: "Multi-WAN Premium", icon: SlidersHorizontal },
-  { key: "usage", label: "Consommation", icon: Activity },
-  { key: "diagnostic", label: "Diagnostic", icon: Stethoscope },
-  { key: "filter", label: "Filtrage", icon: ShieldBan },
-  { key: "resources", label: "Ressources", icon: Gauge },
-  { key: "services", label: "Configurer les services", icon: SlidersHorizontal },
+   configuration (une fois) en dernier. « Santé » garde la clé diagnostic :
+   le parc y envoie les routeurs muets par ?tab=diagnostic.
+   Libellés courts : à huit onglets, les longs débordaient même sur grand écran. */
+const TABS: { key: TabKey; label: string }[] = [
+  { key: "overview", label: "Vue d'ensemble" },
+  { key: "diagnostic", label: "Santé" },
+  { key: "history", label: "Historique" },
+  { key: "usage", label: "Consommation" },
+  { key: "resources", label: "Ressources" },
+  { key: "filter", label: "Filtrage" },
+  { key: "services", label: "Services" },
+  { key: "multiwan", label: "Partage de charge" },
 ];
+
+/** Ouvre un onglet depuis n'importe où sur la fiche (bouton Maintenance de
+ *  l'en-tête) : l'URL porte l'onglet, la barre la suit. */
+export function openRouterTab(key: TabKey) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("tab", key);
+  window.history.replaceState(null, "", url);
+  document.getElementById("router-sections")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
 export default function RouterDetailTabs({
   routerId,
   online,
   overview,
+  routerName,
   initialTab = "overview",
 }: {
   routerId: string;
+  routerName: string;
   online: boolean;
   overview: React.ReactNode;
   /* Onglet d'arrivée, porté par ?tab= : le parc envoie « Diagnostiquer » sur
@@ -46,17 +58,26 @@ export default function RouterDetailTabs({
      d'ensemble, en laissant l'exploitant chercher l'onglet lui-même. */
   initialTab?: TabKey;
 }) {
-  const [active, setActive] = useState<TabKey>(initialTab);
+  const tr = useTr();
+  /* L'onglet vit dans l'URL (?tab=) : un lien, un rechargement ou le bouton
+     Maintenance de l'en-tête retombent sur le même. */
+  const fromUrl = useSearchParams().get("tab");
+  const active = TABS.find((t) => t.key === fromUrl)?.key ?? initialTab;
+  const setActive = (key: TabKey) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", key);
+    window.history.replaceState(null, "", url);
+  };
   const baseId = useId();
 
   return (
-    <div className="mt-8">
+    <div id="router-sections" className="mt-10 scroll-mt-20">
       <div
         role="tablist"
-        aria-label="Sections du routeur"
-        className="flex gap-2 overflow-x-auto border-b border-line pb-px"
+        aria-label={tr("Sections du routeur")}
+        className="-mx-4 flex snap-x scroll-px-4 gap-6 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] md:mx-0 md:gap-4 md:px-0 xl:gap-7 [&::-webkit-scrollbar]:hidden"
       >
-        {TABS.map(({ key, label, icon: Icon }) => {
+        {TABS.map(({ key, label }) => {
           const selected = active === key;
           return (
             <button
@@ -81,14 +102,13 @@ export default function RouterDetailTabs({
                 setActive(TABS[next].key);
                 document.getElementById(`${baseId}-tab-${TABS[next].key}`)?.focus();
               }}
-              className={`relative flex shrink-0 items-center gap-2 border border-b-0 border-line px-4 py-2 text-sm font-bold transition-colors duration-150 ${
+              className={`relative shrink-0 snap-start whitespace-nowrap pb-3 pt-1 text-sm transition-colors duration-150 after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-full after:transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-deep ${
                 selected
-                  ? "bg-brand text-slate-deep after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-slate-deep"
-                  : "bg-paper text-ink-soft hover:bg-clay hover:text-ink"
+                  ? "font-semibold text-ink after:bg-ink"
+                  : "font-medium text-ink-soft after:bg-transparent hover:text-ink hover:after:bg-line-strong"
               }`}
             >
-              <Icon aria-hidden="true" className="h-4 w-4" />
-              {label}
+              {tr(label)}
             </button>
           );
         })}
@@ -101,7 +121,7 @@ export default function RouterDetailTabs({
           id={`${baseId}-panel-${key}`}
           aria-labelledby={`${baseId}-tab-${key}`}
           hidden={active !== key}
-          className="pt-6"
+          className="pt-6 md:pt-8"
         >
           {active === key &&
             (key === "overview" ? (
@@ -109,16 +129,25 @@ export default function RouterDetailTabs({
             ) : key === "history" ? (
               <TrafficHistoryPanel routerId={routerId} />
             ) : key === "multiwan" ? (
-              <MultiwanPremiumPanel routerId={routerId} />
-            ) : !online ? (
-              <p className="border border-line bg-clay px-4 py-6 text-center text-sm text-ink-soft rounded-xl">
-                Le routeur doit être en ligne pour lire ses informations en direct.
-              </p>
-            ) : key === "diagnostic" ? (
-              <div className="space-y-6">
-                <AuditPanel routerId={routerId} />
-                <TicketDiagnosisPanel routerId={routerId} />
+              <div className="space-y-10">
+                {online && <DualWanPanel routerId={routerId} />}
+                <MultiwanPremiumPanel routerId={routerId} />
               </div>
+            ) : key === "diagnostic" ? (
+              <div className="space-y-10">
+                {online ? (
+                  <AuditPanel routerId={routerId} />
+                ) : (
+                  <p className="rounded-2xl border border-line bg-paper px-5 py-8 text-center text-sm text-ink-soft">
+                    {tr("Le routeur ne répond pas : l'analyse et l'entretien reviennent dès qu'il est en ligne.")}
+                  </p>
+                )}
+                <MaintenancePanel routerId={routerId} routerName={routerName} online={online} />
+              </div>
+            ) : !online ? (
+              <p className="rounded-2xl border border-line bg-paper px-5 py-8 text-center text-sm text-ink-soft">
+                {tr("Le routeur doit être en ligne pour lire ses informations en direct.")}
+              </p>
             ) : key === "filter" ? (
               <ContentFilterPanel routerId={routerId} />
             ) : key === "usage" ? (
@@ -130,7 +159,6 @@ export default function RouterDetailTabs({
                 <CaptivePortalPanel routerId={routerId} />
                 <CapportPanel routerId={routerId} />
                 <ServicesWizard routerId={routerId} />
-                <DualWanPanel routerId={routerId} />
                 <WanStealthPanel routerId={routerId} />
               </>
             ))}

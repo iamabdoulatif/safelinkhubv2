@@ -123,6 +123,7 @@ export default function PayMethods({
   prefetch = [],
   djamo = false,
   card = true,
+  menuOpen: menuOpenAtLoad = false,
 }: {
   slug: string;
   orderId: string;
@@ -139,6 +140,8 @@ export default function PayMethods({
   djamo?: boolean;
   /** Carte proposée (faux en zone SasPay sans Genius Pay : SasPay ne prend pas les cartes). */
   card?: boolean;
+  /** Menu déjà ouvert au rendu serveur (rechargement de la voie Wave en cours de choix). */
+  menuOpen?: boolean;
 }) {
   const methods = METHODS.filter((m) => (m.id !== "djamo" || djamo) && (m.id !== "card" || card));
   const [busy, setBusy] = useState<string | null>(null);
@@ -167,7 +170,11 @@ export default function PayMethods({
   // qr.pay.wave.com — voir /api/portal/[slug]/wave-prepare.
   const [wavePrep, setWavePrep] = useState<{ orderId: string; checkoutUrl: string; lane: boolean } | null>(null);
   const [waveLaunched, setWaveLaunched] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  // Menu = <details> natif : il s'ouvre au 1er tap MÊME avant le chargement du
+  // JavaScript (~250 Ko, plusieurs secondes sur le Wi-Fi d'un hotspot). Un
+  // <button> React ne répondait qu'après coup : « le menu tarde à s'ouvrir ».
+  const [menuOpen, setMenuOpen] = useState(menuOpenAtLoad);
+  const menuRef = useRef<HTMLDetailsElement>(null);
   // En fenêtre captive, la tuile Wave ATTEND la préparation (quelques
   // secondes) plutôt que de lancer l'ancien parcours en cas de tap précoce.
   // Elle ne repasse en bouton classique qu'en cas d'échec.
@@ -203,6 +210,7 @@ export default function PayMethods({
     const inCaptive = isCaptiveBrowser(ua);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPageUrl(url);
+    if (menuRef.current?.open) setMenuOpen(true);
     setCaptive(inCaptive);
     const isAndroid = /Android/i.test(ua);
     setAndroid(isAndroid);
@@ -240,6 +248,7 @@ export default function PayMethods({
             const next = new URL(window.location.href);
             next.searchParams.set("wave", d.orderId);
             next.searchParams.set("wcu", d.checkoutUrl);
+            if (menuRef.current?.open) next.searchParams.set("menu", "1");
             const target = next.toString();
             reloading = true;
             window.setTimeout(() => window.location.replace(target), 300);
@@ -691,30 +700,211 @@ export default function PayMethods({
       <p className={styles.payHeading} id="slh-pay-label">
         Moyen de paiement
       </p>
-      <button
-        type="button"
-        className={styles.selectTrigger}
-        aria-haspopup="listbox"
-        aria-expanded={menuOpen}
-        aria-labelledby="slh-pay-label"
-        disabled={Boolean(busy)}
-        onClick={() => setMenuOpen((o) => !o)}
+      <details
+        ref={menuRef}
+        className={styles.selectBox}
+        open={menuOpen}
+        onToggle={(e) => setMenuOpen(e.currentTarget.open)}
       >
-        {chosen ? (
-          <span className={styles.selectLogo}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={chosen.logo} alt="" />
-          </span>
+        <summary
+          className={styles.selectTrigger}
+          aria-haspopup="listbox"
+          aria-labelledby="slh-pay-label"
+          aria-disabled={busy ? true : undefined}
+          onClick={(e) => { if (busy) e.preventDefault(); }}
+        >
+          {chosen ? (
+            <span className={styles.selectLogo}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={chosen.logo} alt="" />
+            </span>
+          ) : null}
+          <span className={styles.selectLabel}>{triggerLabel}</span>
+          {busy ? (
+            <span aria-hidden="true" className={styles.paySpinner} />
+          ) : (
+            <span aria-hidden="true" className={`${styles.selectChevron} ${menuOpen ? styles.selectChevronOpen : ""}`}>
+              ▾
+            </span>
+          )}
+        </summary>
+        {!busy && !panel ? (
+          <ul className={styles.selectMenu} role="listbox" aria-labelledby="slh-pay-label" aria-busy={preparingAll}>
+            {preparingAll ? (
+              <li role="presentation" className={styles.selectStatus} aria-live="polite">
+                <span>
+                  Préparation des paiements… <b>{prepDone}/{prepTotal}</b>
+                </span>
+                <span className={styles.selectProgress}>
+                  <span style={{ width: `${Math.max(12, (prepDone / prepTotal) * 100)}%` }} />
+                </span>
+              </li>
+            ) : null}
+            {methods.map((m) => {
+              const waveLink = m.id === "wave" && wavePrep ? checkoutHref(wavePrep.checkoutUrl) : null;
+              if (waveLink) {
+                // Vrai lien universel touché : iOS propose « Ouvrir dans Chrome »,
+                // puis qr.pay.wave.com ouvre l'app Wave.
+                return (
+                  <li key={m.id} role="option" aria-selected={false}>
+                    <a
+                      // Fenêtre Wi-Fi Android : intent:// y échoue et finit sur la
+                      // page « Finaliser le paiement » de Wave ; son lien wave://
+                      // ouvre l'app directement (Redmi Android 15, 08/12/2026).
+                      href={android ? ((androidCaptive ? waveAppHref(wavePrep!.checkoutUrl) : waveIntentHref(wavePrep!.checkoutUrl)) ?? waveLink) : waveLink}
+                      className={styles.selectOption}
+                      onClick={() => {
+                        onWaveLinkTap();
+                        setMenuOpen(false);
+                        // Android : l'intent ouvre l'app Wave de force ; si la
+                        // fenêtre Wi-Fi la refuse, le guide reste au retour.
+                        if (androidCaptive && wavePrep) {
+                          setHandoff({ method: "wave", label: "Wave", link: waveLink, checkoutUrl: wavePrep.checkoutUrl, orderId: wavePrep.orderId });
+                        }
+                      }}
+                    >
+                      {optionContent(m, m.label, { badge: true })}
+                    </a>
+                  </li>
+                );
+              }
+              // En fenêtre captive (CNA iOS), le parcours CLASSIQUE de Wave
+              // dead-end : window.location.assign charge pay.wave.com SUR PLACE et
+              // l'app ne s'ouvre jamais (bloqué sur « Ouverture de l'application
+              // Wave… »). On n'offre donc JAMAIS le bouton classique pour Wave en
+              // captif — seulement « préparation… » (auto) ou « réessayer » (relance
+              // wave-prepare) jusqu'à obtenir le vrai lien qr.pay.wave.com touché.
+              if (m.id === "wave" && linkMode) {
+                return (
+                  <li key={m.id} role="option" aria-selected={false} aria-disabled={wavePreparing}>
+                    <button
+                      type="button"
+                      disabled={wavePreparing}
+                      className={`${styles.selectOption} ${styles.selectOptionWait}`}
+                      onClick={() => { if (!wavePreparing) setRetryTick((n) => n + 1); }}
+                    >
+                      {optionContent(m, "Wave", { badge: true, state: wavePreparing || !waveSettled ? "wait" : "retry" })}
+                    </button>
+                  </li>
+                );
+              }
+              // Orange/MTN/Moov en captif : MÊME piège que Wave (leur app ne
+              // s'ouvre pas depuis le CNA). On n'offre donc pas le bouton classique
+              // (navigation sur place) : vrai lien touché vers le checkout quand
+              // prêt (→ « Ouvrir dans Chrome » → app opérateur), sinon
+              // « préparation… / réessayer ».
+              if (CAPTIVE_OPERATORS.includes(m.id) && linkMode) {
+                const op = opPreps[m.id];
+                if (op?.checkoutUrl && orangeGuided(m.id) && isAppPayPage(m.id, op.checkoutUrl)) {
+                  const url = op.checkoutUrl;
+                  // Lien d'app Max it touché : l'app s'ouvre SUR le paiement en un
+                  // tap (Android : intent, repli #sans-app ; iPhone : lien
+                  // universel). Le panneau prend le relais au retour (suivi).
+                  return (
+                    <li key={m.id} role="option" aria-selected={false}>
+                      <a
+                        href={android ? appPayHref(OPERATOR_APPS.orange_money, url, noAppUrl()) : url}
+                        className={styles.selectOption}
+                        onClick={() => {
+                          pushAppLaunched.current = op.orderId;
+                          setPanel({ orderId: op.orderId, method: m.id, action: { kind: "redirect", url } });
+                          setMenuOpen(false);
+                        }}
+                      >
+                        {optionContent(m, m.label)}
+                      </a>
+                    </li>
+                  );
+                }
+                if (op?.checkoutUrl && orangeGuided(m.id)) {
+                  const url = op.checkoutUrl;
+                  return (
+                    <li key={m.id} role="option" aria-selected={false}>
+                      <button
+                        type="button"
+                        className={styles.selectOption}
+                        onClick={() => { tapped(); setPanel({ orderId: op.orderId, method: m.id, action: { kind: "redirect", url } }); setMenuOpen(false); }}
+                      >
+                        {optionContent(m, m.label)}
+                      </button>
+                    </li>
+                  );
+                }
+                if (op?.checkoutUrl) {
+                  const link = op.checkoutUrl;
+                  const app = OPERATOR_APPS[m.id];
+                  // v4 deep_link : 2e tap = vrai geste (comme le lien Wave) → l'app
+                  // de l'opérateur s'ouvre ; la page de suivi prend le relais au retour.
+                  // Lien d'app vérifié (Djamo) : Chrome Android FORCE l'app (paquet),
+                  // app absente → sa page web ; iPhone : lien universel tel quel.
+                  return (
+                    <li key={m.id} role="option" aria-selected={false}>
+                      <a
+                        href={android && !androidCaptive && app && isAppPayPage(m.id, link) ? appPayHref(app, link, link) : link}
+                        className={styles.selectOption}
+                        onClick={() => {
+                          setOpLaunched({ orderId: op.orderId, checkoutUrl: link });
+                          setMenuOpen(false);
+                          if (androidCaptive && /^https:/i.test(link)) {
+                            setHandoff({ method: m.id, label: m.label, link, checkoutUrl: link, orderId: op.orderId });
+                          }
+                        }}
+                      >
+                        {optionContent(m, op.action?.kind === "app" ? `Ouvrir l’app ${m.label}` : m.label)}
+                      </a>
+                    </li>
+                  );
+                }
+                if (op?.action) {
+                  const action = op.action;
+                  return (
+                    <li key={m.id} role="option" aria-selected={false}>
+                      <button
+                        type="button"
+                        className={styles.selectOption}
+                        onClick={() => { tapped(); setPanel({ orderId: op.orderId, method: m.id, action }); setMenuOpen(false); }}
+                      >
+                        {optionContent(m, m.label)}
+                      </button>
+                    </li>
+                  );
+                }
+                // En attente : en cours, ou encore dans la file de préparation.
+                const queued = linkMode && prefetch.includes(m.id) && prefetch.indexOf(m.id) >= prefetchDone;
+                const preparing = opPreparing === m.id || queued;
+                return (
+                  <li key={m.id} role="option" aria-selected={false} aria-disabled={preparing}>
+                    <button
+                      type="button"
+                      disabled={preparing}
+                      className={`${styles.selectOption} ${preparing ? styles.selectOptionWait : ""}`}
+                      onClick={() => { if (!preparing) void prepareOperator(m.id); }}
+                    >
+                      {optionContent(m, m.label, {
+                        state: preparing ? "wait" : operatorsV4 || !prefetch.includes(m.id) ? "ready" : "retry",
+                      })}
+                    </button>
+                  </li>
+                );
+              }
+              return (
+                <li key={m.id} role="option" aria-selected={false}>
+                  <button
+                    type="button"
+                    className={styles.selectOption}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void pay(m.id);
+                    }}
+                  >
+                    {optionContent(m, m.label, { badge: m.id === "wave" })}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         ) : null}
-        <span className={styles.selectLabel}>{triggerLabel}</span>
-        {busy ? (
-          <span aria-hidden="true" className={styles.paySpinner} />
-        ) : (
-          <span aria-hidden="true" className={`${styles.selectChevron} ${menuOpen ? styles.selectChevronOpen : ""}`}>
-            ▾
-          </span>
-        )}
-      </button>
+      </details>
 
       {panel ? (
         <div className={styles.notice} role="status" style={{ marginTop: 12 }}>
@@ -998,182 +1188,6 @@ export default function PayMethods({
         </div>
       ) : null}
 
-      {menuOpen && !busy && !panel ? (
-        <ul className={styles.selectMenu} role="listbox" aria-labelledby="slh-pay-label" aria-busy={preparingAll}>
-          {preparingAll ? (
-            <li role="presentation" className={styles.selectStatus} aria-live="polite">
-              <span>
-                Préparation des paiements… <b>{prepDone}/{prepTotal}</b>
-              </span>
-              <span className={styles.selectProgress}>
-                <span style={{ width: `${Math.max(12, (prepDone / prepTotal) * 100)}%` }} />
-              </span>
-            </li>
-          ) : null}
-          {methods.map((m) => {
-            const waveLink = m.id === "wave" && wavePrep ? checkoutHref(wavePrep.checkoutUrl) : null;
-            if (waveLink) {
-              // Vrai lien universel touché : iOS propose « Ouvrir dans Chrome »,
-              // puis qr.pay.wave.com ouvre l'app Wave.
-              return (
-                <li key={m.id} role="option" aria-selected={false}>
-                  <a
-                    // Fenêtre Wi-Fi Android : intent:// y échoue et finit sur la
-                    // page « Finaliser le paiement » de Wave ; son lien wave://
-                    // ouvre l'app directement (Redmi Android 15, 08/12/2026).
-                    href={android ? ((androidCaptive ? waveAppHref(wavePrep!.checkoutUrl) : waveIntentHref(wavePrep!.checkoutUrl)) ?? waveLink) : waveLink}
-                    className={styles.selectOption}
-                    onClick={() => {
-                      onWaveLinkTap();
-                      setMenuOpen(false);
-                      // Android : l'intent ouvre l'app Wave de force ; si la
-                      // fenêtre Wi-Fi la refuse, le guide reste au retour.
-                      if (androidCaptive && wavePrep) {
-                        setHandoff({ method: "wave", label: "Wave", link: waveLink, checkoutUrl: wavePrep.checkoutUrl, orderId: wavePrep.orderId });
-                      }
-                    }}
-                  >
-                    {optionContent(m, m.label, { badge: true })}
-                  </a>
-                </li>
-              );
-            }
-            // En fenêtre captive (CNA iOS), le parcours CLASSIQUE de Wave
-            // dead-end : window.location.assign charge pay.wave.com SUR PLACE et
-            // l'app ne s'ouvre jamais (bloqué sur « Ouverture de l'application
-            // Wave… »). On n'offre donc JAMAIS le bouton classique pour Wave en
-            // captif — seulement « préparation… » (auto) ou « réessayer » (relance
-            // wave-prepare) jusqu'à obtenir le vrai lien qr.pay.wave.com touché.
-            if (m.id === "wave" && linkMode) {
-              return (
-                <li key={m.id} role="option" aria-selected={false} aria-disabled={wavePreparing}>
-                  <button
-                    type="button"
-                    disabled={wavePreparing}
-                    className={`${styles.selectOption} ${styles.selectOptionWait}`}
-                    onClick={() => { if (!wavePreparing) setRetryTick((n) => n + 1); }}
-                  >
-                    {optionContent(m, "Wave", { badge: true, state: wavePreparing || !waveSettled ? "wait" : "retry" })}
-                  </button>
-                </li>
-              );
-            }
-            // Orange/MTN/Moov en captif : MÊME piège que Wave (leur app ne
-            // s'ouvre pas depuis le CNA). On n'offre donc pas le bouton classique
-            // (navigation sur place) : vrai lien touché vers le checkout quand
-            // prêt (→ « Ouvrir dans Chrome » → app opérateur), sinon
-            // « préparation… / réessayer ».
-            if (CAPTIVE_OPERATORS.includes(m.id) && linkMode) {
-              const op = opPreps[m.id];
-              if (op?.checkoutUrl && orangeGuided(m.id) && isAppPayPage(m.id, op.checkoutUrl)) {
-                const url = op.checkoutUrl;
-                // Lien d'app Max it touché : l'app s'ouvre SUR le paiement en un
-                // tap (Android : intent, repli #sans-app ; iPhone : lien
-                // universel). Le panneau prend le relais au retour (suivi).
-                return (
-                  <li key={m.id} role="option" aria-selected={false}>
-                    <a
-                      href={android ? appPayHref(OPERATOR_APPS.orange_money, url, noAppUrl()) : url}
-                      className={styles.selectOption}
-                      onClick={() => {
-                        pushAppLaunched.current = op.orderId;
-                        setPanel({ orderId: op.orderId, method: m.id, action: { kind: "redirect", url } });
-                        setMenuOpen(false);
-                      }}
-                    >
-                      {optionContent(m, m.label)}
-                    </a>
-                  </li>
-                );
-              }
-              if (op?.checkoutUrl && orangeGuided(m.id)) {
-                const url = op.checkoutUrl;
-                return (
-                  <li key={m.id} role="option" aria-selected={false}>
-                    <button
-                      type="button"
-                      className={styles.selectOption}
-                      onClick={() => { tapped(); setPanel({ orderId: op.orderId, method: m.id, action: { kind: "redirect", url } }); setMenuOpen(false); }}
-                    >
-                      {optionContent(m, m.label)}
-                    </button>
-                  </li>
-                );
-              }
-              if (op?.checkoutUrl) {
-                const link = op.checkoutUrl;
-                const app = OPERATOR_APPS[m.id];
-                // v4 deep_link : 2e tap = vrai geste (comme le lien Wave) → l'app
-                // de l'opérateur s'ouvre ; la page de suivi prend le relais au retour.
-                // Lien d'app vérifié (Djamo) : Chrome Android FORCE l'app (paquet),
-                // app absente → sa page web ; iPhone : lien universel tel quel.
-                return (
-                  <li key={m.id} role="option" aria-selected={false}>
-                    <a
-                      href={android && !androidCaptive && app && isAppPayPage(m.id, link) ? appPayHref(app, link, link) : link}
-                      className={styles.selectOption}
-                      onClick={() => {
-                        setOpLaunched({ orderId: op.orderId, checkoutUrl: link });
-                        setMenuOpen(false);
-                        if (androidCaptive && /^https:/i.test(link)) {
-                          setHandoff({ method: m.id, label: m.label, link, checkoutUrl: link, orderId: op.orderId });
-                        }
-                      }}
-                    >
-                      {optionContent(m, op.action?.kind === "app" ? `Ouvrir l’app ${m.label}` : m.label)}
-                    </a>
-                  </li>
-                );
-              }
-              if (op?.action) {
-                const action = op.action;
-                return (
-                  <li key={m.id} role="option" aria-selected={false}>
-                    <button
-                      type="button"
-                      className={styles.selectOption}
-                      onClick={() => { tapped(); setPanel({ orderId: op.orderId, method: m.id, action }); setMenuOpen(false); }}
-                    >
-                      {optionContent(m, m.label)}
-                    </button>
-                  </li>
-                );
-              }
-              // En attente : en cours, ou encore dans la file de préparation.
-              const queued = linkMode && prefetch.includes(m.id) && prefetch.indexOf(m.id) >= prefetchDone;
-              const preparing = opPreparing === m.id || queued;
-              return (
-                <li key={m.id} role="option" aria-selected={false} aria-disabled={preparing}>
-                  <button
-                    type="button"
-                    disabled={preparing}
-                    className={`${styles.selectOption} ${preparing ? styles.selectOptionWait : ""}`}
-                    onClick={() => { if (!preparing) void prepareOperator(m.id); }}
-                  >
-                    {optionContent(m, m.label, {
-                      state: preparing ? "wait" : operatorsV4 || !prefetch.includes(m.id) ? "ready" : "retry",
-                    })}
-                  </button>
-                </li>
-              );
-            }
-            return (
-              <li key={m.id} role="option" aria-selected={false}>
-                <button
-                  type="button"
-                  className={styles.selectOption}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    void pay(m.id);
-                  }}
-                >
-                  {optionContent(m, m.label, { badge: m.id === "wave" })}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
 
       {handoff ? (
         // Fenêtre Wi-Fi Android : aucune app ne s'y ouvre (code AOSP). Deux

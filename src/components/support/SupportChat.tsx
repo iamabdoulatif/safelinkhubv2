@@ -1,10 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MessageCircle } from "lucide-react";
-import { UI, type AssistantUiLocale } from "./support-chat-ui";
+import { deverrouiller, useOuvertureNoura } from "./noura-ecran";
+import { AGENT_UI, NOURA, UI, type AssistantUiLocale } from "./support-chat-ui";
 
 /* Le panneau n'est TÉLÉCHARGÉ qu'à la première ouverture.
  *
@@ -18,49 +19,119 @@ const SupportChatPanel = dynamic(() => import("./SupportChatPanel"), { ssr: fals
 /** Le chemin dit la langue, et dit aussi où l'assistant n'a rien à faire. */
 export function readPath(pathname: string): { locale: AssistantUiLocale; hidden: boolean } {
   const english = pathname === "/en" || pathname.startsWith("/en/");
+  const route = english ? pathname.slice(3) : pathname;
   return {
     locale: english ? "en" : "fr",
     /* Ni dans l'administration (on y travaille, on n'y découvre pas le
        produit), ni sur le portail captif, ni sur les écrans de connexion. */
-    hidden:
-      pathname.startsWith("/admin") ||
-      pathname.startsWith("/portal") ||
-      pathname.startsWith("/auth"),
+    hidden: /^\/(?:admin|portal|auth)(?:\/|$)/.test(route),
   };
 }
 
-export default function SupportChat() {
+/**
+ * Le bouton public n'apparaît que si l'assistant est configuré sur le serveur.
+ * Une fois disponible, on ne redemande plus : une panne passagère au réveil du
+ * téléphone ferait disparaître le bouton, et chaque page un appel de plus.
+ */
+function usePublicAvailability(enabled: boolean) {
+  const [available, setAvailable] = useState(false);
+  const chercher = enabled && !available;
+  useEffect(() => {
+    if (!chercher) return;
+    const controller = new AbortController();
+    async function check() {
+      if (document.hidden) return;
+      try {
+        const response = await fetch("/api/chat", {
+          cache: "no-store", credentials: "omit", redirect: "error",
+          signal: controller.signal,
+        });
+        if (response.ok && (await response.json())?.available === true) setAvailable(true);
+      } catch {
+        // Hors ligne : nouvel essai à la minute ou au retour sur la page.
+      }
+    }
+    void check();
+    const essai = setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      controller.abort();
+      clearInterval(essai);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [chercher]);
+  return available;
+}
+
+/** L'auto-setup : Noura y apparaît d'elle-même, à toutes les étapes. */
+export const dansParcours = (pathname: string) => /^\/admin\/settings\/router-setup(\/|$)/.test(pathname);
+
+/** `agent` = la langue de l'espace client : monté par le layout d'administration. */
+export default function SupportChat({ agent }: { agent?: AssistantUiLocale }) {
   const pathname = usePathname() ?? "/";
-  const { locale, hidden } = readPath(pathname);
-  const [open, setOpen] = useState(false);
+  const path = readPath(pathname);
+  const locale = agent ?? path.locale;
+  const hidden = !agent && path.hidden;
+  const parcours = Boolean(agent) && dansParcours(pathname);
+  /** Ce que l'utilisateur a décidé ; `null` : rien encore, la page décide. */
+  const [choix, setChoix] = useState<boolean | null>(null);
+  const open = choix ?? parcours;
   /* Une fois ouvert, le panneau reste MONTÉ : le refermer ne doit pas effacer
      la conversation en cours. */
   const [monte, setMonte] = useState(false);
+  if (open && !monte) setMonte(true);
+  const bouton = useRef<HTMLButtonElement>(null);
+  const ouvrir = useCallback(() => setChoix(true), []);
+  useOuvertureNoura(Boolean(agent), ouvrir);
 
-  if (hidden) return null;
-  const t = UI[locale];
+  const available = usePublicAvailability(!agent && !hidden && !open);
+  if (hidden || (!agent && !open && !available)) return null;
+  const t = agent ? AGENT_UI[locale] : UI[locale];
 
   return (
     /* La peau Slate est posée par chaque page publique, pas par le layout
        racine : sans elle ici, le bouton sortirait en moutarde Bitume au lieu
        du lime du produit. */
     <div className="theme-slate">
+      {/* Espace client, sous lg : le bouton prend la place libre à droite de la
+          barre du haut. En bulle, il recouvrait les boutons des listes. */}
       <button
+        ref={bouton}
         type="button"
         hidden={open}
         onClick={() => {
-          setMonte(true);
-          setOpen(true);
+          // Noura parle la première : le son se débloque dans ce geste, avant même que la conversation soit chargée.
+          deverrouiller();
+          ouvrir();
         }}
         aria-label={t.open}
         aria-expanded={open}
-        className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-[#10160F] shadow-[0_6px_20px_-6px_rgba(16,22,15,0.45)] transition-transform duration-200 hover:scale-105"
-        style={{ marginBottom: "env(safe-area-inset-bottom)" }}
+        className={`fixed flex items-center justify-center rounded-full bg-brand text-ink ${
+          agent
+            ? "right-2.5 top-1.5 z-30 h-11 w-11 lg:bottom-6 lg:right-6 lg:top-auto lg:h-14 lg:w-14 lg:shadow-menu"
+            : "bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 z-50 h-14 w-14 shadow-menu"
+        }`}
       >
-        <MessageCircle aria-hidden="true" className="h-6 w-6" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà à sa taille */}
+        <img src={NOURA} alt="" width={56} height={56} className="h-full w-full rounded-full border-2 border-brand" />
+        {/* Un visage seul en haut à droite passerait pour le menu du compte. */}
+        <span className={`absolute -bottom-0.5 -right-0.5 grid place-items-center rounded-full bg-brand ${agent ? "h-5 w-5 lg:h-6 lg:w-6" : "h-6 w-6"}`}>
+          <MessageCircle aria-hidden="true" className={agent ? "h-3 w-3 lg:h-3.5 lg:w-3.5" : "h-3.5 w-3.5"} />
+        </span>
       </button>
 
-      {monte && <SupportChatPanel open={open} locale={locale} onClose={() => setOpen(false)} />}
+      {monte && (
+        <SupportChatPanel
+          open={open}
+          locale={locale}
+          agent={Boolean(agent)}
+          parcours={parcours}
+          onClose={() => {
+            setChoix(false);
+            requestAnimationFrame(() => bouton.current?.focus());
+          }}
+        />
+      )}
     </div>
   );
 }

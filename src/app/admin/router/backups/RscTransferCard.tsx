@@ -13,9 +13,12 @@
  */
 
 import { useEffect, useRef, useState, useTransition, type ChangeEvent } from "react";
-import { AlertTriangle, ArrowRightLeft, Check, FileUp, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Check, Loader2 } from "lucide-react";
+import Badge from "@/components/ui/Badge";
+import { Field, Select } from "@/components/ui/Field";
 import { planifierTransfertRsc, demarrerTransfertRscJob } from "@/lib/mikrotik/rsc-transfer-actions";
 import { getRestoreJob } from "@/lib/mikrotik/backup-actions";
+import FilePicker from "./FilePicker";
 
 type RouterRow = { id: string; name: string; status: string };
 type Cible = { poolName: string; poolRanges: string; hotspotServer: string; hotspotBridge: string };
@@ -139,182 +142,130 @@ export default function RscTransferCard({ routers }: { routers: RouterRow[] }) {
     };
   }, [jobId]);
 
+  const enCours = occupe || !!jobId;
+  const part = avancement?.total ? Math.min(100, Math.round((avancement.posees / avancement.total) * 100)) : 0;
+
   return (
-    <div className="rounded-xl border border-line bg-paper p-4 sm:p-5">
-      <h2 className="text-[15px] font-semibold text-ink">
-        Transférer les tickets d’un ancien routeur (.rsc)
-      </h2>
-      <p className="mt-1 text-sm leading-6 text-ink-soft">
-        Déposez un export texte (<code>/export file=transfert</code>) de l’ancien MikroTik. Seuls les{" "}
-        <strong>tickets, profils, schedulers, pool et l’historique des ventes</strong> sont repris, et
-        adaptés au routeur d’accueil. Sa configuration réseau — tunnel, clés, bridge, pare-feu — n’est
-        pas touchée.
+    <div className="space-y-5">
+      <p className="max-w-3xl text-sm leading-6 text-ink-soft">
+        Sur l’ancien MikroTik, lancez <code className="rounded bg-clay px-1.5 py-0.5 text-ink">/export file=transfert</code>, puis
+        déposez le fichier ici. Seuls les tickets, profils, schedulers, pool et l’historique des ventes sont repris, adaptés au
+        routeur d’accueil. Son réseau (tunnel, clés, bridge, pare-feu) n’est pas touché.
       </p>
 
-      <div className="mt-4 space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="cursor-pointer">
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".rsc,.txt,.backup,text/plain"
-              onChange={choisirFichier}
-              className="hidden"
-            />
-            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-brand px-4 py-2 text-sm font-semibold text-slate-deep transition hover:bg-brand/80">
-              <FileUp className="h-4 w-4" />
-              Choisir un fichier .rsc
-            </span>
-          </label>
-          {nomFichier && <span className="font-mono text-xs text-ink-soft">{nomFichier}</span>}
-        </div>
-
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex-1 min-w-[240px]">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-ink-soft">
-              Routeur d’accueil
-            </span>
-            <select
-              value={cibleId}
-              onChange={(e) => {
-                setCibleId(e.target.value);
-                setPlan(null);
-                setBilan(null);
-              }}
-              className="w-full rounded-lg border border-line-soft bg-paper px-3 py-2 text-sm text-ink"
-            >
-              <option value="">Choisir…</option>
-              {enLigne.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            onClick={apercu}
-            disabled={!rsc || !cibleId || occupe || !!jobId}
-            className="btn btn-md btn-outline inline-flex items-center gap-2"
-          >
-            {occupe && <Loader2 className="h-4 w-4 animate-spin" />}
-            Voir ce qui sera transféré
-          </button>
-        </div>
-
-        {/* Seuls les routeurs EN LIGNE sont proposés : le plan se construit en
-            lisant le pool et le serveur hotspot sur l'appareil. */}
-        {enLigne.length === 0 && (
-          <p className="text-xs text-warn">Aucun routeur en ligne — le transfert lit le routeur d’accueil.</p>
-        )}
-
-        {erreur && (
-          <p className="flex items-start gap-2 rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-sm leading-6 text-err">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            {erreur}
-          </p>
-        )}
-
-        {plan && !bilan && (
-          <div className="rounded-lg border border-line-soft bg-clay p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">
-              Ce qui sera posé — {plan.total} éléments
-            </p>
-            <ul className="mt-2 space-y-1 text-sm text-ink">
-              {plan.resume.map((r) => (
-                <li key={r.section} className="flex justify-between gap-4">
-                  <span>{LIBELLES[r.section] ?? r.section}</span>
-                  <span className="font-bold tabular-nums">{r.retenues}</span>
-                </li>
-              ))}
-            </ul>
-
-            <p className="mt-4 text-xs leading-5 text-ink-soft">
-              Adapté au routeur d’accueil : pool <strong>{plan.cible.poolName}</strong>{" "}
-              ({plan.cible.poolRanges}), serveur <strong>{plan.cible.hotspotServer}</strong> sur le
-              bridge <strong>{plan.cible.hotspotBridge}</strong>.
-            </p>
-
-            <details className="mt-3">
-              <summary className="cursor-pointer text-xs font-semibold text-ink-soft">
-                {plan.ecartees.length} sections écartées — tunnel, bridges, pare-feu…
-              </summary>
-              <p className="mt-2 font-mono text-xs leading-5 text-ink-soft">
-                {plan.ecartees.join(" · ")}
-              </p>
-            </details>
-
-            <button
-              type="button"
-              onClick={appliquer}
-              disabled={occupe || !!jobId}
-              className="btn btn-md btn-primary mt-4 inline-flex items-center gap-2"
-            >
-              {occupe || jobId ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ArrowRightLeft className="h-4 w-4" />
-              )}
-              {jobId ? "Transfert en cours…" : "Transférer sur ce routeur"}
-            </button>
-
-            {avancement && (
-              <div className="mt-3">
-                <div className="flex justify-between text-xs text-ink-soft">
-                  <span>Transfert en tâche de fond…</span>
-                  <span className="tabular-nums">
-                    {avancement.posees}
-                    {avancement.total ? ` / ${avancement.total}` : ""}
-                  </span>
-                </div>
-                {avancement.total > 0 && (
-                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-line-soft">
-                    <div
-                      className="h-full rounded-full bg-brand transition-all"
-                      style={{
-                        width: `${Math.min(100, Math.round((avancement.posees / avancement.total) * 100))}%`,
-                      }}
-                    />
-                  </div>
-                )}
-                <p className="mt-1 text-xs leading-5 text-ink-soft">
-                  Vous pouvez laisser cette page ouverte ; le transfert continue côté serveur.
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {bilan && (
-          <div className="rounded-lg border border-ok/30 bg-ok/10 p-4">
-            <p className="flex items-center gap-2 text-sm font-bold text-ok">
-              <Check className="h-4 w-4" />
-              {bilan.posees} éléments posés sur le routeur.
-            </p>
-            {bilan.echecs.length > 0 ? (
-              <>
-                {/* Les refus sont NOMMÉS : un `/import` se serait arrêté au
-                    premier sans dire lequel, laissant le reste en plan. */}
-                <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-warn">
-                  {bilan.echecs.length} refusés par RouterOS
-                </p>
-                <ul className="mt-1 space-y-1 font-mono text-xs leading-5 text-ink-soft">
-                  {bilan.echecs.slice(0, 8).map((e, i) => (
-                    <li key={i}>
-                      {e.commande} — {e.raison}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p className="mt-1 text-xs leading-5 text-ink-soft">
-                Aucun refus. Vérifiez dans MikHmon que les tickets, les rapports et le revenu
-                s’affichent.
-              </p>
-            )}
-          </div>
-        )}
+      <div className="flex flex-wrap items-center gap-3">
+        <FilePicker label={rsc ? "Changer de fichier" : "Choisir un fichier .rsc"} accept=".rsc,.txt,.backup,text/plain" onChange={choisirFichier} inputRef={fileRef} />
+        {nomFichier && <span className="min-w-0 truncate text-sm font-medium text-ink">{nomFichier}</span>}
       </div>
+
+      {/* Seuls les routeurs EN LIGNE sont proposés : le plan se construit en
+          lisant le pool et le serveur hotspot sur l'appareil. */}
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <Field
+          id="rsc-cible"
+          label="Routeur d’accueil"
+          error={enLigne.length === 0 ? "Aucun routeur en ligne : le transfert lit le routeur d’accueil." : undefined}
+        >
+          <Select
+            value={cibleId}
+            onChange={(e) => {
+              setCibleId(e.target.value);
+              setPlan(null);
+              setBilan(null);
+            }}
+          >
+            <option value="">Choisir…</option>
+            {enLigne.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <button type="button" onClick={apercu} disabled={!rsc || !cibleId || enCours} className="btn btn-md btn-outline">
+          {occupe && !plan && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+          Voir ce qui sera transféré
+        </button>
+      </div>
+
+      {erreur && (
+        <p role="alert" className="flex items-start gap-2 rounded-lg bg-err-soft px-3 py-2 text-sm leading-6 text-ink">
+          <AlertTriangle aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-err" />
+          {erreur}
+        </p>
+      )}
+
+      {plan && !bilan && (
+        <section className="rounded-xl border border-line p-4">
+          <h3 className="text-sm font-semibold text-ink">
+            Ce qui sera posé <span className="font-normal tabular-nums text-ink-soft">{plan.total} éléments</span>
+          </h3>
+          <ul role="list" className="mt-2 divide-y divide-line-soft text-sm">
+            {plan.resume.map((r) => (
+              <li key={r.section} className="flex justify-between gap-4 py-2 text-ink">
+                <span>{LIBELLES[r.section] ?? r.section}</span>
+                <span className="font-semibold tabular-nums">{r.retenues}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[13px] leading-5 text-ink-soft">
+            Adapté au routeur d’accueil : pool {plan.cible.poolName} ({plan.cible.poolRanges}), serveur {plan.cible.hotspotServer} sur
+            le bridge {plan.cible.hotspotBridge}.
+          </p>
+          <details className="mt-3">
+            <summary className="min-h-10 cursor-pointer content-center text-[13px] font-medium text-ink">
+              {plan.ecartees.length} sections écartées : tunnel, bridges, pare-feu…
+            </summary>
+            <p className="mt-1 font-mono text-xs leading-5 text-ink-soft [overflow-wrap:anywhere]">{plan.ecartees.join(" · ")}</p>
+          </details>
+
+          <button type="button" onClick={appliquer} disabled={enCours} className="btn btn-md btn-primary mt-4 max-sm:w-full">
+            {enCours ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <ArrowRightLeft aria-hidden="true" className="h-4 w-4" />}
+            {jobId ? "Transfert en cours…" : "Transférer sur ce routeur"}
+          </button>
+
+          {avancement && (
+            <div className="mt-4">
+              <p className="flex justify-between text-[13px] text-ink-soft">
+                <span>Le transfert continue même si vous quittez la page.</span>
+                <span className="tabular-nums text-ink">
+                  {avancement.posees}
+                  {avancement.total ? ` / ${avancement.total}` : ""}
+                </span>
+              </p>
+              {avancement.total > 0 && (
+                <div role="progressbar" aria-label="Transfert" aria-valuenow={part} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-2 overflow-hidden rounded-full bg-line">
+                  <div className="h-full rounded-full bg-info transition-[width]" style={{ width: `${part}%` }} />
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {bilan && (
+        <section role="status" className="rounded-xl border border-line p-4">
+          <Badge tone="ok" icon={Check}>{bilan.posees} éléments posés</Badge>
+          {bilan.echecs.length > 0 ? (
+            <>
+              {/* Les refus sont NOMMÉS : un `/import` se serait arrêté au
+                  premier sans dire lequel, laissant le reste en plan. */}
+              <h3 className="mt-3 text-sm font-semibold text-ink">{bilan.echecs.length} refusés par RouterOS</h3>
+              <ul className="mt-1 space-y-1 font-mono text-xs leading-5 text-ink-soft [overflow-wrap:anywhere]">
+                {bilan.echecs.slice(0, 8).map((e, i) => (
+                  <li key={i}>
+                    {e.commande} : {e.raison}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="mt-3 text-sm leading-6 text-ink-soft">
+              Aucun refus. Vérifiez dans MikHmon que les tickets, les rapports et le revenu s’affichent.
+            </p>
+          )}
+        </section>
+      )}
     </div>
   );
 }

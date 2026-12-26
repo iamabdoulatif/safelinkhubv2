@@ -3,6 +3,7 @@
 import { and, eq, gte, lte, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { expenses, walletTransactions, routers } from "@/lib/db/schema";
+import { isOfflineRouter } from "@/app/admin/router/fleet-health";
 import { getPaidSales } from "@/lib/sales/paid-orders";
 
 export type DashboardRange = { from: Date; to: Date };
@@ -46,16 +47,16 @@ function enumerateDays(from: Date, to: Date): string[] {
 export async function getDashboardData(
   orgId: string,
   range: DashboardRange,
-  // Périmètre par site (RBAC) : restreint le COMPTE routeurs à ses agences ; les
-  // autres agrégats (ventes, dépenses, portefeuille) restent à l'échelle de l'org.
+  // Périmètre par site (RBAC) : routeurs ET ventes de ses agences. Les dépenses,
+  // rattachées à aucun site, ne sont pas lues : un membre limité ne les voit pas.
   routerScope?: SQL,
 ) {
   const db = getDb();
 
   const [paidSales, rangeExpenses, walletRows, orgRouters] = await Promise.all([
     // Une vente = une commande du portail captif encaissée par GeniusPay.
-    getPaidSales(orgId, range),
-    db
+    getPaidSales(orgId, range, routerScope),
+    routerScope ? [] : db
       .select({ amountCents: expenses.amountCents, expenseDate: expenses.expenseDate })
       .from(expenses)
       .where(
@@ -119,7 +120,8 @@ export async function getDashboardData(
   // n'aide personne, « TOFESSO, MAMBA et SHIA sont tombés » envoie quelqu'un
   // sur le bon site. Le nom vient de la requête déjà exécutée.
   const routersOffline = orgRouters
-    .filter((r) => r.status !== "online")
+    // Un routeur en cours d'installation n'est pas tombé : il n'a pas encore démarré.
+    .filter((r) => isOfflineRouter(r.status))
     .map((r) => r.name)
     .sort((a, b) => a.localeCompare(b, "fr"));
 
@@ -128,6 +130,8 @@ export async function getDashboardData(
       grossCents,
       commissionCents,
       expenseCents,
+      /** Faux pour un membre limité à des sites : `expenseCents` vaut alors 0, non lu. */
+      expensesVisible: !routerScope,
       netCents,
       creditCents,
       salesCount: paidSales.length,

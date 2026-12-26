@@ -1,4 +1,5 @@
 import { Lock } from "lucide-react";
+import Badge from "@/components/ui/Badge";
 import { isConfiguringRouter } from "./router-portfolio";
 import type { RouterDictionary } from "./router-row";
 
@@ -8,24 +9,17 @@ import type { RouterDictionary } from "./router-row";
  * capitales dans l'autre. L'état ne repose jamais sur la seule couleur : le
  * mot est écrit à côté du point.
  */
-export function StatusBadge({ status, t }: { status: string; t: RouterDictionary["table"] }) {
+export function StatusBadge({ status, blocked, t }: { status: string; blocked?: boolean; t: RouterDictionary["table"] }) {
   const online = status === "online";
   const config = isConfiguringRouter(status);
-  const tone = online
-    ? "bg-ok-soft text-ok"
-    : config
-      ? "bg-warn-soft text-warn"
-      : "bg-err-soft text-err";
-  // Vert et rouge « scintillent » (globals.css .live-dot) ; l'orange d'une
-  // configuration en cours reste fixe : ce n'est ni un état sain ni une panne.
-  const dot = online ? "bg-ok live-dot" : config ? "bg-warn" : "bg-err live-dot live-dot-alert";
+  // En ligne et hors ligne « scintillent » (globals.css .live-dot) ; une
+  // configuration en cours reste fixe : ni état sain, ni panne.
+  const dot = online ? "live-dot" : config ? "" : "live-dot live-dot-alert";
   return (
-    <span
-      className={`inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ${tone}`}
-    >
-      <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
-      {online ? t.online : config ? t.configuring : t.offline}
-    </span>
+    <Badge tone={online ? "ok" : config ? "warn" : "err"}>
+      <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full bg-current ${dot}`} />
+      {online ? t.online : blocked ? t.otherAccount : config ? t.configuring : t.offline}
+    </Badge>
   );
 }
 

@@ -2,12 +2,16 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, Copy, ExternalLink, Loader2 } from "lucide-react";
 import RouterLocationPicker from "@/components/mikrotik/RouterLocationPicker";
 import { checkRouterConnection, generateInstallScript } from "@/lib/mikrotik/actions";
+import SerialBlockedNotice from "@/components/mikrotik/SerialBlockedNotice";
 import type { MikrotikLabel } from "@/lib/mikrotik/label-parse";
-import { phoneInstallScript } from "@/lib/mikrotik/provisioning-commands";
+import { phoneInstallScript, removableMediaNotice } from "@/lib/mikrotik/provisioning-commands";
 import LabelScanButton from "../LabelScanButton";
+import { champDom, envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
+import NouraGuide from "@/components/support/NouraGuide";
 
 /* Parcours d'installation au téléphone : le port 1 du MikroTik est sur la box,
  * le téléphone sur le Wi-Fi du MikroTik. Il atteint donc à la fois Internet et
@@ -18,7 +22,7 @@ import LabelScanButton from "../LabelScanButton";
  * L'installation vit dans sessionStorage : on quitte cet onglet pour celui du
  * MikroTik, et un téléphone recharge volontiers l'onglet laissé derrière. Le
  * jeton de la commande n'existe qu'ici (la base n'en garde que l'empreinte). */
-type Install = { routerId: string; command: string; at: number };
+type Install = { routerId: string; command: string; at: number; name?: string };
 
 // Ouvre le formulaire « New Script » : WebFig demande d'abord la connexion,
 // puis y revient tout seul. Un WebFig plus ancien retombe sur sa liste.
@@ -38,8 +42,10 @@ function readSaved(): Install | null {
 }
 
 export default function PhoneSetup() {
+  const router = useRouter();
   const [install, setInstall] = useState<Install | null>(null);
   const [online, setOnline] = useState(false);
+  const [blocked, setBlocked] = useState<{ serial: string; superadmin: boolean } | null>(null);
   const [name, setName] = useState("");
   const [label, setLabel] = useState<MikrotikLabel | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +83,10 @@ export default function PhoneSetup() {
         } catch {
           /* sans conséquence */
         }
-      } else timer = window.setTimeout(check, 5000);
+      } else {
+        setBlocked((result && "blocked" in result && result.blocked) || null);
+        timer = window.setTimeout(check, 5000);
+      }
     };
     timer = window.setTimeout(check, 5000);
     return () => {
@@ -95,7 +104,7 @@ export default function PhoneSetup() {
           setError(res.error ?? "Impossible de préparer l'installation.");
           return;
         }
-        save({ routerId: res.routerId, command: res.command, at: Date.now() });
+        save({ routerId: res.routerId, command: res.command, at: Date.now(), name: res.name });
       } catch {
         setError("Pas d'Internet sur ce téléphone. Vérifiez la connexion, puis réessayez.");
       }
@@ -103,6 +112,44 @@ export default function PhoneSetup() {
   }
 
   const step = !install ? 1 : online ? 3 : 2;
+  useFormulaireNoura(
+    step === 1
+      ? {
+          etape: `Installation au téléphone, étape 1 sur 3 : préparer${pending ? " (envoi)" : ""}`,
+          bienvenue: pending
+            ? ""
+            : error
+              ? `Refusé : ${error}`
+              : "Branchez le port 1 du MikroTik sur la box, puis allumez-le. Quel nom voulez-vous donner à ce routeur ?",
+          action: pending ? undefined : { libelle: "Commencer", verbe: "commence", faire: () => envoyerPage('input[name="name"]') },
+          champs: [
+            champDom("name", "nom_routeur", "Nom du routeur", "obligatoire ; ensuite, bouton « Commencer »"),
+            champDom("locationNeighbourhood", "quartier", "Quartier", "facultatif, ex. derrière rails, Angré 8e tranche"),
+            champDom("locationCommune", "commune", "Commune ou ville", "facultatif, ex. Abobo, Cocody, Bouaké"),
+            champDom("locationStreet", "rue", "Rue", "facultatif"),
+          ],
+        }
+      : step === 2
+        ? {
+            etape: "Installation au téléphone, étape 2 sur 3 : installer",
+            bienvenue:
+              "Connectez le téléphone au Wi-Fi du MikroTik, copiez le code, puis ouvrez la page du MikroTik pour le coller. Dites-moi si vous bloquez quelque part.",
+            etat: blocked
+              ? "Le MikroTik répond, mais son numéro de série appartient à un autre compte : il faut le transférer."
+              : "Gestes affichés : 1) Wi-Fi « MikroTik » du routeur ; 2) copier le code ; 3) ouvrir la page du MikroTik, identifiant admin ; 4) coller dans le champ Source, Apply, puis Actions et Run Script ; 5) MikroTik neuf : attendre 10 secondes, couper le courant et rebrancher. En attente du MikroTik.",
+            champs: [],
+          }
+        : {
+            etape: "Installation au téléphone, étape 3 sur 3 : en ligne",
+            bienvenue: "Bravo, votre MikroTik est en ligne. Coupez le Wi-Fi du téléphone et passez en 4G. Ensuite, dites « oui, continue » pour configurer le hotspot.",
+            champs: [],
+            action: {
+              libelle: "Configurer le hotspot",
+              verbe: "continue",
+              faire: () => router.push(`/admin/settings/router-setup?router=${install?.routerId}`),
+            },
+          },
+  );
   // Le bouton d'une étape est en bas : sans ça, la suivante s'ouvre par sa fin.
   // Accolades obligatoires : scrollTo rend une promesse sur les Chrome récents.
   useEffect(() => {
@@ -120,6 +167,7 @@ export default function PhoneSetup() {
         ))}
       </div>
 
+      <NouraGuide />
       <section className="mt-4 rounded-xl border border-line bg-paper p-4 sm:p-6">
         {step === 1 && (
           <form action={create} className="space-y-4">
@@ -140,6 +188,8 @@ export default function PhoneSetup() {
                   : "Facultatif : affiche ensuite le Wi-Fi et le mot de passe du routeur."}
               </p>
             </div>
+            {/* Mot de passe lu sur l'étiquette : gardé chiffré avec le routeur. */}
+            {label?.password && <input type="hidden" name="factoryPassword" value={label.password} />}
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-ink">Nom du routeur</span>
               <input
@@ -188,7 +238,10 @@ export default function PhoneSetup() {
                 .
               </Item>
               <Item n={2}>
-                <CopyCode text={phoneInstallScript(install.command)} />
+                <p role="note" className="mb-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-sm text-warn">
+                  <strong className="font-semibold">Clé USB / carte microSD :</strong> {removableMediaNotice(label?.model)}
+                </p>
+                <CopyCode text={phoneInstallScript(install.command, install.name)} />
               </Item>
               <Item n={3}>
                 <a
@@ -219,13 +272,19 @@ export default function PhoneSetup() {
                 rebranchez-le. S&apos;il a déjà servi avec SafeLinkHub, laissez-le branché.
               </Item>
             </ol>
-            <p
-              role="status"
-              className="mt-6 flex items-center gap-2 rounded-lg bg-clay px-3 py-2.5 text-sm text-ink"
-            >
-              <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-              En attente du MikroTik… Il finit seul, en 5 minutes environ.
-            </p>
+            {blocked && install ? (
+              <div className="mt-6">
+                <SerialBlockedNotice routerId={install.routerId} {...blocked} />
+              </div>
+            ) : (
+              <p
+                role="status"
+                className="mt-6 flex items-center gap-2 rounded-lg bg-clay px-3 py-2.5 text-sm text-ink"
+              >
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                En attente du MikroTik… Il finit seul, en 5 minutes environ.
+              </p>
+            )}
             <Help title="Le champ Source n'apparaît pas ?">
               Sur la page du MikroTik, touchez <B>☰</B> en haut à gauche, puis <B>Advanced</B>,{" "}
               <B>System</B>, <B>Scripts</B> et <B>New</B>.
@@ -250,7 +309,8 @@ export default function PhoneSetup() {
             </p>
             <p className="mt-3 text-sm leading-6 text-ink-soft">
               <B>Coupez le Wi-Fi du téléphone et passez en 4G</B> avant de continuer : la suite change
-              le Wi-Fi du MikroTik et vous déconnecterait.
+              le Wi-Fi du MikroTik et vous déconnecterait. SafeLinkHub met aussi RouterOS et le
+              firmware à jour : le routeur redémarre une ou deux fois dans les minutes qui viennent.
             </p>
             <Link
               href={`/admin/settings/router-setup?router=${install.routerId}`}

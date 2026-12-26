@@ -239,6 +239,38 @@ describe("RouterOSClient.talkBatch — commandes taguées", () => {
   });
 });
 
+describe("RouterOSClient.talk — deux lectures lancées ensemble", () => {
+  it("ne mélange pas leurs lignes (fausse alerte « Walled-garden incomplet », 24/12/2026)", async () => {
+    // Comme RouterOS : les réponses de commandes en cours EN MÊME TEMPS sortent
+    // entremêlées, ici par paquets de deux lignes.
+    const enCours: { nom: string; reste: number }[] = [];
+    const stream = new Duplex({
+      read() {},
+      write(chunk, _enc, cb) {
+        const words = decodeWords(Buffer.from(chunk));
+        if (words[0] === "/login") stream.push(encodeSentence(["!done"]));
+        else enCours.push({ nom: words[0], reste: words[0] === "/a/print" ? 6 : 2 });
+        cb();
+      },
+    });
+    const horloge = setInterval(() => {
+      const c = enCours.shift();
+      if (!c) return;
+      if (c.reste > 0) {
+        for (let i = 0; i < 2; i++) stream.push(encodeSentence(["!re", `=de=${c.nom}`]));
+        c.reste -= 2;
+        enCours.push(c);
+      } else stream.push(encodeSentence(["!done"]));
+    }, 1);
+    const client = new RouterOSClient();
+    await client.connectViaStream(stream, "admin", "pw");
+    const [a, b] = await Promise.all([client.talk(["/a/print"]), client.talk(["/b/print"])]);
+    clearInterval(horloge);
+    assert.deepEqual([a.length, b.length], [6, 2]);
+    assert.ok(a.every((r) => r.de === "/a/print") && b.every((r) => r.de === "/b/print"));
+  });
+});
+
 describe("RouterOSClient — pas de flux orphelin (sshd relais saturé, 04/12/2026)", () => {
   it("routeur muet : le timeout du login détruit le flux du tunnel", async () => {
     const mute = new Duplex({ read() {}, write(_c, _e, cb) { cb(); } });

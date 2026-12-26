@@ -40,7 +40,7 @@ export default function PrivacyPage() {
           <li><strong>Paiements et retraits</strong> : commandes, transactions, numéros Mobile Money de destination des retraits, historique du portefeuille. Une vérification d&apos;identité peut être demandée avant un retrait ; aucune pièce d&apos;identité n&apos;est conservée sur la plateforme.</li>
           <li><strong>Clients Wi-Fi des opérateurs</strong> : adresse MAC et adresse IP de l&apos;appareil, numéro de téléphone saisi pour recevoir un code ou payer, tickets achetés, durée et volume de connexion.</li>
           <li><strong>Données techniques</strong> : journaux de connexion et d&apos;erreurs, adresse IP, type de navigateur, actions sensibles réalisées dans le tableau de bord.</li>
-          <li><strong>Échanges</strong> : messages envoyés par le formulaire de contact, le support ou l&apos;assistant de discussion.</li>
+          <li><strong>Échanges</strong> : messages envoyés par le formulaire de contact, le support ou l&apos;assistant de discussion. Dans l&apos;espace client, l&apos;assistante Noura garde vos échanges 90 jours pour pouvoir y revenir, et ce que vous lui demandez de retenir jusqu&apos;à ce que vous le lui fassiez oublier ; « Effacer sa mémoire », en bas de la conversation, supprime le tout aussitôt.</li>
           <li><strong>Cookies et traceurs</strong> : voir la <a href="/legal/cookies">politique cookies</a>.</li>
         </ul>
       </section>
@@ -62,8 +62,8 @@ export default function PrivacyPage() {
         <ul>
           <li>hébergement des serveurs et de la base de données (Hostinger) ; DNS et protection contre les attaques (Cloudflare) ;</li>
           <li>envoi des e-mails (Resend) ; envoi des SMS (Wassoya, via votre passerelle) ; WhatsApp (Meta), lorsque ce canal est activé ;</li>
-          <li>passerelles de paiement et de retrait choisies par l&apos;opérateur (par exemple GeniusPay, SasPay/PayDunya, SebPay, PawaPay, Paystack, CinetPay) et opérateurs Mobile Money ;</li>
-          <li>assistant de discussion (Mistral AI) pour les messages que vous lui adressez ;</li>
+          <li>passerelles de paiement et de retrait choisies par l&apos;opérateur (par exemple GeniusPay, SasPay/PayDunya, SebPay, FeexPay, PawaPay, Paystack, CinetPay) et opérateurs Mobile Money ; Stripe ou Binance Pay si vous réglez SafeLinkHub par carte ou en crypto depuis l&apos;étranger ;</li>
+          <li>assistant de discussion et lecture des étiquettes de routeur photographiées (Mistral AI) : messages que vous lui adressez, état de vos routeurs et de vos ventes lorsque vous interrogez l&apos;agent de l&apos;espace client (sans numéro de client ni mot de passe), photo envoyée pour lecture, non conservée par SafeLinkHub ; sur ce site, questions écrites ou dites à Noura par les visiteurs ; sur le portail Wi-Fi, questions écrites ou dites à Noura par les clients, où les codes et les numéros écrits sont masqués, sans que l&apos;enregistrement de la voix soit gardé, ici comme sur le site ;</li>
           <li>Google, Meta et TikTok, uniquement si vous acceptez les cookies correspondants.</li>
         </ul>
         <p>

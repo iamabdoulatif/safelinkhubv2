@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { and, eq } from "drizzle-orm";
+import { getAppUrl } from "@/lib/net/app-url";
 import { getDb } from "@/lib/db";
 import { bridges, organizations, routers } from "@/lib/db/schema";
 import { hashToken } from "@/lib/mikrotik/install-token";
@@ -81,8 +82,9 @@ export async function GET(
     return new Response("Bootstrap token has expired", { status: 403 });
   }
 
-  const appUrl = request.nextUrl.origin;
-  const appHost = request.nextUrl.host;
+  // jamais request.nextUrl : « 0.0.0.0:3000 » derrière Docker
+  const appUrl = getAppUrl();
+  const appHost = new URL(appUrl).host;
   const callbackUrl = new URL(
     `/api/router/v1/${org.slug}/scripts/bootstrap/installed`,
     appUrl,

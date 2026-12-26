@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { Check, Copy, KeyRound, MessageSquareText, Search, Wifi } from "lucide-react";
+import { commandeDuReferent, phraseTicketPerdu, type ReponseTicketPerdu } from "@/lib/portal/ticket-perdu";
 
 const INK = "#10160F";
 const INK_SOFT = "#5A625A";
@@ -38,13 +39,12 @@ export default function RecoverCode({
 }) {
   const [phone, setPhone] = useState("");
   const [dial, setDial] = useState(defaultDial || (countries[0]?.d ?? ""));
-  const [state, setState] = useState<"idle" | "searching" | "found" | "pending" | "notfound">("idle");
+  const [state, setState] = useState<"idle" | "searching" | "found" | "message">("idle");
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
-  const [orderId, setOrderId] = useState("");
+  const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
   const [loginUrl, setLoginUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [smsState, setSmsState] = useState<"idle" | "sending" | "sent" | "error">("idle");
 
   async function search() {
     const local = phone.replace(/[^0-9]/g, "");
@@ -58,35 +58,23 @@ export default function RecoverCode({
       const res = await fetch(`/api/portal/${encodeURIComponent(slug)}/recover-code`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: local, dialCode: dial }),
+        // Venu de la page de paiement : la commande est dans son adresse, et
+        // elle prouve l'achat — le code peut s'afficher.
+        body: JSON.stringify({ phone: local, dialCode: dial, orderId: commandeDuReferent(document.referrer) }),
       });
-      const data = (await res.json()) as {
-        found?: boolean;
-        ready?: boolean;
-        code?: string;
-        orderId?: string;
-        loginUrl?: string | null;
-        smsSent?: boolean;
-        pendingPayment?: boolean;
-        error?: string;
-      };
+      const data = (await res.json()) as ReponseTicketPerdu;
       if (res.status === 429) {
         setState("idle");
         setError(data.error || "Trop d'essais. Réessayez plus tard.");
         return;
       }
-      if (!data.found) {
-        setState("notfound");
+      if (!data.code) {
+        setMessage(phraseTicketPerdu(data));
+        setState("message");
         return;
       }
-      if (!data.ready) {
-        setState("pending");
-        return;
-      }
-      setCode(data.code || "");
-      setOrderId(data.orderId || "");
+      setCode(data.code);
       setLoginUrl(data.loginUrl ?? null);
-      if (data.smsSent) setSmsState("sent");
       setState("found");
     } catch {
       setState("idle");
@@ -120,23 +108,6 @@ export default function RecoverCode({
       navigator.clipboard.writeText(code).then(done).catch(() => fallbackCopy(code) && done());
     } else if (fallbackCopy(code)) {
       done();
-    }
-  }
-
-  async function requestSms() {
-    if (!orderId || smsState === "sending" || smsState === "sent") return;
-    setSmsState("sending");
-    try {
-      const res = await fetch(`/api/portal/${encodeURIComponent(slug)}/ticket-sms`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId }),
-      });
-      const data = (await res.json()) as { sent?: boolean };
-      if (!res.ok || !data.sent) throw new Error();
-      setSmsState("sent");
-    } catch {
-      setSmsState("error");
     }
   }
 
@@ -174,15 +145,6 @@ export default function RecoverCode({
         <div style={{ display: "flex", gap: 8, margin: "0 0 12px" }}>
           <button
             type="button"
-            onClick={requestSms}
-            disabled={smsState === "sending" || smsState === "sent"}
-            style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "11px 8px", border: `2px solid ${INK}`, background: smsState === "sent" ? OK : PAPER, color: smsState === "sent" ? PAPER : INK, fontSize: ".9rem", fontWeight: 700, cursor: smsState === "sending" || smsState === "sent" ? "default" : "pointer" }}
-          >
-            {smsState === "sent" ? <Check size={17} strokeWidth={2.5} /> : <MessageSquareText size={17} strokeWidth={2.5} />}
-            {smsState === "sending" ? "Envoi…" : smsState === "sent" ? "Envoyé par SMS" : "Recevoir par SMS"}
-          </button>
-          <button
-            type="button"
             onClick={copyCode}
             style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "11px 8px", border: `2px solid ${INK}`, background: copied ? OK : PAPER, color: copied ? PAPER : INK, fontSize: ".9rem", fontWeight: 700, cursor: "pointer" }}
           >
@@ -212,7 +174,7 @@ export default function RecoverCode({
     <div style={card}>
       <h1 style={{ fontSize: "1.2rem", fontWeight: 800, margin: "0 0 4px" }}>Retrouver mon code</h1>
       <p style={{ color: INK_SOFT, fontSize: ".9rem", margin: "0 0 16px" }}>
-        Déjà payé ? Saisissez le numéro utilisé pour l&rsquo;achat.
+        Déjà payé ? Saisissez le numéro utilisé pour l&rsquo;achat : le code y est envoyé par message.
       </p>
 
       <label style={{ display: "block", fontSize: ".8rem", margin: "0 0 6px" }}>Votre numéro</label>
@@ -243,14 +205,10 @@ export default function RecoverCode({
         />
       </div>
 
-      {state === "notfound" && (
-        <p style={{ color: ERR, fontSize: ".82rem", margin: "8px 0 0" }}>
-          Aucune commande trouvée pour ce numéro (dernières 24 h). Vérifiez l&rsquo;indicatif et le numéro.
-        </p>
-      )}
-      {state === "pending" && (
-        <p style={{ color: INK_SOFT, fontSize: ".82rem", margin: "8px 0 0" }}>
-          Un paiement est en cours de confirmation. Patientez un instant puis réessayez.
+      {state === "message" && message && (
+        <p role="status" style={{ display: "flex", gap: 8, color: message.ok ? OK : INK, background: CLAY, padding: "10px 12px", fontSize: ".88rem", lineHeight: 1.45, margin: "12px 0 0" }}>
+          {message.ok && <MessageSquareText size={18} style={{ flexShrink: 0, marginTop: 1 }} />}
+          <span>{message.texte}</span>
         </p>
       )}
       {error && <p style={{ color: ERR, fontSize: ".82rem", margin: "8px 0 0" }}>{error}</p>}
