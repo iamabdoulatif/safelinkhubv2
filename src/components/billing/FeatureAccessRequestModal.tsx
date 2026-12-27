@@ -15,6 +15,7 @@ import {
   featureAccessDescription,
 } from "@/lib/billing/feature-access-config";
 import { requestFeatureAccess } from "@/lib/billing/feature-access-actions";
+import { useTr } from "@/lib/i18n/phrases/client";
 import { useDismiss } from "@/components/ui/useDismiss";
 
 export default function FeatureAccessRequestModal({
@@ -30,6 +31,7 @@ export default function FeatureAccessRequestModal({
   latestStatus?: string | null;
   onSubmitted?: () => void;
 }) {
+  const tr = useTr();
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ whatsappUrl: string; emailSent: boolean } | null>(null);
@@ -69,7 +71,7 @@ export default function FeatureAccessRequestModal({
       >
         <div className="flex items-center gap-2">
           <Lock className="h-5 w-5 text-brand-deep" />
-          <h2 className="text-lg font-bold text-ink">{label} — accès à débloquer</h2>
+          <h2 className="text-lg font-bold text-ink">{tr("{0} — accès à débloquer", [tr(label)])}</h2>
         </div>
 
         {done ? (
@@ -77,11 +79,11 @@ export default function FeatureAccessRequestModal({
             <div className="flex items-start gap-2 rounded-lg bg-ok-soft p-3">
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-ok" />
               <div className="text-sm text-ok">
-                <p className="font-medium">Demande envoyée !</p>
+                <p className="font-medium">{tr("Demande envoyée !")}</p>
                 <p className="mt-1">
-                  Elle est en attente de validation par l&apos;administrateur.
-                  {done.emailSent ? " Un email lui a été envoyé." : ""} Vous pouvez aussi le
-                  prévenir directement via WhatsApp.
+                  {tr("Elle est en attente de validation par l'administrateur.")}
+                  {done.emailSent ? tr(" Un email lui a été envoyé.") : ""}
+                  {tr(" Vous pouvez aussi le prévenir directement via WhatsApp.")}
                 </p>
                 <a
                   href={done.whatsappUrl}
@@ -89,7 +91,7 @@ export default function FeatureAccessRequestModal({
                   rel="noopener noreferrer"
                   className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-brand-deep px-3 py-1.5 text-xs font-medium text-white"
                 >
-                  Prévenir via WhatsApp <ExternalLink className="h-3.5 w-3.5" />
+                  {tr("Prévenir via WhatsApp")} <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </div>
             </div>
@@ -98,44 +100,45 @@ export default function FeatureAccessRequestModal({
                 onClick={onClose}
                 className="btn btn-md btn-outline"
               >
-                Fermer
+                {tr("Fermer")}
               </button>
             </div>
           </div>
         ) : (
           <>
-            <p className="mt-2 text-sm text-ink-soft">{featureAccessDescription(feature)}</p>
+            <p className="mt-2 text-sm text-ink-soft">{tr(featureAccessDescription(feature))}</p>
 
             {latestStatus === "pending" && (
               <p className="mt-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
-                Une demande est déjà <strong>en attente de validation</strong>. Vous pouvez en
-                renvoyer une si besoin.
+                {tr("Une demande est déjà ")}<strong>{tr("en attente de validation")}</strong>
+                {tr(". Vous pouvez en renvoyer une si besoin.")}
               </p>
             )}
             {latestStatus === "rejected" && (
               <p className="mt-3 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">
-                Votre dernière demande a été <strong>refusée</strong>. Vous pouvez en renvoyer une.
+                {tr("Votre dernière demande a été ")}<strong>{tr("refusée")}</strong>
+                {tr(". Vous pouvez en renvoyer une.")}
               </p>
             )}
 
             <div className="mt-4">
               <label className="block">
                 <span className="text-xs font-medium text-ink-soft">
-                  Message à l&apos;administrateur (facultatif)
+                  {tr("Message à l'administrateur (facultatif)")}
                 </span>
                 <textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   rows={3}
                   maxLength={1000}
-                  placeholder="Ex : je souhaite configurer mon MikroTik pour mon hotspot."
+                  placeholder={tr("Ex : je souhaite configurer mon MikroTik pour mon hotspot.")}
                   className="mt-1 w-full rounded-lg border border-line-soft px-3 py-2 text-sm"
                 />
               </label>
             </div>
 
             {error && (
-              <p className="mt-3 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{error}</p>
+              <p className="mt-3 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{tr(error)}</p>
             )}
 
             <div className="mt-5 flex justify-end gap-2">
@@ -143,7 +146,7 @@ export default function FeatureAccessRequestModal({
                 onClick={onClose}
                 className="btn btn-md btn-outline"
               >
-                Annuler
+                {tr("Annuler")}
               </button>
               <button
                 onClick={submit}
@@ -151,7 +154,7 @@ export default function FeatureAccessRequestModal({
                 className="inline-flex items-center gap-2 rounded-lg bg-brand-deep px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
               >
                 {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-                Envoyer la demande d&apos;accès
+                {tr("Envoyer la demande d'accès")}
               </button>
             </div>
           </>

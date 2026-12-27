@@ -5,6 +5,7 @@ import { CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Wand2 } from "lucide-reac
 import Button from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { setRouterAdminPassword } from "@/lib/mikrotik/winbox-credentials-actions";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 const ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -20,6 +21,7 @@ function generatePassword() {
  * chiffré et reste consultable par le propriétaire sur la page du routeur.
  */
 export default function WinboxPasswordCard({ routerId }: { routerId: string }) {
+  const tr = useTr();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [visible, setVisible] = useState(false);
@@ -31,10 +33,10 @@ export default function WinboxPasswordCard({ routerId }: { routerId: string }) {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (password !== confirm) return setError("Les deux saisies diffèrent.");
+    if (password !== confirm) return setError(tr("Les deux saisies diffèrent."));
     setBusy(true);
     setError(null);
-    const res = await setRouterAdminPassword(routerId, password).catch(() => ({ error: "Réseau indisponible. Réessayez." }));
+    const res = await setRouterAdminPassword(routerId, password).catch(() => ({ error: tr("Réseau indisponible. Réessayez.") }));
     setBusy(false);
     if ("error" in res && res.error) return setError(res.error);
     setDone(true);
@@ -45,8 +47,7 @@ export default function WinboxPasswordCard({ routerId }: { routerId: string }) {
       <div className="flex gap-3 rounded-xl border border-ok/30 bg-ok-soft p-4 text-sm">
         <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-ok" />
         <p className="text-ink">
-          <span className="font-semibold">Mot de passe WinBox changé.</span> Identifiant : <span className="font-mono">admin</span>.
-          Il est gardé chiffré : retrouvez-le dans la page du routeur, rubrique WinBox.
+          <span className="font-semibold">{tr("Mot de passe WinBox changé.")}</span>{tr(" Identifiant : ")}<span className="font-mono">{tr("admin")}</span>{tr(". Il est gardé chiffré : retrouvez-le dans la page du routeur, rubrique WinBox.")}
         </p>
       </div>
     );
@@ -59,16 +60,15 @@ export default function WinboxPasswordCard({ routerId }: { routerId: string }) {
           <KeyRound aria-hidden="true" className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <h3 className="text-base font-bold text-ink">Dernière étape : sécurisez WinBox</h3>
+          <h3 className="text-base font-bold text-ink">{tr("Dernière étape : sécurisez WinBox")}</h3>
           <p className="mt-1 text-sm leading-6 text-ink-soft">
-            Identifiant : <span className="font-mono text-ink">admin</span> · Mot de passe : celui de l&apos;étiquette,
-            à changer maintenant.
+            {tr("Identifiant : ")}<span className="font-mono text-ink">{tr("admin")}</span>{tr(" · Mot de passe : celui de l'étiquette, à changer maintenant.")}
           </p>
         </div>
       </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <Field id="winbox-password" label="Nouveau mot de passe" hint="8 caractères au moins.">
+        <Field id="winbox-password" label={tr("Nouveau mot de passe")} hint={tr("8 caractères au moins.")}>
           <Input
             type={visible ? "text" : "password"}
             autoComplete="new-password"
@@ -79,7 +79,7 @@ export default function WinboxPasswordCard({ routerId }: { routerId: string }) {
             required
           />
         </Field>
-        <Field id="winbox-password-confirm" label="Confirmez" error={mismatch ? "Les deux saisies diffèrent." : undefined}>
+        <Field id="winbox-password-confirm" label={tr("Confirmez")} error={mismatch ? tr("Les deux saisies diffèrent.") : undefined}>
           <Input
             type={visible ? "text" : "password"}
             autoComplete="new-password"
@@ -91,12 +91,12 @@ export default function WinboxPasswordCard({ routerId }: { routerId: string }) {
         </Field>
       </div>
 
-      {error && <p className="mt-3 text-sm text-err">{error}</p>}
+      {error && <p className="mt-3 text-sm text-err">{tr(error)}</p>}
 
       <div className="mt-4 flex flex-wrap gap-2">
         <Button type="submit" disabled={busy || mismatch || password.length < 8}>
           {busy && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
-          Changer le mot de passe
+          {tr("Changer le mot de passe")}
         </Button>
         <Button
           variant="secondary"
@@ -108,11 +108,11 @@ export default function WinboxPasswordCard({ routerId }: { routerId: string }) {
           }}
         >
           <Wand2 aria-hidden="true" className="h-4 w-4" />
-          Générer
+          {tr("Générer")}
         </Button>
         <Button variant="ghost" onClick={() => setVisible((v) => !v)} aria-pressed={visible}>
           {visible ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}
-          {visible ? "Masquer" : "Afficher"}
+          {visible ? tr("Masquer") : tr("Afficher")}
         </Button>
       </div>
     </form>

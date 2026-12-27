@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, CheckCircle2, Copy, Terminal, X } from "lucide-react";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 async function checkBootstrapInstalled(bridgeId: string) {
   try {
@@ -23,6 +24,7 @@ export default function BootstrapModal({
   bridgeId: string;
   onClose: () => void;
 }) {
+  const tr = useTr();
   const [copied, setCopied] = useState(false);
   const [checking, setChecking] = useState(false);
   const [installed, setInstalled] = useState(false);
@@ -111,13 +113,13 @@ export default function BootstrapModal({
               <Terminal className="h-4 w-4" />
             </span>
             <h2 id="bootstrap-title" className="text-base font-semibold text-ink">
-              Installation du service requise
+              {tr("Installation du service requise")}
             </h2>
           </div>
           <button
             ref={closeButtonRef}
             type="button"
-            aria-label="Fermer"
+            aria-label={tr("Fermer")}
             onClick={onClose}
           >
             <X className="h-5 w-5 text-ink-soft" />
@@ -129,26 +131,24 @@ export default function BootstrapModal({
             <div className="mt-4 rounded-lg bg-clay px-4 py-3 text-sm text-ok" aria-live="polite">
               <span className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
-                Service installé avec succès sur le routeur. Le portail captif est prêt.
+                {tr("Service installé avec succès sur le routeur. Le portail captif est prêt.")}
               </span>
             </div>
-            <p className="mt-2 text-xs text-ink-soft">Fermeture automatique...</p>
+            <p className="mt-2 text-xs text-ink-soft">{tr("Fermeture automatique...")}</p>
             <div className="mt-4 flex justify-end">
               <button
                 type="button"
                 onClick={onClose}
                 className="btn btn-md btn-secondary"
               >
-                Continuer
+                {tr("Continuer")}
               </button>
             </div>
           </>
         ) : (
           <>
             <p className="mt-3 text-sm text-ink-soft">
-              Votre bridge hotspot est déployé. Maintenant, copiez et
-              exécutez cette commande dans le terminal MikroTik pour
-              installer le portail captif.
+              {tr("Votre bridge hotspot est déployé. Maintenant, copiez et exécutez cette commande dans le terminal MikroTik pour installer le portail captif.")}
             </p>
 
             <div className="relative mt-3">
@@ -159,8 +159,8 @@ export default function BootstrapModal({
                 type="button"
                 onClick={copyCommand}
                 className="absolute right-2 top-2 rounded-lg bg-slate-deep-line p-1.5 text-white hover:bg-slate-deep-line"
-                title="Copier la commande"
-                aria-label="Copier la commande"
+                title={tr("Copier la commande")}
+                aria-label={tr("Copier la commande")}
               >
                 {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               </button>
@@ -173,18 +173,17 @@ export default function BootstrapModal({
             >
               {copied ? (
                 <>
-                  <Check className="h-4 w-4" /> Copié dans le presse-papiers
+                  <Check className="h-4 w-4" />{tr(" Copié dans le presse-papiers")}
                 </>
               ) : (
                 <>
-                  <Copy className="h-4 w-4" /> Copier la commande
+                  <Copy className="h-4 w-4" />{tr(" Copier la commande")}
                 </>
               )}
             </button>
 
             <p className="mt-3 rounded-lg bg-clay px-3 py-2 text-xs text-ink">
-              Ce script ajoute les règles de portail captif (walled garden)
-              et confirme l&apos;installation auprès de SafeLinkHub.
+              {tr("Ce script ajoute les règles de portail captif (walled garden) et confirme l'installation auprès de SafeLinkHub.")}
             </p>
 
             {stillWaiting && (
@@ -192,8 +191,7 @@ export default function BootstrapModal({
                 <p className="text-xs text-warn">
                   <span className="flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 shrink-0" />
-                    Toujours en attente. Vérifiez que la commande s&apos;est bien
-                    exécutée sur le routeur.
+                    {tr("Toujours en attente. Vérifiez que la commande s'est bien exécutée sur le routeur.")}
                   </span>
                 </p>
               </div>
@@ -205,7 +203,7 @@ export default function BootstrapModal({
                 onClick={onClose}
                 className="btn btn-md btn-outline"
               >
-                Fermer
+                {tr("Fermer")}
               </button>
               <button
                 type="button"
@@ -213,7 +211,7 @@ export default function BootstrapModal({
                 disabled={checking}
                 className="btn btn-md btn-secondary"
               >
-                {checking ? "Vérification..." : "J'ai exécuté la commande"}
+                {checking ? tr("Vérification...") : tr("J'ai exécuté la commande")}
               </button>
             </div>
           </>

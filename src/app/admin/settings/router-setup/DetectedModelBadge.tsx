@@ -14,6 +14,7 @@ import {
   scenarioLabel,
 } from "@/lib/mikrotik/device-catalog";
 import { DEVICE_MODE_UNLOCK_COMMAND } from "@/lib/mikrotik/provisioning-commands";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 export default function DetectedModelBadge({
   routerId,
@@ -22,6 +23,7 @@ export default function DetectedModelBadge({
   routerId: string;
   onDetected?: (detected: DetectedRouter) => void;
 }) {
+  const tr = useTr();
   const [state, setState] = useState<
     { loading: true } | { loading: false; detected?: DetectedRouter; error?: string }
   >({ loading: true });
@@ -65,7 +67,7 @@ export default function DetectedModelBadge({
     return (
       <p className="mt-4 flex items-center gap-2 text-sm text-ink-soft">
         <ButtonLoader size="sm" color="currentColor" />
-        Détection du modèle de routeur...
+        {tr("Détection du modèle de routeur...")}
       </p>
     );
   }
@@ -77,7 +79,7 @@ export default function DetectedModelBadge({
   const { detected } = state;
   const archLabel = detected.architecture
     ? architectureLabel(detected.architecture)
-    : detected.architectureName || "architecture inconnue";
+    : detected.architectureName || tr("architecture inconnue");
 
   // Container needs BOTH the hardware to support it AND the device-mode
   // "container" flag turned on — that flag is off by default in every mode
@@ -103,19 +105,18 @@ export default function DetectedModelBadge({
         <div className="flex items-center gap-2">
         <Cpu className="h-4 w-4 text-ink-soft" />
         <span>
-          Modèle détecté : <span className="font-medium text-ink">{detected.boardName || "inconnu"}</span>
+          {tr("Modèle détecté : ")}<span className="font-medium text-ink">{detected.boardName || tr("inconnu")}</span>
           {" "}
-          ({archLabel}, Wi-Fi{" "}
-          {!detected.hasWifi ? "aucun (filaire)" : detected.dualBand ? "2,4 + 5 GHz" : "2,4 GHz seul"})
+          ({archLabel}{tr(", Wi-Fi")}{" "}
+          {!detected.hasWifi ? tr("aucun (filaire)") : detected.dualBand ? tr("2,4 + 5 GHz") : tr("2,4 GHz seul")})
           {!detected.model && (
             <span className="text-warn">
               {" "}
-              — absent du catalogue SafeLinkHub, mais les capacités ont été détectées
-              directement sur l&apos;appareil (fiable malgré tout).
+              {tr("— absent du catalogue SafeLinkHub, mais les capacités ont été détectées directement sur l'appareil (fiable malgré tout).")}
             </span>
           )}
           {detected.hasUsbStorage && (
-            <span className="text-ok"> · clé USB détectée</span>
+            <span className="text-ok">{tr(" · clé USB détectée")}</span>
           )}
         </span>
         </div>
@@ -123,7 +124,7 @@ export default function DetectedModelBadge({
           type="button"
           onClick={refresh}
           disabled={refreshing}
-          title="Revérifier l'état du routeur"
+          title={tr("Revérifier l'état du routeur")}
           className="flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs text-ink-soft hover:bg-clay hover:text-ink-soft disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
@@ -132,38 +133,35 @@ export default function DetectedModelBadge({
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <span className="inline-flex items-center gap-1 rounded-full border border-line-soft bg-paper px-2.5 py-1 text-xs font-medium text-ink">
-          Scénario {scenario} · {scenarioLabel(scenario)}
+          {tr("Scénario ")}{scenario} · {tr(scenarioLabel(scenario))}
         </span>
       </div>
       {scenario === 2 && (
         <p className="mt-1.5 text-xs text-ok">
-          Ni clé USB ni disque interne : MikHmon sera installé sur la flash NAND
-          interne et survivra au reboot (session conservée), sans clé USB.
+          {tr("Ni clé USB ni disque interne : MikHmon sera installé sur la flash NAND interne et survivra au reboot (session conservée), sans clé USB.")}
         </p>
       )}
       {scenario === 3 && (
         <p className="mt-1.5 text-xs text-ok">
-          Stockage interne détecté : MikHmon y sera installé et survivra au reboot,
-          sans clé USB.
+          {tr("Stockage interne détecté : MikHmon y sera installé et survivra au reboot, sans clé USB.")}
         </p>
       )}
       {scenario === 4 && (
         <p className="mt-1.5 text-xs text-ink-soft">
-          Ce modèle ne supporte pas les conteneurs : MikHmon doit être hébergé sur un
-          VPS externe. L&apos;auto-setup configurera uniquement le hotspot.
+          {tr("Ce modèle ne supporte pas les conteneurs : MikHmon doit être hébergé sur un VPS externe. L'auto-setup configurera uniquement le hotspot.")}
         </p>
       )}
 
       <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-ink-soft">
         <span>
-          RouterOS {detected.routerosVersion || "version inconnue"}
-          {detected.deviceMode && <> · Mode : {detected.deviceMode}</>}
+          RouterOS {detected.routerosVersion || tr("version inconnue")}
+          {detected.deviceMode && <>{tr(" · Mode : ")}{detected.deviceMode}</>}
           {detected.supportsContainers && detected.containerFeatureEnabled !== null && (
             <>
               {" "}
-              · Container :{" "}
+              {tr("· Container :")}{" "}
               {detected.containerFeatureEnabled && (
-                <span className="text-ok">activé</span>
+                <span className="text-ok">{tr("activé")}</span>
               )}
             </>
           )}
@@ -187,7 +185,7 @@ export default function DetectedModelBadge({
             }}
             className="flex items-center gap-1 rounded-full bg-clay px-2.5 py-1 text-xs font-semibold text-warn hover:bg-line-soft"
           >
-            désactivé — copier la commande pour l&apos;activer
+            {tr("désactivé — copier la commande pour l'activer")}
             <ChevronDown className="h-3 w-3" />
           </button>
         )}
@@ -196,28 +194,24 @@ export default function DetectedModelBadge({
             type="button"
             onClick={refresh}
             disabled={refreshing}
-            title="Si vous avez déjà activé container=yes ailleurs (WinBox, SSH...), revérifiez ici plutôt que de recopier la commande."
+            title={tr("Si vous avez déjà activé container=yes ailleurs (WinBox, SSH...), revérifiez ici plutôt que de recopier la commande.")}
             className="flex items-center gap-1 text-xs font-medium text-ink-soft hover:text-ink-soft disabled:opacity-50"
           >
             <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} />
-            déjà activé ? revérifier
+            {tr("déjà activé ? revérifier")}
           </button>
         )}
       </p>
 
       {!detected.supportsContainers && (
         <p className="mt-2 text-warn">
-          Cette architecture ({archLabel}) ne supporte pas RouterOS Container (réservé à ARM, ARM64
-          et Tile) — l&apos;étape MikHmon sera automatiquement ignorée ; seul le hotspot/Wi-Fi sera
-          configuré.
+          {tr("Cette architecture (")}{archLabel}{tr(") ne supporte pas RouterOS Container (réservé à ARM, ARM64 et Tile) — l'étape MikHmon sera automatiquement ignorée ; seul le hotspot/Wi-Fi sera configuré.")}
         </p>
       )}
 
       {detected.supportsContainers && detected.requiresUsbForContainer && !detected.hasUsbStorage && (
         <p className="mt-2 text-warn">
-          Ce modèle nécessite une clé USB pour installer MikHmon (flash interne insuffisante) —
-          aucune clé n&apos;est détectée actuellement. Branchez-en une avant de lancer la
-          configuration automatique.
+          {tr("Ce modèle nécessite une clé USB pour installer MikHmon (flash interne insuffisante) — aucune clé n'est détectée actuellement. Branchez-en une avant de lancer la configuration automatique.")}
         </p>
       )}
 
@@ -227,6 +221,7 @@ export default function DetectedModelBadge({
 }
 
 function DeviceModeUnlock({ routerId }: { routerId: string }) {
+  const tr = useTr();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ success?: boolean; message?: string; error?: string } | null>(
     null,
@@ -250,19 +245,14 @@ function DeviceModeUnlock({ routerId }: { routerId: string }) {
   return (
     <div id="device-mode-unlock" className="mt-2 rounded-lg bg-clay px-3 py-2 text-warn">
       <p className="font-medium">
-        Container désactivé par le mode RouterOS — le matériel le supporte, mais la fonctionnalité
-        est verrouillée par défaut (vrai pour tous les modes sauf ROSE).
+        {tr("Container désactivé par le mode RouterOS — le matériel le supporte, mais la fonctionnalité est verrouillée par défaut (vrai pour tous les modes sauf ROSE).")}
       </p>
       <p className="mt-1">
-        Le déverrouillage nécessite une <span className="font-medium">confirmation physique</span> :
-        appuyer sur le bouton reset/mode de l&apos;appareil, ou le débrancher/rebrancher, dans les 10
-        minutes suivant la demande. Aucun script — le nôtre ou un autre — ne peut contourner cette
-        étape ; c&apos;est une protection volontaire de MikroTik contre un déverrouillage à distance
-        non autorisé.
+        {tr("Le déverrouillage nécessite une ")}<span className="font-medium">{tr("confirmation physique")}</span>{tr(" : appuyer sur le bouton reset/mode de l'appareil, ou le débrancher/rebrancher, dans les 10 minutes suivant la demande. Aucun script — le nôtre ou un autre — ne peut contourner cette étape ; c'est une protection volontaire de MikroTik contre un déverrouillage à distance non autorisé.")}
       </p>
 
       <p className="mt-2 text-xs font-medium text-warn">
-        Option 1 — coller cette commande vous-même dans le terminal Winbox/SSH :
+        {tr("Option 1 — coller cette commande vous-même dans le terminal Winbox/SSH :")}
       </p>
       <div className="relative mt-1">
         <pre className="code-block px-3 py-2 pr-10">
@@ -271,18 +261,18 @@ function DeviceModeUnlock({ routerId }: { routerId: string }) {
         <button
           type="button"
           onClick={copyCommand}
-          title="Copier la commande"
+          title={tr("Copier la commande")}
           className="absolute right-1.5 top-1.5 rounded-lg bg-slate-deep-line p-1.5 text-white hover:bg-slate-deep-line"
         >
           {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
         </button>
       </div>
 
-      {result?.error && <p className="mt-2 text-err">{result.error}</p>}
-      {result?.success && <p className="mt-2 text-ok">{result.message}</p>}
+      {result?.error && <p className="mt-2 text-err">{tr(result.error)}</p>}
+      {result?.success && <p className="mt-2 text-ok">{tr(result.message)}</p>}
 
       <p className="mt-2 text-xs font-medium text-warn">
-        Option 2 — laisser SafeLinkHub l&apos;envoyer pour vous :
+        {tr("Option 2 — laisser SafeLinkHub l'envoyer pour vous :")}
       </p>
       <button
         type="button"
@@ -291,13 +281,11 @@ function DeviceModeUnlock({ routerId }: { routerId: string }) {
         className="mt-1 flex items-center gap-2 rounded-lg bg-warn px-3 py-1.5 text-xs font-medium text-white hover:bg-ink disabled:opacity-60"
       >
         {pending ? <ButtonLoader size="xs" color="white" /> : <Unlock className="h-3.5 w-3.5" />}
-        {pending ? "Envoi de la demande..." : "Envoyer la demande de déverrouillage"}
+        {pending ? tr("Envoi de la demande...") : tr("Envoyer la demande de déverrouillage")}
       </button>
       <p className="mt-1 text-xs text-warn">
-        Dans les deux cas, la confirmation physique reste obligatoire. Une fois confirmé, le
-        routeur redémarre seul — attendez ~1 minute, puis cliquez sur l&apos;icône{" "}
-        <RefreshCw className="inline h-3 w-3" /> en haut de cet encart pour revérifier l&apos;état
-        sans recharger toute la page.
+        {tr("Dans les deux cas, la confirmation physique reste obligatoire. Une fois confirmé, le routeur redémarre seul — attendez ~1 minute, puis cliquez sur l'icône")}{" "}
+        <RefreshCw className="inline h-3 w-3" />{tr(" en haut de cet encart pour revérifier l'état sans recharger toute la page.")}
       </p>
     </div>
   );

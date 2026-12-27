@@ -290,7 +290,7 @@ export default function AutoSetupPaywallModal({
               <p className="text-xs text-ink-soft">
                 {tr("Routeur détecté ")}{mikrotikKindLabel(supportsContainers).toLowerCase()}{tr(" · paiement unique")}
                 {dualWan && config
-                  ? ` · partage de charge +${formatFcfa(config.dualWanOptionFcfa)}`
+                  ? tr(" · partage de charge +{0}", [formatFcfa(config.dualWanOptionFcfa)])
                   : ""}
               </p>
               {priceLabel ? (

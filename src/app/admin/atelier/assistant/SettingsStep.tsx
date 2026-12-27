@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Plus, RefreshCw, X } from "lucide-react";
 import Button from "@/components/ui/Button";
 import { Segments } from "@/components/ui/Filters";
-import { addTariff, isWanPort, plainError, TARIFF_UNITS, tariffLabel, tariffsOf, type AssistantRouter, type ConfigType, type Forms, type HotspotForm, type Tariff } from "@/lib/atelier/assistant";
+import { addTariff, isWanPort, plainError, TARIFF_UNITS, tariffLabel, tariffsOf, type AssistantRouter, type ConfigType, type Forms, type HotspotForm } from "@/lib/atelier/assistant";
 import { BILLING_PERIODS, REMOTE_ACCESS_SERVICES, remoteAccessPriceFcfa } from "@/lib/billing/remote-access-gate-config";
 import type { BillingPeriod } from "@/lib/mikrotik/billing-plans";
 import { listRouterInterfaces } from "@/lib/mikrotik/bridges";
@@ -15,7 +15,7 @@ import { portalDomainSuggestions, ssidFromHotspotName } from "@/lib/net/portal-d
 import { computeSubnetInfo } from "@/lib/net/subnet";
 import { StepTitle } from "./StepFrame";
 import { useTr } from "@/lib/i18n/phrases/client";
-import type { Tr } from "@/lib/i18n/phrases/translate";
+import { trDuration } from "@/lib/i18n/phrases/translate";
 
 type Port = { name: string; type: string; running: boolean; disabled: boolean };
 type PortState = { ports: Port[] | null; error: string | null };
@@ -233,12 +233,6 @@ function WanSettings({ forms, onChange }: { forms: Forms; onChange: (f: Forms) =
 }
 
 /** Les tarifs déjà en vente, et l'ajout d'un nouveau. */
-/** « 1 jour », « 1 day » : seule l’unité se traduit ; « mois », invariable, a sa phrase au singulier. */
-const duration = (tr: Tr, t: Tariff) => {
-  const label = tariffLabel(t);
-  const whole = tr(label);
-  return whole !== label ? whole : label.replace(/\p{L}+$/u, (unit) => tr(unit));
-};
 
 function TariffSettings({ form, router, onChange }: { form: HotspotForm; router: AssistantRouter; onChange: (f: HotspotForm) => void }) {
   const tr = useTr();
@@ -264,10 +258,10 @@ function TariffSettings({ form, router, onChange }: { form: HotspotForm; router:
         <ul className="divide-y divide-line border-y border-line">
           {tariffs.map((t) => (
             <li key={`${t.amount}${t.unit}${t.name}`} className="flex min-h-12 items-center gap-3 text-sm">
-              <span className="flex-1 font-medium text-ink">{duration(tr, t)}{t.added && <span className="ml-2 font-normal text-ink-soft">{tr("nouveau")}</span>}</span>
+              <span className="flex-1 font-medium text-ink">{trDuration(tr, tariffLabel(t))}{t.added && <span className="ml-2 font-normal text-ink-soft">{tr("nouveau")}</span>}</span>
               <span className="tabular-nums text-ink">{t.price > 0 ? `${t.price.toLocaleString(tr.locale)} XOF` : tr("Gratuit")}</span>
               {t.added ? (
-                <button type="button" aria-label={tr("Retirer le tarif {0}", [duration(tr, t)])} onClick={() => onChange({ ...form, added: form.added.filter((x) => x !== t) })} className="grid h-11 w-11 place-items-center rounded-lg text-ink-soft hover:bg-clay hover:text-ink">
+                <button type="button" aria-label={tr("Retirer le tarif {0}", [trDuration(tr, tariffLabel(t))])} onClick={() => onChange({ ...form, added: form.added.filter((x) => x !== t) })} className="grid h-11 w-11 place-items-center rounded-lg text-ink-soft hover:bg-clay hover:text-ink">
                   <X aria-hidden="true" className="h-4 w-4" />
                 </button>
               ) : <span aria-hidden="true" className="w-11" />}
