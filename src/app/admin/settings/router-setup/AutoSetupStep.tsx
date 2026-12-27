@@ -887,7 +887,7 @@ export default function AutoSetupStep({
       ...(archSupportsContainers
         ? [
             ouiNon("mikhmon", "Installer MikHmon", !skipMikhmon, (oui) => setSkipMikhmon(!oui)),
-            ...(!skipMikhmon
+            ...(!skipMikhmon && !detected?.model?.noUsbPort
               ? [
                   ouiNon("cle_usb", "Clé USB branchée sur le routeur", hasUsbStorage, (oui) => {
                     setUsbTouched(true);
@@ -1324,7 +1324,7 @@ export default function AutoSetupStep({
               title={tr("Installer MikHmon")}
               text={tr("Décochez pour poser seulement le hotspot.")}
             />
-            {!skipMikhmon && (
+            {!skipMikhmon && !detected?.model?.noUsbPort && (
               <Option
                 checked={hasUsbStorage}
                 onChange={(oui) => {

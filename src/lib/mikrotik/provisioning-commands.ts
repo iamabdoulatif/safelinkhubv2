@@ -60,6 +60,10 @@ export const DEVICE_MODE_UNLOCK_COMMAND =
  * Routeur sans configuration d'usine (aucun client DHCP) : on en pose un sur
  * le port WAN, ether1 repéré par son nom d'usine (il peut déjà être renommé),
  * sinon pas d'internet, pas d'installation, et pas de reprise après coupure.
+ *
+ * Box qui ne donne pas de DNS : au bout de trois essais on pose un DNS public
+ * (celui que l'auto-setup pose de toute façon). Toujours rien après l'attente :
+ * (en temps réel, un essai pouvant durer 10 s) on le dit et on s'arrête, au lieu du « resolving error » nu de /tool fetch.
  */
 /** Chaîne RouterOS entre guillemets : `\`, `"`, `$` et `?` (aide du terminal) échappés, retours à la ligne en \r\n. */
 const rosQuoted = (s: string) => `"${s.replace(/[\\"$?]/g, (c) => `\\${c}`).replace(/\r?\n/g, "\\r\\n")}"`;
@@ -104,8 +108,23 @@ export function phoneInstallScript(command: string): string {
 :if (!$locked) do={
   /ip/dhcp-client/set [find] script=""
   :local n 0
-  :while ($n < 60) do={ :do { :resolve "safelinkhub.io"; :set n 60 } on-error={ :set n ($n + 1); :delay 5s } }
-  ${command}
+  :local ok false
+  :local t0 [/system/resource/get uptime]
+  :while (!$ok && ([/system/resource/get uptime] - $t0) < 3m) do={
+    :do { :resolve "safelinkhub.io"; :set ok true } on-error={
+      :set n ($n + 1)
+      :if ($n = 1) do={ :put "SafeLinkHub : attente d'internet, 3 minutes au plus..." }
+      :if ($n = 3) do={ /ip/dns/set servers=208.67.222.222,8.8.8.8 }
+      :delay 5s
+    }
+  }
+  :if ($ok) do={
+    ${command}
+  } else={
+    :local m "SafeLinkHub : pas d'internet sur ce routeur, rien n'a ete installe. Branchez le cable de la box sur le port 1, puis relancez le script."
+    :log error $m
+    :put $m
+  }
 }`;
 }
 
@@ -117,6 +136,9 @@ export function phoneInstallScript(command: string): string {
 export function removableMediaNotice(model?: string | null): string {
   const known = findMikrotikModel(model);
   const name = known?.boardName ?? model?.trim();
+  if (known?.noUsbPort) {
+    return `${name} : ce modèle n'a pas de port USB, aucune clé à prévoir. MikHmon s'installe sur la mémoire interne.`;
+  }
   const base =
     "Cette commande n'efface rien. Si la clé n'est pas en ext4, l'auto-setup vous demandera votre accord avant de l'effacer.";
   if (known?.requiresUsbForContainer) {
@@ -125,5 +147,5 @@ export function removableMediaNotice(model?: string | null): string {
   if (known?.hasLargeOnboardStorage || known?.hasEmmcStorage) {
     return `${name} : aucune clé nécessaire, MikHmon s'installe sur la mémoire interne. ${base}`;
   }
-  return name ? `${name} : ${base}` : base;
+  return name ? `${name} : ${base}` : `${base} Pas de port USB sur votre modèle (hAP ax lite, hAP ax²…) : passez, aucune clé n'est à prévoir.`;
 }

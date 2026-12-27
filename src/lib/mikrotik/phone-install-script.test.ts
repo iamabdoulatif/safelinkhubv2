@@ -27,6 +27,10 @@ it("le script du téléphone arme la reprise AVANT de demander le déblocage, pu
   // La reprise est retirée avant d'installer, sinon chaque bail DHCP réinstalle.
   assert.ok(at(":if (!$locked)") < at('set [find] script=""'));
   assert.ok(at('set [find] script=""') < at(':put "INSTALL"'));
+  // Pas d'internet : un DNS de secours, puis un message, jamais l'installation à l'aveugle.
+  assert.ok(at("/ip/dns/set servers=") < at(":if ($ok) do={"));
+  assert.ok(at(":if ($ok) do={") < at(':put "INSTALL"'));
+  assert.ok(at(':put "INSTALL"') < at("pas d'internet sur ce routeur"));
   // Sans client DHCP (routeur sans config d'usine), on en pose un sur ether1 AVANT d'armer la reprise.
   assert.ok(at('/ip/dhcp-client/add interface=') < at("set [find] script=\":if"));
   assert.ok(script.includes('default-name="ether1"'));
@@ -71,6 +75,8 @@ it("nom de volume : 16 caractères, sans accent ni espace, repli sans nom", () =
 it("avertissement écrit selon le modèle détecté", () => {
   assert.match(removableMediaNotice("hAP ax3"), /^hAP ax³ : une clé USB .* nécessaire/);
   assert.match(removableMediaNotice("RB4011iGS+"), /aucune clé nécessaire/);
+  for (const m of ["hAP ax lite", "hAP ax²", "cAP ax", "cAP ac"]) assert.match(removableMediaNotice(m), /pas de port USB, aucune clé/);
+  for (const m of ["hAP ax3", "hAP ac3", "L009UiGS-2HaxD-IN"]) assert.doesNotMatch(removableMediaNotice(m), /pas de port USB/);
   assert.match(removableMediaNotice(null), /^Cette commande n'efface rien/);
   for (const m of ["hAP ax3", "RB4011iGS+", null]) assert.match(removableMediaNotice(m), /demandera votre accord avant de l'effacer/);
 });
