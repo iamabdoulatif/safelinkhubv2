@@ -101,6 +101,7 @@ type Snapshot = {
   portalSupportWhatsapp?: string;
   portalSupportPhone?: string;
   portalVendors?: { name: string; location: string; phone: string }[];
+  internetProvider?: string;
   wanMode?: "uni" | "dual";
   starlinkCas?: DualWanForm["cas"];
   /** Installation déjà lancée avec ces réglages : un rechargement la suit au
@@ -250,7 +251,7 @@ export default function AutoSetupInstallStep({
           ? (snapshot.selectedTemplateId ?? undefined)
           : undefined,
         serverName: savedHotspotNames.serverName ?? undefined,
-      });
+      }, snapshot.internetProvider);
       if (cancelled) return;
 
       // Verrou serveur : autorisation expirée/consommée entre-temps → on
@@ -898,7 +899,7 @@ function buildPlan(
       icon: Plug,
       title: tr("Connexion et vérifications"),
       hint: "Firmware · port WAN",
-      facts: [],
+      facts: fact(tr("Fournisseur internet"), tr(internetProvider(snap.internetProvider)?.name ?? "")),
     },
     o.hasWifi &&
       Boolean(ssid) && {

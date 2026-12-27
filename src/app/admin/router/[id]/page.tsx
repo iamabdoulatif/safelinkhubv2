@@ -17,6 +17,7 @@ import HeaderActions from "./HeaderActions";
 import LiveStatus from "./LiveStatus";
 import LiveSync from "../LiveSync";
 import { linkTypeLabel } from "@/lib/mikrotik/link-usage";
+import { internetProvider } from "@/lib/mikrotik/internet-providers";
 import RouterDetailTabs from "./RouterDetailTabs";
 import RouterLocationCard from "@/components/mikrotik/RouterLocationCard";
 import { isTunnelMethod, tunnelLabel } from "@/lib/mikrotik/tunnel-methods";
@@ -169,8 +170,8 @@ export default async function RouterDetailPage({
             </dd>
           </div>
           <div className="flex items-center justify-between gap-3 py-2">
-            <dt className="text-ink-soft">{tr("Type de lien")}</dt>
-            <dd className="font-medium text-ink">{tr(linkTypeLabel(router.linkType))}</dd>
+            <dt className="text-ink-soft">{internetProvider(router.internetProvider) ? tr("Fournisseur internet") : tr("Type de lien")}</dt>
+            <dd className="text-right font-medium text-ink">{tr(internetProvider(router.internetProvider)?.name ?? linkTypeLabel(router.linkType))}</dd>
           </div>
           <div className="flex items-center justify-between gap-3 py-2">
             <dt className="text-ink-soft">{tr("Modèle")}</dt>
