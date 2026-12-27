@@ -12,6 +12,7 @@ import { phoneInstallScript, removableMediaNotice } from "@/lib/mikrotik/provisi
 import LabelScanButton from "../LabelScanButton";
 import { champDom, envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
 import NouraGuide from "@/components/support/NouraGuide";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 /* Parcours d'installation au téléphone : le port 1 du MikroTik est sur la box,
  * le téléphone sur le Wi-Fi du MikroTik. Il atteint donc à la fois Internet et
@@ -42,6 +43,7 @@ function readSaved(): Install | null {
 }
 
 export default function PhoneSetup() {
+  const tr = useTr();
   const router = useRouter();
   const [install, setInstall] = useState<Install | null>(null);
   const [online, setOnline] = useState(false);
@@ -101,12 +103,12 @@ export default function PhoneSetup() {
       try {
         const res = await generateInstallScript(null, formData);
         if (!res.routerId || !res.command) {
-          setError(res.error ?? "Impossible de préparer l'installation.");
+          setError(res.error ?? tr("Impossible de préparer l'installation."));
           return;
         }
         save({ routerId: res.routerId, command: res.command, at: Date.now(), name: res.name });
       } catch {
-        setError("Pas d'Internet sur ce téléphone. Vérifiez la connexion, puis réessayez.");
+        setError(tr("Pas d'Internet sur ce téléphone. Vérifiez la connexion, puis réessayez."));
       }
     });
   }
@@ -159,7 +161,7 @@ export default function PhoneSetup() {
   return (
     <div className="mt-5">
       <p className="text-sm font-medium text-ink" aria-live="polite">
-        Étape {step} sur {STEPS.length} : {STEPS[step - 1]}
+        {tr("Étape {0} sur {1} : {2}", [step, STEPS.length, tr(STEPS[step - 1])])}
       </p>
       <div aria-hidden="true" className="mt-2 grid grid-cols-3 gap-1.5">
         {STEPS.map((s, i) => (
@@ -172,8 +174,7 @@ export default function PhoneSetup() {
         {step === 1 && (
           <form action={create} className="space-y-4">
             <p className="text-sm leading-6 text-ink-soft">
-              Branchez le <B>port 1 du MikroTik</B> sur un port de la box (Orange, Canalbox…), puis
-              allumez-le.
+              {tr("Branchez le ")}<B>{tr("port 1 du MikroTik")}</B>{tr(" sur un port de la box (Orange, Canalbox…), puis allumez-le.")}
             </p>
             <div>
               <LabelScanButton
@@ -184,14 +185,14 @@ export default function PhoneSetup() {
               />
               <p className="mt-1.5 text-xs text-ink-soft">
                 {label
-                  ? "Étiquette lue : ses mots de passe s'afficheront à l'étape suivante."
-                  : "Facultatif : affiche ensuite le Wi-Fi et le mot de passe du routeur."}
+                  ? tr("Étiquette lue : ses mots de passe s'afficheront à l'étape suivante.")
+                  : tr("Facultatif : affiche ensuite le Wi-Fi et le mot de passe du routeur.")}
               </p>
             </div>
             {/* Mot de passe lu sur l'étiquette : gardé chiffré avec le routeur. */}
             {label?.password && <input type="hidden" name="factoryPassword" value={label.password} />}
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-ink">Nom du routeur</span>
+              <span className="mb-1 block text-sm font-medium text-ink">{tr("Nom du routeur")}</span>
               <input
                 name="name"
                 required
@@ -203,7 +204,7 @@ export default function PhoneSetup() {
             </label>
             <details>
               <summary className="cursor-pointer text-sm font-medium text-ink">
-                Ajouter la localisation (facultatif)
+                {tr("Ajouter la localisation (facultatif)")}
               </summary>
               <div className="mt-3">
                 <RouterLocationPicker />
@@ -211,7 +212,7 @@ export default function PhoneSetup() {
             </details>
             {error && (
               <p role="alert" className="rounded-lg bg-err-soft px-3 py-2 text-sm text-err">
-                {error}
+                {tr(error)}
               </p>
             )}
             <button
@@ -219,7 +220,7 @@ export default function PhoneSetup() {
               className="btn btn-md btn-primary inline-flex w-full items-center justify-center gap-2"
             >
               {pending && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
-              Commencer
+              {tr("Commencer")}
             </button>
           </form>
         )}
@@ -228,18 +229,17 @@ export default function PhoneSetup() {
           <>
             <ol className="space-y-5">
               <Item n={1}>
-                Connectez le téléphone au Wi-Fi qui commence par <B>MikroTik</B>. Son mot de passe
-                est{" "}
+                {tr("Connectez le téléphone au Wi-Fi qui commence par ")}<B>{tr("MikroTik")}</B>{tr(". Son mot de passe est")}{" "}
                 {label?.wifiKey ? (
                   <Code>{label.wifiKey}</Code>
                 ) : (
-                  <>«&nbsp;Wifi&nbsp;key&nbsp;» sur l&apos;étiquette</>
+                  <>{tr("« Wifi key » sur l'étiquette")}</>
                 )}
                 .
               </Item>
               <Item n={2}>
                 <p role="note" className="mb-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-sm text-warn">
-                  <strong className="font-semibold">Clé USB / carte microSD :</strong> {removableMediaNotice(label?.model)}
+                  <strong className="font-semibold">{tr("Clé USB / carte microSD :")}</strong> {tr(removableMediaNotice(label?.model))}
                 </p>
                 <CopyCode text={phoneInstallScript(install.command)} />
               </Item>
@@ -251,25 +251,24 @@ export default function PhoneSetup() {
                   className="btn btn-md btn-outline flex w-full items-center justify-center gap-2"
                 >
                   <ExternalLink aria-hidden="true" className="h-4 w-4" />
-                  Ouvrir la page du MikroTik
+                  {tr("Ouvrir la page du MikroTik")}
                 </a>
                 <p className="mt-2">
-                  Identifiant <Code>admin</Code>, mot de passe{" "}
+                  {tr("Identifiant ")}<Code>{tr("admin")}</Code>{tr(", mot de passe")}{" "}
                   {label?.password ? (
                     <Code>{label.password}</Code>
                   ) : (
-                    <>«&nbsp;Password&nbsp;» sur l&apos;étiquette</>
+                    <>{tr("« Password » sur l'étiquette")}</>
                   )}
-                  . S&apos;il réclame un nouveau mot de passe, touchez <B>Cancel</B>.
+                  {tr(". S'il réclame un nouveau mot de passe, touchez ")}<B>{tr("Cancel")}</B>.
                 </p>
               </Item>
               <Item n={4}>
-                Tout en bas, restez appuyé dans le champ <B>Source</B> et collez. Touchez{" "}
-                <B>Apply</B>, puis <B>Actions</B> tout en haut et <B>Run Script</B>.
+                {tr("Tout en bas, restez appuyé dans le champ ")}<B>Source</B>{tr(" et collez. Touchez")}{" "}
+                <B>{tr("Apply")}</B>{tr(", puis ")}<B>{tr("Actions")}</B>{tr(" tout en haut et ")}<B>{tr("Run Script")}</B>.
               </Item>
               <Item n={5}>
-                <B>MikroTik neuf :</B> attendez 10 secondes, débranchez-le du courant, puis
-                rebranchez-le. S&apos;il a déjà servi avec SafeLinkHub, laissez-le branché.
+                <B>{tr("MikroTik neuf :")}</B>{tr(" attendez 10 secondes, débranchez-le du courant, puis rebranchez-le. S'il a déjà servi avec SafeLinkHub, laissez-le branché.")}
               </Item>
             </ol>
             {blocked && install ? (
@@ -282,21 +281,19 @@ export default function PhoneSetup() {
                 className="mt-6 flex items-center gap-2 rounded-lg bg-clay px-3 py-2.5 text-sm text-ink"
               >
                 <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-                En attente du MikroTik… Il finit seul, en 5 minutes environ.
+                {tr("En attente du MikroTik… Il finit seul, en 5 minutes environ.")}
               </p>
             )}
-            <Help title="Le champ Source n'apparaît pas ?">
-              Sur la page du MikroTik, touchez <B>☰</B> en haut à gauche, puis <B>Advanced</B>,{" "}
-              <B>System</B>, <B>Scripts</B> et <B>New</B>.
+            <Help title={tr("Le champ Source n'apparaît pas ?")}>
+              {tr("Sur la page du MikroTik, touchez ")}<B>☰</B>{tr(" en haut à gauche, puis ")}<B>{tr("Advanced")}</B>,{" "}
+              <B>{tr("System")}</B>, <B>{tr("Scripts")}</B>{tr(" et ")}<B>{tr("New")}</B>.
             </Help>
-            <Help title="Toujours rien après 5 minutes ?">
-              Reconnectez le téléphone au Wi-Fi du MikroTik et rouvrez sa page. Dans <B>System</B>{" "}
-              puis <B>Scripts</B>, touchez le script créé, puis <B>Actions</B> et <B>Run Script</B>.
+            <Help title={tr("Toujours rien après 5 minutes ?")}>
+              {tr("Reconnectez le téléphone au Wi-Fi du MikroTik et rouvrez sa page. Dans ")}<B>{tr("System")}</B>{" "}
+              {tr("puis ")}<B>{tr("Scripts")}</B>{tr(", touchez le script créé, puis ")}<B>{tr("Actions")}</B>{tr(" et ")}<B>{tr("Run Script")}</B>.
             </Help>
-            <Help title="Aucun Wi-Fi MikroTik n'apparaît ?">
-              Les modèles sans Wi-Fi (RB5009, CCR, RB3011…) demandent une borne Wi-Fi branchée sur le
-              port 2. Un routeur qui a déjà servi doit d&apos;abord être remis en configuration
-              d&apos;usine, ce qui efface ses réglages.
+            <Help title={tr("Aucun Wi-Fi MikroTik n'apparaît ?")}>
+              {tr("Les modèles sans Wi-Fi (RB5009, CCR, RB3011…) demandent une borne Wi-Fi branchée sur le port 2. Un routeur qui a déjà servi doit d'abord être remis en configuration d'usine, ce qui efface ses réglages.")}
             </Help>
           </>
         )}
@@ -305,18 +302,16 @@ export default function PhoneSetup() {
           <>
             <p className="flex items-center gap-2 font-semibold text-ok">
               <Check aria-hidden="true" className="h-5 w-5" />
-              Votre MikroTik est en ligne
+              {tr("Votre MikroTik est en ligne")}
             </p>
             <p className="mt-3 text-sm leading-6 text-ink-soft">
-              <B>Coupez le Wi-Fi du téléphone et passez en 4G</B> avant de continuer : la suite change
-              le Wi-Fi du MikroTik et vous déconnecterait. SafeLinkHub met aussi RouterOS et le
-              firmware à jour : le routeur redémarre une ou deux fois dans les minutes qui viennent.
+              <B>{tr("Coupez le Wi-Fi du téléphone et passez en 4G")}</B>{tr(" avant de continuer : la suite change le Wi-Fi du MikroTik et vous déconnecterait. SafeLinkHub met aussi RouterOS et le firmware à jour : le routeur redémarre une ou deux fois dans les minutes qui viennent.")}
             </p>
             <Link
               href={`/admin/settings/router-setup?router=${install.routerId}`}
               className="btn btn-md btn-primary mt-5 flex w-full items-center justify-center"
             >
-              Configurer le hotspot
+              {tr("Configurer le hotspot")}
             </Link>
           </>
         )}
@@ -328,7 +323,7 @@ export default function PhoneSetup() {
           onClick={() => save(null)}
           className="mt-4 w-full text-center text-sm text-ink-soft underline"
         >
-          Recommencer depuis le début
+          {tr("Recommencer depuis le début")}
         </button>
       )}
     </div>
@@ -336,6 +331,7 @@ export default function PhoneSetup() {
 }
 
 function CopyCode({ text }: { text: string }) {
+  const tr = useTr();
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
   return (
@@ -358,12 +354,12 @@ function CopyCode({ text }: { text: string }) {
         ) : (
           <Copy aria-hidden="true" className="h-4 w-4" />
         )}
-        <span aria-live="polite">{copied ? "Code copié" : "Copier le code"}</span>
+        <span aria-live="polite">{copied ? tr("Code copié") : tr("Copier le code")}</span>
       </button>
       {failed && (
         <textarea
           readOnly
-          aria-label="Code à copier"
+          aria-label={tr("Code à copier")}
           value={text}
           onFocus={(e) => e.target.select()}
           className="code-block mt-2 h-28 w-full rounded-lg px-3 py-2"
@@ -385,9 +381,10 @@ function Item({ n, children }: { n: number; children: React.ReactNode }) {
 }
 
 function Help({ title, children }: { title: string; children: React.ReactNode }) {
+  const tr = useTr();
   return (
     <details className="mt-4 text-sm leading-6 text-ink-soft">
-      <summary className="cursor-pointer font-medium text-ink">{title}</summary>
+      <summary className="cursor-pointer font-medium text-ink">{tr(title)}</summary>
       <div className="mt-1.5">{children}</div>
     </details>
   );

@@ -13,6 +13,7 @@ import { removableMediaNotice, terminalInstallCommand } from "@/lib/mikrotik/pro
 import SerialBlockedNotice from "@/components/mikrotik/SerialBlockedNotice";
 import FactoryPasswordField from "./FactoryPasswordField";
 import { champDom, envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type ConnectionState = "idle" | "waiting" | "connected" | "timeout";
 
@@ -28,6 +29,7 @@ type GenState =
   | undefined;
 
 export default function GenerateScriptForm() {
+  const tr = useTr();
   const router = useRouter();
   const [state0, formAction, pending] = useActionState(generateInstallScript, undefined);
   const state = state0 as GenState;
@@ -129,13 +131,11 @@ export default function GenerateScriptForm() {
   if (connection === "connected") {
     return (
       <div className="rounded-lg bg-clay px-4 py-3 text-sm text-ok">
-        Routeur connecté avec succès via le tunnel VPN. Consultez les
-        statistiques en direct sur le{" "}
+        {tr("Routeur connecté avec succès via le tunnel VPN. Consultez les statistiques en direct sur le")}{" "}
         <Link href="/admin/router" className="font-semibold underline">
-          tableau de bord du routeur
+          {tr("tableau de bord du routeur")}
         </Link>
-        . SafeLinkHub met maintenant RouterOS et le firmware à jour : le routeur redémarre une ou
-        deux fois dans les minutes qui viennent.
+        {tr(". SafeLinkHub met maintenant RouterOS et le firmware à jour : le routeur redémarre une ou deux fois dans les minutes qui viennent.")}
       </div>
     );
   }
@@ -144,19 +144,17 @@ export default function GenerateScriptForm() {
     return (
       <div>
         <h3 className="text-sm font-medium text-ink">
-          Script d&apos;installation de l&apos;accès distant
+          {tr("Script d'installation de l'accès distant")}
         </h3>
         <p className="text-sm text-ink-soft">
-          Copiez cette commande, collez-la dans <strong className="font-semibold text-ink">New Terminal</strong>{" "}
-          (WinBox) et validez.
+          {tr("Copiez cette commande, collez-la dans ")}<strong className="font-semibold text-ink">{tr("New Terminal")}</strong>{" "}
+          {tr("(WinBox) et validez.")}
         </p>
         <p className="mt-1 text-sm text-ink-soft">
-          <strong className="font-semibold text-ink">MikroTik neuf ?</strong> Le terminal s&apos;arrête sur la
-          demande de device-mode : débranchez l&apos;alimentation du routeur, puis rebranchez-la dans les 10
-          minutes. Il termine seul l&apos;installation au rallumage.
+          <strong className="font-semibold text-ink">{tr("MikroTik neuf ?")}</strong>{tr(" Le terminal s'arrête sur la demande de device-mode : débranchez l'alimentation du routeur, puis rebranchez-la dans les 10 minutes. Il termine seul l'installation au rallumage.")}
         </p>
         <p role="note" className="mt-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-sm text-warn">
-          <strong className="font-semibold">Clé USB / carte microSD :</strong> {removableMediaNotice(scannedModel)}
+          <strong className="font-semibold">{tr("Clé USB / carte microSD :")}</strong> {tr(removableMediaNotice(scannedModel))}
         </p>
         <div className="relative mt-2">
           <pre className="code-block max-h-48 overflow-auto whitespace-pre-wrap break-all p-4 pr-12">
@@ -165,7 +163,7 @@ export default function GenerateScriptForm() {
           <button
             onClick={copyCommand}
             className="absolute right-2 top-2 rounded-lg bg-slate-deep-line p-1.5 text-white hover:bg-slate-deep-line"
-            title="Copier la commande"
+            title={tr("Copier la commande")}
           >
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           </button>
@@ -180,14 +178,12 @@ export default function GenerateScriptForm() {
           {!blocked && connection === "waiting" && (
             <>
               <ButtonLoader size="sm" color="currentColor" />
-              En attente de connexion du routeur...
+              {tr("En attente de connexion du routeur...")}
             </>
           )}
           {!blocked && connection === "timeout" && (
             <span className="text-warn">
-              Toujours en attente après 10 minutes. Vérifiez que la commande
-              s&apos;est exécutée sans erreur sur le routeur, puis laissez cette
-              page ouverte.
+              {tr("Toujours en attente après 10 minutes. Vérifiez que la commande s'est exécutée sans erreur sur le routeur, puis laissez cette page ouverte.")}
             </span>
           )}
         </div>
@@ -202,15 +198,15 @@ export default function GenerateScriptForm() {
           <div className="flex items-start gap-2 rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
             <Lock className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              <p className="font-medium">Fonctionnalité verrouillée</p>
+              <p className="font-medium">{tr("Fonctionnalité verrouillée")}</p>
               <p className="mt-0.5">
-                La création d&apos;un tunnel nécessite l&apos;autorisation de l&apos;administrateur.{" "}
+                {tr("La création d'un tunnel nécessite l'autorisation de l'administrateur.")}{" "}
                 <button
                   type="button"
                   onClick={() => setGateDismissed(false)}
                   className="font-semibold underline"
                 >
-                  Demander l&apos;accès
+                  {tr("Demander l'accès")}
                 </button>
                 .
               </p>
@@ -218,12 +214,12 @@ export default function GenerateScriptForm() {
           </div>
         ) : (
           state?.error && (
-            <p className="rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{state.error}</p>
+            <p className="rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{tr(state.error)}</p>
           )
         )}
         <div>
           <label className="mb-1 block text-sm font-medium text-ink">
-            Nom du routeur
+            {tr("Nom du routeur")}
           </label>
           <input
             ref={nameRef}
@@ -245,7 +241,7 @@ export default function GenerateScriptForm() {
           disabled={pending}
           className="btn btn-md btn-secondary"
         >
-          {pending ? "Génération..." : "Générer le script d'installation"}
+          {pending ? tr("Génération...") : tr("Générer le script d'installation")}
         </button>
       </form>
       {locked && (

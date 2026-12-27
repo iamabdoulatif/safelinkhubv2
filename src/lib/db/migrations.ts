@@ -620,4 +620,8 @@ create table if not exists noura_incidents (
 create unique index if not exists noura_incidents_open_idx on noura_incidents (router_id, kind) where closed_at is null;
 create index if not exists noura_incidents_kind_idx on noura_incidents (kind, closed_at);
 `.trim() },
+  // Fournisseur internet choisi dans l'auto-setup (Canalbox, Starlink…).
+  { id: "0057_router_internet_provider", sql: `
+alter table routers add column if not exists internet_provider text;
+`.trim() },
 ];

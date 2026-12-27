@@ -7,6 +7,7 @@ import GenerateScriptForm from "./GenerateScriptForm";
 import ConnectRouterForm from "./ConnectRouterForm";
 import TargetProfileCard from "./TargetProfileCard";
 import CopyCommand from "./CopyCommand";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 /**
  * Active l'API et la réserve au serveur SafeLinkHub, en une ligne.
@@ -22,17 +23,18 @@ export function enableApiScript(serverIp: string | null) {
 }
 
 export default function MethodTabs({ serverIp = null }: { serverIp?: string | null }) {
+  const tr = useTr();
   const apiScript = enableApiScript(serverIp);
   const [method, setMethod] = useState<"vpn" | "direct">("vpn");
 
   return (
     <div>
       <div className="flex justify-center">
-        <div role="group" aria-label="Méthode de connexion" className="flex w-full flex-col gap-1 rounded-2xl bg-clay p-1 sm:w-auto sm:flex-row sm:rounded-full">
+        <div role="group" aria-label={tr("Méthode de connexion")} className="flex w-full flex-col gap-1 rounded-2xl bg-clay p-1 sm:w-auto sm:flex-row sm:rounded-full">
           {(
             [
               ["vpn", "Automatique (tunnel VPN)"],
-              ["direct", "Avancé : connexion directe"],
+              ["direct", tr("Avancé : connexion directe")],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -46,7 +48,7 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
                   : "border-transparent font-medium text-ink-soft hover:text-ink"
               }`}
             >
-              {label}
+              {tr(label)}
             </button>
           ))}
         </div>
@@ -55,9 +57,7 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
       {method === "vpn" ? (
         <div className="mt-8 space-y-6">
           <p className="rounded-xl border border-brand-deep/25 bg-brand/15 px-5 py-4 text-sm text-ink-soft">
-            <strong className="font-semibold text-ink">MikroTik neuf ?</strong> Rien à préparer : la commande de
-            l&apos;étape 1 ouvre son device-mode, vous demande une seule coupure de courant, puis termine seule
-            l&apos;installation. Gardez sa configuration d&apos;usine, câble internet sur le port 1.
+            <strong className="font-semibold text-ink">{tr("MikroTik neuf ?")}</strong>{tr(" Rien à préparer : la commande de l'étape 1 ouvre son device-mode, vous demande une seule coupure de courant, puis termine seule l'installation. Gardez sa configuration d'usine, câble internet sur le port 1.")}
           </p>
 
           <div className="rounded-xl border border-line bg-paper p-6">
@@ -65,25 +65,23 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-deep text-sm font-semibold text-white">
                 1
               </span>
-              <h2 className="font-semibold text-ink">Accès distant sécurisé</h2>
+              <h2 className="font-semibold text-ink">{tr("Accès distant sécurisé")}</h2>
             </div>
             <p className="mt-2 text-sm text-ink-soft">
-              Installez le tunnel de gestion SafeLinkHub sur votre routeur. Aucune IP publique ni
-              redirection de port requise &mdash; le routeur se connecte vers SafeLinkHub via un
-              tunnel WireGuard.
+              {tr("Installez le tunnel de gestion SafeLinkHub sur votre routeur. Aucune IP publique ni redirection de port requise — le routeur se connecte vers SafeLinkHub via un tunnel WireGuard.")}
             </p>
 
             <p className="mt-2 rounded-lg bg-clay px-3 py-2 text-[13px] text-ink-soft">
-              <strong className="font-semibold text-ink">Routeur en RouterOS 6 (jusqu&apos;à 6.49) ?</strong>{" "}
-              WireGuard n&apos;existe qu&apos;à partir de RouterOS 7. Reliez-le en{" "}
+              <strong className="font-semibold text-ink">{tr("Routeur en RouterOS 6 (jusqu'à 6.49) ?")}</strong>{" "}
+              {tr("WireGuard n'existe qu'à partir de RouterOS 7. Reliez-le en")}{" "}
               <Link href="/admin/remote-access?tunnel=openvpn" className="font-semibold text-brand-deep underline">
-                OpenVPN
+                {tr("OpenVPN")}
               </Link>
-              , ou en{" "}
+              {tr(", ou en")}{" "}
               <Link href="/admin/remote-access?tunnel=sstp" className="font-semibold text-brand-deep underline">
-                SSTP
+                {tr("SSTP")}
               </Link>{" "}
-              si son réseau ne laisse passer que le web (port 443).
+              {tr("si son réseau ne laisse passer que le web (port 443).")}
             </p>
 
             <div className="mt-4">
@@ -98,23 +96,20 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-ok" />
               <h2 className="font-semibold text-ink">
-                Étape 1 : Activer l&apos;accès API RouterOS
+                {tr("Étape 1 : Activer l'accès API RouterOS")}
               </h2>
             </div>
             <p className="mt-1 text-sm text-ink-soft">
-              Exécutez ceci dans le terminal MikroTik : l&apos;API est activée et n&apos;accepte que
-              le serveur SafeLinkHub{serverIp ? ` (${serverIp})` : ""}. Compatible RouterOS 6 et 7.
+              {tr("Exécutez ceci dans le terminal MikroTik : l'API est activée et n'accepte que le serveur SafeLinkHub")}{serverIp ? ` (${serverIp})` : ""}{tr(". Compatible RouterOS 6 et 7.")}
             </p>
 
             <div className="mt-4">
               <h3 className="text-sm font-medium text-ink">
-                Script d&apos;activation de l&apos;API
+                {tr("Script d'activation de l'API")}
               </h3>
               <CopyCommand command={apiScript} />
               <p className="mt-2 rounded-lg bg-clay px-3 py-2 text-xs text-warn">
-                Ne fonctionne que si le routeur a une IP publique joignable depuis internet (pas
-                derrière une box ou un opérateur 4G qui partage l&apos;adresse). L&apos;API 8728
-                n&apos;est pas chiffrée : sans IP publique, ou pour chiffrer, préférez le tunnel VPN.
+                {tr("Ne fonctionne que si le routeur a une IP publique joignable depuis internet (pas derrière une box ou un opérateur 4G qui partage l'adresse). L'API 8728 n'est pas chiffrée : sans IP publique, ou pour chiffrer, préférez le tunnel VPN.")}
               </p>
             </div>
           </div>
@@ -123,12 +118,11 @@ export default function MethodTabs({ serverIp = null }: { serverIp?: string | nu
             <div className="flex items-center gap-2">
               <Plug className="h-5 w-5 text-ok" />
               <h2 className="font-semibold text-ink">
-                Étape 2 : Connecter votre routeur
+                {tr("Étape 2 : Connecter votre routeur")}
               </h2>
             </div>
             <p className="mt-1 text-sm text-ink-soft">
-              Entrez les identifiants de votre routeur pour vous connecter via
-              l&apos;API RouterOS.
+              {tr("Entrez les identifiants de votre routeur pour vous connecter via l'API RouterOS.")}
             </p>
 
             <div className="mt-4">

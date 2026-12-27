@@ -24,6 +24,7 @@ import {
 import BootstrapModal from "./BootstrapModal";
 import ConfigAuditBanner from "./ConfigAuditBanner";
 import { envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type Port = { name: string; type: string; running: boolean; disabled: boolean };
 type SavedBridge = {
@@ -86,6 +87,7 @@ function ToggleSwitch({
 }
 
 function ConnectionLines({ lines }: { lines: Line[] }) {
+  const tr = useTr();
   if (lines.length === 0) return null;
 
   return (
@@ -93,7 +95,7 @@ function ConnectionLines({ lines }: { lines: Line[] }) {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
     >
-      <title>Lignes de connexion des interfaces</title>
+      <title>{tr("Lignes de connexion des interfaces")}</title>
       {lines.map((line) => (
         <path
           key={line.key}
@@ -122,6 +124,7 @@ function BridgeNode({
   onDrop?: (e: React.DragEvent) => void;
   nodeRef: (el: HTMLDivElement | null) => void;
 }) {
+  const tr = useTr();
   return (
     <div
       ref={nodeRef}
@@ -134,7 +137,7 @@ function BridgeNode({
       }}
       tabIndex={0}
       role="button"
-      aria-label={`Bridge ${bridge.name}, appuyez sur Entrée pour configurer`}
+      aria-label={tr("Bridge {0}, appuyez sur Entrée pour configurer", [bridge.name])}
       onDragOver={(e) => onDrop && e.preventDefault()}
       onDrop={onDrop}
       className={`relative w-80 shrink-0 rounded-xl border bg-paper p-5 ${
@@ -148,7 +151,7 @@ function BridgeNode({
           onConfigure();
         }}
         className="absolute -top-3.5 left-1/2 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-ok bg-paper text-ok hover:bg-clay focus-visible:ring-2 focus-visible:ring-ink focus-visible:outline-none"
-        aria-label="Configurer le bridge"
+        aria-label={tr("Configurer le bridge")}
       >
         <Plus className="h-4 w-4" />
       </button>
@@ -164,7 +167,7 @@ function BridgeNode({
       </div>
 
       <div className="mt-6 flex items-center justify-between text-sm">
-        <span className="text-ink-soft">IP de la passerelle</span>
+        <span className="text-ink-soft">{tr("IP de la passerelle")}</span>
         <span className="rounded bg-clay px-2.5 py-1.5 font-medium text-ink-soft">
           {bridge.gatewayIp === "Not configured"
             ? "10.200.5.1/19"
@@ -185,16 +188,16 @@ function BridgeNode({
         </div>
       ) : (
         <div className="mt-4 rounded-lg border border-dashed border-ok bg-clay/40 py-4 text-center text-xs font-medium text-ok">
-          Déposez une interface ici
+          {tr("Déposez une interface ici")}
         </div>
       )}
 
       <div className="mt-4 flex flex-wrap gap-2">
         <span className="rounded-full bg-brand px-2.5 py-1 text-xs font-semibold text-ink">
-          {bridge.hotspotEnabled ? "Hotspot" : "Pas de Hotspot"}
+          {bridge.hotspotEnabled ? "Hotspot" : tr("Pas de Hotspot")}
         </span>
         <span className="rounded-full bg-clay px-2.5 py-1 text-xs font-semibold text-ink-soft">
-          Pas de PPPoE
+          {tr("Pas de PPPoE")}
         </span>
       </div>
     </div>
@@ -202,24 +205,25 @@ function BridgeNode({
 }
 
 function DockerBridgeNode({ ports, nodeRef }: { ports: string[]; nodeRef: (el: HTMLDivElement | null) => void }) {
+  const tr = useTr();
   return (
     <div
       ref={nodeRef}
       className="relative w-64 shrink-0 rounded-xl border border-line-soft bg-paper p-5"
     >
       <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-clay px-2.5 py-0.5 text-xs font-semibold text-brand-deep">
-        Géré automatiquement
+        {tr("Géré automatiquement")}
       </span>
 
       <div className="mt-1 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Layers className="h-5 w-5 text-brand-deep" />
-          <p className="text-base font-semibold text-ink">DOCKERS</p>
+          <p className="text-base font-semibold text-ink">{tr("DOCKERS")}</p>
         </div>
       </div>
 
       <div className="mt-6 flex items-center justify-between text-sm">
-        <span className="text-ink-soft">IP de la passerelle</span>
+        <span className="text-ink-soft">{tr("IP de la passerelle")}</span>
         <span className="rounded bg-clay px-2.5 py-1.5 font-medium text-ink-soft">
           11.11.11.1/28
         </span>
@@ -237,7 +241,7 @@ function DockerBridgeNode({ ports, nodeRef }: { ports: string[]; nodeRef: (el: H
       </div>
 
       <p className="mt-4 text-xs text-ink-soft">
-        Conteneur MikHmon — créé par l&apos;auto-setup, voir plus bas.
+        {tr("Conteneur MikHmon — créé par l'auto-setup, voir plus bas.")}
       </p>
     </div>
   );
@@ -249,16 +253,15 @@ function DockerBridgeNode({ ports, nodeRef }: { ports: string[]; nodeRef: (el: H
 // building the same bridge/veth/container) — the auto-setup step is now the
 // single place that creates it.
 function DockerBridgePlaceholder() {
+  const tr = useTr();
   return (
     <div className="relative w-72 shrink-0 rounded-xl border border-dashed border-line-soft bg-paper/80 p-5">
       <div className="flex items-center gap-2">
         <Layers className="h-5 w-5 text-brand-deep" />
-        <p className="text-base font-semibold text-ink">DOCKERS</p>
+        <p className="text-base font-semibold text-ink">{tr("DOCKERS")}</p>
       </div>
       <p className="mt-1.5 text-xs text-ink-soft">
-        Bridge DOCKERS + veth MIKHMON + conteneur MikHmon — créés
-        automatiquement par la configuration automatique (Étape 3), aucune
-        action nécessaire ici.
+        {tr("Bridge DOCKERS + veth MIKHMON + conteneur MikHmon — créés automatiquement par la configuration automatique (Étape 3), aucune action nécessaire ici.")}
       </p>
     </div>
   );
@@ -279,6 +282,7 @@ function InterfaceTile({
   onSelect: () => void;
   tileRef: (el: HTMLDivElement | null) => void;
 }) {
+  const tr = useTr();
   const isVeth = isVethInterface(port);
   const draggable = !used && !port.disabled && !isVeth;
 
@@ -299,14 +303,14 @@ function InterfaceTile({
       tabIndex={draggable ? 0 : -1}
       role="button"
       aria-pressed={selected}
-      aria-label={`Port ${port.name}${used ? " (déjà utilisé)" : ""}`}
+      aria-label={tr("Port {0}{1}", [port.name, used ? tr(" (déjà utilisé)") : ""])}
       title={
         isVeth
-          ? `${port.name} est l'interface du conteneur Docker (bridge DOCKERS)`
+          ? tr("{0} est l'interface du conteneur Docker (bridge DOCKERS)", [port.name])
           : port.disabled
-            ? `${port.name} est désactivé sur le routeur`
+            ? tr("{0} est désactivé sur le routeur", [port.name])
             : selected
-              ? "Appuyez sur Entrée pour connecter à SAFELINKHUB-BRIDGE"
+              ? tr("Appuyez sur Entrée pour connecter à SAFELINKHUB-BRIDGE")
               : undefined
       }
       className={`relative flex h-16 w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border text-xs ${
@@ -323,7 +327,7 @@ function InterfaceTile({
     >
       {selected && (
         <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded bg-warn px-1.5 py-0.5 text-xs font-semibold text-white whitespace-nowrap">
-          Entrée pour connecter
+          {tr("Entrée pour connecter")}
         </span>
       )}
       {port.name === "ether1" && (
@@ -360,6 +364,7 @@ function RouterDeviceCard({
   onSelectPort: (name: string) => void;
   registerPortRef: (name: string, el: HTMLDivElement | null) => void;
 }) {
+  const tr = useTr();
   return (
     <div className="absolute left-1/2 top-7 w-[min(98%,1100px)] -translate-x-1/2 border border-line bg-paper/95 p-5 rounded-xl">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-line-soft pb-4">
@@ -372,12 +377,12 @@ function RouterDeviceCard({
           </span>
         </div>
         <span className="text-sm text-ink-soft">
-          Glissez un port pour le connecter à un bridge
+          {tr("Glissez un port pour le connecter à un bridge")}
         </span>
       </div>
       <div className="flex flex-nowrap items-start gap-3 overflow-x-auto pb-1">
         {ports === null && (
-          <span className="py-8 text-sm text-ink-soft">Chargement des interfaces...</span>
+          <span className="py-8 text-sm text-ink-soft">{tr("Chargement des interfaces...")}</span>
         )}
         {ports?.map((port) => (
           <InterfaceTile
@@ -424,6 +429,7 @@ function TopologyCanvas({
   setKeyboardMode: (v: boolean) => void;
   formAction: (payload: FormData) => void;
 }) {
+  const tr = useTr();
   const visibleBridge = useMemo(
     () =>
       hasDraft
@@ -508,7 +514,7 @@ function TopologyCanvas({
   return (
     <div className="mt-5 overflow-hidden border border-line bg-paper">
       <div className="flex items-center justify-between border-b border-line-soft bg-clay px-4 py-3">
-        <span className="text-sm font-medium text-ink-soft">Mode d&apos;édition</span>
+        <span className="text-sm font-medium text-ink-soft">{tr("Mode d'édition")}</span>
         <button
           type="button"
           onClick={() => setKeyboardMode(!keyboardMode)}
@@ -519,25 +525,24 @@ function TopologyCanvas({
           }`}
           aria-pressed={keyboardMode}
         >
-          {keyboardMode ? "Mode clavier actif" : "Mode clavier"}
+          {keyboardMode ? tr("Mode clavier actif") : tr("Mode clavier")}
         </button>
       </div>
 
       <div className="grid min-h-[480px] grid-cols-1 md:min-h-[700px] md:grid-cols-[300px_1fr]">
         <aside className="border-b border-line-soft bg-paper p-6 md:border-b-0 md:border-r">
           <p className="text-sm font-medium text-ok">
-            Double-cliquez sur une ligne de connexion existante pour la
-            supprimer.
+            {tr("Double-cliquez sur une ligne de connexion existante pour la supprimer.")}
           </p>
           <p className="mt-2 text-sm text-ok">
-            Double-cliquez sur un bridge pour le configurer.
+            {tr("Double-cliquez sur un bridge pour le configurer.")}
           </p>
           <button
             type="button"
             onClick={onAddBridge}
             className="mt-6 w-full rounded-lg bg-ink px-4 py-3.5 text-sm font-semibold text-white hover:bg-slate-deep-line"
           >
-            + Ajouter un bridge
+            {tr("+ Ajouter un bridge")}
           </button>
         </aside>
 
@@ -566,7 +571,7 @@ function TopologyCanvas({
               <input type="hidden" name="preventSharing" value="on" />
 
               <p className="text-sm font-medium text-ink mb-4">
-                Sélectionnez les ports à assigner au bridge :
+                {tr("Sélectionnez les ports à assigner au bridge :")}
               </p>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -593,10 +598,10 @@ function TopologyCanvas({
                       />
                       <span className="text-sm text-ink">{interfaceLabel(port, ports)}</span>
                       {port.disabled && (
-                        <span className="ml-auto text-xs text-ink-soft">(désactivé)</span>
+                        <span className="ml-auto text-xs text-ink-soft">{tr("(désactivé)")}</span>
                       )}
                       {isVeth && (
-                        <span className="ml-auto text-xs text-brand-deep">(Docker)</span>
+                        <span className="ml-auto text-xs text-brand-deep">{tr("(Docker)")}</span>
                       )}
                     </label>
                   );
@@ -609,13 +614,13 @@ function TopologyCanvas({
                   onClick={() => setKeyboardMode(false)}
                   className="rounded-lg border border-line-soft px-5 py-2.5 text-sm font-medium text-ink-soft hover:bg-clay"
                 >
-                  Retour au mode visuel
+                  {tr("Retour au mode visuel")}
                 </button>
                 <button
                   type="submit"
                   className="btn btn-md btn-secondary"
                 >
-                  Enregistrer les modifications
+                  {tr("Enregistrer les modifications")}
                 </button>
               </div>
             </form>
@@ -647,7 +652,7 @@ function TopologyCanvas({
                       />
                     ) : (
                       <div className="flex h-40 w-80 items-center justify-center rounded-xl border border-dashed border-ok bg-paper/80 text-sm font-medium text-ok">
-                        Cliquez sur &quot;Ajouter un bridge&quot; pour commencer
+                        {tr("Cliquez sur \"Ajouter un bridge\" pour commencer")}
                       </div>
                     )}
                     {hasDockerBridge ? (
@@ -664,7 +669,7 @@ function TopologyCanvas({
                 </>
               ) : (
                 <div className="absolute left-4 top-[290px] flex h-40 w-80 items-center justify-center rounded-xl border border-dashed border-ok bg-paper/80 text-sm font-medium text-ok md:left-1/2 md:-translate-x-1/2">
-                  Cliquez sur &quot;Ajouter un bridge&quot; pour commencer
+                  {tr("Cliquez sur \"Ajouter un bridge\" pour commencer")}
                 </div>
               )}
             </>
@@ -687,6 +692,7 @@ export default function TopologyBuilder({
   initialBridges: SavedBridge[];
   onSuivant: () => void;
 }) {
+  const tr = useTr();
   const router = useRouter();
   const [ports, setPorts] = useState<Port[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -909,14 +915,14 @@ export default function TopologyBuilder({
   if (loadError) {
     return (
       <div className="flex items-center justify-between gap-3 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">
-        <span>{loadError}</span>
+        <span>{tr(loadError)}</span>
         <button
           type="button"
           onClick={() => setRetryCount((c) => c + 1)}
           disabled={retrying}
           className="shrink-0 rounded-lg border border-err bg-paper px-3 py-1.5 text-sm font-medium text-err hover:bg-err-soft disabled:opacity-60"
         >
-          {retrying ? "Connexion..." : "Réessayer"}
+          {retrying ? tr("Connexion...") : tr("Réessayer")}
         </button>
       </div>
     );
@@ -927,8 +933,7 @@ export default function TopologyBuilder({
       <ConfigAuditBanner routerId={routerId} />
 
       <p className="text-sm text-ink-soft">
-        Glissez des connexions entre les ports et les bridges. Chaque port
-        physique ne peut appartenir qu&apos;à un seul bridge.
+        {tr("Glissez des connexions entre les ports et les bridges. Chaque port physique ne peut appartenir qu'à un seul bridge.")}
       </p>
 
       <TopologyCanvas
@@ -968,46 +973,43 @@ export default function TopologyBuilder({
 
             <div className="flex items-start justify-between">
               <h2 id="bridge-config-title" className="text-2xl font-semibold text-ink">
-                Configurer l&apos;interface du bridge
+                {tr("Configurer l'interface du bridge")}
               </h2>
               <button
                 type="button"
                 onClick={() => setConfiguring(false)}
-                aria-label="Fermer"
+                aria-label={tr("Fermer")}
                 className="rounded-lg p-1 hover:bg-clay focus-visible:ring-2 focus-visible:ring-ink focus-visible:outline-none"
               >
                 <X className="h-5 w-5 text-ink-soft" />
               </button>
             </div>
             <p className="mt-2 text-base text-ink-soft">
-              Définissez l&apos;IP de la passerelle, la taille du sous-réseau et
-              les services qui doivent fonctionner sur ce bridge.
+              {tr("Définissez l'IP de la passerelle, la taille du sous-réseau et les services qui doivent fonctionner sur ce bridge.")}
             </p>
 
             {draftPorts.length === 0 && (
               <p className="mt-4 rounded-lg bg-clay px-3 py-2 text-sm text-warn">
-                Aucune interface assignée pour le moment. Annulez et glissez
-                un port sur le bridge d&apos;abord, ou enregistrez maintenant et
-                ajoutez des ports plus tard.
+                {tr("Aucune interface assignée pour le moment. Annulez et glissez un port sur le bridge d'abord, ou enregistrez maintenant et ajoutez des ports plus tard.")}
               </p>
             )}
 
             {draftPorts.length > 0 && (
               <p className="mt-4 rounded-lg bg-clay px-3 py-2 text-sm text-ink">
-                Interfaces du hotspot : <strong className="font-semibold">{draftPorts.join(", ")}</strong>
+                {tr("Interfaces du hotspot : ")}<strong className="font-semibold">{draftPorts.join(", ")}</strong>
               </p>
             )}
 
             {state?.error && (
               <p className="mt-4 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">
-                {state.error}
+                {tr(state.error)}
               </p>
             )}
 
             <div className="mt-8 space-y-6">
               <div className="flex items-center gap-6">
                 <label className="w-32 shrink-0 text-base font-medium text-ink">
-                  Nom
+                  {tr("Nom")}
                 </label>
                 <div className="flex-1">
                   <input
@@ -1017,14 +1019,14 @@ export default function TopologyBuilder({
                     className="field w-full bg-clay text-ink-soft"
                   />
                   <p className="mt-1.5 text-sm text-ink-soft">
-                    Le bridge principal ne peut pas être renommé.
+                    {tr("Le bridge principal ne peut pas être renommé.")}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-start gap-6">
                 <label className="w-32 shrink-0 pt-2.5 text-base font-medium text-ink">
-                  IP de la passerelle
+                  {tr("IP de la passerelle")}
                 </label>
                 <div className="flex-1">
                   <input
@@ -1041,16 +1043,16 @@ export default function TopologyBuilder({
                       portent l'avertissement sur le bloc 192.168 — ce qu'une
                       pastille ne peut pas dire. Le champ reste libre. */}
                   <select
-                    aria-label="Choisir une passerelle courante"
+                    aria-label={tr("Choisir une passerelle courante")}
                     value={GATEWAY_IP_PRESETS.includes(gatewayIp) ? gatewayIp : ""}
                     onChange={(e) => {
                       if (e.target.value) setGatewayIp(e.target.value);
                     }}
                     className="mt-2 w-full rounded-lg border border-line-soft px-3 py-2 text-sm text-ink-soft focus:border-ink"
                   >
-                    <option value="">Passerelles courantes…</option>
+                    <option value="">{tr("Passerelles courantes…")}</option>
                     {GATEWAY_IP_PRESET_GROUPS.map((group) => (
-                      <optgroup key={group.label} label={group.label}>
+                      <optgroup key={group.label} label={tr(group.label)}>
                         {group.ips.map((ip) => (
                           <option key={ip} value={ip}>
                             {ip}
@@ -1064,7 +1066,7 @@ export default function TopologyBuilder({
 
               <div className="flex items-center gap-6">
                 <label className="w-32 shrink-0 text-base font-medium text-ink">
-                  Classe réseau
+                  {tr("Classe réseau")}
                 </label>
                 <div className="flex flex-1 flex-wrap gap-4">
                   {(["any", "A", "B", "C"] as NetworkClass[]).map((c) => (
@@ -1076,7 +1078,7 @@ export default function TopologyBuilder({
                         onChange={() => changeNetworkClass(c)}
                         className="h-4 w-4 border-line-soft text-ok"
                       />
-                      {c === "any" ? "Toutes" : `Classe ${c}`}
+                      {c === "any" ? tr("Toutes") : tr("Classe {0}", [c])}
                     </label>
                   ))}
                 </div>
@@ -1084,7 +1086,7 @@ export default function TopologyBuilder({
 
               <div className="flex items-center gap-6">
                 <label className="w-32 shrink-0 text-base font-medium text-ink">
-                  Taille du sous-réseau
+                  {tr("Taille du sous-réseau")}
                 </label>
                 <select
                   name="subnetBits"
@@ -1103,15 +1105,15 @@ export default function TopologyBuilder({
               <hr className="border-line-soft" />
 
               <div>
-                <p className="text-base font-semibold text-ink">Services du bridge</p>
+                <p className="text-base font-semibold text-ink">{tr("Services du bridge")}</p>
 
                 <div className="mt-4 flex items-center justify-between">
                   <span>
                     <span className="block text-base font-medium text-ink">
-                      Serveur Hotspot
+                      {tr("Serveur Hotspot")}
                     </span>
                     <span className="mt-0.5 block text-sm text-ink-soft">
-                      Configurer le portail captif SafeLinkHub sur ce bridge.
+                      {tr("Configurer le portail captif SafeLinkHub sur ce bridge.")}
                     </span>
                   </span>
                   <ToggleSwitch name="hotspotEnabled" defaultChecked />
@@ -1124,24 +1126,24 @@ export default function TopologyBuilder({
                     defaultChecked
                     className="h-4 w-4 rounded border-line-soft text-ok"
                   />
-                  Empêcher le partage du hotspot (TTL=1)
+                  {tr("Empêcher le partage du hotspot (TTL=1)")}
                 </label>
 
                 <div className="mt-5 flex items-center justify-between">
                   <span>
                     <span className="block text-base font-medium text-ink">
-                      Serveur PPPoE
+                      {tr("Serveur PPPoE")}
                     </span>
                     <span className="mt-0.5 block text-sm text-ink-soft">
-                      Activer l&apos;authentification PPPoE pour ce bridge.
+                      {tr("Activer l'authentification PPPoE pour ce bridge.")}
                     </span>
                   </span>
                   <ToggleSwitch name="pppoeEnabled" disabled />
                 </div>
 
                 <p className="mt-3 rounded-lg bg-clay px-3 py-2 text-sm text-warn">
-                  <span className="font-medium">Le PPPoE n&apos;est pas activé pour votre organisation.</span>{" "}
-                  Veuillez contacter le support pour activer cette fonctionnalité.
+                  <span className="font-medium">{tr("Le PPPoE n'est pas activé pour votre organisation.")}</span>{" "}
+                  {tr("Veuillez contacter le support pour activer cette fonctionnalité.")}
                 </p>
               </div>
             </div>
@@ -1152,14 +1154,14 @@ export default function TopologyBuilder({
                 onClick={() => setConfiguring(false)}
                 className="rounded-lg border border-line-soft px-5 py-2.5 text-base font-medium text-ink-soft hover:bg-clay"
               >
-                Annuler
+                {tr("Annuler")}
               </button>
               <button
                 type="submit"
                 disabled={pending || draftPorts.length === 0}
                 className="btn btn-md btn-secondary"
               >
-                {pending ? "Enregistrement..." : "Enregistrer les modifications"}
+                {pending ? tr("Enregistrement...") : tr("Enregistrer les modifications")}
               </button>
             </div>
           </form>

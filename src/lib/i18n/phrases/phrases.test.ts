@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { phrasesEn } from "./en";
-import { createTr } from "./translate";
+import { createTr, trDuration } from "./translate";
 
 const en = createTr(phrasesEn, "en");
 
@@ -24,6 +24,13 @@ test("un message du serveur déjà rempli retrouve son modèle, et garde ses val
   assert.equal(en("Le routeur ne répond pas : délai dépassé."), "The router is not responding: timed out.");
   assert.equal(en("Manque en HTTP : a.ci. Le correctif remet la liste au complet, une seule entrée par règle, sans toucher à vos entrées manuelles."), "Missing over HTTP: a.ci. The fix completes the list again, one entry per rule, without touching the entries you added by hand.");
   assert.equal(en("HSPT-SIEGE"), "HSPT-SIEGE");
+  assert.equal(en(", mot de passe"), ", password");
+  assert.ok(en(" : appuyer sur le bouton reset/mode de l'appareil, ou le débrancher/rebrancher, dans les 10 minutes suivant la demande. Aucun script — le nôtre ou un autre — ne peut contourner cette étape ; c'est une protection volontaire de MikroTik contre un déverrouillage à distance non autorisé.").startsWith(": press"));
+});
+
+test("la durée d'un forfait se traduit, le prix et la variante restent", () => {
+  assert.equal(trDuration(en, "1 mois — 5 000 XOF"), "1 month — 5 000 XOF");
+  assert.equal(trDuration(en, "2 jours TV — 500 XOF"), "2 days TV — 500 XOF");
 });
 
 test("chaque trou de l'anglais existe dans la phrase française", () => {
@@ -32,7 +39,7 @@ test("chaque trou de l'anglais existe dans la phrase française", () => {
 });
 
 test("chaque phrase des écrans traduits a son anglais", () => {
-  const dirs = ["src/app/admin/router/[id]", "src/app/admin/atelier/assistant", "src/app/admin/settings/router-setup", "src/components/mikrotik"];
+  const dirs = ["src/app/admin/router/[id]", "src/app/admin/atelier/assistant", "src/app/admin/settings/router-setup", "src/app/admin/settings/router-setup/telephone", "src/components/mikrotik"];
   const missing: string[] = [];
   for (const dir of dirs)
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".tsx") && !f.includes(".test.")))

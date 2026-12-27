@@ -1,6 +1,7 @@
 "use client";
 
 import { Bitcoin, CreditCard } from "lucide-react";
+import { useTr } from "@/lib/i18n/phrases/client";
 import {
   formatEurFromFcfa,
   INTL_PROVIDERS,
@@ -19,15 +20,16 @@ export default function IntlPayButtons({
   disabled: boolean;
   onPay: (provider: IntlProvider) => void;
 }) {
+  const tr = useTr();
   if (providers.length === 0) return null;
   return (
     <section aria-labelledby="intl-pay-title" className="mt-5 rounded-lg border border-line-soft p-3">
       <h3 id="intl-pay-title" className="text-sm font-semibold text-ink">
-        Vous payez depuis l&apos;étranger ?
+        {tr("Vous payez depuis l'étranger ?")}
       </h3>
       {amountFcfa !== null && (
         <p className="mt-0.5 text-xs text-ink-soft">
-          Environ {formatEurFromFcfa(amountFcfa)}. Aucune preuve à envoyer : tout se débloque dès le paiement confirmé.
+          {tr("Environ {0}. Aucune preuve à envoyer : tout se débloque dès le paiement confirmé.", [formatEurFromFcfa(amountFcfa)])}
         </p>
       )}
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -43,8 +45,8 @@ export default function IntlPayButtons({
             >
               <Icon className="h-4.5 w-4.5 shrink-0 text-brand-deep" aria-hidden="true" />
               <span>
-                <span className="block text-sm font-medium text-ink">{p.label}</span>
-                <span className="block text-xs text-ink-soft">{p.hint}</span>
+                <span className="block text-sm font-medium text-ink">{tr(p.label)}</span>
+                <span className="block text-xs text-ink-soft">{tr(p.hint)}</span>
               </span>
             </button>
           );

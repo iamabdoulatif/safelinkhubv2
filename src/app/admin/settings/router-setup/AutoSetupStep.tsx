@@ -24,6 +24,8 @@ import { mikhmonModel, type MikhmonModel } from "@/lib/mikrotik/mikhmon-models";
 import { useEffect, useRef, useState, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Cable, Check, Copy, Plus, Split, Trash2, X } from "lucide-react";
+import FournisseurInternet from "./FournisseurInternet";
+import { INTERNET_PROVIDERS, internetProvider, type InternetProviderId } from "@/lib/mikrotik/internet-providers";
 import ChoiceCards from "@/components/ui/ChoiceCards";
 import Disclosure from "@/components/ui/Disclosure";
 import { Field, Input, Select } from "@/components/ui/Field";
@@ -64,6 +66,8 @@ import { useFormulaireNoura, type ChampNoura } from "@/components/support/noura-
 import TrialBadge from "@/components/billing/TrialBadge";
 import PaywallCard from "@/components/billing/PaywallCard";
 import { DEVICE_MODE_UNLOCK_COMMAND } from "@/lib/mikrotik/provisioning-commands";
+import { useTr } from "@/lib/i18n/phrases/client";
+import { trDuration } from "@/lib/i18n/phrases/translate";
 
 const DURATION_UNIT_OPTIONS: { value: DurationUnit; label: string }[] = [
   { value: "m", label: "Minutes" },
@@ -91,13 +95,12 @@ const DURATION_UNIT_FROM_PACKAGE: Record<string, DurationUnit> = {
 };
 
 function UnlockCommandBlock() {
+  const tr = useTr();
   const [copied, setCopied] = useState(false);
   return (
     <div className="mt-2 rounded-lg bg-clay px-3 py-2.5">
       <p className="text-xs font-medium text-warn">
-        Container verrouillé par le mode RouterOS — collez cette commande dans le terminal
-        Winbox/SSH, puis confirmez en appuyant sur le bouton reset/mode (ou en
-        débranchant/rebranchant l&apos;appareil) dans les 10 minutes :
+        {tr("Container verrouillé par le mode RouterOS — collez cette commande dans le terminal Winbox/SSH, puis confirmez en appuyant sur le bouton reset/mode (ou en débranchant/rebranchant l'appareil) dans les 10 minutes :")}
       </p>
       <div className="relative mt-1.5">
         <pre className="code-block px-3 py-2 pr-10">{DEVICE_MODE_UNLOCK_COMMAND}</pre>
@@ -112,7 +115,7 @@ function UnlockCommandBlock() {
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
           }}
-          title="Copier la commande"
+          title={tr("Copier la commande")}
           className="absolute right-1.5 top-1.5 rounded-lg bg-slate-deep-line p-1.5 text-white hover:bg-slate-deep-line"
         >
           {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -124,11 +127,12 @@ function UnlockCommandBlock() {
 
 /** Une partie du formulaire : titre à gauche, réglages à droite sur grand écran. */
 function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  const tr = useTr();
   return (
     <section className="grid gap-x-8 gap-y-4 border-t border-line py-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
       <div>
-        <h3 className="text-base font-semibold text-ink">{title}</h3>
-        <p className="mt-0.5 text-sm text-ink-soft">{hint}</p>
+        <h3 className="text-base font-semibold text-ink">{tr(title)}</h3>
+        <p className="mt-0.5 text-sm text-ink-soft">{tr(hint)}</p>
       </div>
       <div className="flex min-w-0 flex-col gap-4">{children}</div>
     </section>
@@ -136,6 +140,7 @@ function Section({ title, hint, children }: { title: string; hint: string; child
 }
 
 function Option({ checked, onChange, title, text }: { checked: boolean; onChange: (oui: boolean) => void; title: string; text: string }) {
+  const tr = useTr();
   return (
     <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3.5 text-sm hover:border-ink">
       <input
@@ -145,8 +150,8 @@ function Option({ checked, onChange, title, text }: { checked: boolean; onChange
         className="mt-0.5 h-4 w-4 shrink-0"
       />
       <span>
-        <span className="block font-medium text-ink">{title}</span>
-        <span className="block text-ink-soft">{text}</span>
+        <span className="block font-medium text-ink">{tr(title)}</span>
+        <span className="block text-ink-soft">{tr(text)}</span>
       </span>
     </label>
   );
@@ -156,6 +161,8 @@ export default function AutoSetupStep({
   onBack,
   onLaunch,
   routerId,
+  routerName,
+  savedProvider,
   hotspotBridge,
 }: {
   onBack: () => void;
@@ -164,8 +171,12 @@ export default function AutoSetupStep({
   // paywall si besoin, puis y envoyer.
   onLaunch: () => void;
   routerId: string;
+  routerName: string;
+  /** Déjà connu pour ce routeur : la carte est choisie d'avance. */
+  savedProvider: InternetProviderId | null;
   hotspotBridge: { gatewayIp: string; subnetBits: number } | null;
 }) {
+  const tr = useTr();
   const [detected, setDetected] = useState<DetectedRouter | null>(null);
 
   type BillingStatus = {
@@ -277,6 +288,7 @@ export default function AutoSetupStep({
   const [formatUsb, setFormatUsb] = useState(false);
   const [model, setModel] = useState<MikhmonModel>("sf");
   const [skipMikhmon, setSkipMikhmon] = useState(false);
+  const [fournisseur, setFournisseur] = useState<InternetProviderId | null>(savedProvider);
   // Liaison(s) internet : « uni » (une seule) ou « dual » (deux liens —
   // ex. Starlink + FAI — répartis en PCC + failover). Choisi ici, appliqué
   // automatiquement à l'étape 4 juste après le hotspot, sans attendre.
@@ -288,20 +300,32 @@ export default function AutoSetupStep({
   const [moteur, setMoteur] = useState<{ ready: boolean; reason?: string } | null>(null);
   const [moteurEnCours, setMoteurEnCours] = useState(false);
 
+  // Le partage de charge n'existe que pour deux antennes Starlink : les deux
+  // choix se suivent, sinon l'écran annoncerait « Canalbox » et deux Starlink.
+  function choisirFournisseur(id: InternetProviderId) {
+    setFournisseur(id);
+    if (id !== "starlink") setWanMode("uni");
+  }
+  function passerEnPartage() {
+    setWanMode("dual");
+    setFournisseur("starlink");
+  }
+
   function choisirLiaison(mode: "uni" | "dual") {
     if (mode === "uni") {
       setWanMode("uni");
       return;
     }
     if (moteur?.ready) {
-      setWanMode("dual");
+      passerEnPartage();
       return;
     }
     setMoteurEnCours(true);
     dualWanEngineReady().then((r) => {
       setMoteurEnCours(false);
       setMoteur(r);
-      setWanMode(r.ready ? "dual" : "uni");
+      if (r.ready) passerEnPartage();
+      else setWanMode("uni");
     });
   }
   const [installCaptivePortal, setInstallCaptivePortal] = useState(true);
@@ -376,6 +400,8 @@ export default function AutoSetupStep({
         if (typeof s.usbTouched === "boolean") setUsbTouched(s.usbTouched);
         setModel(mikhmonModel(s.mikhmonModel).id);
         if (typeof s.skipMikhmon === "boolean") setSkipMikhmon(s.skipMikhmon);
+        const connu = internetProvider(s.internetProvider);
+        if (connu) setFournisseur(connu.id);
         if (s.wanMode === "uni" || s.wanMode === "dual") setWanMode(s.wanMode);
         const paire = STARLINK_PAIRS.find((p) => p.cas === s.starlinkCas);
         if (paire) setStarlinkCas(paire.cas);
@@ -426,6 +452,7 @@ export default function AutoSetupStep({
           usbTouched,
           mikhmonModel: model,
           skipMikhmon,
+          internetProvider: fournisseur,
           wanMode,
           starlinkCas,
           installCaptivePortal,
@@ -467,6 +494,7 @@ export default function AutoSetupStep({
     usbTouched,
     model,
     skipMikhmon,
+    fournisseur,
     wanMode,
     starlinkCas,
     installCaptivePortal,
@@ -616,17 +644,17 @@ export default function AutoSetupStep({
 
   /** Ajoute un profil, ou rend la raison du refus. */
   function ajouterProfil(amount: number, unit: DurationUnit, price: number, variant = "", up?: number, down?: number): string | null {
-    if (!Number.isInteger(amount) || amount <= 0) return "Indiquez une durée entière supérieure à 0.";
-    if (!Number.isInteger(price) || price < 0) return "Indiquez un prix entier (XOF) supérieur ou égal à 0.";
+    if (!Number.isInteger(amount) || amount <= 0) return tr("Indiquez une durée entière supérieure à 0.");
+    if (!Number.isInteger(price) || price < 0) return tr("Indiquez un prix entier (XOF) supérieur ou égal à 0.");
     const name = buildCustomProfileName(amount, unit, variant);
-    if (nomsPris.current.has(name)) return `Un profil "${name}" existe déjà.`;
+    if (nomsPris.current.has(name)) return tr("Un profil \"{0}\" existe déjà.", [name]);
     // Débit optionnel (Mbps) : les deux doivent être renseignés et > 0 pour
     // poser une limite ; sinon aucune limite (débit du lien).
     if (
       (up !== undefined && (!Number.isFinite(up) || up <= 0)) ||
       (down !== undefined && (!Number.isFinite(down) || down <= 0))
     ) {
-      return "Débit invalide : indiquez des valeurs (Mbps) supérieures à 0, ou laissez vide.";
+      return tr("Débit invalide : indiquez des valeurs (Mbps) supérieures à 0, ou laissez vide.");
     }
     const hasBandwidth = up !== undefined && down !== undefined;
     nomsPris.current.add(name);
@@ -683,7 +711,7 @@ export default function AutoSetupStep({
     // serveur revérifient de toute façon — l'UI n'est qu'un raccourci.
     if (gate && !gate.superadmin && !gate.authorized) {
       setPaywallOpen(true);
-      return "L'installation est à régler d'abord. Le paiement se fait à l'écran, je ne m'en occupe pas à la voix.";
+      return tr("L'installation est à régler d'abord. Le paiement se fait à l'écran, je ne m'en occupe pas à la voix.");
     }
     onLaunch();
   }
@@ -693,22 +721,24 @@ export default function AutoSetupStep({
 
   /** Ce qui empêche le lancement : bouton grisé, et raison dite par Noura. */
   const launchBlocked = !hotspotBridge
-    ? "Le réseau n'est pas configuré. Revenez à l'étape 2."
+    ? tr("Le réseau n'est pas configuré. Revenez à l'étape 2.")
+    : !fournisseur
+      ? tr("Choisissez le fournisseur internet de ce routeur.")
     : !hotspotName.trim()
-      ? "Il manque le nom du hotspot."
+      ? tr("Il manque le nom du hotspot.")
       : !subnet
-        ? "L'adresse du réseau n'est pas valide."
+        ? tr("L'adresse du réseau n'est pas valide.")
         : mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage
-          ? "Ce modèle demande une clé USB pour MikHmon. Branchez-la, ou retirez MikHmon."
+          ? tr("Ce modèle demande une clé USB pour MikHmon. Branchez-la, ou retirez MikHmon.")
         : usbToErase && !formatUsb
-          ? "La clé USB n'est pas en ext4 : il faut l'effacer pour y installer MikHmon. Cochez l'accord à l'écran, retirez la clé, ou retirez MikHmon."
+          ? tr("La clé USB n'est pas en ext4 : il faut l'effacer pour y installer MikHmon. Cochez l'accord à l'écran, retirez la clé, ou retirez MikHmon.")
           : mikhmonIncluded && containerBlockedReason === "device-mode"
-            ? "Les conteneurs sont verrouillés sur le routeur. Suivez la consigne à l'écran, ou retirez MikHmon."
+            ? tr("Les conteneurs sont verrouillés sur le routeur. Suivez la consigne à l'écran, ou retirez MikHmon.")
             : // Sous la porte manuelle (non superadmin), le bouton reste cliquable même
               // sans solde wallet : le clic ouvre le paywall de paiement/demande. La
               // facturation wallet ne bloque que hors porte (superadmin/essai gratuit).
               !underManualGate && billing !== null && !billing.sufficientBalance
-              ? "Le solde du portefeuille ne suffit pas. La recharge se fait à l'écran."
+              ? tr("Le solde du portefeuille ne suffit pas. La recharge se fait à l'écran.")
               : undefined;
 
   const ouiNon = (id: string, libelle: string, actuel: boolean, changer: (oui: boolean) => void, aide?: string): ChampNoura => ({
@@ -721,7 +751,9 @@ export default function AutoSetupStep({
   });
   useFormulaireNoura({
     etape: "Étape 3 sur 4 : configuration du hotspot",
-    bienvenue: hotspotName.trim()
+    bienvenue: !fournisseur
+      ? "Par quel fournisseur internet arrive-t-il sur ce routeur : Canalbox, Moov, MTN, Orange, Starlink ou Amazon Leo ? Dites-le-moi, je choisis la carte."
+      : hotspotName.trim()
       ? "La configuration est presque prête. Dites-moi ce qui reste à changer : le nom, les forfaits, le contact ou les vendeurs. Sinon, demandez-moi de lancer."
       : "Voici la configuration du hotspot. Quel nom voulez-vous lui donner ? Je proposerai le nom du Wi-Fi et le domaine.",
     etat: [
@@ -741,10 +773,22 @@ export default function AutoSetupStep({
     },
     champs: [
       {
+        id: "fournisseur_internet",
+        libelle: "Fournisseur internet",
+        valeur: internetProvider(fournisseur)?.name ?? "",
+        options: INTERNET_PROVIDERS.map((p) => p.name),
+        aide: "obligatoire, à demander en premier ; l'abonnement branché sur ce routeur ; « Autre connexion » pour la 4G, la radio ou un autre opérateur",
+        ecrire(valeur) {
+          const choix = INTERNET_PROVIDERS.find((p) => p.name === valeur);
+          if (!choix) return "Ce fournisseur n'est pas dans la liste.";
+          choisirFournisseur(choix.id);
+        },
+      },
+      {
         id: "nom_hotspot",
         libelle: "Nom du hotspot",
         valeur: hotspotName,
-        aide: "seule case obligatoire ; en majuscules avec des tirets, ex. MIRADOR-WIFI",
+        aide: "obligatoire ; en majuscules avec des tirets, ex. MIRADOR-WIFI",
         ecrire: onHotspotNameChange,
       },
       ...(hasWifi
@@ -862,10 +906,10 @@ export default function AutoSetupStep({
     // du RouterSetupWizard pour suivre la direction de navigation.
     <div className="mt-6 sm:mt-8 border border-line bg-paper p-4 sm:p-6 rounded-xl">
       <div className="flex flex-wrap items-start sm:items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold text-ink">Étape 3 : configuration automatique</h2>
+        <h2 className="text-xl font-semibold text-ink">{tr("Étape 3 : configuration automatique")}</h2>
         <div className="flex flex-wrap items-center gap-2">
           {billing?.unlimited ? (
-            <TrialBadge active activeLabel="Compte illimité — Superadmin" />
+            <TrialBadge active activeLabel={tr("Compte illimité — Superadmin")} />
           ) : (
             // Les badges de facturation wallet n'ont plus de sens sous la porte
             // manuelle (le paiement passe par la demande d'autorisation).
@@ -874,24 +918,24 @@ export default function AutoSetupStep({
             (billing.isFree || billing.alreadyBilled) && (
               <TrialBadge
                 active
-                activeLabel={billing.alreadyBilled ? "Déjà configuré" : "1er routeur gratuit"}
+                activeLabel={billing.alreadyBilled ? tr("Déjà configuré") : tr("1er routeur gratuit")}
               />
             )
           )}
           {underManualGate &&
             (gate?.authorized ? (
               <span className="rounded-full bg-ok-soft px-2.5 py-1 text-xs font-medium text-ok">
-                Accès autorisé
+                {tr("Accès autorisé")}
               </span>
             ) : (
               <span className="rounded-full bg-warn-soft px-2.5 py-1 text-xs font-medium text-warn">
-                {gate?.latestStatus === "pending" ? "Demande en attente" : "Payant"}
+                {gate?.latestStatus === "pending" ? tr("Demande en attente") : tr("Payant")}
               </span>
             ))}
         </div>
       </div>
       <p className="mt-1 max-w-prose text-sm text-ink-soft">
-        Tout est déjà rempli. Choisissez votre connexion, nommez le hotspot, puis lancez.
+        {tr("Tout est déjà rempli. Choisissez votre connexion, nommez le hotspot, puis lancez.")}
       </p>
 
       <div className="my-4">
@@ -900,19 +944,23 @@ export default function AutoSetupStep({
 
       {!hotspotBridge && (
         <p className="mt-3 rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
-          Configurez d&apos;abord le bridge du hotspot à l&apos;étape 2 : ses ports et son réseau sont
-          repris ici.
+          {tr("Configurez d'abord le bridge du hotspot à l'étape 2 : ses ports et son réseau sont repris ici.")}
         </p>
       )}
 
-      {/* ── Connexion internet : le premier choix, il fixe le prix ───── */}
+      {/* ── Le fournisseur : le premier choix ────────────────────────── */}
+      <Section title={tr("Fournisseur internet")} hint={tr("L'abonnement qui alimente ce routeur.")}>
+        <FournisseurInternet value={fournisseur} onChange={choisirFournisseur} routerName={routerName} />
+      </Section>
+
+      {/* ── Connexion internet : elle fixe le prix ───────────────────── */}
       <Section
-        title="Connexion internet"
-        hint="Combien de connexions arrivent sur ce routeur ?"
+        title={tr("Connexion internet")}
+        hint={tr("Combien de connexions arrivent sur ce routeur ?")}
       >
         <ChoiceCards
           name="wan-mode"
-          aria-label="Connexion internet"
+          aria-label={tr("Connexion internet")}
           className="md:grid-cols-2"
           value={wanMode}
           onChange={choisirLiaison}
@@ -920,20 +968,20 @@ export default function AutoSetupStep({
             {
               value: "uni",
               icon: Cable,
-              title: "Un seul WAN",
-              text: "Une seule connexion internet, celle détectée à l'étape 2. C'est le cas le plus courant.",
-              meta: "Sans supplément",
+              title: tr("Un seul WAN"),
+              text: tr("Une seule connexion internet, celle détectée à l'étape 2. C'est le cas le plus courant."),
+              meta: tr("Sans supplément"),
             },
             {
               value: "dual",
               icon: Split,
-              title: "Partage de charge",
-              text: "Deux antennes Starlink se partagent les clients. Si l'une tombe, l'autre prend le relais.",
+              title: tr("Partage de charge"),
+              text: tr("Deux antennes Starlink se partagent les clients. Si l'une tombe, l'autre prend le relais."),
               meta: moteurEnCours
-                ? "Vérification…"
+                ? tr("Vérification…")
                 : dualWanFcfa !== null
                   ? `+ ${formatFcfa(dualWanFcfa)}`
-                  : "Option payante",
+                  : tr("Option payante"),
               disabled: moteurEnCours,
             },
           ]}
@@ -941,9 +989,7 @@ export default function AutoSetupStep({
 
         {moteur && !moteur.ready && (
           <p role="status" className="rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
-            Le partage de charge est indisponible pour le moment : {moteur.reason}. Il n&apos;est pas
-            facturé. L&apos;installation continue avec un seul WAN, et vous pourrez l&apos;ajouter
-            plus tard depuis la fiche du routeur.
+            {tr("Le partage de charge est indisponible pour le moment : ")}{moteur.reason}{tr(". Il n'est pas facturé. L'installation continue avec un seul WAN, et vous pourrez l'ajouter plus tard depuis la fiche du routeur.")}
           </p>
         )}
 
@@ -951,8 +997,8 @@ export default function AutoSetupStep({
           <div className="grid gap-4 md:grid-cols-2">
             <Field
               id="starlink-pair"
-              label="Antennes branchées (port 1 + port 2)"
-              hint={`${starlinkPair(starlinkCas)?.aide} Répartition ${starlinkPair(starlinkCas)?.ratio}.`}
+              label={tr("Antennes branchées (port 1 + port 2)")}
+              hint={tr("{0} Répartition {1}.", [tr(starlinkPair(starlinkCas)?.aide), starlinkPair(starlinkCas)?.ratio])}
             >
               <Select
                 value={starlinkCas}
@@ -960,15 +1006,14 @@ export default function AutoSetupStep({
               >
                 {STARLINK_PAIRS.map((p) => (
                   <option key={p.cas} value={p.cas}>
-                    {p.label}
+                    {tr(p.label)}
                   </option>
                 ))}
               </Select>
             </Field>
             <p className="self-center text-sm text-ink-soft">
-              Les deux antennes doivent déjà être branchées, la seconde sur le port 2. Le partage
-              démarre juste après le hotspot.
-              {!gate?.superadmin && " Un seul paiement couvre toute l'installation."}
+              {tr("Les deux antennes doivent déjà être branchées, la seconde sur le port 2. Le partage démarre juste après le hotspot.")}
+              {!gate?.superadmin && tr(" Un seul paiement couvre toute l'installation.")}
             </p>
           </div>
         )}
@@ -979,12 +1024,12 @@ export default function AutoSetupStep({
         title="Hotspot"
         hint={
           hasWifi
-            ? "Le nom du Wi-Fi et le domaine se remplissent d'après le nom du hotspot."
-            : "Ce modèle n'a pas de Wi-Fi. Le domaine se remplit d'après le nom du hotspot."
+            ? tr("Le nom du Wi-Fi et le domaine se remplissent d'après le nom du hotspot.")
+            : tr("Ce modèle n'a pas de Wi-Fi. Le domaine se remplit d'après le nom du hotspot.")
         }
       >
         <div className={`grid gap-4 ${hasWifi ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
-          <Field id="as-hotspot-name" label="Nom du hotspot" required>
+          <Field id="as-hotspot-name" label={tr("Nom du hotspot")} required>
             <Input
               value={hotspotName}
               onChange={(e) => onHotspotNameChange(e.target.value)}
@@ -992,18 +1037,18 @@ export default function AutoSetupStep({
             />
           </Field>
           {hasWifi && (
-            <Field id="as-ssid" label="Nom du Wi-Fi (SSID)">
+            <Field id="as-ssid" label={tr("Nom du Wi-Fi (SSID)")}>
               <Input
                 value={ssid}
                 onChange={(e) => {
                   setSsidTouched(true);
                   setSsid(e.target.value);
                 }}
-                placeholder="Identique au nom du hotspot"
+                placeholder={tr("Identique au nom du hotspot")}
               />
             </Field>
           )}
-          <Field id="as-dns" label="Domaine du portail">
+          <Field id="as-dns" label={tr("Domaine du portail")}>
             <Input
               value={dnsName}
               onChange={(e) => {
@@ -1019,7 +1064,7 @@ export default function AutoSetupStep({
         {(domainSuggestions.length > 0 || domainChecking || domainCheck) && (
           <div className="flex flex-wrap items-center gap-2">
             {domainSuggestions.length > 0 && (
-              <span className="text-xs text-ink-soft">Domaines proposés :</span>
+              <span className="text-xs text-ink-soft">{tr("Domaines proposés :")}</span>
             )}
             {domainSuggestions.map((suggestion) => (
               <button
@@ -1042,14 +1087,14 @@ export default function AutoSetupStep({
             ))}
             <div role="status" className="basis-full text-xs empty:hidden">
               {domainChecking ? (
-                <span className="text-ink-soft">Vérification sur internet…</span>
+                <span className="text-ink-soft">{tr("Vérification sur internet…")}</span>
               ) : domainCheck?.domain === dnsName.trim() ? (
                 <span className={domainCheck.status === "taken" ? "text-warn" : "text-ok"}>
                   {domainCheck.status === "taken"
-                    ? "Ce domaine existe déjà sur internet : vos clients ne pourraient plus atteindre le vrai site depuis le hotspot. Utilisable seulement s’il vous appartient."
+                    ? tr("Ce domaine existe déjà sur internet : vos clients ne pourraient plus atteindre le vrai site depuis le hotspot. Utilisable seulement s’il vous appartient.")
                     : domainCheck.status === "free"
-                      ? "Libre : ce nom ne pointe nulle part, il ne masquera aucun site."
-                      : "Impossible de vérifier ce nom pour le moment."}
+                      ? tr("Libre : ce nom ne pointe nulle part, il ne masquera aucun site.")
+                      : tr("Impossible de vérifier ce nom pour le moment.")}
                 </span>
               ) : null}
             </div>
@@ -1057,26 +1102,26 @@ export default function AutoSetupStep({
         )}
         <div className="flex flex-col items-start justify-between gap-x-4 gap-y-2 rounded-lg bg-clay px-3 py-2.5 text-ink-soft sm:flex-row sm:items-center">
           <p className="text-sm">
-            Réseau :{" "}
+            {tr("Réseau :")}{" "}
             <span className="font-medium tabular-nums text-ink">
               {hotspotAddress}/{hotspotPrefixBits}
             </span>
-            {subnet ? ` · ${getImpactNote(hotspotPrefixBits)}` : ""}
+            {subnet ? ` · ${tr(getImpactNote(hotspotPrefixBits))}` : ""}
           </p>
           <button type="button" onClick={onBack} className="btn btn-sm btn-outline shrink-0">
-            Modifier à l&apos;étape 2
+            {tr("Modifier à l'étape 2")}
           </button>
         </div>
       </Section>
 
       {/* ── Forfaits (pré-remplis depuis la page Forfaits) ───────────── */}
       <Section
-        title="Forfaits"
-        hint="Repris de vos forfaits actifs. Ceux que vous ajoutez ici rejoignent la page Forfaits."
+        title={tr("Forfaits")}
+        hint={tr("Repris de vos forfaits actifs. Ceux que vous ajoutez ici rejoignent la page Forfaits.")}
       >
         {customProfiles.length === 0 ? (
           <p className="text-sm text-ink-soft">
-            Aucun forfait. Ajoutez-en au moins un, par exemple 1 jour à 500 XOF.
+            {tr("Aucun forfait. Ajoutez-en au moins un, par exemple 1 jour à 500 XOF.")}
           </p>
         ) : (
           <ul className="flex flex-wrap gap-2">
@@ -1085,12 +1130,12 @@ export default function AutoSetupStep({
                 key={profile.name}
                 className="flex items-center rounded-lg border border-line bg-paper pl-3 text-sm font-medium text-ink"
               >
-                {profile.label}
+                {trDuration(tr, profile.label)}
                 <button
                   type="button"
                   onClick={() => removeCustomProfile(profile.name)}
-                  title="Retirer ce forfait"
-                  aria-label={`Retirer le forfait ${profile.label}`}
+                  title={tr("Retirer ce forfait")}
+                  aria-label={tr("Retirer le forfait {0}", [trDuration(tr, profile.label)])}
                   className="grid h-9 w-9 place-items-center text-ink-soft transition-colors hover:text-err"
                 >
                   <X className="h-4 w-4" />
@@ -1100,42 +1145,41 @@ export default function AutoSetupStep({
           </ul>
         )}
         <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
-          <Field id="as-duree" label="Durée" className="sm:w-20">
+          <Field id="as-duree" label={tr("Durée")} className="sm:w-20">
             <Input type="number" min={1} value={customAmount} onChange={(e) => setCustomAmount(e.target.value)} />
           </Field>
-          <Field id="as-unite" label="Unité" className="sm:w-32">
+          <Field id="as-unite" label={tr("Unité")} className="sm:w-32">
             <Select value={customUnit} onChange={(e) => setCustomUnit(e.target.value as DurationUnit)}>
               {DURATION_UNIT_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
-                  {opt.label}
+                  {tr(opt.label)}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field id="as-prix" label="Prix (XOF)" className="sm:w-28">
+          <Field id="as-prix" label={tr("Prix (XOF)")} className="sm:w-28">
             <Input type="number" min={0} value={customPrice} onChange={(e) => setCustomPrice(e.target.value)} placeholder="0" />
           </Field>
-          <Field id="as-variante" label="Variante" className="sm:w-28">
+          <Field id="as-variante" label={tr("Variante")} className="sm:w-28">
             <Input value={customVariant} onChange={(e) => setCustomVariant(e.target.value)} placeholder="TV-PC" />
           </Field>
-          <Field id="as-envoi" label="Envoi (Mbps)" className="sm:w-28">
-            <Input type="number" min={1} value={customUpload} onChange={(e) => setCustomUpload(e.target.value)} placeholder="Illimité" />
+          <Field id="as-envoi" label={tr("Envoi (Mbps)")} className="sm:w-28">
+            <Input type="number" min={1} value={customUpload} onChange={(e) => setCustomUpload(e.target.value)} placeholder={tr("Illimité")} />
           </Field>
-          <Field id="as-reception" label="Réception (Mbps)" className="sm:w-32">
-            <Input type="number" min={1} value={customDownload} onChange={(e) => setCustomDownload(e.target.value)} placeholder="Illimité" />
+          <Field id="as-reception" label={tr("Réception (Mbps)")} className="sm:w-32">
+            <Input type="number" min={1} value={customDownload} onChange={(e) => setCustomDownload(e.target.value)} placeholder={tr("Illimité")} />
           </Field>
           <button type="button" onClick={addCustomProfile} className="btn btn-md btn-outline col-span-2">
             <Plus className="h-4 w-4" />
-            Ajouter
+            {tr("Ajouter")}
           </button>
         </div>
         <p className="text-xs text-ink-soft">
-          Variante et débit sont facultatifs. Pour limiter le débit, remplissez l&apos;envoi et la
-          réception.
+          {tr("Variante et débit sont facultatifs. Pour limiter le débit, remplissez l'envoi et la réception.")}
           {customVariant.trim() && Number(customAmount) > 0 && (
             <>
               {" "}
-              Nom du forfait :{" "}
+              {tr("Nom du forfait :")}{" "}
               <span className="font-mono text-ink">
                 {buildCustomProfileName(Number(customAmount), customUnit, customVariant)}
               </span>
@@ -1146,22 +1190,22 @@ export default function AutoSetupStep({
       </Section>
 
       {/* ── Portail captif ────────────────────────────────────────────── */}
-      <Section title="Portail captif" hint="La page où vos clients choisissent un forfait et paient.">
+      <Section title={tr("Portail captif")} hint={tr("La page où vos clients choisissent un forfait et paient.")}>
         <Option
           checked={installCaptivePortal}
           onChange={setInstallCaptivePortal}
-          title="Installer le portail captif"
-          text="Forfaits, paiement mobile money et vendeurs agréés. Sinon, la page de connexion de RouterOS reste en place."
+          title={tr("Installer le portail captif")}
+          text={tr("Forfaits, paiement mobile money et vendeurs agréés. Sinon, la page de connexion de RouterOS reste en place.")}
         />
         {installCaptivePortal && packageTemplates.length > 0 && (
           <div className="flex flex-wrap items-end gap-3">
-            <Field id="as-modele" label="Modèle de portail" className="w-full sm:w-80">
+            <Field id="as-modele" label={tr("Modèle de portail")} className="w-full sm:w-80">
               <Select value={selectedTemplateId ?? ""} onChange={(e) => setSelectedTemplateId(e.target.value)}>
-                {selectedTemplateId === null && <option value="">Portail par défaut</option>}
+                {selectedTemplateId === null && <option value="">{tr("Portail par défaut")}</option>}
                 {packageTemplates.map((tpl) => (
                   <option key={tpl.id} value={tpl.id}>
                     {tpl.name}
-                    {tpl.isDefault ? " (par défaut)" : ""}
+                    {tpl.isDefault ? tr(" (par défaut)") : ""}
                   </option>
                 ))}
               </Select>
@@ -1170,27 +1214,27 @@ export default function AutoSetupStep({
               href={`/admin/settings/captive-templates?retour=${routerId}`}
               className="btn btn-md btn-ghost"
             >
-              Importer un modèle
+              {tr("Importer un modèle")}
             </Link>
           </div>
         )}
         {installCaptivePortal && (
           <Disclosure
-            title="Contact et vendeurs"
+            title={tr("Contact et vendeurs")}
             hint={
               [
-                portalSupportWhatsapp.trim() && `WhatsApp ${portalSupportWhatsapp.trim()}`,
-                portalSupportPhone.trim() && `Téléphone ${portalSupportPhone.trim()}`,
+                portalSupportWhatsapp.trim() && tr("WhatsApp {0}", [portalSupportWhatsapp.trim()]),
+                portalSupportPhone.trim() && tr("Téléphone {0}", [portalSupportPhone.trim()]),
                 portalVendors.length > 0 &&
                   `${portalVendors.length} vendeur${portalVendors.length > 1 ? "s" : ""}`,
               ]
                 .filter(Boolean)
-                .join(" · ") || "Facultatif : affichés à vos clients sur le portail."
+                .join(" · ") || tr("Facultatif : affichés à vos clients sur le portail.")
             }
           >
             <div className="flex flex-col gap-5">
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field id="as-whatsapp" label="WhatsApp d'assistance">
+                <Field id="as-whatsapp" label={tr("WhatsApp d'assistance")}>
                   <Input
                     type="tel"
                     value={portalSupportWhatsapp}
@@ -1198,7 +1242,7 @@ export default function AutoSetupStep({
                     placeholder="+225 00 00 00 00 00"
                   />
                 </Field>
-                <Field id="as-telephone" label="Téléphone d'assistance">
+                <Field id="as-telephone" label={tr("Téléphone d'assistance")}>
                   <Input
                     type="tel"
                     value={portalSupportPhone}
@@ -1209,7 +1253,7 @@ export default function AutoSetupStep({
               </div>
               <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-3">
-                  <h4 className="text-sm font-semibold text-ink">Vendeurs agréés</h4>
+                  <h4 className="text-sm font-semibold text-ink">{tr("Vendeurs agréés")}</h4>
                   <button
                     type="button"
                     onClick={() =>
@@ -1218,12 +1262,12 @@ export default function AutoSetupStep({
                     className="btn btn-sm btn-outline"
                   >
                     <Plus className="h-4 w-4" />
-                    Ajouter un vendeur
+                    {tr("Ajouter un vendeur")}
                   </button>
                 </div>
                 {portalVendors.length === 0 && (
                   <p className="text-sm text-ink-soft">
-                    Aucun vendeur : la partie « Retrouver mon code » du portail restera vide.
+                    {tr("Aucun vendeur : la partie « Retrouver mon code » du portail restera vide.")}
                   </p>
                 )}
                 {portalVendors.map((v, i) => (
@@ -1231,9 +1275,9 @@ export default function AutoSetupStep({
                     <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-3">
                       {(
                         [
-                          ["name", "Nom du vendeur", "Nom du vendeur"],
-                          ["location", "Quartier ou ville", "Quartier ou ville"],
-                          ["phone", "Téléphone du vendeur", "+225 07 00 00 00 00"],
+                          ["name", tr("Nom du vendeur"), tr("Nom du vendeur")],
+                          ["location", tr("Quartier ou ville"), tr("Quartier ou ville")],
+                          ["phone", tr("Téléphone du vendeur"), "+225 07 00 00 00 00"],
                         ] as const
                       ).map(([key, label, placeholder]) => (
                         <Input
@@ -1252,7 +1296,7 @@ export default function AutoSetupStep({
                     <button
                       type="button"
                       onClick={() => setPortalVendors((prev) => prev.filter((_, idx) => idx !== i))}
-                      aria-label={`Retirer le vendeur ${v.name || i + 1}`}
+                      aria-label={tr("Retirer le vendeur {0}", [v.name || i + 1])}
                       className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-ink-soft hover:bg-err-soft hover:text-err"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -1266,10 +1310,10 @@ export default function AutoSetupStep({
       </Section>
 
       {/* ── MikHmon : décision automatique, avertissements ciblés ────── */}
-      <Section title="MikHmon" hint="L'outil de vente de tickets, installé dans le routeur.">
+      <Section title="MikHmon" hint={tr("L'outil de vente de tickets, installé dans le routeur.")}>
         {containerBlockedReason === "architecture" && (
           <p className="text-sm text-ink-soft">
-            Ce modèle ne peut pas faire tourner MikHmon. Seul le hotspot sera installé.
+            {tr("Ce modèle ne peut pas faire tourner MikHmon. Seul le hotspot sera installé.")}
           </p>
         )}
         {archSupportsContainers && (
@@ -1277,8 +1321,8 @@ export default function AutoSetupStep({
             <Option
               checked={!skipMikhmon}
               onChange={(oui) => setSkipMikhmon(!oui)}
-              title="Installer MikHmon"
-              text="Décochez pour poser seulement le hotspot."
+              title={tr("Installer MikHmon")}
+              text={tr("Décochez pour poser seulement le hotspot.")}
             />
             {!skipMikhmon && (
               <Option
@@ -1287,11 +1331,11 @@ export default function AutoSetupStep({
                   setUsbTouched(true);
                   setHasUsbStorage(oui);
                 }}
-                title="Clé USB branchée"
+                title={tr("Clé USB branchée")}
                 text={
                   detected?.hasUsbStorage && !usbTouched
-                    ? "Détectée sur le routeur."
-                    : "À cocher si une clé est sur le routeur."
+                    ? tr("Détectée sur le routeur.")
+                    : tr("À cocher si une clé est sur le routeur.")
                 }
               />
             )}
@@ -1301,11 +1345,10 @@ export default function AutoSetupStep({
         {usbToErase && (
           <div className="rounded-xl border border-warn/30 bg-warn-soft p-4 text-sm text-warn">
             <p className="font-semibold">
-              La clé {usbToErase.slot} n&apos;est pas en ext4 ({usbToErase.fs || "format inconnu"}).
+              {tr("La clé ")}{usbToErase.slot}{tr(" n'est pas en ext4 (")}{usbToErase.fs || tr("format inconnu")}).
             </p>
             <p className="mt-1">
-              MikHmon ne peut pas s&apos;y installer sans l&apos;effacer. Pour garder ses fichiers,
-              retirez-la du routeur puis relisez-le.
+              {tr("MikHmon ne peut pas s'y installer sans l'effacer. Pour garder ses fichiers, retirez-la du routeur puis relisez-le.")}
             </p>
             <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 font-medium text-ink">
               <input
@@ -1314,18 +1357,17 @@ export default function AutoSetupStep({
                 onChange={(e) => setFormatUsb(e.target.checked)}
                 className="h-4 w-4 shrink-0"
               />
-              J&apos;accepte que tout le contenu de cette clé soit effacé.
+              {tr("J'accepte que tout le contenu de cette clé soit effacé.")}
             </label>
             <button type="button" onClick={revalidateDetection} disabled={revalidating} className="btn btn-sm btn-outline mt-2">
-              Relire le routeur
+              {tr("Relire le routeur")}
             </button>
           </div>
         )}
 
         {mikhmonIncluded && requiresUsbForContainer && !hasUsbStorage && (
           <p role="status" className="rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
-            La mémoire de ce modèle est trop petite pour MikHmon. Branchez une clé USB et cochez la
-            case, ou décochez « Installer MikHmon ».
+            {tr("La mémoire de ce modèle est trop petite pour MikHmon. Branchez une clé USB et cochez la case, ou décochez « Installer MikHmon ».")}
           </p>
         )}
 
@@ -1333,7 +1375,7 @@ export default function AutoSetupStep({
           <div className="rounded-xl border border-warn/30 bg-warn-soft p-4">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <p className="text-sm font-semibold text-warn">
-                Les conteneurs sont verrouillés sur ce routeur.
+                {tr("Les conteneurs sont verrouillés sur ce routeur.")}
               </p>
               <button
                 type="button"
@@ -1341,13 +1383,11 @@ export default function AutoSetupStep({
                 disabled={revalidating}
                 className="btn btn-sm btn-outline shrink-0"
               >
-                {revalidating ? "Vérification…" : "Vérifier à nouveau"}
+                {revalidating ? tr("Vérification…") : tr("Vérifier à nouveau")}
               </button>
             </div>
             <p className="mt-2 text-sm text-warn">
-              La commande ne suffit pas : confirmez aussi sur l&apos;appareil dans les 10 minutes. La
-              vérification se refait toutes les 15 secondes. Pour ne pas attendre, décochez
-              « Installer MikHmon ».
+              {tr("La commande ne suffit pas : confirmez aussi sur l'appareil dans les 10 minutes. La vérification se refait toutes les 15 secondes. Pour ne pas attendre, décochez « Installer MikHmon ».")}
             </p>
             <UnlockCommandBlock />
           </div>
@@ -1357,17 +1397,17 @@ export default function AutoSetupStep({
       </Section>
 
       {/* ── Compte administrateur du portail ─────────────────────────── */}
-      <Section title="Votre accès" hint="Pour naviguer sur ce Wi-Fi sans acheter de forfait.">
+      <Section title={tr("Votre accès")} hint={tr("Pour naviguer sur ce Wi-Fi sans acheter de forfait.")}>
         <Disclosure
-          title="Compte administrateur du portail"
+          title={tr("Compte administrateur du portail")}
           hint={
             adminPortalUser.trim()
               ? `Identifiant : ${adminPortalUser.trim()}`
-              : "Facultatif : laissez vide si vous n'en voulez pas."
+              : tr("Facultatif : laissez vide si vous n'en voulez pas.")
           }
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="as-admin-user" label="Identifiant">
+            <Field id="as-admin-user" label={tr("Identifiant")}>
               <Input
                 autoComplete="off"
                 value={adminPortalUser}
@@ -1375,7 +1415,7 @@ export default function AutoSetupStep({
                 placeholder="admin"
               />
             </Field>
-            <Field id="as-admin-pass" label="Mot de passe" hint="Vide : le même que l'identifiant.">
+            <Field id="as-admin-pass" label={tr("Mot de passe")} hint={tr("Vide : le même que l'identifiant.")}>
               <Input
                 autoComplete="off"
                 value={adminPortalPassword}
@@ -1391,11 +1431,11 @@ export default function AutoSetupStep({
       {!underManualGate && billing && !billing.isFree && !billing.alreadyBilled && (
         <div className="mb-6">
           <PaywallCard
-            title="Configuration automatique payante"
+            title={tr("Configuration automatique payante")}
             description={
               archSupportsContainers
-                ? "Routeur compatible Container (Hotspot + MikHmon) — tarif plein."
-                : "Routeur sans support Container (Hotspot seul) — tarif réduit."
+                ? tr("Routeur compatible Container (Hotspot + MikHmon) — tarif plein.")
+                : tr("Routeur sans support Container (Hotspot seul) — tarif réduit.")
             }
             feeCents={billing.feeCents}
             walletBalanceCents={billing.walletBalanceCents}
@@ -1406,33 +1446,34 @@ export default function AutoSetupStep({
 
       {/* ── Récapitulatif ─────────────────────────────────────────────── */}
       <section className="rounded-xl bg-clay p-4 sm:p-5">
-        <h3 className="text-base font-semibold text-ink">Avant de lancer</h3>
+        <h3 className="text-base font-semibold text-ink">{tr("Avant de lancer")}</h3>
         <dl className="mt-3 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {(
             [
+              [tr("Fournisseur internet"), tr(internetProvider(fournisseur)?.name ?? "À choisir")],
               [
-                "Connexion internet",
+                tr("Connexion internet"),
                 wanMode === "dual"
-                  ? `Partage de charge · ${starlinkPair(starlinkCas)?.label}`
-                  : "Un seul WAN",
+                  ? tr("Partage de charge · {0}", [starlinkPair(starlinkCas)?.label])
+                  : tr("Un seul WAN"),
               ],
               [
                 "Hotspot",
-                `${hotspotName || "À nommer"} · ${hotspotAddress}/${hotspotPrefixBits}`,
+                `${hotspotName || tr("À nommer")} · ${hotspotAddress}/${hotspotPrefixBits}`,
               ],
-              ["Wi-Fi et domaine", [hasWifi ? ssid : "Pas de Wi-Fi", dnsName].filter(Boolean).join(" · ") || "D'après le nom du hotspot"],
+              [tr("Wi-Fi et domaine"), [hasWifi ? ssid : tr("Pas de Wi-Fi"), dnsName].filter(Boolean).join(" · ") || tr("D'après le nom du hotspot")],
               [
-                `Forfaits (${customProfiles.length})`,
-                customProfiles.map((p) => p.label).join(", ") || "Aucun, ajoutez-en au moins un",
+                tr("Forfaits ({0})", [customProfiles.length]),
+                customProfiles.map((p) => trDuration(tr, p.label)).join(", ") || tr("Aucun, ajoutez-en au moins un"),
               ],
               [
-                "Portail",
+                tr("Portail"),
                 installCaptivePortal
                   ? (packageTemplates.find((t) => t.id === selectedTemplateId)?.name ??
-                    "Portail par défaut")
-                  : "Page RouterOS",
+                    tr("Portail par défaut"))
+                  : tr("Page RouterOS"),
               ],
-              ["MikHmon", mikhmonIncluded ? mikhmonModel(model).label : "Non installé"],
+              ["MikHmon", mikhmonIncluded ? tr(mikhmonModel(model).label) : tr("Non installé")],
             ] as const
           ).map(([titre, valeur]) => (
             <div key={titre} className="min-w-0">
@@ -1455,7 +1496,7 @@ export default function AutoSetupStep({
           className="btn btn-md btn-outline flex items-center justify-center sm:justify-start gap-1.5"
         >
           <ArrowLeft className="h-4 w-4" />
-          Précédent
+          {tr("Précédent")}
         </button>
         <button
           type="button"
@@ -1464,7 +1505,7 @@ export default function AutoSetupStep({
           onClick={() => launch()}
           className="btn btn-md btn-primary flex items-center justify-center gap-2"
         >
-          Lancer l&apos;auto-setup complet
+          {tr("Lancer l'auto-setup complet")}
         </button>
       </div>
 

@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowRight, Lock, Wallet } from "lucide-react";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 function fcfa(cents: number) {
   return `${cents.toLocaleString("fr-FR")} XOF`;
@@ -26,6 +29,7 @@ export default function PaywallCard({
   walletBalanceCents: number;
   sufficientBalance: boolean;
 }) {
+  const tr = useTr();
   return (
     <div className="animate-fade-slide-up overflow-hidden rounded-xl border border-warn bg-clay p-5">
       <div className="flex items-center gap-3">
@@ -40,11 +44,11 @@ export default function PaywallCard({
 
       <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
         <div className="rounded-lg bg-paper px-3 py-2.5 ring-1 ring-line-soft">
-          <p className="text-xs text-ink-soft">Frais unique</p>
+          <p className="text-xs text-ink-soft">{tr("Frais unique")}</p>
           <p className="mt-0.5 font-semibold text-ink">{fcfa(feeCents)}</p>
         </div>
         <div className="rounded-lg bg-paper px-3 py-2.5 ring-1 ring-line-soft">
-          <p className="text-xs text-ink-soft">Solde portefeuille</p>
+          <p className="text-xs text-ink-soft">{tr("Solde portefeuille")}</p>
           <p
             className={`mt-0.5 font-semibold ${sufficientBalance ? "text-ok" : "text-err"}`}
           >
@@ -56,7 +60,7 @@ export default function PaywallCard({
       {sufficientBalance ? (
         <p className="mt-4 flex items-center gap-1.5 rounded-lg bg-clay px-3 py-2.5 text-xs font-medium text-ok">
           <Wallet className="h-3.5 w-3.5" />
-          Solde suffisant — ce montant sera débité au lancement de l&apos;auto-setup.
+          {tr("Solde suffisant — ce montant sera débité au lancement de l'auto-setup.")}
         </p>
       ) : (
         <>
@@ -65,11 +69,11 @@ export default function PaywallCard({
             className="btn btn-md btn-secondary group mt-4 flex items-center justify-center gap-2"
           >
             <Wallet className="h-4 w-4" />
-            Recharger mon portefeuille
+            {tr("Recharger mon portefeuille")}
             <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
           </Link>
           <p className="mt-2 text-center text-xs text-ink-soft">
-            Mobile money / carte (Genius Pay) — bientôt disponible directement ici.
+            {tr("Mobile money / carte (Genius Pay) — bientôt disponible directement ici.")}
           </p>
         </>
       )}

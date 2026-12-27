@@ -42,7 +42,15 @@ export function createTr(phrases: Record<string, string> | null, locale: Locale)
     // Les espaces insécables du français ne font pas une autre phrase.
     const plain = key.replace(/\s+/g, " ");
     const en = args.length ? phrases[plain] : find(plain);
-    return before + fill(en ?? key, args) + after;
+    // « mot : » prend une espace en français, pas en anglais.
+    return (en?.startsWith(":") ? "" : before) + fill(en ?? key, args) + after;
   }
   return Object.assign(tr, { locale: locale === "en" ? "en-GB" : "fr-FR" });
 }
+
+/** « 2 jours — 500 XOF » : seule la durée se traduit ; « 1 mois », invariable, a sa phrase au singulier. */
+export const trDuration = (tr: Tr, label: string) =>
+  label.replace(/^(\d+) (\p{L}+)/u, (duration, amount, unit) => {
+    const whole = tr(duration);
+    return whole !== duration ? whole : `${amount} ${tr(unit)}`;
+  });

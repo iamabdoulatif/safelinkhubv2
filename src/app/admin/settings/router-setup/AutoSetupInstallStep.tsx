@@ -55,6 +55,7 @@ import { getRecentAutoSetupJob, startAutoSetupJob } from "@/lib/mikrotik/autoset
 import { followAutoSetupJob, JOB_LOST_MESSAGE, JOB_STALE_MESSAGE } from "./follow-job";
 import { stepIndex, stepStatus, type AutoSetupStep } from "@/lib/mikrotik/autosetup-steps";
 import { getAutoSetupGateStatus } from "@/lib/billing/auto-setup-authorization-actions";
+import { internetProvider } from "@/lib/mikrotik/internet-providers";
 import { detectRouterModel, type DetectedRouter } from "@/lib/mikrotik/device-detect";
 import { startDualWanAfterAutoSetup } from "@/lib/mikrotik/dualwan-actions";
 import { STARLINK_PAIRS, starlinkPair, type DualWanForm } from "@/lib/mikrotik/dualwan-defaults";
@@ -101,6 +102,7 @@ type Snapshot = {
   portalSupportWhatsapp?: string;
   portalSupportPhone?: string;
   portalVendors?: { name: string; location: string; phone: string }[];
+  internetProvider?: string;
   wanMode?: "uni" | "dual";
   starlinkCas?: DualWanForm["cas"];
   /** Installation déjà lancée avec ces réglages : un rechargement la suit au
@@ -250,7 +252,7 @@ export default function AutoSetupInstallStep({
           ? (snapshot.selectedTemplateId ?? undefined)
           : undefined,
         serverName: savedHotspotNames.serverName ?? undefined,
-      });
+      }, snapshot.internetProvider);
       if (cancelled) return;
 
       // Verrou serveur : autorisation expirée/consommée entre-temps → on
@@ -432,22 +434,22 @@ export default function AutoSetupInstallStep({
 
   /* Rien à remplir ici : Noura annonce le départ, l'arrivée et l'échec. */
   useFormulaireNoura({
-    etape: tr("Étape 4 sur 4 : installation ({0})", [succeeded ? tr("terminée") : failed ? tr("arrêtée") : phase === "running" ? tr("en cours") : phase === "checking" ? tr("en cours") : phase === "denied" ? "paiement attendu" : tr("rien à installer")]),
+    etape: `Étape 4 sur 4 : installation (${succeeded ? "terminée" : failed ? "arrêtée" : phase === "running" ? "en cours" : phase === "checking" ? "en cours" : phase === "denied" ? "paiement attendu" : "rien à installer"})`,
     bienvenue: succeeded
-      ? tr("C'est terminé, votre hotspot est installé. Le routeur redémarre : attendez deux minutes, puis testez le Wi-Fi avec un téléphone.")
+      ? "C'est terminé, votre hotspot est installé. Le routeur redémarre : attendez deux minutes, puis testez le Wi-Fi avec un téléphone."
       : failed
-        ? tr("L'installation s'est arrêtée avant la fin. Voulez-vous que je regarde pourquoi ?")
+        ? "L'installation s'est arrêtée avant la fin. Voulez-vous que je regarde pourquoi ?"
         : phase === "denied"
-          ? tr("L'installation attend la confirmation du paiement. Elle partira toute seule.")
+          ? "L'installation attend la confirmation du paiement. Elle partira toute seule."
           : phase === "no-snapshot"
-            ? tr("Je ne retrouve pas vos réglages. Revenez à l'étape 3, vérifiez-les, puis relancez.")
-            : tr("L'installation est lancée. Comptez quelques minutes, je vous préviens à la fin. Vous pouvez me poser vos questions en attendant."),
+            ? "Je ne retrouve pas vos réglages. Revenez à l'étape 3, vérifiez-les, puis relancez."
+            : "L'installation est lancée. Comptez quelques minutes, je vous préviens à la fin. Vous pouvez me poser vos questions en attendant.",
     etat: result?.serialLocked
-      ? tr("Refusé : le numéro de série de ce routeur est verrouillé ; bouton de demande de déblocage à l'écran.")
+      ? "Refusé : le numéro de série de ce routeur est verrouillé ; bouton de demande de déblocage à l'écran."
       : result?.error
-        ? tr("Erreur : {0}", [tr(result.error)])
+        ? `Erreur : ${result.error}`
         : activeIndex >= 0
-          ? tr("Étape {0} sur {1} : {2}", [activeIndex + 1, plan.length, plan[activeIndex].title])
+          ? `Étape ${activeIndex + 1} sur ${plan.length} : ${plan[activeIndex].title}`
           : undefined,
     champs: [],
   });
@@ -898,7 +900,7 @@ function buildPlan(
       icon: Plug,
       title: tr("Connexion et vérifications"),
       hint: "Firmware · port WAN",
-      facts: [],
+      facts: fact(tr("Fournisseur internet"), tr(internetProvider(snap.internetProvider)?.name ?? "")),
     },
     o.hasWifi &&
       Boolean(ssid) && {
