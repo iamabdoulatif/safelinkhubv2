@@ -55,6 +55,7 @@ import { getRecentAutoSetupJob, startAutoSetupJob } from "@/lib/mikrotik/autoset
 import { followAutoSetupJob, JOB_LOST_MESSAGE, JOB_STALE_MESSAGE } from "./follow-job";
 import { stepIndex, stepStatus, type AutoSetupStep } from "@/lib/mikrotik/autosetup-steps";
 import { getAutoSetupGateStatus } from "@/lib/billing/auto-setup-authorization-actions";
+import { internetProvider } from "@/lib/mikrotik/internet-providers";
 import { detectRouterModel, type DetectedRouter } from "@/lib/mikrotik/device-detect";
 import { startDualWanAfterAutoSetup } from "@/lib/mikrotik/dualwan-actions";
 import { STARLINK_PAIRS, starlinkPair, type DualWanForm } from "@/lib/mikrotik/dualwan-defaults";

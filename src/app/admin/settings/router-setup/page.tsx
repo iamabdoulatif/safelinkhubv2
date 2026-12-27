@@ -10,6 +10,7 @@ import MethodTabs from "./MethodTabs";
 import { getRelayPublicHost } from "@/lib/mikrotik/relay";
 import { relayConnectTo } from "@/lib/mikrotik/openvpn-install-script";
 import StepIndicator from "./StepIndicator";
+import { internetProvider } from "@/lib/mikrotik/internet-providers";
 import NouraGuide from "@/components/support/NouraGuide";
 import RouterSetupWizard from "./RouterSetupWizard";
 import RouterReconnecting from "./RouterReconnecting";
@@ -161,6 +162,7 @@ export default async function RouterSetupPage({
             routerId={router!.id}
             routerName={router!.name}
             routerModel={router!.model}
+            savedProvider={internetProvider(router!.internetProvider)?.id ?? (router!.linkType === "starlink" ? "starlink" : null)}
             initialBridges={routerBridges.map((b) => ({
               id: b.id,
               name: b.name,

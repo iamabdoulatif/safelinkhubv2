@@ -8,6 +8,7 @@ import AutoSetupInstallStep from "./AutoSetupInstallStep";
 import RouterResetButton from "./RouterResetButton";
 import StepIndicator from "./StepIndicator";
 import { hardwareLabel } from "@/app/admin/router/backups/backup-fleet";
+import type { InternetProviderId } from "@/lib/mikrotik/internet-providers";
 import NouraGuide from "@/components/support/NouraGuide";
 import { useTr } from "@/lib/i18n/phrases/client";
 
@@ -33,6 +34,7 @@ export default function RouterSetupWizard({
   routerId,
   routerName,
   routerModel,
+  savedProvider,
   initialBridges,
   savedHotspotNames,
   initialStep = 2,
@@ -40,6 +42,7 @@ export default function RouterSetupWizard({
   routerId: string;
   routerName: string;
   routerModel: string | null;
+  savedProvider: InternetProviderId | null;
   initialBridges: SavedBridge[];
   savedHotspotNames: { serverName: string | null };
   // "?etape=3" : revenir directement sur la configuration automatique —
@@ -96,7 +99,8 @@ export default function RouterSetupWizard({
         }}
         clickableSteps={initialBridges.length > 0 ? [2, 3] : [2]}
       />
-      <NouraGuide remplir={step < 4} />
+      {/* À l'étape 3, Noura est dans le choix du fournisseur : pas deux fois à l'écran. */}
+      {step !== 3 && <NouraGuide remplir={step < 4} />}
 
       {transitioning ? (
         <div className="animate-fade-in mt-6 sm:mt-8 flex min-h-[200px] sm:min-h-[280px] flex-col items-center justify-center gap-4 border border-line bg-paper p-4 sm:p-6 rounded-xl">
@@ -163,6 +167,8 @@ export default function RouterSetupWizard({
             onBack={() => goToStep(2)}
             onLaunch={() => goToStep(4)}
             routerId={routerId}
+            routerName={routerName}
+            savedProvider={savedProvider}
             hotspotBridge={hotspotBridge}
           />
         </div>

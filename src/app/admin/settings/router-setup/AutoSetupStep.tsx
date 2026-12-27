@@ -24,6 +24,8 @@ import { mikhmonModel, type MikhmonModel } from "@/lib/mikrotik/mikhmon-models";
 import { useEffect, useRef, useState, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Cable, Check, Copy, Plus, Split, Trash2, X } from "lucide-react";
+import FournisseurInternet from "./FournisseurInternet";
+import { INTERNET_PROVIDERS, internetProvider, type InternetProviderId } from "@/lib/mikrotik/internet-providers";
 import ChoiceCards from "@/components/ui/ChoiceCards";
 import Disclosure from "@/components/ui/Disclosure";
 import { Field, Input, Select } from "@/components/ui/Field";
@@ -159,6 +161,8 @@ export default function AutoSetupStep({
   onBack,
   onLaunch,
   routerId,
+  routerName,
+  savedProvider,
   hotspotBridge,
 }: {
   onBack: () => void;
@@ -167,6 +171,9 @@ export default function AutoSetupStep({
   // paywall si besoin, puis y envoyer.
   onLaunch: () => void;
   routerId: string;
+  routerName: string;
+  /** Déjà connu pour ce routeur : la carte est choisie d'avance. */
+  savedProvider: InternetProviderId | null;
   hotspotBridge: { gatewayIp: string; subnetBits: number } | null;
 }) {
   const tr = useTr();
@@ -281,6 +288,7 @@ export default function AutoSetupStep({
   const [formatUsb, setFormatUsb] = useState(false);
   const [model, setModel] = useState<MikhmonModel>("sf");
   const [skipMikhmon, setSkipMikhmon] = useState(false);
+  const [fournisseur, setFournisseur] = useState<InternetProviderId | null>(savedProvider);
   // Liaison(s) internet : « uni » (une seule) ou « dual » (deux liens —
   // ex. Starlink + FAI — répartis en PCC + failover). Choisi ici, appliqué
   // automatiquement à l'étape 4 juste après le hotspot, sans attendre.
@@ -292,20 +300,32 @@ export default function AutoSetupStep({
   const [moteur, setMoteur] = useState<{ ready: boolean; reason?: string } | null>(null);
   const [moteurEnCours, setMoteurEnCours] = useState(false);
 
+  // Le partage de charge n'existe que pour deux antennes Starlink : les deux
+  // choix se suivent, sinon l'écran annoncerait « Canalbox » et deux Starlink.
+  function choisirFournisseur(id: InternetProviderId) {
+    setFournisseur(id);
+    if (id !== "starlink") setWanMode("uni");
+  }
+  function passerEnPartage() {
+    setWanMode("dual");
+    setFournisseur("starlink");
+  }
+
   function choisirLiaison(mode: "uni" | "dual") {
     if (mode === "uni") {
       setWanMode("uni");
       return;
     }
     if (moteur?.ready) {
-      setWanMode("dual");
+      passerEnPartage();
       return;
     }
     setMoteurEnCours(true);
     dualWanEngineReady().then((r) => {
       setMoteurEnCours(false);
       setMoteur(r);
-      setWanMode(r.ready ? "dual" : "uni");
+      if (r.ready) passerEnPartage();
+      else setWanMode("uni");
     });
   }
   const [installCaptivePortal, setInstallCaptivePortal] = useState(true);
@@ -380,6 +400,8 @@ export default function AutoSetupStep({
         if (typeof s.usbTouched === "boolean") setUsbTouched(s.usbTouched);
         setModel(mikhmonModel(s.mikhmonModel).id);
         if (typeof s.skipMikhmon === "boolean") setSkipMikhmon(s.skipMikhmon);
+        const connu = internetProvider(s.internetProvider);
+        if (connu) setFournisseur(connu.id);
         if (s.wanMode === "uni" || s.wanMode === "dual") setWanMode(s.wanMode);
         const paire = STARLINK_PAIRS.find((p) => p.cas === s.starlinkCas);
         if (paire) setStarlinkCas(paire.cas);
@@ -430,6 +452,7 @@ export default function AutoSetupStep({
           usbTouched,
           mikhmonModel: model,
           skipMikhmon,
+          internetProvider: fournisseur,
           wanMode,
           starlinkCas,
           installCaptivePortal,
@@ -471,6 +494,7 @@ export default function AutoSetupStep({
     usbTouched,
     model,
     skipMikhmon,
+    fournisseur,
     wanMode,
     starlinkCas,
     installCaptivePortal,
@@ -698,6 +722,8 @@ export default function AutoSetupStep({
   /** Ce qui empêche le lancement : bouton grisé, et raison dite par Noura. */
   const launchBlocked = !hotspotBridge
     ? tr("Le réseau n'est pas configuré. Revenez à l'étape 2.")
+    : !fournisseur
+      ? tr("Choisissez le fournisseur internet de ce routeur.")
     : !hotspotName.trim()
       ? tr("Il manque le nom du hotspot.")
       : !subnet
@@ -725,7 +751,9 @@ export default function AutoSetupStep({
   });
   useFormulaireNoura({
     etape: "Étape 3 sur 4 : configuration du hotspot",
-    bienvenue: hotspotName.trim()
+    bienvenue: !fournisseur
+      ? "Par quel fournisseur internet arrive-t-il sur ce routeur : Canalbox, Moov, MTN, Orange, Starlink ou Amazon Leo ? Dites-le-moi, je choisis la carte."
+      : hotspotName.trim()
       ? "La configuration est presque prête. Dites-moi ce qui reste à changer : le nom, les forfaits, le contact ou les vendeurs. Sinon, demandez-moi de lancer."
       : "Voici la configuration du hotspot. Quel nom voulez-vous lui donner ? Je proposerai le nom du Wi-Fi et le domaine.",
     etat: [
@@ -745,10 +773,22 @@ export default function AutoSetupStep({
     },
     champs: [
       {
+        id: "fournisseur_internet",
+        libelle: "Fournisseur internet",
+        valeur: internetProvider(fournisseur)?.name ?? "",
+        options: INTERNET_PROVIDERS.map((p) => p.name),
+        aide: "obligatoire, à demander en premier ; l'abonnement branché sur ce routeur ; « Autre connexion » pour la 4G, la radio ou un autre opérateur",
+        ecrire(valeur) {
+          const choix = INTERNET_PROVIDERS.find((p) => p.name === valeur);
+          if (!choix) return "Ce fournisseur n'est pas dans la liste.";
+          choisirFournisseur(choix.id);
+        },
+      },
+      {
         id: "nom_hotspot",
         libelle: "Nom du hotspot",
         valeur: hotspotName,
-        aide: "seule case obligatoire ; en majuscules avec des tirets, ex. MIRADOR-WIFI",
+        aide: "obligatoire ; en majuscules avec des tirets, ex. MIRADOR-WIFI",
         ecrire: onHotspotNameChange,
       },
       ...(hasWifi
@@ -908,7 +948,12 @@ export default function AutoSetupStep({
         </p>
       )}
 
-      {/* ── Connexion internet : le premier choix, il fixe le prix ───── */}
+      {/* ── Le fournisseur : le premier choix ────────────────────────── */}
+      <Section title={tr("Fournisseur internet")} hint={tr("L'abonnement qui alimente ce routeur.")}>
+        <FournisseurInternet value={fournisseur} onChange={choisirFournisseur} routerName={routerName} />
+      </Section>
+
+      {/* ── Connexion internet : elle fixe le prix ───────────────────── */}
       <Section
         title={tr("Connexion internet")}
         hint={tr("Combien de connexions arrivent sur ce routeur ?")}
@@ -1405,6 +1450,7 @@ export default function AutoSetupStep({
         <dl className="mt-3 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {(
             [
+              [tr("Fournisseur internet"), tr(internetProvider(fournisseur)?.name ?? "À choisir")],
               [
                 tr("Connexion internet"),
                 wanMode === "dual"
