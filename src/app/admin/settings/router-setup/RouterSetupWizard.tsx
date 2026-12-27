@@ -8,7 +8,9 @@ import AutoSetupInstallStep from "./AutoSetupInstallStep";
 import RouterResetButton from "./RouterResetButton";
 import StepIndicator from "./StepIndicator";
 import { hardwareLabel } from "@/app/admin/router/backups/backup-fleet";
+import type { InternetProviderId } from "@/lib/mikrotik/internet-providers";
 import NouraGuide from "@/components/support/NouraGuide";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type SavedBridge = {
   id: string;
@@ -32,6 +34,7 @@ export default function RouterSetupWizard({
   routerId,
   routerName,
   routerModel,
+  savedProvider,
   initialBridges,
   savedHotspotNames,
   initialStep = 2,
@@ -39,6 +42,7 @@ export default function RouterSetupWizard({
   routerId: string;
   routerName: string;
   routerModel: string | null;
+  savedProvider: InternetProviderId | null;
   initialBridges: SavedBridge[];
   savedHotspotNames: { serverName: string | null };
   // "?etape=3" : revenir directement sur la configuration automatique —
@@ -47,6 +51,7 @@ export default function RouterSetupWizard({
   // paiement GeniusPay — l'installation démarre sans nouveau clic.
   initialStep?: Step;
 }) {
+  const tr = useTr();
   const [step, setStep] = useState<Step>(
     initialBridges.length > 0 && (initialStep === 3 || initialStep === 4) ? initialStep : 2,
   );
@@ -94,7 +99,8 @@ export default function RouterSetupWizard({
         }}
         clickableSteps={initialBridges.length > 0 ? [2, 3] : [2]}
       />
-      <NouraGuide remplir={step < 4} />
+      {/* À l'étape 3, Noura est dans le choix du fournisseur : pas deux fois à l'écran. */}
+      {step !== 3 && <NouraGuide remplir={step < 4} />}
 
       {transitioning ? (
         <div className="animate-fade-in mt-6 sm:mt-8 flex min-h-[200px] sm:min-h-[280px] flex-col items-center justify-center gap-4 border border-line bg-paper p-4 sm:p-6 rounded-xl">
@@ -106,11 +112,11 @@ export default function RouterSetupWizard({
           <p className="text-sm font-medium text-ink animate-pulse text-center px-4">
             {direction === "back"
               ? step === 4
-                ? "Retour à la configuration…"
-                : "Retour à la topologie réseau…"
+                ? tr("Retour à la configuration…")
+                : tr("Retour à la topologie réseau…")
               : step === 3
-                ? "Lancement de l'installation…"
-                : "Préparation de la configuration automatique…"}
+                ? tr("Lancement de l'installation…")
+                : tr("Préparation de la configuration automatique…")}
           </p>
         </div>
       ) : step === 2 ? (
@@ -120,17 +126,17 @@ export default function RouterSetupWizard({
         >
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-ink">
-              Étape 2 : Topologie réseau
+              {tr("Étape 2 : Topologie réseau")}
             </h2>
             <div className="flex flex-wrap items-center gap-2 sm:gap-4">
               <span className="flex items-center gap-1.5 text-xs sm:text-sm text-ok">
                 <span className="relative h-2 w-2 rounded-full bg-ok animate-pulse-ring" />
-                {routerName} connecté
+                {routerName}{tr(" connecté")}
               </span>
               <RouterResetButton
                 routerId={routerId}
-                label="Supprimer l'appareil"
-                confirmLabel="Supprimer cet appareil et sa configuration"
+                label={tr("Supprimer l'appareil")}
+                confirmLabel={tr("Supprimer cet appareil et sa configuration")}
               />
             </div>
           </div>
@@ -146,12 +152,12 @@ export default function RouterSetupWizard({
               disabled={initialBridges.length === 0}
               title={
                 initialBridges.length === 0
-                  ? "Configurez au moins un bridge avant de continuer"
+                  ? tr("Configurez au moins un bridge avant de continuer")
                   : undefined
               }
               className="w-full sm:w-auto rounded-lg bg-ink px-5 py-3 sm:py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-deep-line disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Suivant : Configuration automatique
+              {tr("Suivant : Configuration automatique")}
             </button>
           </div>
         </div>
@@ -161,6 +167,8 @@ export default function RouterSetupWizard({
             onBack={() => goToStep(2)}
             onLaunch={() => goToStep(4)}
             routerId={routerId}
+            routerName={routerName}
+            savedProvider={savedProvider}
             hotspotBridge={hotspotBridge}
           />
         </div>

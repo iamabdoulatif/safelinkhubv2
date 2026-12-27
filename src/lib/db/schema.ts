@@ -362,6 +362,9 @@ export const routers = pgTable("routers", {
   // adapter le suivi (un Starlink facturé au volume a besoin d'un quota, une
   // fibre rarement). Voir lib/mikrotik/link-usage.ts.
   linkType: text("link_type"),
+  // Fournisseur choisi à l'étape 3 de l'auto-setup (voir internet-providers.ts ;
+  // null = jamais demandé). Il fixe linkType.
+  internetProvider: text("internet_provider"),
   // Quota mensuel total du lien, en Mo (null = illimité). Jour de remise à zéro
   // du cycle (1-28). Débit de bridage appliqué quand le quota est atteint, en
   // kbit/s (null = alerte seule, sans brider).

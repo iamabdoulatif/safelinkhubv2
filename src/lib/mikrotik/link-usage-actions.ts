@@ -10,6 +10,7 @@ import type { RouterOSClient } from "./client";
 import { connectToRouter } from "./router-sync";
 import { updateRouterUsage, type RouterUsage } from "./link-usage-reader";
 import { LINK_TYPES, type LinkType } from "./link-usage";
+import { internetProvider } from "./internet-providers";
 
 type Loaded =
   | { ok: false; error: string }
@@ -55,6 +56,8 @@ export async function setRouterLink(
     .update(routers)
     .set({
       linkType,
+      // Le type corrigé à la main contredit le fournisseur : on l'oublie.
+      ...(internetProvider(loaded.router.internetProvider)?.linkType !== linkType ? { internetProvider: null } : {}),
       wanQuotaMb: clampInt(input.wanQuotaMb, 1, 100_000_000),
       billingCycleDay: Math.max(1, Math.min(28, Math.round(input.billingCycleDay ?? loaded.router.billingCycleDay ?? 1))),
       wanThrottleKbps: clampInt(input.wanThrottleKbps, 64, 10_000_000),

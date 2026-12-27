@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Camera, ImageUp, Loader2, ScanLine, X } from "lucide-react";
 import Button from "@/components/ui/Button";
 import type { MikrotikLabel } from "@/lib/mikrotik/label-parse";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 const MAX_EDGE = 2000;
 
@@ -28,6 +29,7 @@ async function toJpeg(source: CanvasImageSource, width: number, height: number):
  * L'utilisateur VÉRIFIE ensuite les valeurs : l'OCR peut confondre 0/O, 1/I, 6/G.
  */
 export default function LabelScanButton({ onResult }: { onResult: (label: MikrotikLabel) => void }) {
+  const tr = useTr();
   const inputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -47,13 +49,13 @@ export default function LabelScanButton({ onResult }: { onResult: (label: Mikrot
       body.append("image", photo, "etiquette.jpg");
       const res = await fetch("/api/router/label-scan", { method: "POST", body });
       const data = (await res.json().catch(() => ({}))) as { label?: MikrotikLabel; error?: string };
-      if (!res.ok || !data.label) return setError(data.error ?? "Échec du scan. Réessayez.");
+      if (!res.ok || !data.label) return setError(data.error ?? tr("Échec du scan. Réessayez."));
       if (!data.label.password && !data.label.serial) {
-        return setError("Étiquette illisible : rapprochez-vous, sans reflet, texte bien droit.");
+        return setError(tr("Étiquette illisible : rapprochez-vous, sans reflet, texte bien droit."));
       }
       onResult(data.label);
     } catch {
-      setError("Réseau indisponible. Réessayez.");
+      setError(tr("Réseau indisponible. Réessayez."));
     } finally {
       setBusy(false);
     }
@@ -64,7 +66,7 @@ export default function LabelScanButton({ onResult }: { onResult: (label: Mikrot
       const bitmap = await createImageBitmap(file);
       await send(await toJpeg(bitmap, bitmap.width, bitmap.height));
     } catch {
-      setError("Image illisible. Réessayez avec une autre photo.");
+      setError(tr("Image illisible. Réessayez avec une autre photo."));
     }
   }
 
@@ -115,16 +117,16 @@ export default function LabelScanButton({ onResult }: { onResult: (label: Mikrot
         className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-line-soft bg-clay px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink disabled:opacity-60"
       >
         {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <ScanLine aria-hidden="true" className="h-4 w-4" />}
-        {busy ? "Lecture de l'étiquette…" : "Scanner l'étiquette (caméra)"}
+        {busy ? tr("Lecture de l'étiquette…") : tr("Scanner l'étiquette (caméra)")}
       </button>
-      {error && <p className="mt-2 text-sm text-err">{error}</p>}
+      {error && <p className="mt-2 text-sm text-err">{tr(error)}</p>}
 
       {stream && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-deep/70 p-4" role="dialog" aria-modal="true" aria-label="Photo de l'étiquette">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-deep/70 p-4" role="dialog" aria-modal="true" aria-label={tr("Photo de l'étiquette")}>
           <div className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-paper shadow-modal">
             <div className="flex items-center justify-between border-b border-line-soft px-4 py-3">
-              <p className="text-sm font-semibold text-ink">Cadrez l&apos;étiquette, texte net et sans reflet</p>
-              <button type="button" onClick={() => setStream(null)} aria-label="Fermer" className="rounded p-1 text-ink-soft hover:text-ink">
+              <p className="text-sm font-semibold text-ink">{tr("Cadrez l'étiquette, texte net et sans reflet")}</p>
+              <button type="button" onClick={() => setStream(null)} aria-label={tr("Fermer")} className="rounded p-1 text-ink-soft hover:text-ink">
                 <X aria-hidden="true" className="h-5 w-5" />
               </button>
             </div>
@@ -132,7 +134,7 @@ export default function LabelScanButton({ onResult }: { onResult: (label: Mikrot
             <div className="flex flex-wrap gap-2 p-4">
               <Button onClick={() => void capture()}>
                 <Camera aria-hidden="true" className="h-4 w-4" />
-                Prendre la photo
+                {tr("Prendre la photo")}
               </Button>
               <Button
                 variant="secondary"
@@ -142,7 +144,7 @@ export default function LabelScanButton({ onResult }: { onResult: (label: Mikrot
                 }}
               >
                 <ImageUp aria-hidden="true" className="h-4 w-4" />
-                Choisir une image
+                {tr("Choisir une image")}
               </Button>
             </div>
           </div>

@@ -52,7 +52,7 @@ export default function ChoiceCards<T extends string>({
             </span>
             {!disabled && (
               <span aria-hidden="true" className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border ${on ? "border-slate-deep bg-slate-deep text-brand" : "border-line-strong"}`}>
-                {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                {on && <Check className="animate-scale-in h-3.5 w-3.5" strokeWidth={3} />}
               </span>
             )}
           </label>

@@ -5,16 +5,18 @@ import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { ButtonLoader } from "@/components/FancyLoader";
 import { deleteRouter } from "@/lib/mikrotik/actions";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 export default function RouterResetButton({
   routerId,
   label,
-  confirmLabel = "Confirmer la suppression",
+  confirmLabel,
 }: {
   routerId: string;
   label: string;
   confirmLabel?: string;
 }) {
+  const tr = useTr();
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
@@ -37,14 +39,14 @@ export default function RouterResetButton({
   if (confirming) {
     return (
       <div className="flex items-center gap-2">
-        <span className="text-sm text-ink-soft">{confirmLabel} ?</span>
+        <span className="text-sm text-ink-soft">{confirmLabel ?? tr("Confirmer la suppression")} ?</span>
         <button
           type="button"
           onClick={handleConfirm}
           disabled={pending}
           className="btn btn-sm btn-destructive"
         >
-          {pending ? <ButtonLoader size="sm" color="white" /> : "Oui, supprimer"}
+          {pending ? <ButtonLoader size="sm" color="white" /> : tr("Oui, supprimer")}
         </button>
         <button
           type="button"
@@ -52,7 +54,7 @@ export default function RouterResetButton({
           disabled={pending}
           className="rounded-lg border border-line-soft px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-clay"
         >
-          Annuler
+          {tr("Annuler")}
         </button>
       </div>
     );
@@ -60,7 +62,7 @@ export default function RouterResetButton({
 
   return (
     <div className="flex items-center gap-2">
-      {error && <span className="text-sm text-err">{error}</span>}
+      {error && <span className="text-sm text-err">{tr(error)}</span>}
       <button
         type="button"
         onClick={() => setConfirming(true)}

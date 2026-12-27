@@ -10,12 +10,14 @@ import LabelScanButton from "./LabelScanButton";
 import type { MikrotikLabel } from "@/lib/mikrotik/label-parse";
 import RouterLocationPicker from "@/components/mikrotik/RouterLocationPicker";
 import { champDom, envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 type ConnectState =
   | { success?: boolean; error?: string; needsAuthorization?: FeatureAccessId }
   | undefined;
 
 export default function ConnectRouterForm() {
+  const tr = useTr();
   const [state0, formAction, pending] = useActionState(connectRouter, undefined);
   const state = state0 as ConnectState;
   const [gateDismissed, setGateDismissed] = useState(false);
@@ -61,10 +63,9 @@ export default function ConnectRouterForm() {
   if (state?.success) {
     return (
       <div className="rounded-lg bg-clay px-4 py-3 text-sm text-ok">
-        Routeur connecté avec succès. Consultez les statistiques en direct
-        sur le{" "}
+        {tr("Routeur connecté avec succès. Consultez les statistiques en direct sur le")}{" "}
         <Link href="/admin/router" className="font-semibold underline">
-          tableau de bord du routeur
+          {tr("tableau de bord du routeur")}
         </Link>
         .
       </div>
@@ -78,15 +79,15 @@ export default function ConnectRouterForm() {
         <div className="flex items-start gap-2 rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
           <Lock className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            <p className="font-medium">Fonctionnalité verrouillée</p>
+            <p className="font-medium">{tr("Fonctionnalité verrouillée")}</p>
             <p className="mt-0.5">
-              Lier un MikroTik nécessite l&apos;autorisation de l&apos;administrateur.{" "}
+              {tr("Lier un MikroTik nécessite l'autorisation de l'administrateur.")}{" "}
               <button
                 type="button"
                 onClick={() => setGateDismissed(false)}
                 className="font-semibold underline"
               >
-                Demander l&apos;accès
+                {tr("Demander l'accès")}
               </button>
               .
             </p>
@@ -94,20 +95,19 @@ export default function ConnectRouterForm() {
         </div>
       ) : (
         state?.error && (
-          <p className="rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{state.error}</p>
+          <p className="rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{tr(state.error)}</p>
         )
       )}
 
       <LabelScanButton onResult={applyScan} />
       <p className="text-xs text-ink-soft">
-        Astuce : scannez le guide/étiquette du MikroTik pour remplir automatiquement le nom,
-        l&apos;utilisateur et le mot de passe par défaut.
+        {tr("Astuce : scannez le guide/étiquette du MikroTik pour remplir automatiquement le nom, l'utilisateur et le mot de passe par défaut.")}
       </p>
 
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
           <label className="mb-1 block text-sm font-medium text-ink">
-            Nom du routeur
+            {tr("Nom du routeur")}
           </label>
           <input
             name="name"
@@ -125,7 +125,7 @@ export default function ConnectRouterForm() {
 
         <div className="col-span-2 sm:col-span-1">
           <label className="mb-1 block text-sm font-medium text-ink">
-            Hôte / Adresse IP
+            {tr("Hôte / Adresse IP")}
           </label>
           <input
             name="host"
@@ -137,7 +137,7 @@ export default function ConnectRouterForm() {
 
         <div>
           <label className="mb-1 block text-sm font-medium text-ink">
-            Port API
+            {tr("Port API")}
           </label>
           <input
             name="apiPort"
@@ -149,7 +149,7 @@ export default function ConnectRouterForm() {
 
         <div>
           <label className="mb-1 block text-sm font-medium text-ink">
-            Nom d&apos;utilisateur
+            {tr("Nom d'utilisateur")}
           </label>
           <input
             name="username"
@@ -163,13 +163,13 @@ export default function ConnectRouterForm() {
 
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <label className="block text-sm font-medium text-ink">Mot de passe</label>
+            <label className="block text-sm font-medium text-ink">{tr("Mot de passe")}</label>
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
               className="text-xs font-medium text-ink-soft underline"
             >
-              {showPassword ? "Masquer" : "Afficher"}
+              {showPassword ? tr("Masquer") : tr("Afficher")}
             </button>
           </div>
           <input
@@ -184,8 +184,8 @@ export default function ConnectRouterForm() {
 
       {scanned && (
         <p className="rounded-lg bg-clay px-3 py-2 text-sm text-ink-soft">
-          Champs pré-remplis par le scan — <b className="text-ink">vérifiez le mot de passe</b>{" "}
-          (l&apos;OCR peut confondre O/0, I/1) avant de connecter.
+          {tr("Champs pré-remplis par le scan — ")}<b className="text-ink">{tr("vérifiez le mot de passe")}</b>{" "}
+          {tr("(l'OCR peut confondre O/0, I/1) avant de connecter.")}
         </p>
       )}
 
@@ -194,7 +194,7 @@ export default function ConnectRouterForm() {
         disabled={pending}
         className="btn btn-md btn-secondary"
       >
-        {pending ? "Connexion..." : "Connecter le routeur"}
+        {pending ? tr("Connexion...") : tr("Connecter le routeur")}
       </button>
     </form>
     {locked && (

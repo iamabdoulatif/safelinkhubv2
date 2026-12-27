@@ -11,6 +11,7 @@ import { provisionHotspotStack, type HotspotStackOptions } from "./container-set
 import { getOrgDial } from "@/lib/portal/org-dial";
 import { getOrgDevicesPerVoucher } from "@/lib/org/devices-per-voucher";
 import { routerOsWifiCountry } from "./wifi-compat";
+import { internetProvider } from "./internet-providers";
 
 /**
  * Auto-setup en TÂCHE DE FOND, suivi par getRestoreJob.
@@ -43,12 +44,22 @@ export type AutoSetupJobProgress = {
   result?: Awaited<ReturnType<typeof provisionHotspotStack>>;
 };
 
-export async function startAutoSetupJob(routerId: string, opts: HotspotStackOptions) {
+export async function startAutoSetupJob(routerId: string, opts: HotspotStackOptions, providerId?: string) {
   const session = await requireCapability("routers");
   if (!session) return { error: "Not authenticated." };
   const router = await ownedRouter(routerId, session);
   if (!router) return { error: "Routeur introuvable." };
-  return enqueue(session.orgId, routerId, opts, { precheckGate: true });
+  const job = await enqueue(session.orgId, routerId, opts, { precheckGate: true });
+  // Hors de `opts` : « Continuer l'auto-setup » les rejoue, et remettrait
+  // l'ancien fournisseur après un changement d'abonnement.
+  const provider = internetProvider(providerId);
+  if (provider && "jobId" in job) {
+    await getDb()
+      .update(routers)
+      .set({ internetProvider: provider.id, linkType: provider.linkType })
+      .where(eq(routers.id, routerId));
+  }
+  return job;
 }
 
 /**

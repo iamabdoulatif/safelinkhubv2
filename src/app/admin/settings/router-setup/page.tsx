@@ -10,10 +10,12 @@ import MethodTabs from "./MethodTabs";
 import { getRelayPublicHost } from "@/lib/mikrotik/relay";
 import { relayConnectTo } from "@/lib/mikrotik/openvpn-install-script";
 import StepIndicator from "./StepIndicator";
+import { internetProvider } from "@/lib/mikrotik/internet-providers";
 import NouraGuide from "@/components/support/NouraGuide";
 import RouterSetupWizard from "./RouterSetupWizard";
 import RouterReconnecting from "./RouterReconnecting";
 import RouterResetButton from "./RouterResetButton";
+import { getTr } from "@/lib/i18n/phrases/server";
 
 // provisionHotspotStack (the "Lancer l'auto-setup complet" Server Action
 // on this page) runs dozens of sequential RouterOS API round-trips plus
@@ -32,6 +34,7 @@ export default async function RouterSetupPage({
 }: {
   searchParams: Promise<{ new?: string; router?: string; etape?: string }>;
 }) {
+  const tr = await getTr();
   const session = await getSession();
   const db = getDb();
   const params = await searchParams;
@@ -80,12 +83,10 @@ export default async function RouterSetupPage({
     <div className={`avec-noura mx-auto ${isOnline ? "max-w-6xl" : "max-w-3xl"}`}>
       <div className="text-center">
         <h1 className="text-ink text-2xl font-semibold tracking-tight">
-          Configuration automatique du routeur
+          {tr("Configuration automatique du routeur")}
         </h1>
         <p className="mx-auto mt-2 max-w-xl text-sm text-ink-soft">
-          Configurez votre appareil MikroTik RouterOS avec SafeLinkHub en quatre
-          étapes : connexion de l&apos;appareil, topologie réseau, configuration
-          automatique, puis installation — cette dernière démarre toute seule.
+          {tr("Configurez votre appareil MikroTik RouterOS avec SafeLinkHub en quatre étapes : connexion de l'appareil, topologie réseau, configuration automatique, puis installation — cette dernière démarre toute seule.")}
         </p>
       </div>
 
@@ -94,7 +95,7 @@ export default async function RouterSetupPage({
           <StepIndicator steps={[1, 2, 3, 4]} currentStep={params.etape === "4" ? 4 : 3} />
           <RouterReconnecting routerId={router!.id} routerName={router!.name} />
           <Link href={`/admin/settings/router-setup?router=${router!.id}`} className="self-center text-sm text-ink-soft underline hover:text-ink">
-            Le routeur a été réinitialisé ? Relier à nouveau
+            {tr("Le routeur a été réinitialisé ? Relier à nouveau")}
           </Link>
         </div>
       ) : !isOnline ? (
@@ -104,13 +105,12 @@ export default async function RouterSetupPage({
 
           {forceNew && onlineRouter && (
             <div className="mt-4 rounded-lg border border-line-soft bg-clay px-4 py-2.5 text-sm text-ink-soft">
-              Vous liez un nouvel appareil. &quot;{onlineRouter.name}&quot; reste
-              configuré —{" "}
+              {tr("Vous liez un nouvel appareil. \"")}{onlineRouter.name}{tr("\" reste configuré —")}{" "}
               <a
                 href={`/admin/settings/router-setup?router=${onlineRouter.id}`}
                 className="font-medium text-ink underline"
               >
-                reprendre sa configuration
+                {tr("reprendre sa configuration")}
               </a>
               .
             </div>
@@ -119,16 +119,16 @@ export default async function RouterSetupPage({
           {bannerRouter && (
             <div className="mt-4 flex items-center justify-between rounded-lg border border-line-soft bg-clay px-4 py-2.5">
               <span className="text-sm text-ink-soft">
-                Configuration en cours pour &quot;{bannerRouter.name}&quot;
+                {tr("Configuration en cours pour \"")}{bannerRouter.name}&quot;
                 {bannerRouter.status === "pending" || bannerRouter.status === "installing"
-                  ? " (en attente de connexion)"
+                  ? tr(" (en attente de connexion)")
                   : ""}
                 .
               </span>
               <RouterResetButton
                 routerId={bannerRouter.id}
-                label="Réinitialiser le processus"
-                confirmLabel="Annuler cette configuration et repartir de zéro"
+                label={tr("Réinitialiser le processus")}
+                confirmLabel={tr("Annuler cette configuration et repartir de zéro")}
               />
             </div>
           )}
@@ -138,9 +138,9 @@ export default async function RouterSetupPage({
           >
             <Smartphone aria-hidden="true" className="h-5 w-5 shrink-0 text-ink" />
             <span className="min-w-0 flex-1">
-              <span className="block font-semibold text-ink">Installer depuis mon téléphone</span>
+              <span className="block font-semibold text-ink">{tr("Installer depuis mon téléphone")}</span>
               <span className="block text-[13px] text-ink-soft">
-                Android ou iPhone, sans ordinateur.
+                {tr("Android ou iPhone, sans ordinateur.")}
               </span>
             </span>
             <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-soft" />
@@ -155,13 +155,14 @@ export default async function RouterSetupPage({
               href="/admin/settings/router-setup?new=1"
               className="text-sm text-ink-soft underline hover:text-ink"
             >
-              Lier un autre MikroTik
+              {tr("Lier un autre MikroTik")}
             </a>
           </div>
           <RouterSetupWizard
             routerId={router!.id}
             routerName={router!.name}
             routerModel={router!.model}
+            savedProvider={internetProvider(router!.internetProvider)?.id ?? (router!.linkType === "starlink" ? "starlink" : null)}
             initialBridges={routerBridges.map((b) => ({
               id: b.id,
               name: b.name,

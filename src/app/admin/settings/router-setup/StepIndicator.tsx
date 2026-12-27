@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 const STEP_LABELS: Record<number, string> = {
 	1: "Connexion",
@@ -23,13 +24,14 @@ export default function StepIndicator({
 	onStepClick?: (step: number) => void;
 	clickableSteps?: number[];
 }) {
+  const tr = useTr();
 	return (
 		<div className="mt-4 flex flex-wrap items-center justify-center gap-1 sm:gap-1.5">
 			<p
 				aria-live="polite"
 				className="w-full text-center text-sm font-medium text-ink sm:hidden"
 			>
-				Étape {currentStep} : {STEP_LABELS[currentStep]}
+				{tr("Étape {0} : {1}", [currentStep, tr(STEP_LABELS[currentStep])])}
 			</p>
 			{steps.map((step, i) => {
 				const done = step < currentStep;
@@ -57,11 +59,11 @@ export default function StepIndicator({
 							<button
 								type="button"
 								onClick={() => !active && onStepClick?.(step)}
-								title={active ? `Étape actuelle : ${STEP_LABELS[step]}` : `Aller à l'étape ${step} : ${STEP_LABELS[step]}`} aria-current={active ? "step" : undefined}
+								title={active ? tr("Étape actuelle : {0}", [tr(STEP_LABELS[step])]) : tr("Aller à l'étape {0} : {1}", [step, tr(STEP_LABELS[step])])} aria-current={active ? "step" : undefined}
 								className="group flex min-h-11 min-w-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-md bg-transparent p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
 							>
 								<div className={circleClass}>{step}</div>
-								<span className={labelClass}>{STEP_LABELS[step]}</span>
+								<span className={labelClass}>{tr(STEP_LABELS[step])}</span>
 							</button>
 						) : (
 							<div className="flex min-h-11 min-w-11 flex-col items-center justify-center gap-1">
@@ -71,7 +73,7 @@ export default function StepIndicator({
 								>
 									{step}
 								</div>
-								<span className={labelClass}>{STEP_LABELS[step]}</span>
+								<span className={labelClass}>{tr(STEP_LABELS[step])}</span>
 							</div>
 						)}
 						{i < steps.length - 1 && (

@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { useTr } from "@/lib/i18n/phrases/client";
 
 export default function CopyCommand({ command }: { command: string }) {
+  const tr = useTr();
 	const [copied, setCopied] = useState(false);
 	const [copyError, setCopyError] = useState(false);
 
@@ -34,13 +36,13 @@ export default function CopyCommand({ command }: { command: string }) {
 				) : (
 					<Copy className="h-4 w-4" aria-hidden="true" />
 				)}
-				<span>{copied ? "Copié" : "Copier la commande"}</span>
+				<span>{copied ? tr("Copié") : tr("Copier la commande")}</span>
 			</button>
 			<p role="status" className="mt-2 text-sm text-ink-soft">
 				{copyError
-					? "Copie impossible. Sélectionnez la commande et copiez-la manuellement."
+					? tr("Copie impossible. Sélectionnez la commande et copiez-la manuellement.")
 					: copied
-						? "Commande copiée."
+						? tr("Commande copiée.")
 						: ""}
 			</p>
 		</div>
