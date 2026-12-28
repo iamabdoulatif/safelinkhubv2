@@ -223,7 +223,7 @@ export async function auditRouter(
       "Tickets",
       "onlogin-refused",
       `${refuses.length} forfait(s) sans expiration ni vente`,
-      `RouterOS refuse leur script de connexion : les tickets ne s'arrêtent jamais et les ventes ne sont pas inscrites. Forfaits touchés : ${refuses.map((p) => p.name).join(", ")}. Ouvrez Maintenance, puis « Réparer l’expiration et les ventes ».`,
+      `RouterOS refuse leur script de connexion : les tickets ne s'arrêtent jamais et les ventes ne sont pas inscrites. Forfaits touchés : ${refuses.map((p) => p.name).join(", ")}. Dans l'onglet Santé, en bas, à Entretien : « Réparer l’expiration et les ventes ».`,
     );
 
   // ── Services : ce qui écoute pour rien ──────────────────────────────────

@@ -4,7 +4,7 @@ export const ACCES = {
     label: "MikHmon",
     service: "mikhmon",
     local: "Sur place, depuis le Wi-Fi du routeur : http://10.0.0.1:8087",
-    inconnu: "Mot de passe non enregistré ici : il a été choisi dans MikHmon. Vous pouvez en remettre un neuf depuis la fiche du routeur, Maintenance, Identifiants.",
+    inconnu: "Mot de passe non enregistré ici : il a été choisi dans MikHmon. Vous pouvez en remettre un neuf depuis la fiche du routeur : onglet Santé, Entretien, Identifiants.",
   },
   winbox: {
     label: "WinBox",

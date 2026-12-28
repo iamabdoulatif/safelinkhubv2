@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, test } from "node:test";
+import { DEPANNAGE } from "./depannage";
 import { AGENT_TOOLS, buildAgentInstructions, PAGES_CONNUES, parseArgs, runAgentTurn } from "./saas-agent";
 import { ilYa, keywords, lireRemplissage, readHours, readText, resoudreMontrer, trouverRouteur, tunnelMuet } from "./saas-agent-args";
 import { motsAppris } from "./memoire-texte";
@@ -117,6 +119,35 @@ test("chaque correctif cité par la base de dépannage existe", () => {
   const cites = [...base.matchAll(/\[([a-z-]+)\]/g)].map((m) => m[1]);
   assert.ok(cites.length > 15);
   for (const nom of cites) assert.ok(Object.hasOwn(ROUTER_FIXES, nom), nom);
+});
+
+test("chaque page citée par la base existe, et montrer_bouton peut y envoyer", () => {
+  const app = new URL("../../app/", import.meta.url);
+  const existe = (page: string) => existsSync(new URL(`.${page}/page.tsx`, app));
+  for (const page of PAGES_CONNUES) assert.ok(existe(page), page);
+  const citees = [...new Set(DEPANNAGE.match(/\/(?:admin|auth)(?:\/[a-z-]+)*/g))];
+  assert.ok(citees.length > 15);
+  for (const page of citees) assert.ok(page.startsWith("/auth/") ? existe(page) : PAGES_CONNUES.has(page), page);
+});
+
+test("chaque geste d'Entretien cité porte le nom de son bouton, dans l'onglet qui l'affiche", () => {
+  const lire = (nom: string) => readFileSync(new URL(`../../app/admin/router/[id]/${nom}`, import.meta.url), "utf8");
+  const panneau = lire("MaintenancePanel.tsx");
+  assert.match(lire("RouterDetailTabs.tsx"), /key: "diagnostic", label: "Santé"/);
+  const chemins = [...DEPANNAGE.matchAll(/Santé > Entretien(?: > Zone sensible)? > ([^.;(]+)/g)].map((m) => m[1].trim());
+  const boutons = [...DEPANNAGE.matchAll(/« (Réparer l’[^»]+?) »/g)].map((m) => m[1]);
+  assert.ok(chemins.length >= 4 && new Set(boutons).size === 2);
+  for (const nom of [...chemins, ...boutons]) assert.ok(panneau.includes(`tr("${nom}")`), nom);
+  // L'ancien bouton « Maintenance » de l'en-tête n'existe plus.
+  assert.doesNotMatch(buildAgentInstructions([]), /Maintenance/);
+});
+
+test("les pannes du quotidien ont une fiche, dites aussi comme à Abidjan", () => {
+  for (const dit of [
+    "Les tickets ne coupent plus", "forfait(s) sans expiration ni vente", "Rapport des ventes vide", "mets deux mégas", "Ça coupe coupe", "Le Starlink est fini",
+    "Ça chauffe trop", "Auto-setup payé mais pas lancé", "Conflit d'adressage", "mode pont", "Roaming", "Code vendu par un agent", "Bloquer des sites",
+    "Mot de passe du compte oublié", "Un employé ne voit pas", "Retirer ses gains", "Alertes pas reçues", "Vérification d'identité", "Menu simple",
+  ]) assert.ok(DEPANNAGE.includes(dit), dit);
 });
 
 test("un routeur nommé à l'oral est retrouvé, un nom ambigu ne l'est pas", () => {
