@@ -1,6 +1,7 @@
 import { n8nAuthorized, unauthorized } from "@/lib/integrations/n8n-auth";
 import { menageAppareils } from "@/lib/portal/carnet-appareils";
 import { ETAPES, type Etape } from "@/lib/portal/demande-etapes";
+import { menageProtections } from "@/lib/portal/ticket-protege";
 import { etapesDues, executerEtape } from "@/lib/portal/demande-suivi";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
   // Ménage de nuit : les traces des téléphones ne se gardent pas.
   if (body?.etape === "menage") {
     await menageAppareils();
+    await menageProtections();
     return Response.json({ resultat: "fait" });
   }
   if (typeof body?.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id) || !ETAPES.includes(String(body.etape))) {

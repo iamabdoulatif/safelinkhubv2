@@ -16,7 +16,7 @@ Un client a perdu son ticket, ou le voit refusé, et Noura n'a aucune preuve : i
 2. **Lire les étapes à faire** : GET `/api/internal/n8n/demandes` → `{ etapes: [{ id, etape }] }`, 20 au plus.
 3. **Une ligne par étape**.
 4. **Exécuter l'étape** : POST `{ id, etape }`. 503 = à reprendre au passage suivant.
-5. **Chaque nuit** (3 h 20) → **Effacer les vieilles traces** : carnet des téléphones au-delà de 45 jours, demandes au-delà de 90 jours.
+5. **Chaque nuit** (3 h 20) → **Effacer les vieilles traces** : carnet des téléphones et tickets protégés au-delà de 45 jours, demandes au-delà de 90 jours.
 
 - **Doublons** : une étape est prise une seule fois en base avant l'envoi.
 - **Reprises** : 3 essais par envoi, puis on passe à la suite.
