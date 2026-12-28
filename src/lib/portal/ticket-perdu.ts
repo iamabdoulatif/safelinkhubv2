@@ -31,7 +31,7 @@ export function phraseTicketPerdu(r: ReponseTicketPerdu): { ok: boolean; texte: 
   if (!r.found) {
     return non(
       "Je ne trouve pas d'achat en ligne récent avec ce numéro. Vérifiez le numéro et le pays. " +
-        "Un ticket acheté chez un vendeur n'est lié à aucun numéro : demandez-le à ce vendeur.",
+        "Si vous l'avez acheté chez un vendeur, il n'est lié à aucun numéro : touchez « Chercher avec ce téléphone », ou « Demander au responsable ».",
     );
   }
   if (!r.ready) {
@@ -56,7 +56,7 @@ export function commandeDuReferent(referent: string): string {
   return /\/portal\/(?:pay|paid)\?(?:[^#]*&)?orderId=([0-9a-f-]{36})(?:[&#]|$)/i.exec(referent)?.[1] ?? "";
 }
 
-export type Demande = "perdu" | "bloque" | "valable";
+export type Demande = "perdu" | "bloque" | "valable" | "responsable";
 
 /** Dit ou écrit : la phrase désigne-t-elle un des boutons ? Sinon, le modèle répond. */
 export function lireDemande(texte: string): Demande | null {

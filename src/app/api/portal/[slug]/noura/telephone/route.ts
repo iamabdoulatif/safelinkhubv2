@@ -4,6 +4,7 @@ import { corsJson } from "@/lib/portal/cors";
 import { ticketDuTelephone, type TicketDuTelephone } from "@/lib/portal/debloquer-ticket";
 import { normalizeMac } from "@/lib/portal/fulfill";
 import { contactsDuRouteur, routeurAvecNoura } from "@/lib/portal/noura-portail";
+import { estUnTicket } from "@/lib/portal/ticket-bloque";
 import { phraseContacts } from "@/lib/portal/ticket-perdu";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 
@@ -13,7 +14,7 @@ const PHRASES: Record<TicketDuTelephone["etat"] | "bloque", string> = {
   deja_connecte: "Ce téléphone est déjà connecté au Wi-Fi. Ouvrez une page internet pour vérifier.",
   termine: "Je retrouve les derniers tickets de ce téléphone, mais ils sont terminés. Il faut un nouveau forfait.",
   aucun:
-    "Aucun ticket n'a encore servi sur ce téléphone, ou son adresse Wi-Fi a changé depuis. Si vous avez encore le code, touchez « Mon ticket est bloqué ». Si vous avez acheté en ligne, cherchez avec votre numéro. Si c'est un ticket papier jamais utilisé, demandez-le à votre revendeur.",
+    "Je ne reconnais pas encore ce téléphone : son adresse Wi-Fi a sans doute changé. Si vous avez toujours le code, touchez « Mon ticket est bloqué ». Si vous avez payé en ligne, cherchez avec votre numéro. Sinon, touchez « Demander au responsable » : il peut vous rendre votre ticket ici même.",
   absent: "Je ne reconnais pas ce téléphone sur ce Wi-Fi. Reconnectez-vous au Wi-Fi, rouvrez le portail, puis touchez mon visage.",
   injoignable: "Je n'arrive pas à interroger la borne Wi-Fi pour le moment. Réessayez dans quelques minutes.",
 };
@@ -30,7 +31,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const ligne = await routeurAvecNoura(slug, String(body?.routerId ?? ""), "");
   if (!ligne) return corsJson({ error: "Noura n'est pas activée sur ce Wi-Fi." }, { status: 404 });
 
-  const r = await ticketDuTelephone(ligne.router, mac);
+  const memoire = Array.isArray(body?.codes) ? body.codes.filter((c): c is string => typeof c === "string" && estUnTicket(c)) : [];
+  const r = await ticketDuTelephone(ligne.router, mac, memoire);
   const contact = r.etat === "injoignable" ? ` ${phraseContacts(contactsDuRouteur(ligne.router))}` : "";
-  return corsJson({ etat: r.etat, texte: PHRASES[r.etat === "trouve" && r.bloque ? "bloque" : r.etat] + contact, ...(r.etat === "trouve" && { code: r.code, bloque: r.bloque }) });
+  return corsJson({ etat: r.etat, demande: r.etat === "aucun", texte: PHRASES[r.etat === "trouve" && r.bloque ? "bloque" : r.etat] + contact, ...(r.etat === "trouve" && { code: r.code, motDePasse: r.motDePasse, bloque: r.bloque }) });
 }

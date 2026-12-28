@@ -6,7 +6,7 @@ import { corsJson } from "@/lib/portal/cors";
 import { debloquerTicket, verifierTicket } from "@/lib/portal/debloquer-ticket";
 import { normalizeMac } from "@/lib/portal/fulfill";
 import { contactsDuRouteur, routeurAvecNoura } from "@/lib/portal/noura-portail";
-import { PHRASES_TICKET } from "@/lib/portal/ticket-bloque";
+import { PHRASES_TICKET, POUR_LE_RESPONSABLE } from "@/lib/portal/ticket-bloque";
 import { phraseContacts } from "@/lib/portal/ticket-perdu";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 
@@ -28,7 +28,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     const r = await verifierTicket(ligne.router, code, mac);
     return corsJson({ ...r, ok: r.valable === true });
   }
-  const etat = await debloquerTicket(ligne.router, code, mac);
-  const contact = ["desactive", "injoignable", "trop", "pas_premier", "premier_inconnu"].includes(etat) ? ` ${phraseContacts(contactsDuRouteur(ligne.router))}` : "";
-  return corsJson({ etat, ok: etat === "libere" || etat === "libere_retour" || etat === "valide" || etat === "deja_connecte", texte: PHRASES_TICKET[etat] + contact });
+  const { etat, code: exact, zone } = await debloquerTicket(ligne.router, code, mac);
+  const demande = mac !== "" && POUR_LE_RESPONSABLE.includes(etat);
+  const contact = demande || etat === "injoignable" || etat === "horloge" || etat === "autre_zone" ? ` ${phraseContacts(contactsDuRouteur(ligne.router))}` : "";
+  return corsJson({ etat, ok: etat === "libere" || etat === "libere_retour" || etat === "valide" || etat === "deja_connecte", code: exact, demande, texte: PHRASES_TICKET[etat] + (zone ? ` Zone : ${zone}.` : "") + contact });
 }

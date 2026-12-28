@@ -14,7 +14,7 @@ import { parseExpiryComment, wallKey, type Wall } from "@/lib/vouchers/reconcile
 type Ligne = Record<string, string | undefined>;
 
 export type Verdict =
-  | { etat: "inconnu" | "termine" | "desactive" | "epuise" | "deja_connecte" | "valide" }
+  | { etat: "inconnu" | "termine" | "desactive" | "epuise" | "deja_connecte" | "valide" | "mot_de_passe" | "horloge" | "autre_zone" }
   /** « occupe » : l'autre téléphone navigue en ce moment ; « a_liberer » : il est parti. */
   | { etat: "a_liberer" | "occupe"; id: string; delierMac: boolean; sessions: string[] };
 
@@ -32,6 +32,19 @@ const instant = (texte: string) => {
   const m = mur(texte);
   return m ? wallKey(m) : null;
 };
+
+/**
+ * Les écritures à essayer : le clavier du téléphone met une majuscule tout seul,
+ * et RouterOS distingue « Ab12 » de « ab12 ». Le code tel quel passe en premier.
+ */
+export const ecritures = (code: string): string[] => [...new Set([code, code.toLowerCase(), code.toUpperCase()])];
+
+/** Après une coupure de courant, un routeur sans pile peut repartir à une vieille date. */
+export function horlogeFausse(horloge: Ligne | undefined, maintenant = new Date()): boolean {
+  const m = mur(`${horloge?.date ?? ""} ${horloge?.time ?? ""}`);
+  // Plus d'un jour d'écart : aucun fuseau horaire ne l'explique.
+  return m !== null && Math.abs(Date.UTC(m.y, m.mon, m.d, m.h, m.mi, m.s) - maintenant.getTime()) > 86_400_000;
+}
 
 export function jugerTicket({
   user,
@@ -71,7 +84,10 @@ export function jugerTicket({
 
   const epingle = user["mac-address"] ?? "";
   const delierMac = epingle !== "" && epingle !== "00:00:00:00:00:00" && !meme(epingle);
-  if (!delierMac && autres.length === 0) return { etat: "valide" };
+  if (!delierMac && autres.length === 0) {
+    // Ticket « identifiant + mot de passe » : le code seul est refusé.
+    return { etat: user.password && user.password !== user.name ? "mot_de_passe" : "valide" };
+  }
   return { etat: occupe ? "occupe" : "a_liberer", id, delierMac, sessions: autres.map((s) => s[".id"]!) };
 }
 
@@ -107,6 +123,9 @@ export function phraseValable(etat: Verdict["etat"] | "injoignable", commentaire
     case "deja_connecte": return oui(" Il est connecté sur cet appareil.");
     case "occupe": return oui(" Mais un autre appareil l'utilise en ce moment. Si votre téléphone est le premier à l'avoir connecté, touchez « Mon ticket est bloqué » et je déconnecte l'autre.");
     case "a_liberer": return oui(" Mais il est resté attaché à un autre téléphone, ou à l'ancienne adresse du vôtre. Touchez « Mon ticket est bloqué » et je regarde si je peux le libérer.");
+    case "mot_de_passe": return oui(" Il a un mot de passe en plus du code : les deux sont écrits sur le ticket.");
+    case "horloge": return { valable: null, texte: PHRASES_TICKET.horloge };
+    case "autre_zone": return non("Il a été créé pour une autre zone Wi-Fi.");
     case "termine": return non("Sa durée est finie. Il faut un nouveau forfait.");
     case "epuise": return non("Tout ce qu'il permettait a été consommé. Il faut un nouveau forfait.");
     case "desactive": return non("Le responsable du Wi-Fi l'a désactivé.");
@@ -143,6 +162,31 @@ export function premierTelephone(journal: (string | undefined)[], code: string):
   );
 }
 
+export type TicketPossible = { code: string; forfait: string; depuis: string };
+
+/** Tickets encore bons, déjà utilisés, dont le téléphone a quitté le Wi-Fi. Le plus récent d'abord. */
+export function ticketsOrphelins({ journal, users, actifs, hotes, horloge }: { journal: (string | undefined)[]; users: Ligne[]; actifs: Ligne[]; hotes: Ligne[]; horloge: Ligne | undefined }): TicketPossible[] {
+  const connectes = new Set(actifs.map((a) => a.user));
+  const presents = new Set(hotes.map((h) => (h["mac-address"] ?? "").toUpperCase()));
+  const parNom = new Map(users.map((u) => [u.name, u]));
+  const vus = new Set<string>();
+  return journal
+    .map((nom) => (nom ?? "").split(SEP))
+    .map((c) => ({ code: c[2], mac: (c[5] ?? "").toUpperCase(), forfait: c[7] ?? "", depuis: `${c[0]} ${c[1]}` }))
+    .sort((a, b) => (instant(b.depuis) ?? 0) - (instant(a.depuis) ?? 0))
+    .filter((t) => {
+      if (!estUnTicket(t.code) || vus.has(t.code) || connectes.has(t.code) || presents.has(t.mac)) return false;
+      vus.add(t.code);
+      return ["valide", "a_liberer"].includes(jugerTicket({ user: parNom.get(t.code), sessions: [], horloge, mac: "" }).etat);
+    })
+    .slice(0, 40)
+    .map(({ code, forfait, depuis }) => {
+      const m = mur(depuis);
+      const p2 = (n: number) => String(n).padStart(2, "0");
+      return { code, forfait, depuis: m ? `${p2(m.d)}/${p2(m.mon + 1)}/${m.y} ${p2(m.h)}:${p2(m.mi)}` : depuis };
+    });
+}
+
 /** Ni un compte d'itinérance (nommé d'après une MAC), ni un accès de paiement. */
 export const estUnTicket = (nom: string | undefined): nom is string =>
   /^[A-Za-z0-9._-]{3,32}$/.test(nom ?? "") && !/^pay-[0-9a-f]{12}$/i.test(nom ?? "");
@@ -154,6 +198,9 @@ export function derniersJours(aujourdhui: Date, n: number): string[] {
     return [iso, isoToMikhmonComment(`${iso} 00:00:00`)!.slice(0, 11)];
   }).flat();
 }
+
+/** Refus que seul le responsable peut lever : on propose de lui envoyer une demande. */
+export const POUR_LE_RESPONSABLE: readonly string[] = ["pas_premier", "premier_inconnu", "trop", "desactive"];
 
 export type EtatTicket = Exclude<Verdict["etat"], "a_liberer" | "occupe"> | "libere" | "libere_retour" | "injoignable" | "trop" | "absent" | "pas_premier" | "premier_inconnu";
 
@@ -172,6 +219,9 @@ export const PHRASES_TICKET: Record<EtatTicket, string> = {
   epuise: "Ce ticket a consommé tout ce qu'il permettait. Il faut un nouveau forfait.",
   desactive: "Ce ticket a été désactivé par le responsable du Wi-Fi. Lui seul peut le rétablir.",
   inconnu: "Je ne trouve pas ce code sur ce Wi-Fi. Vérifiez chaque lettre. S'il est bien écrit, le ticket est terminé, ou il vient d'un autre réseau.",
+  mot_de_passe: "Ce ticket est bon, mais il a un mot de passe en plus du code. Les deux sont écrits sur le ticket : saisissez-les dans les deux cases du portail.",
+  horloge: "La borne Wi-Fi n'est plus à l'heure, sans doute après une coupure de courant : elle peut refuser des tickets encore bons. Votre ticket n'est pas perdu. Prévenez le responsable du Wi-Fi, puis réessayez.",
+  autre_zone: "Ce ticket est fait pour une autre zone Wi-Fi. Il ne marche pas ici.",
   injoignable: "Je n'arrive pas à interroger la borne Wi-Fi pour le moment. Réessayez dans quelques minutes.",
   trop: "Ce ticket a déjà été débloqué deux fois aujourd'hui, c'est la limite. Gardez votre code pour vous, et voyez le responsable du Wi-Fi.",
 };
