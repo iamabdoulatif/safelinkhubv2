@@ -2369,4 +2369,7 @@ export const phrasesEn: Record<string, string> = {
   "Ce ticket a été désactivé par le responsable du Wi-Fi. Lui seul peut le rétablir.": "This voucher was turned off by the WiFi manager. Only they can restore it.",
   "Ce ticket est fait pour une autre zone Wi-Fi. Il ne marche pas ici.": "This voucher is for another WiFi zone. It does not work here.",
   "Je ne trouve pas ce code sur ce Wi-Fi. Vérifiez chaque lettre. S'il est bien écrit, le ticket est terminé, ou il vient d'un autre réseau.": "This code is not on this WiFi. Check each letter. If it is right, the voucher has ended or comes from another network.",
+  "Son téléphone : {0}": "Their phone: {0}",
+  "Ticket probable : {0}. Il servait sur le même modèle de téléphone, qui n'est plus sur ce Wi-Fi. Vérifiez avec le client avant de le rendre.": "Likely voucher: {0}. It was used on the same phone model, which has left this WiFi. Check with the customer before giving it back.",
+  "Même modèle : {0}": "Same model: {0}",
 };

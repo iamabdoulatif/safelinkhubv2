@@ -1,4 +1,4 @@
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, eq, gte } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { ticketRequests, users, type routers } from "@/lib/db/schema";
 import { sendNoticeEmail } from "@/lib/auth/email";
@@ -39,8 +39,12 @@ export async function creerDemande(
     .insert(ticketRequests)
     .values({ orgId: router.orgId, routerId: router.id, mac: d.mac, ...contenu })
     .returning({ id: ticketRequests.id });
-  // n8n rattrape cette alerte si elle échoue ou si le serveur redémarre ici (demande-suivi.ts).
-  void executerEtape(cree.id, "alerte").catch(() => {});
+  // On cherche d'abord : une demande résolue seule ne dérange pas le responsable. n8n
+  // rattrape ces deux étapes si elles échouent ou si le serveur redémarre ici.
+  void executerEtape(cree.id, "rapprocher")
+    .catch(() => null)
+    .then(() => executerEtape(cree.id, "alerte"))
+    .catch(() => {});
   return cree;
 }
 
@@ -68,15 +72,4 @@ export async function suivreDemande(id: string) {
     .where(and(eq(ticketRequests.id, id), recente()))
     .limit(1);
   return d?.status ?? null;
-}
-
-/** Les tickets que le responsable a rendus à ce téléphone, le dernier d'abord. */
-export async function codesAccordes(routerId: string, mac: string): Promise<string[]> {
-  const lignes = await getDb()
-    .select({ code: ticketRequests.code })
-    .from(ticketRequests)
-    .where(and(eq(ticketRequests.routerId, routerId), eq(ticketRequests.mac, mac), eq(ticketRequests.status, "accepted"), recente()))
-    .orderBy(desc(ticketRequests.decidedAt))
-    .limit(3);
-  return lignes.flatMap((l) => (l.code ? [l.code] : []));
 }

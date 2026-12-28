@@ -1,9 +1,11 @@
 // « J'ai perdu mon ticket », même téléphone : retrouve le dernier ticket encore
-// bon que cet appareil a utilisé, papier ou en ligne.
+// bon que cet appareil a utilisé, papier ou en ligne. Avec « deconnecte », dit
+// aussi pourquoi la connexion s'est coupée.
 import { corsJson } from "@/lib/portal/cors";
 import { ticketDuTelephone, type TicketDuTelephone } from "@/lib/portal/debloquer-ticket";
 import { normalizeMac } from "@/lib/portal/fulfill";
 import { contactsDuRouteur, routeurAvecNoura } from "@/lib/portal/noura-portail";
+import { nomLisible } from "@/lib/portal/appareils";
 import { estUnTicket } from "@/lib/portal/ticket-bloque";
 import { phraseContacts } from "@/lib/portal/ticket-perdu";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
@@ -32,7 +34,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (!ligne) return corsJson({ error: "Noura n'est pas activée sur ce Wi-Fi." }, { status: 404 });
 
   const memoire = Array.isArray(body?.codes) ? body.codes.filter((c): c is string => typeof c === "string" && estUnTicket(c)) : [];
-  const r = await ticketDuTelephone(ligne.router, mac, memoire);
+  const deconnecte = body?.deconnecte === true;
+  const r = await ticketDuTelephone(ligne.router, mac, memoire, deconnecte);
   const contact = r.etat === "injoignable" ? ` ${phraseContacts(contactsDuRouteur(ligne.router))}` : "";
-  return corsJson({ etat: r.etat, demande: r.etat === "aucun", texte: PHRASES[r.etat === "trouve" && r.bloque ? "bloque" : r.etat] + contact, ...(r.etat === "trouve" && { code: r.code, motDePasse: r.motDePasse, bloque: r.bloque }) });
+  const modele = nomLisible(r.appareil);
+  const phrase = PHRASES[r.etat === "trouve" && r.bloque ? "bloque" : r.etat].replace("ce téléphone.", modele ? `ce téléphone (${modele}).` : "ce téléphone.");
+  // « Déconnecté » : la raison d'abord. Aucune trace, on ne l'invente pas.
+  const texte = [r.motif, phrase].filter(Boolean).join("\n") + contact;
+  // `r.probable` ne sort pas d'ici : un même modèle de téléphone n'est pas une preuve.
+  return corsJson({ etat: r.etat, demande: r.etat === "aucun", texte, ...(r.etat === "trouve" && { code: r.code, motDePasse: r.motDePasse, bloque: r.bloque }) });
 }

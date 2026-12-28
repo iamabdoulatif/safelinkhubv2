@@ -21,7 +21,7 @@ export type Verdict =
 /** Un téléphone silencieux depuis ce délai est parti : sa session traîne. */
 const SILENCE_S = 5 * 60;
 
-const secondes = (duree = "") => {
+export const secondes = (duree = "") => {
   const unite: Record<string, number> = { w: 604_800, d: 86_400, h: 3600, m: 60, s: 1 };
   return [...duree.matchAll(/(\d+)(w|d|h|m(?!s)|s)/g)].reduce((t, [, n, u]) => t + Number(n) * unite[u], 0);
 };
@@ -162,7 +162,14 @@ export function premierTelephone(journal: (string | undefined)[], code: string):
   );
 }
 
-export type TicketPossible = { code: string; forfait: string; depuis: string };
+export type TicketPossible = {
+  code: string;
+  forfait: string;
+  depuis: string;
+  /** Téléphone qui l'utilisait, et s'il porte le même nom que celui qui demande. */
+  appareil?: string | null;
+  memeModele?: boolean;
+};
 
 /** Tickets encore bons, déjà utilisés, dont le téléphone a quitté le Wi-Fi. Le plus récent d'abord. */
 export function ticketsOrphelins({ journal, users, actifs, hotes, horloge }: { journal: (string | undefined)[]; users: Ligne[]; actifs: Ligne[]; hotes: Ligne[]; horloge: Ligne | undefined }): TicketPossible[] {

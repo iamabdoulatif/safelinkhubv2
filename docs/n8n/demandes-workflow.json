@@ -72,7 +72,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ id: $json.id, etape: $json.etape }) }}",
         "options": {
-          "timeout": 30000,
+          "timeout": 90000,
           "batching": {
             "batch": {
               "batchSize": 1,
@@ -96,6 +96,58 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 3,
+              "triggerAtMinute": 20
+            }
+          ]
+        }
+      },
+      "id": "Chaque nuit",
+      "name": "Chaque nuit",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://slh-app:3000/api/internal/n8n/demandes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{ \"etape\": \"menage\" }",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "Effacer les vieilles traces",
+      "name": "Effacer les vieilles traces",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "slhbearer000000001",
+          "name": "SafeLinkHub n8n (Bearer)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     }
   ],
   "connections": {
@@ -126,6 +178,17 @@
         [
           {
             "node": "Exécuter l'étape",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chaque nuit": {
+      "main": [
+        [
+          {
+            "node": "Effacer les vieilles traces",
             "type": "main",
             "index": 0
           }

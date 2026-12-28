@@ -56,7 +56,7 @@ export function commandeDuReferent(referent: string): string {
   return /\/portal\/(?:pay|paid)\?(?:[^#]*&)?orderId=([0-9a-f-]{36})(?:[&#]|$)/i.exec(referent)?.[1] ?? "";
 }
 
-export type Demande = "perdu" | "bloque" | "valable" | "responsable";
+export type Demande = "perdu" | "oublie" | "deconnecte" | "bloque" | "valable" | "responsable";
 
 /** Dit ou écrit : la phrase désigne-t-elle un des boutons ? Sinon, le modèle répond. */
 export function lireDemande(texte: string): Demande | null {
@@ -64,8 +64,11 @@ export function lireDemande(texte: string): Demande | null {
   const change = /\b(adresse|mac)\b.*(a|est|vient de) change/.test(t);
   const revenu = /(revenu|retour|sorti|quitte).*(wi-?fi|connect|reconnai|internet|marche|passe)/.test(t);
   if (change || (revenu && /plus|pas|refus/.test(t))) return "bloque";
+  // « Déconnecté », avant le reste : la phrase ne parle pas toujours de ticket.
+  if (/deconnect|(connexion|internet|wi-?fi|reseau).{0,20}(coupe|arrete|parti|saute|tombe)|(coupe|sorti|ejecte|vire).{0,15}(du|le) (wi-?fi|reseau)/.test(t) && !/achet|comment (se |me )?deconnect/.test(t)) return "deconnecte";
+  if (/(souviens?|rappelle?).{0,12}(plus|pas)|(plus|pas).{0,12}(souvenir|rappeler)|oubli/.test(t) && /ticket|code|voucher/.test(t)) return "oublie";
   if (!/ticket|code|forfait|voucher|pass\b/.test(t) || /achet|acquer|combien|prix|cout/.test(t)) return null;
-  if (/perdu|retrouv|oubli|egar|vole|pas (re)?cu|plus mon/.test(t)) return "perdu";
+  if (/perdu|retrouv|egar|vole|pas (re)?cu|plus mon/.test(t)) return "perdu";
   if (/bloqu|verrou|(marche|passe|fonctionne|connecte|accepte)( plus| pas)|refus|deja utilise|autre (telephone|appareil|personne)|quelqu.?un|attache/.test(t)) return "bloque";
   if (/valable|valide|expir|encore bon|est bon|fini|termine|jusqu|reste/.test(t)) return "valable";
   return null;

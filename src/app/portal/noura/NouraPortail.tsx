@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowUp, BadgeCheck, KeyRound, Loader2, LockKeyhole, MessageCircleQuestion, Mic, Square, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, ArrowUp, BadgeCheck, CircleHelp, KeyRound, Loader2, LockKeyhole, MessageCircleQuestion, Mic, Square, Volume2, VolumeX, WifiOff } from "lucide-react";
 import { NOURA } from "@/components/support/support-chat-ui";
 import { choisirMainsLibres, deverrouiller, sonPermis, useMainsLibres } from "@/components/support/noura-ecran";
 import { useLecture, useMicro } from "@/components/support/use-voix";
@@ -9,7 +9,7 @@ import { lireDemande, phraseTicketPerdu, type Demande, type ReponseTicketPerdu }
 
 type Message = { role: "user" | "assistant"; content: string; code?: string; motDePasse?: string; loginUrl?: string | null; bloque?: boolean; demande?: boolean; local?: boolean };
 
-const ACCUEIL = "Bonjour, je suis Noura, votre assistante Wi-Fi. Dites-moi ce qui vous arrive : ticket perdu, ticket bloqué, ou ticket à vérifier ?";
+const ACCUEIL = "Bonjour, je suis Noura, votre assistante Wi-Fi. Dites-moi ce qui vous arrive : ticket perdu, oublié, déconnecté ou bloqué ?";
 /** Le client se tait : deux relances, puis elle attend. */
 const RELANCES = [
   "Je suis toujours là. Avez-vous perdu votre ticket, ou est-ce qu'il est bloqué ?",
@@ -20,6 +20,8 @@ const SANS_MICRO =
   "Cette fenêtre Wi-Fi ne donne pas accès au micro. Touchez le micro de votre clavier pour dicter, ou restez sur ce Wi-Fi et ouvrez le portail dans Chrome ou Safari.";
 const GUIDE: Record<Demande, string> = {
   perdu: "D'accord, cherchons votre ticket. Touchez d'abord « Chercher avec ce téléphone » : ça marche pour tous les tickets.",
+  oublie: "Pas de souci. Je cherche avec votre téléphone, sans le code.",
+  deconnecte: "D'accord. Je regarde pourquoi votre ticket s'est déconnecté.",
   bloque: "D'accord. Tapez le code du ticket, et je regarde ce qui le bloque.",
   valable: "D'accord. Tapez le code du ticket, et je vous dis s'il est valable.",
   responsable: "D'accord. Écrivez quel ticket vous aviez et quand vous l'avez acheté. Le responsable vous répond ici même.",
@@ -117,9 +119,9 @@ export default function NouraPortail({
     });
   }
 
-  const memeTelephone = (titre = "Retrouver mon ticket avec ce téléphone") =>
+  const memeTelephone = (titre = "Retrouver mon ticket avec ce téléphone", deconnecte = false) =>
     traiter(titre, async () => {
-      const r = (await (await envoyer("/noura/telephone", { routerId, mac: lireMac(), codes: lireCodes() })).json()) as { texte?: string; code?: string; motDePasse?: string; bloque?: boolean; demande?: boolean; error?: string };
+      const r = (await (await envoyer("/noura/telephone", { routerId, mac: lireMac(), codes: lireCodes(), deconnecte })).json()) as { texte?: string; code?: string; motDePasse?: string; bloque?: boolean; demande?: boolean; error?: string };
       // Rien par l'appareil : reste le numéro de l'achat.
       if (!r.code) setDemande("perdu");
       return { content: r.texte ?? r.error ?? HORS_LIGNE, code: r.code, motDePasse: r.motDePasse, bloque: r.bloque, demande: r.demande, loginUrl: portail };
@@ -182,8 +184,8 @@ export default function NouraPortail({
     setQuestion("");
     // Ce que les boutons savent faire n'attend pas le modèle.
     const visee = lireDemande(texte);
-    if (visee === "perdu" && lireMac()) return memeTelephone(texte);
-    setDemande(visee);
+    if ((visee === "perdu" || visee === "oublie" || visee === "deconnecte") && lireMac()) return memeTelephone(texte, visee === "deconnecte");
+    setDemande(visee === "oublie" || visee === "deconnecte" ? "perdu" : visee);
     if (visee) {
       dire({ role: "user", content: texte, local: true });
       return repondre({ content: GUIDE[visee], local: true });
@@ -308,6 +310,12 @@ export default function NouraPortail({
   }, [calme, demande, messages.length]);
 
   function choisir(id: Demande) {
+    // Ces deux-là n'ont rien à demander : Noura cherche tout de suite.
+    if (id === "oublie" || id === "deconnecte") {
+      finir(false);
+      taire();
+      return void memeTelephone(id === "oublie" ? "Je ne me souviens plus de mon code" : "Mon ticket est déconnecté du Wi-Fi", id === "deconnecte");
+    }
     const ouvre = demande !== id;
     relances.current = 0;
     finir(false);
@@ -365,6 +373,8 @@ export default function NouraPortail({
           {(
             [
               ["perdu", "J'ai perdu mon ticket", KeyRound],
+              ["oublie", "J'ai oublié mon code", CircleHelp],
+              ["deconnecte", "Mon ticket est déconnecté", WifiOff],
               ["bloque", "Mon ticket est bloqué", LockKeyhole],
               ["valable", "Mon ticket est-il valable ?", BadgeCheck],
               ["responsable", "Demander au responsable", MessageCircleQuestion],

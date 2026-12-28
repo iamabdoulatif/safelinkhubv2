@@ -3,8 +3,10 @@ import { getDb } from "@/lib/db";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import { portalOrders, routers, voucherRouters, vouchers } from "@/lib/db/schema";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
-import { codesAccordes } from "./demande-ticket";
-import { codesDuTelephone, derniersJours, ecritures, estUnTicket, horlogeFausse, jugerTicket, phraseValable, premierTelephone, retourDuClient, ticketsOrphelins, type EtatTicket, type TicketPossible, type Verdict } from "./ticket-bloque";
+import { memeAppareil, motifDeconnexion, nomLisible } from "./appareils";
+import { appareilsDesTickets, fichesDeLAdresse, fichesDuNom } from "./carnet-appareils";
+import { codesAccordes } from "./demandes-accordees";
+import { codesDuTelephone, derniersJours, ecritures, estUnTicket, horlogeFausse, jugerTicket, phraseValable, premierTelephone, retourDuClient, secondes, ticketsOrphelins, type EtatTicket, type TicketPossible, type Verdict } from "./ticket-bloque";
 
 type Client = Awaited<ReturnType<typeof connectToRouter>>;
 
@@ -145,7 +147,7 @@ export async function libererPourLeClient(router: typeof routers.$inferSelect, s
  * Les tickets encore bons dont le téléphone n'est plus sur le Wi-Fi, du plus
  * récent au plus ancien : ceux qu'un client à l'adresse changée a pu perdre.
  */
-export async function ticketsSansTelephone(router: typeof routers.$inferSelect): Promise<TicketPossible[]> {
+export async function ticketsSansTelephone(router: typeof routers.$inferSelect, appareil: string | null = null): Promise<TicketPossible[]> {
   const client = await connectToRouter(router, 15_000);
   try {
     const journal = await lireJournal(client, JOURNAL_JOURS);
@@ -153,7 +155,14 @@ export async function ticketsSansTelephone(router: typeof routers.$inferSelect):
     const actifs = await client.talk(["/ip/hotspot/active/print", "=.proplist=user"]);
     const hotes = await client.talk(["/ip/hotspot/host/print", "=.proplist=mac-address"]);
     const [horloge] = await client.talk(["/system/clock/print"]);
-    return ticketsOrphelins({ journal, users, actifs, hotes, horloge });
+    const tickets = ticketsOrphelins({ journal, users, actifs, hotes, horloge });
+    const carnet = await appareilsDesTickets(router.id, tickets.map((t) => t.code));
+    return tickets
+      .map((t) => {
+        const nom = carnet.get(t.code)?.name;
+        return { ...t, appareil: nomLisible(nom), memeModele: !!nom && nom.toLowerCase() === appareil?.toLowerCase() };
+      })
+      .sort((a, b) => Number(b.memeModele) - Number(a.memeModele));
   } finally {
     client.close();
   }
@@ -209,7 +218,17 @@ export async function debloquerTicket(
 }
 
 /** `bloque` : retrouvé, mais un autre appareil l'occupe ou le retient. */
-export type TicketDuTelephone = { etat: "trouve"; code: string; motDePasse?: string; bloque: boolean } | { etat: "deja_connecte" | "termine" | "aucun" | "absent" | "injoignable" };
+export type TicketDuTelephone = (
+  | { etat: "trouve"; code: string; motDePasse?: string; bloque: boolean }
+  /** `probable` : pour le responsable seulement, un même modèle ne prouve rien. */
+  | { etat: "termine" | "aucun"; probable?: string }
+  | { etat: "deja_connecte" | "absent" | "injoignable" }
+) & {
+  /** Le nom que ce téléphone donne au Wi-Fi, tel quel. */
+  appareil?: string | null;
+  /** Pourquoi la connexion s'est coupée, si le client le demande. */
+  motif?: string;
+};
 
 /**
  * Le dernier ticket encore bon utilisé par CE téléphone, acheté en ligne ou chez
@@ -219,8 +238,9 @@ export type TicketDuTelephone = { etat: "trouve"; code: string; motDePasse?: str
  *
  * `memoire` : les derniers codes saisis sur le portail, gardés par le navigateur.
  * Ils survivent à un changement d'adresse MAC, et ne valent que s'ils sont bons.
+ * `expliquer` : « mon ticket s'est déconnecté », on cherche aussi le motif.
  */
-export async function ticketDuTelephone(router: typeof routers.$inferSelect, mac: string, memoire: string[] = []): Promise<TicketDuTelephone> {
+export async function ticketDuTelephone(router: typeof routers.$inferSelect, mac: string, memoire: string[] = [], expliquer = false): Promise<TicketDuTelephone> {
   let client: Client;
   try {
     client = await connectToRouter(router, 8000, 1);
@@ -230,7 +250,23 @@ export async function ticketDuTelephone(router: typeof routers.$inferSelect, mac
   try {
     const hotes = await client.talk(["/ip/hotspot/host/print", `?mac-address=${mac}`]);
     if (hotes.length === 0) return { etat: "absent" };
-    if (hotes.some((h) => h.authorized === "true")) return { etat: "deja_connecte" };
+    const motifPour = async (code: string | undefined) => {
+      if (!expliquer || !code) return "";
+      const lignes = await client.talk(["/log/print", "=.proplist=message"], 15_000).catch(() => []);
+      const [systeme] = await client.talk(["/system/resource/print", "=.proplist=uptime"]).catch(() => []);
+      // Selon le routeur, chaque ligne est nue, préfixée « ->: », ou écrite des deux façons.
+      const siennes = lignes
+        .map((l) => (l.message ?? "").replace(/^->:\s*/, "").trim())
+        .filter((m) => m.startsWith(`${code} (`))
+        .filter((m, i, toutes) => m !== toutes[i - 1]);
+      return motifDeconnexion(siennes, systeme?.uptime ? secondes(systeme.uptime) : null);
+    };
+    const [bail] = await client.talk(["/ip/dhcp-server/lease/print", "=.proplist=host-name", `?mac-address=${mac}`]).catch(() => []);
+    const appareil = bail?.["host-name"]?.slice(0, 64) || null;
+    if (hotes.some((h) => h.authorized === "true")) {
+      const [session] = expliquer ? await client.talk(["/ip/hotspot/active/print", "=.proplist=user", `?mac-address=${mac}`]) : [];
+      return { etat: "deja_connecte", appareil, motif: await motifPour(session?.user) };
+    }
     const [horloge] = await client.talk(["/system/clock/print"]);
 
     const vus = new Set<string>();
@@ -252,17 +288,34 @@ export async function ticketDuTelephone(router: typeof routers.$inferSelect, mac
     let code =
       (await premierBon(await codesAccordes(router.id, mac))) ??
       (await premierBon([...cookies.map((c) => c.user), ...epingles.map((u) => u.name)])) ??
+      // Le carnet voit aussi le 2e téléphone d'un ticket, absent du journal des ventes.
+      (await premierBon((await fichesDeLAdresse(router.id, mac)).map((f) => f.code))) ??
       (await premierBon(memoire.slice(0, 3)));
 
     for (const jours of [2, JOURNAL_JOURS]) {
       if (code) break;
       code = await premierBon(codesDuTelephone(await lireJournal(client, jours), mac));
     }
+    // Ce que ce téléphone a utilisé sous CETTE adresse ; ce qui suit vient d'une autre.
+    // Un code gardé en mémoire peut être une faute de frappe : il ne prouve pas un ticket fini.
+    const siens = [...vus].filter((c) => !memoire.includes(c)).length;
+    let probable: string | undefined;
+    if (!code && appareil) {
+      const presents = await client.talk(["/ip/hotspot/host/print", "=.proplist=mac-address,idle-time"], 15_000);
+      const { sur, fiches } = memeAppareil({ mac, name: appareil }, await fichesDuNom(router.id, appareil), presents);
+      if (sur) code = await premierBon(fiches.map((f) => f.code));
+      else {
+        const bons: string[] = [];
+        for (const f of new Set(fiches.map((x) => x.code).slice(0, 8))) if (await premierBon([f])) bons.push(f);
+        // Deux tickets possibles : le responsable choisit dans la liste, on ne penche pas.
+        if (bons.length === 1) probable = bons[0];
+      }
+    }
     if (code) {
       const { verdict, motDePasse } = await lireTicket(client, code, mac);
-      return { etat: "trouve", code, motDePasse, bloque: verdict.etat === "a_liberer" || verdict.etat === "occupe" };
+      return { etat: "trouve", code, motDePasse, bloque: verdict.etat === "a_liberer" || verdict.etat === "occupe", appareil, motif: await motifPour(code) };
     }
-    return { etat: vus.size > 0 ? "termine" : "aucun" };
+    return { etat: siens > 0 ? "termine" : "aucun", probable, appareil };
   } catch (error) {
     console.warn("[noura:portail] téléphone", { routerId: router.id, error: error instanceof Error ? error.message : "?" });
     return { etat: "injoignable" };
