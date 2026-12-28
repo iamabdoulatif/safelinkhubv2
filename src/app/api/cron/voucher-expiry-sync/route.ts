@@ -4,6 +4,7 @@ import { reconcilePortalOrders } from "@/lib/portal/reconcile";
 import { retryAllPendingRoamingBindings } from "@/lib/roaming/pending-binding-retry";
 import { bearerMatches } from "@/lib/auth/bearer";
 import { readStalestMikhmonSales } from "@/lib/sales/zone-revenue";
+import { resumeAutoSetups } from "@/lib/billing/auto-setup-launch";
 import { activatePendingPaidAccesses } from "@/lib/billing/remote-access-authorization-service";
 import { closeExpiredRemoteAccess, remindExpiringRemoteAccess } from "@/lib/remote-access/expiry";
 
@@ -29,6 +30,9 @@ export async function GET(request: NextRequest) {
   // Journal des ventes MikHmon, deux routeurs par passage : après la réponse, pour
   // qu'une lecture lente ne retarde ni les tickets ni les paiements.
   after(() => readStalestMikhmonSales().catch((e) => console.warn("[ventes mikhmon]", e instanceof Error ? e.message : e)));
+
+  // Auto-setups accordés ou payés : lancés, repris ou clos sans leur utilisateur.
+  after(() => resumeAutoSetups().catch((e) => console.error("[auto-setup] reprise", String(e))));
 
   try {
     const [vouchers, portalOrders, roamingBindings, remoteAccess, remoteAccessReminders] = await Promise.all([

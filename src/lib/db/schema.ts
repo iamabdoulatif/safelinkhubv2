@@ -382,6 +382,9 @@ export const routers = pgTable("routers", {
   wanQuotaAlertedAt: timestamp("wan_quota_alerted_at"),
   wanThrottledAt: timestamp("wan_throttled_at"),
   lastAutoSetupConfig: jsonb("last_auto_setup_config"),
+  // Réglages de l'étape 3 en cours de saisie, chiffrés (compte du portail) : la
+  // saisie survit au navigateur et à l'appareil. Effacé après une installation réussie.
+  setupDraft: text("setup_draft"),
   // Nom du WiFi lu sur le routeur (configuration.ssid), imprimé sur les
   // tickets. Séparé de lastAutoSetupConfig : celui-ci est REJOUÉ par
   // « Continuer l'auto-setup », on n'y écrit pas une simple lecture.
@@ -1697,6 +1700,15 @@ export const autoSetupAuthorizations = pgTable("auto_setup_authorizations", {
   decidedAt: timestamp("decided_at"),
   decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
   adminNote: text("admin_note"),
+  // Configuration figée au moment de la demande, chiffrée : c'est elle qui est
+  // installée après l'accord ou le paiement (auto-setup-launch.ts).
+  setupRequest: text("setup_request"),
+  // queued | starting | waiting_router | installing | dualwan | completed | failed | duplicate
+  installStatus: text("install_status"),
+  installError: text("install_error"),
+  installAttempts: integer("install_attempts").notNull().default(0),
+  installNextAt: timestamp("install_next_at"),
+  installJobId: uuid("install_job_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

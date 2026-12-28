@@ -19,6 +19,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { saveSetupDraft } from "./setup-draft";
 import {
   PAYMENT_METHODS,
   type PaymentMethodId,
@@ -139,6 +140,7 @@ export default function AutoSetupPaywallModal({
     if (proof) fd.set("proof", proof);
 
     startTransition(async () => {
+      await saveSetupDraft(routerId).catch(() => false);
       const res = await submitAutoSetupAuthorizationRequest(fd);
       if ("error" in res) {
         setError(res.error);
@@ -162,6 +164,7 @@ export default function AutoSetupPaywallModal({
     if (provider) fd.set("provider", provider);
     else if (phone.trim()) fd.set("phone", phone.trim());
     startTransition(async () => {
+      await saveSetupDraft(routerId).catch(() => false);
       const res = await startAutoSetupPayment(fd);
       if ("error" in res) {
         setError(res.error);
@@ -181,6 +184,7 @@ export default function AutoSetupPaywallModal({
     fd.set("supportsContainers", supportsContainers ? "1" : "0");
     fd.set("dualWan", dualWan ? "1" : "0");
     startTransition(async () => {
+      await saveSetupDraft(routerId).catch(() => false);
       const res = await payAutoSetupFromBalance(fd);
       if ("error" in res) {
         setError(res.error);
@@ -229,7 +233,7 @@ export default function AutoSetupPaywallModal({
               <div className="text-sm text-ok">
                 <p className="font-medium">{tr("Demande envoyée")}</p>
                 <p className="mt-1">
-                  {tr("Elle est en attente de validation par l'administrateur. Envoyez votre preuve de paiement via WhatsApp si la fenêtre ne s'est pas ouverte.")}
+                  {tr("Votre configuration est enregistrée. Dès l'accord de l'administrateur, l'installation démarre toute seule : vous pouvez fermer cette page, il n'y a rien à recommencer. Envoyez votre preuve de paiement via WhatsApp si la fenêtre ne s'est pas ouverte.")}
                   {done.emailSent ? tr(" Un email a aussi été envoyé à l'admin.") : ""}
                 </p>
                 <a
@@ -259,7 +263,7 @@ export default function AutoSetupPaywallModal({
                 <p className="font-medium">{tr("Configuration débloquée !")}</p>
                 <p className="mt-1">
                   {tr("Payé avec")}{" "}
-                  {balanceDone === "wallet" ? tr("votre portefeuille (XOF)") : tr("vos Safecoins")}{tr(". Fermez cette fenêtre et relancez l'auto-setup.")}
+                  {balanceDone === "wallet" ? tr("votre portefeuille (XOF)") : tr("vos Safecoins")}{tr(". L'installation démarre toute seule.")}
                 </p>
               </div>
             </div>

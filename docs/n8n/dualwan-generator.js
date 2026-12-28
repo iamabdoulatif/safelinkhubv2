@@ -19,7 +19,7 @@ for (const line of raw.split('\n')) {
   if (m) { cur = m[1]; sections[cur] = []; continue; }
   if (cur && line.trim()) sections[cur].push(line.trim());
 }
-const need = ['VERSION', 'IFACE', 'BRIDGEPORT', 'LISTM', 'DHCP', 'NAT', 'MANGLE', 'ROUTE', 'RTABLE', 'FILTER', 'ALIST', 'DNS'];
+const need = ['VERSION', 'IFACE', 'BRIDGEPORT', 'LISTS', 'LISTM', 'DHCP', 'NAT', 'MANGLE', 'ROUTE', 'RTABLE', 'FILTER', 'ALIST', 'DNS'];
 const absent = need.filter((s) => !sections[s]);
 if (absent.length) throw new Error(`Pré-vérification incomplète (sections ${absent.join(', ')}) : ${raw.slice(0, 300)}`);
 const ver = (sections.VERSION.join(' ').match(/version:\s*(\d+)\.(\d+)/) || []).slice(1).map(Number);
@@ -92,8 +92,9 @@ const toApply = (w) => complet || w.n === 2; // complement : on n'ajoute que WAN
 // commentaire s'il lui manque (WAN1 d'un uniwan repris en complement compris).
 H('0. Interfaces WAN : nom et commentaire');
 for (const w of wans) {
+  // Aussi quand le port porte déjà son nom WAN (retrait puis nouvelle pose).
+  if (w.inBridge) emit(`/interface bridge port remove [find interface=${w.current}]`);
   if (w.current !== w.name) {
-    if (w.inBridge) emit(`/interface bridge port remove [find interface=${w.current}]`);
     emit(`/interface ethernet set [find default-name=${w.src}] name=${w.name} comment="${w.ifaceComment}"`);
   } else {
     emit(`/interface ethernet set [find default-name=${w.src}] comment="${w.ifaceComment}"`,
@@ -130,6 +131,8 @@ for (const w of wans) {
 }
 
 H('1b. Liste WAN (durcissement raw/filter en in-interface-list=WAN)');
+// Un routeur sans configuration d'usine n'a pas la liste : l'ajout de membre serait refusé.
+emit('/interface list add name=WAN', has('LISTS', kv('name', 'WAN')));
 for (const w of wans.filter(toApply)) {
   emit(`/interface list member add list=WAN interface=${w.name}`,
     has('LISTM', (l) => kv('list', 'WAN').test(l) && kv('interface', w.name).test(l)));
@@ -202,13 +205,18 @@ const rt = v7 ? 'routing-table' : 'routing-mark';
 // changé de box) → set. Rejouable, et migre les routeurs déjà configurés.
 const route = (c, attrs, gw) => {
   const l = sections.ROUTE.find((x) => byComment(c).test(x));
-  if (!l) return emit(`/ip route add ${attrs} gateway=${gw} comment="${c}"`);
+  if (!l) { emit(`/ip route add ${attrs} gateway=${gw} comment="${c}"`); return false; }
   const same = `${attrs} gateway=${gw}`.split(' ').every((kv) => { const [k, v] = kv.split('='); return field(l, k) === v; });
   emit(`/ip route set [find comment="${c}"] ${attrs} gateway=${gw}`, same);
+  return same;
 };
 for (const w of wans) {
   // Sonde : passerelle = celle du bail si connu, sinon l'interface en attendant le script DHCP.
-  route(probeComment(w.n), `dst-address=${PROBE[w.n]}/32 scope=10`, dhcpGateway(w) || w.name);
+  const gw = dhcpGateway(w);
+  const same = route(probeComment(w.n), `dst-address=${PROBE[w.n]}/32 scope=10`, gw || w.name);
+  // Bail obtenu AVANT que la sonde existe : le script DHCP est passé dans le
+  // vide et ne repassera qu'au renouvellement. On relit donc le bail ici.
+  if (!gw) emit(`:do { /ip route set [find comment="${probeComment(w.n)}"] gateway=[/ip dhcp-client get [find interface=${w.name}] gateway] } on-error={}`, same);
 }
 for (const [n, table, dist, c] of [
   [1, 'main', 1, 'Main WAN1'], [2, 'main', 2, 'Main WAN2'],

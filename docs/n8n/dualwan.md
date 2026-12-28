@@ -40,8 +40,8 @@ Réponse immédiate (le résultat arrive par le callback).
 | Champ | Requis | Défaut | Rôle |
 |---|---|---|---|
 | `router_id` | oui | | renvoyé tel quel dans la notification |
-| `router_host` | oui | | hôte SSH. Depuis n8n cloud : **le relais** (IP publique du VPS) |
-| `router_port` | non | `22` | port DNAT ssh du relais (3xxxx) |
+| `router_host` | oui | | adresse de **tunnel** du routeur (`10.66.0.x`) : n8n tourne sur le VPS |
+| `router_port` | non | `22` | port du service SSH du routeur |
 | `router_user` / `router_pass` | oui | | compte RouterOS (`safelinkhub-api` du parc, policy ssh+read+write+ftp) |
 | `site_name` | non | `""` | informatif |
 | `mode` | oui | | `complet` (neuf/reset) ou `complement` (uniwan en place) |
@@ -105,19 +105,20 @@ En échec : `status: "error"`, `details.step` (nœud fautif), `details.message`
    Aucun mot de passe en dur ; chaque nœud Code réémet ces champs pour que
    `$json` les porte devant chaque nœud SSH.
 
-Après import : rattacher ces deux credentials (ids `REPLACE_ME`), activer.
+## Installation (n8n auto-hébergé, `slh-n8n`)
 
-État au 13/09/2026 : importé dans n8n cloud (inactif) —
-<https://latif225.app.n8n.cloud/workflow/CnO9So4JFVG8U057>, webhook
-`https://latif225.app.n8n.cloud/webhook/slh-dualwan-starlink`, credentials
-rattachées (Bearer `2C1ovo0IxaBA2sbn`, SSH dynamique `QgxT5oQcpn9ABV0D`).
-Données épinglées sur le Webhook : ASSOINDE-HOTSPOT (`s1.safelinkhub.io:37676`,
-complement/cas1/`HOTSPOT`, `dry_run: true`) — exécution n° 380 réussie de bout
-en bout depuis n8n cloud : SSH par le relais avec la credential dynamique OK
-(pré-vérification 36 Ko en 2,5 s), générateur → refus attendu « E2-WAN-FAI
-absente » (ether2 est encore un port du bridge HOTSPOT, avec un lien actif),
-callback 404 (endpoint SafeLinkHub pas encore créé) sans casser l'exécution.
-Simulation hors-ligne avec ether2 libéré : 19 commandes (voir plus bas).
+n8n cloud (`latif225.app.n8n.cloud`) n'existe plus (404, constaté le 25/12/2026).
+Sur le VPS : `import-dualwan.sh dualwan-workflow.json`. Le script crée les deux
+credentials et le workflow, l'active, puis attend que n8n serve bien la version
+importée (il garde l'ancienne ~20 s après son redémarrage). Rejouable.
+
+Banc du 25/12/2026 (n8n 2.46.6 + RouterOS 7.24.1 et 7.25.2 virtuels) : simulation,
+pose, seconde pose sans changement, mauvais jeton, mauvais mot de passe.
+
+Banc du 28/12/2026 (RouterOS 7.21.1 et 7.25.2, client connecté au hotspot) : 25
+connexions réparties 20/5 en cas1, aucun échec avec l'une ou l'autre antenne
+coupée. Deux défauts corrigés : port déjà nommé E2-WAN-FAI laissé dans le bridge,
+et bail obtenu avant la création de la sonde (WAN2 inutilisé jusqu'au renouvellement).
 
 ## Intégration SaaS (15/09/2026)
 
@@ -126,9 +127,8 @@ Starlink (n8n) » ([DualWanPanel.tsx](../../src/app/admin/router/[id]/DualWanPan
 
 - `startDualWan` ([dualwan-actions.ts](../../src/lib/mikrotik/dualwan-actions.ts))
   : crée une ligne `router_dualwan_jobs` (migration `0010`), POSTe le webhook
-  avec `router_host` = relais public du shard, `router_port` = le forward SSH
-  **actif** du routeur (`router_port_forwards`, sinon refus : « activez l'accès
-  distant SSH »), le compte RouterOS déchiffré, et
+  avec `router_host` = adresse de tunnel du routeur (SSH ouvert au passage sur le
+  tunnel seulement ; aucun accès distant public requis), le compte RouterOS déchiffré, et
   `callback_url = <NEXT_PUBLIC_APP_URL>/api/internal/n8n/dualwan/<jobId>`.
 - Callback ([route.ts](../../src/app/api/internal/n8n/dualwan/[jobId]/route.ts))
   : Bearer `N8N_INTERNAL_TOKEN`, vérifie `router_id`, écrit `status` + la
@@ -137,7 +137,7 @@ Starlink (n8n) » ([DualWanPanel.tsx](../../src/app/admin/router/[id]/DualWanPan
 - Un `running` de plus de 10 min sans callback est affiché « Sans réponse » et
   n'empêche plus un nouveau lancement. Un seul job en cours par routeur.
 - Env : `N8N_INTERNAL_TOKEN` (requis, déjà en place pour la régulation),
-  `N8N_DUALWAN_WEBHOOK_URL` (optionnel, défaut = le webhook n8n cloud ci-dessus).
+  `N8N_DUALWAN_WEBHOOK_URL` (optionnel, défaut = `http://slh-n8n:5678/webhook/slh-dualwan-starlink`, réseau interne).
 - Le workflow n8n doit être **activé** ; sinon le webhook répond 404 et le job
   passe tout de suite en erreur « Le workflow est-il activé ? ».
 

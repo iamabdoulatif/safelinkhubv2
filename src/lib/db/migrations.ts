@@ -624,9 +624,21 @@ create index if not exists noura_incidents_kind_idx on noura_incidents (kind, cl
   { id: "0057_router_internet_provider", sql: `
 alter table routers add column if not exists internet_provider text;
 `.trim() },
+  // Auto-setup qui part seul après l'accord ou le paiement.
+  // Miroir : scripts/add-autosetup-requests.sql.
+  { id: "0058_autosetup_requests", sql: `
+alter table routers add column if not exists setup_draft text;
+alter table auto_setup_authorizations add column if not exists setup_request text;
+alter table auto_setup_authorizations add column if not exists install_status text;
+alter table auto_setup_authorizations add column if not exists install_error text;
+alter table auto_setup_authorizations add column if not exists install_attempts integer not null default 0;
+alter table auto_setup_authorizations add column if not exists install_next_at timestamp;
+alter table auto_setup_authorizations add column if not exists install_job_id uuid;
+create index if not exists auto_setup_authorizations_install_idx on auto_setup_authorizations (install_next_at) where install_status in ('queued', 'waiting_router', 'starting', 'installing', 'dualwan');
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0058_portal_customers", sql: `
+  { id: "0059_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

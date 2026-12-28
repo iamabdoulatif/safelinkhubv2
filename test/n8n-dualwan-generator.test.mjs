@@ -25,7 +25,7 @@ function runBilan(g, stdout) {
 const sec = (parts) => Object.entries(parts).map(([k, v]) => `##${k}\n${v}`).join("\n") + "\n##END";
 const IF_FRESH = `0 R name=ether1 default-name=ether1 type=ether mtu=1500\n1 R name=ether2 default-name=ether2 type=ether mtu=1500\n2 R name=bridge type=bridge`;
 const IF_UNIWAN = `0 R comment=Starlink Standard V3 name=E1-WAN-FAI default-name=ether1 type=ether\n1 R comment=Starlink Mini name=E2-WAN-FAI default-name=ether2 type=ether\n2 R name=HOTSPOT type=bridge`;
-const base = { VERSION: "version: 7.21.1 (stable)\nboard-name: hAP ax^2", BRIDGEPORT: "", LISTM: "", DHCP: "", NAT: "", MANGLE: "", ROUTE: "", RTABLE: "", FILTER: "", ALIST: "", DNS: "servers=8.8.8.8\nallow-remote-requests=false" };
+const base = { VERSION: "version: 7.21.1 (stable)\nboard-name: hAP ax^2", BRIDGEPORT: "", LISTS: "0 * name=all\n1 name=WAN", LISTM: "", DHCP: "", NAT: "", MANGLE: "", ROUTE: "", RTABLE: "", FILTER: "", ALIST: "", DNS: "servers=8.8.8.8\nallow-remote-requests=false" };
 const fresh = sec({ ...base, IFACE: IF_FRESH });
 
 const req = (over) => runValidate({ router_id: "r1", router_host: "relay.safelinkhub.io", router_port: 30022, router_user: "safelinkhub-api", router_pass: "x", cas: "cas1", mode: "complet", ...over });
@@ -36,6 +36,13 @@ describe("nœud n8n Générer la config (dual WAN Starlink)", () => {
     for (const n of wf.nodes.filter((n) => n.type === "n8n-nodes-base.ssh")) {
       assert.ok(n.parameters.command.startsWith("=\n"), `${n.name} : la commande doit commencer par un saut de ligne (préfixe cd '/' ; de node-ssh)`);
     }
+  });
+
+  it("liste WAN absente : elle est créée avant d'y ajouter un port ; présente : rien", () => {
+    const sans = runGenerate(req({}), sec({ ...base, IFACE: IF_FRESH, LISTS: "0 * name=all" })).applied;
+    const creation = sans.indexOf("/interface list add name=WAN");
+    assert.ok(creation >= 0 && creation < sans.findIndex((l) => l.startsWith("/interface list member add list=WAN")));
+    assert.ok(!runGenerate(req({}), fresh).applied.includes("/interface list add name=WAN"));
   });
 
   it("cas1 complet : ratio 3:1, 4 seaux (4/0..4/2 → WAN1, 4/3 → WAN2), les 6 sections", () => {
@@ -125,6 +132,21 @@ describe("nœud n8n Générer la config (dual WAN Starlink)", () => {
     assert.ok(g.applied.some((l) => l.startsWith('/ip dhcp-client add interface=E2-WAN-FAI disabled=no use-peer-dns=no add-default-route=yes default-route-distance=12 script=')));
   });
 
+  it("port déjà nommé E2-WAN-FAI mais encore dans le bridge → sorti quand même", () => {
+    const dans = sec({ ...base, IFACE: IF_UNIWAN, BRIDGEPORT: "0 interface=E2-WAN-FAI bridge=HOTSPOT" });
+    const g = runGenerate(req({ mode: "complement", lan_interface: "HOTSPOT", detach_wan2_from_bridge: true }), dans);
+    assert.equal(g.applied[0], "/interface bridge port remove [find interface=E2-WAN-FAI]");
+    const bilan = (flag) => runBilan(g, sec({ DHCP: `0 interface=E1-WAN-FAI status=bound address=192.168.1.2/24\n1 ${flag}comment=WAN2 interface=E2-WAN-FAI status=bound address=100.64.0.2/10`, ROUTE: "", MANGLE: "", NAT: "", CONN: "" })).details.checks.dhcp_bound;
+    assert.equal(bilan("I "), false);
+    assert.equal(bilan(""), true);
+  });
+
+  it("bail obtenu avant la sonde : sa passerelle est relue juste après la création de la route", () => {
+    const { applied } = runGenerate(req({}), fresh);
+    const i = applied.findIndex((l) => l.startsWith("/ip route add") && l.includes('comment="Sonde WAN2"'));
+    assert.equal(applied[i + 1], ':do { /ip route set [find comment="Sonde WAN2"] gateway=[/ip dhcp-client get [find interface=E2-WAN-FAI] gateway] } on-error={}');
+  });
+
   it("la passerelle du bail vient d'après status=bound, jamais du script du client DHCP", () => {
     const line = `0 name=client1 interface=E1-WAN-FAI add-default-route=yes default-route-distance=11 script=:if ($bound=1) do={ /ip route set [find comment="Sonde WAN1"] gateway=$"gateway-address" } status=bound address=192.168.1.46/24 gateway=192.168.1.1 dhcp-server=192.168.1.1`;
     const g = runGenerate(req({ mode: "complement", lan_interface: "HOTSPOT" }), sec({ ...base, IFACE: IF_UNIWAN, DHCP: line, ROUTE: "2 Is comment=Sonde WAN1 dst-address=1.1.1.1/32 routing-table=main gateway=0.0.0.0 scope=10 target-scope=10" }));
@@ -143,7 +165,8 @@ describe("nœud n8n Générer la config (dual WAN Starlink)", () => {
     });
     const g2 = runGenerate(req({}), done);
     assert.equal(g2.to_apply, 0, g2.applied.join("\n"));
-    assert.equal(g2.skipped.length, g1.applied.length);
+    // + 1 : la liste WAN, déjà présente dans les deux cas.
+    assert.equal(g2.skipped.length, g1.applied.length + 1);
   });
 
   /* HSPT-FOUANGA (16/09/2026) : mark-routing sans in-interface renvoyait les

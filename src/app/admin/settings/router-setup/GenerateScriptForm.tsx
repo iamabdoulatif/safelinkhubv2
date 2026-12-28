@@ -9,8 +9,9 @@ import { generateInstallScript, checkRouterConnection } from "@/lib/mikrotik/act
 import FeatureAccessRequestModal from "@/components/billing/FeatureAccessRequestModal";
 import RouterLocationPicker from "@/components/mikrotik/RouterLocationPicker";
 import type { FeatureAccessId } from "@/lib/billing/feature-access-config";
-import { removableMediaNotice, terminalInstallCommand } from "@/lib/mikrotik/provisioning-commands";
+import { phoneInstallScript, removableMediaNotice, terminalInstallCommand } from "@/lib/mikrotik/provisioning-commands";
 import SerialBlockedNotice from "@/components/mikrotik/SerialBlockedNotice";
+import CopyCommand from "./CopyCommand";
 import FactoryPasswordField from "./FactoryPasswordField";
 import { champDom, envoyerPage, useFormulaireNoura } from "@/components/support/noura-ecran";
 import { useTr } from "@/lib/i18n/phrases/client";
@@ -168,6 +169,15 @@ export default function GenerateScriptForm() {
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           </button>
         </div>
+        <details className="mt-3 text-sm text-ink-soft">
+          <summary className="cursor-pointer py-2 font-semibold text-ink">
+            {tr("Le terminal refuse la commande ? (ancien WinBox 3)")}
+          </summary>
+          <p>
+            {tr("Passez sans le terminal : dans WinBox, ouvrez System, puis Scripts, et cliquez sur +. Collez ce texte dans le champ Source, cliquez sur Apply, puis sur Run Script.")}
+          </p>
+          <CopyCommand command={phoneInstallScript(state.command!)} />
+        </details>
 
         {blocked && (
           <div className="mt-4">
