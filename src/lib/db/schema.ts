@@ -437,6 +437,10 @@ export const routers = pgTable("routers", {
   // tous ses forfaits. null = il suit organizations.devicesPerVoucher. Voir
   // lib/org/devices-rules.ts.
   devicesPerProfile: jsonb("devices_per_profile").$type<RouterDevices>(),
+  // Noms des forfaits MikHmon déjà lus sur ce routeur. null = routeur d'avant la
+  // reprise automatique (rien n'est ajouté sans demande). Voir
+  // lib/mikrotik/hotspot-profile-import.ts.
+  hotspotPlansSeen: jsonb("hotspot_plans_seen").$type<string[]>().default([]),
 });
 
 // Verrou anti-abus de l'auto-setup : le numéro de série RouterOS d'un MikroTik

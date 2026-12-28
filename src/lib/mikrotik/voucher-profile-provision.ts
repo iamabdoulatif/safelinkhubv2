@@ -25,10 +25,17 @@ export async function ensureVoucherProfileOnRouter(
     .catch(() => [] as Record<string, string>[]);
   if (existing.length > 0) return;
 
+  // POOL-HOTSPOT n'existe que sur un routeur passé par l'auto-setup. Ailleurs, le
+  // nommer fait refuser le profil : le client a payé et n'a pas de ticket. Sans
+  // address-pool, le client garde l'adresse donnée par le serveur hotspot.
+  const pools = await client
+    .talk(["/ip/pool/print", `?name=${HOTSPOT_POOL_NAME}`], timeoutMs)
+    .catch(() => null);
+
   const createProfile = [
     "/ip/hotspot/user/profile/add",
     `=name=${profile.name}`,
-    `=address-pool=${HOTSPOT_POOL_NAME}`,
+    ...(pools?.length === 0 ? [] : [`=address-pool=${HOTSPOT_POOL_NAME}`]),
     "=parent-queue=none",
     "=add-mac-cookie=yes",
     `=mac-cookie-timeout=${ROAMING_COOKIE_LIFETIME}`,

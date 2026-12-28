@@ -2345,4 +2345,11 @@ export const phrasesEn: Record<string, string> = {
   "La durée du forfait « {0} » ne correspond à aucun profil hotspot du routeur. Durées supportées : {1}.": "The duration of the plan “{0}” does not match any hotspot profile on the router. Supported durations: {1}.",
   "Le ticket n'a pas pu être créé. Aucune vente n'est enregistrée. N'encaissez pas et réessayez.": "The voucher could not be created. No sale is recorded. Do not take the money, and try again.",
   "Le routeur de la zone « {0} » n'a pas créé le ticket : il est peut-être hors ligne. Aucune vente n'est enregistrée. N'encaissez pas et réessayez quand il sera en ligne.": "The router of zone “{0}” did not create the voucher: it may be offline. No sale is recorded. Do not take the money, and try again when it is online.",
+  "Le routeur ne répond pas. Vérifiez qu'il est en ligne, puis réessayez.": "The router is not responding. Check that it is online, then try again.",
+  "Ajoutés au portail : {0}.": "Added to the portal: {0}.",
+  "Rien à ajouter : les forfaits avec un prix sont déjà tous ici.": "Nothing to add: all plans with a price are already here.",
+  "Forfaits créés dans MikHmon": "Plans created in MikHmon",
+  "Un forfait MikHmon manque sur le portail captif ? Choisissez le routeur pour l'ajouter. Il est mis en vente tout de suite : désactivez ensuite ceux que vous ne vendez pas en ligne.": "Is a MikHmon plan missing from the captive portal? Choose the router to add it. It goes on sale right away: then turn off the ones you do not sell online.",
+  "Ajouter les forfaits manquants": "Add the missing plans",
+  "Votre rôle ne permet pas de gérer les forfaits.": "Your role does not allow managing plans.",
 };

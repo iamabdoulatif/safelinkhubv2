@@ -19,6 +19,7 @@ import { computeSubnetInfo, poolRangeExcludingGateway } from "@/lib/net/subnet";
 import { getAppUrl } from "@/lib/net/app-url";
 import { VOUCHER_PROFILES, clampDevicesPerVoucher, type VoucherProfile } from "./voucher-profiles";
 import { reserveRouterSerial } from "./router-serial-lock";
+import { importRouterHotspotPlans } from "./hotspot-profile-import";
 import {
   REMOTE_ACCESS_PORT,
   DOCKER_WEB_PORT,
@@ -2517,6 +2518,17 @@ export async function provisionHotspotStack(
             .join(", ")}.`,
         );
       }
+    }
+
+    // Forfaits déjà créés dans MikHmon sur ce routeur, absents du formulaire :
+    // repris aussi, sinon le portail n'affiche que ceux de l'auto-setup.
+    try {
+      const { imported } = await importRouterHotspotPlans(client, routerId, org.id);
+      if (imported.length > 0) {
+        log.push(`OK: ${imported.length} forfait(s) MikHmon repris sur la page Forfaits : ${imported.map((p) => p.name).join(", ")}.`);
+      }
+    } catch {
+      // Non bloquant : la sonde du routeur les reprendra.
     }
 
     // Daily cleanup: drop any leftover one-shot expiry schedulers/scripts
