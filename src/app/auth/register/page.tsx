@@ -6,6 +6,7 @@ import { getSession } from "@/lib/auth/session";
 import { findOrgByReferralCode } from "@/lib/referrals/service";
 import { normalizeReferralCode } from "@/lib/referrals/rewards";
 import RegisterForm from "./RegisterForm";
+import { getPublicAutoSetupPrices } from "@/lib/billing/auto-setup-prices";
 import { getAuthDictionary } from "@/lib/i18n/auth";
 import { localeHref, type Locale } from "@/lib/i18n/config";
 
@@ -63,6 +64,7 @@ export async function RegisterPageContent({
           {t.lead}
         </p>
         <RegisterForm
+          setupFcfa={(await getPublicAutoSetupPrices()).simpleFcfa}
           locale={locale}
           t={t}
           referralCode={referralCode}

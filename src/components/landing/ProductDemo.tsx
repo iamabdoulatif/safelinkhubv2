@@ -2,7 +2,8 @@ import YouTubeEmbed from "./YouTubeEmbed";
 import type { Dictionary } from "@/lib/i18n/fr";
 import { type Locale, HTML_LANG } from "@/lib/i18n/config";
 import { remoteAccessPriceFcfa } from "@/lib/billing/remote-access-gate-config";
-import { AUTO_SETUP_FEE_CENTS, VPN_TRIAL_DAYS } from "@/lib/billing/auto-setup-pricing";
+import { VPN_TRIAL_DAYS } from "@/lib/billing/auto-setup-pricing";
+import type { AutoSetupPrices } from "@/lib/billing/auto-setup-gate-config";
 import { DEFAULT_SC_RATE_FCFA } from "@/lib/safecoin/constants";
 import { fcfaToScCents, formatSc } from "@/lib/safecoin/pricing";
 
@@ -17,9 +18,10 @@ const DEMO_VIDEO_ID = "uR-7Z_AVhvE";
  * présentation. L'emplacement vidéo local (demo-3d.mp4, jamais tourné) est
  * remplacé par le lecteur YouTube en façade.
  */
-export default function ProductDemo({ dict, locale }: { dict: Dictionary; locale: Locale }) {
+export default function ProductDemo({ dict, locale, prices }: { dict: Dictionary; locale: Locale; prices: AutoSetupPrices }) {
   // Groupement des milliers selon la langue : « 4 000 » / « 4,000 ».
   const fcfa = new Intl.NumberFormat(HTML_LANG[locale]);
+  const [low, high] = [prices.simpleFcfa, prices.mobileMoneyFcfa].sort((a, b) => a - b);
   const stats = [
     {
       label: dict.demo.remoteAccess,
@@ -28,10 +30,8 @@ export default function ProductDemo({ dict, locale }: { dict: Dictionary; locale
     },
     {
       label: dict.demo.autoSetup,
-      // Fourchette réelle : hotspot seul (matériel léger) → stack complète
-      // Hotspot + MikHmon (cartes compatibles conteneur).
-      value: `${fcfa.format(AUTO_SETUP_FEE_CENTS.hotspotOnly)} – ${fcfa.format(AUTO_SETUP_FEE_CENTS.containerCapable)} XOF`,
-      sub: `${safecoin(AUTO_SETUP_FEE_CENTS.hotspotOnly)} – ${safecoin(AUTO_SETUP_FEE_CENTS.containerCapable)} · ${dict.demo.autoSetupSub}`,
+      value: `${fcfa.format(low)} – ${fcfa.format(high)} XOF`,
+      sub: `${safecoin(low)} – ${safecoin(high)} · ${dict.demo.autoSetupSub}`,
     },
     {
       label: dict.demo.trial,

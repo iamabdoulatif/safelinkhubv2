@@ -5,7 +5,8 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Banknote, Building2, CircleAlert, CircleCheck, CircleX, KeyRound, Network, RefreshCw, Router as RouterIcon, Split, Wifi, type LucideIcon } from "lucide-react";
 import Button, { buttonClass } from "@/components/ui/Button";
 import { SearchField } from "@/components/ui/Filters";
-import { checkConfig, compareConfig, isHotspot, isReadyType, plainError, vpnCost, type AssistantRouter, type Check, type ConfigType, type Facts, type Forms } from "@/lib/atelier/assistant";
+import { checkConfig, compareConfig, isHotspot, isReadyType, offerOf, plainError, vpnCost, type AssistantRouter, type Check, type ConfigType, type Facts, type Forms } from "@/lib/atelier/assistant";
+import { autoSetupPriceFcfa, type AutoSetupPrices } from "@/lib/billing/auto-setup-gate-config";
 import { REMOTE_ACCESS_SERVICES, remoteAccessPriceFcfa } from "@/lib/billing/remote-access-gate-config";
 import { matches } from "@/lib/atelier/modules";
 import { auditRouterConfig, type ConfigAuditItem } from "@/lib/mikrotik/config-audit";
@@ -67,7 +68,7 @@ const readDraft = () => {
 
 const EMPTY_FACTS: Omit<Facts, "gateways" | "backedUp"> = { hasWifi: null, supportsContainers: null, containerUnlocked: null, requiresUsb: false, hasUsb: false, engine: null };
 
-export default function ConfigAssistant({ routers, templates, prices, country, gateways, initialType, initialRouter }: { routers: AssistantRouter[]; templates: Template[]; prices: { full: number; light: number } | null; country: string | null; gateways: boolean; initialType: ConfigType | null; initialRouter: string | null }) {
+export default function ConfigAssistant({ routers, templates, prices, country, gateways, initialType, initialRouter }: { routers: AssistantRouter[]; templates: Template[]; prices: AutoSetupPrices | null; country: string | null; gateways: boolean; initialType: ConfigType | null; initialRouter: string | null }) {
   const tr = useTr();
   const [type, setType] = useState<ConfigType | null>(initialType);
   const [routerId, setRouterId] = useState(initialRouter);
@@ -232,14 +233,14 @@ export default function ConfigAssistant({ routers, templates, prices, country, g
 
 const xof = (tr: Tr, n: number) => `${n.toLocaleString(tr.locale)} XOF`;
 /** Le prix se dit avant de commencer, pas à la dernière étape. */
-function priceOf(tr: Tr, type: ConfigType, prices: { full: number; light: number } | null) {
+function priceOf(tr: Tr, type: ConfigType, prices: AutoSetupPrices | null) {
   if (type === "vpn") return tr("Dès {0} par mois et par accès", [xof(tr, Math.min(...REMOTE_ACCESS_SERVICES.map((s) => remoteAccessPriceFcfa(s.id, "monthly"))))]);
   if (type === "multiwan") return tr("Deux arrivées internet demandées");
   if (!prices) return tr("Prix affiché avant le paiement");
-  return prices.full === prices.light ? tr("{0} par routeur", [xof(tr, prices.full)]) : tr("{0} par routeur, {1} avec MikHmon", [xof(tr, prices.light), xof(tr, prices.full)]);
+  return tr("{0} par routeur", [xof(tr, autoSetupPriceFcfa(prices, offerOf(type)))]);
 }
 
-function TypeStep({ type, prices, onPick }: { type: ConfigType | null; prices: { full: number; light: number } | null; onPick: (t: ConfigType) => void }) {
+function TypeStep({ type, prices, onPick }: { type: ConfigType | null; prices: AutoSetupPrices | null; onPick: (t: ConfigType) => void }) {
   const tr = useTr();
   return (
     <>

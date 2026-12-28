@@ -1,29 +1,8 @@
 // Plain shared module (no "use server") — importable from both server
 // actions (container-setup.ts, port-forward.ts) and client components
-// (AutoSetupSteps, DirectAccessSection) for display purposes. Same reason
+// (DirectAccessSection) for display purposes. Same reason
 // billing-plans.ts isn't a "use server" file: that directive only allows
 // async function exports.
-
-/**
- * One-time fee charged to the org's wallet when running the auto-setup
- * wizard on a router beyond the first free one. Priced by what the wizard
- * actually configures: container-capable boards (ARM/ARM64/Tile) get the
- * full Hotspot + MikHmon stack; mipsbe/mmips/smips boards (RB951 and
- * other legacy hardware) only get the hotspot/Wi-Fi steps, hence the
- * lower price.
- */
-// Aligné sur le gate-config du paiement en ligne (auto-setup-gate-config.ts :
-// 15 000 container / 10 000 hotspot-only) pour qu'un même prix s'affiche et se
-// facture quel que soit le chemin (paiement en ligne = source de vérité, repli
-// wallet identique). Plus de "deux prix qui coexistent".
-export const AUTO_SETUP_FEE_CENTS = {
-  containerCapable: 15000,
-  hotspotOnly: 10000,
-} as const;
-
-export function autoSetupFeeCentsFor(supportsContainers: boolean): number {
-  return supportsContainers ? AUTO_SETUP_FEE_CENTS.containerCapable : AUTO_SETUP_FEE_CENTS.hotspotOnly;
-}
 
 /* Essai gratuit des accès directs (WinBox/WebFig/SSH/MikHmon) par org, dès
  * l'inscription : puis TOUT accès distant devient payant (débit du

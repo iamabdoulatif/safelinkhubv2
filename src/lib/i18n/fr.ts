@@ -179,7 +179,7 @@ export const fr = {
     remoteAccess: "Accès distant",
     remoteAccessSub: "par service / mois",
     autoSetup: "Auto-setup routeur",
-    autoSetupSub: "selon le matériel",
+    autoSetupSub: "selon l'offre",
     trial: "Essai offert",
     trialSub: "accès distant gratuit dès la création du compte",
     nativeRouter: "Pilotage natif MikroTik RouterOS",
@@ -223,8 +223,8 @@ export const fr = {
       price: "Gratuit",
       priceNote: "Rien à payer à l'inscription",
       cta: "Créer un compte",
-      points: (setup: string, container: string, trialDays: number) => [
-        `Installation à ${setup} — ${container} avec conteneur`,
+      points: (setup: string, mobileMoney: string, trialDays: number) => [
+        `Installation à ${setup}, ou ${mobileMoney} avec Mobile Money`,
         "Premier routeur installé gratuitement",
         `${trialDays} jours d'accès distant offerts`,
         "Facturation mobile money et vouchers illimités",
@@ -238,7 +238,7 @@ export const fr = {
       discount: (pct: number) => `Remise ${pct} %`,
       points: (quota: number, fee: string, normal: string) => [
         `${quota} installations à ${fee} au lieu de ${normal}`,
-        "Tarif unique, que la carte accepte les conteneurs ou non",
+        "Tarif unique, quelle que soit l'offre",
         "Le montant du pack revient en totalité sur votre portefeuille",
         "Quota remis à zéro à chaque renouvellement annuel",
       ],
@@ -456,10 +456,10 @@ export const fr = {
     autoSetup: {
       title: "Installation auto-setup",
       sub: "Configuration complète du routeur en un clic.",
-      containerLabel: "Routeur Hotspot + MikHmon",
-      containerSub: "Cartes compatibles conteneur",
-      hotspotLabel: "Hotspot seul",
-      hotspotSub: "Matériel plus léger (RB951…)",
+      mobileMoneyLabel: "Hotspot avec Mobile Money",
+      mobileMoneySub: "Vos clients paient sur le portail",
+      hotspotLabel: "Hotspot simple",
+      hotspotSub: "Vos clients entrent un ticket",
       note: "Frais unique · liage et tunnel gratuits.",
     },
     trial: {
@@ -508,8 +508,8 @@ export const fr = {
     setup: {
       eyebrow: "Auto-Setup",
       title: "Un budget clair pour chaque installation.",
-      hotspotOnly: "Hotspot seul",
-      withContainer: "Avec conteneur",
+      simple: "Hotspot simple",
+      mobileMoney: "Avec Mobile Money",
       cta: "Ouvrir mon compte Safecoin",
     },
     disclaimer: "Safecoin est un crédit interne de SafeLinkHub, pas une cryptomonnaie. Le taux et les frais sont pilotés depuis la station de contrôle ; les quotas offerts, parrainages et récompenses restent gratuits.",

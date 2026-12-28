@@ -91,7 +91,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
     <ConfigAssistant
       routers={list}
       templates={templates}
-      prices={prices && { full: prices.priceWithContainerFcfa, light: prices.priceWithoutContainerFcfa }}
+      prices={prices?.prices ?? null}
       country={routerOsWifiCountry(dial?.iso2) ? new Intl.DisplayNames(tr.locale, { type: "region" }).of(dial!.iso2) ?? null : null}
       gateways={gateways.some((g) => g.enabled)}
       initialType={isReadyType(params.type) ? params.type : null}

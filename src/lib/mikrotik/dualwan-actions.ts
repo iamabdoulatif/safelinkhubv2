@@ -11,7 +11,7 @@ import { ensureSshTunnelAccess } from "./ssh-tunnel-access";
 import { connectToRouter } from "./router-sync";
 import { removeDualWanConfig } from "./dualwan-remove";
 import { DUALWAN_DEFAULTS, starlinkPair, type DualWanForm } from "./dualwan-defaults";
-import { dualWanPaidFor, getAutoSetupGateConfig } from "@/lib/billing/auto-setup-gate-config";
+import { dualWanPaidFor } from "@/lib/billing/auto-setup-gate-config";
 import { findPaidAuthorization } from "@/lib/billing/auto-setup-authorization-service";
 
 /**
@@ -214,7 +214,7 @@ export async function startDualWanAfterAutoSetup(routerId: string, cas: DualWanF
 
   if (!isSuperAdmin(session?.role)) {
     const auth = session ? await findPaidAuthorization(routerId, session.userId) : null;
-    if (!auth || !dualWanPaidFor(getAutoSetupGateConfig(), auth)) {
+    if (!auth || !dualWanPaidFor(auth)) {
       return {
         error:
           "L'option Partage de charge n'est pas payée pour ce routeur : reprenez l'étape 3 et réglez le tarif avec l'option.",

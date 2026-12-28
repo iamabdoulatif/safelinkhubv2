@@ -1,5 +1,5 @@
 import { PERIOD_PRICE_CENTS } from "@/lib/mikrotik/billing-plans";
-import { autoSetupFeeCentsFor } from "@/lib/billing/auto-setup-pricing";
+import { AUTO_SETUP_OFFERS, autoSetupPriceFcfa, type AutoSetupPrices } from "@/lib/billing/auto-setup-gate-config";
 
 /**
  * Les tarifs, une seule fois et dans les deux monnaies.
@@ -15,14 +15,13 @@ function fcfa(montant: number) {
   return montant.toLocaleString("fr-FR");
 }
 
-export default function PricingTable({ rateFcfaPerSc }: { rateFcfaPerSc: number }) {
+export default function PricingTable({ rateFcfaPerSc, prices }: { rateFcfaPerSc: number; prices: AutoSetupPrices }) {
   const lignes = [
     { label: "Accès VPN · 1 mois", montant: PERIOD_PRICE_CENTS.monthly },
     { label: "Accès VPN · 3 mois", montant: PERIOD_PRICE_CENTS.quarterly },
     { label: "Accès VPN · 6 mois", montant: PERIOD_PRICE_CENTS.semiannual },
     { label: "Accès VPN · 12 mois", montant: PERIOD_PRICE_CENTS.yearly },
-    { label: "Auto-Setup · avec container", montant: autoSetupFeeCentsFor(true) },
-    { label: "Auto-Setup · sans container", montant: autoSetupFeeCentsFor(false) },
+    ...AUTO_SETUP_OFFERS.map((o) => ({ label: `Auto-Setup · ${o.label}`, montant: autoSetupPriceFcfa(prices, o.id) })),
   ];
 
   return (

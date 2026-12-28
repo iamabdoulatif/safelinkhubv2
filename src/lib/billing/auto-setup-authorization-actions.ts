@@ -9,7 +9,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { getDb } from "@/lib/db";
-import { routers, autoSetupAuthorizations, safecoinSettings } from "@/lib/db/schema";
+import { routers, autoSetupAuthorizations, autoSetupPrices, safecoinSettings } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { createGeniusPayment, isGeniusPayCheckoutEnabled } from "@/lib/payment-gateways/geniuspay";
@@ -29,10 +29,17 @@ import {
   buildWhatsappLink,
   formatFcfa,
   getAutoSetupGateConfig,
+  isAutoSetupOffer,
   isPaymentMethod,
-  mikrotikKindLabel,
+  MAX_PRICE_FCFA,
+  MIN_PRICE_FCFA,
+  offerLabel,
   PAYMENT_METHODS,
+  type AutoSetupOffer,
+  type AutoSetupPrices,
 } from "./auto-setup-gate-config";
+import { getAutoSetupPrices } from "./auto-setup-prices";
+import { availablePortalGateways } from "@/lib/portal/router-gateway";
 import {
   createAuthorizationRequest,
   decideAuthorization,
@@ -44,6 +51,24 @@ import {
   findUsableAuthorization,
   installSoon,
 } from "./auto-setup-authorization-service";
+
+/**
+ * Offre et tarif d'une demande. Le navigateur renvoie le prix qu'il a AFFICHÉ :
+ * s'il a changé entre-temps, on refuse au lieu de débiter un autre montant.
+ */
+async function readOffer(formData: FormData): Promise<
+  { offer: AutoSetupOffer; dualWan: boolean; priceFcfa: number; dualWanFcfa: number } | { error: string }
+> {
+  const offer = formData.get("offer");
+  if (!isAutoSetupOffer(offer)) return { error: "Choisissez votre offre." };
+  const dualWan = String(formData.get("dualWan") ?? "") === "1";
+  const prices = await getAutoSetupPrices();
+  const priceFcfa = autoSetupPriceFcfa(prices, offer, dualWan);
+  if (Number(formData.get("shownFcfa")) !== priceFcfa) {
+    return { error: "Le tarif vient de changer. Fermez cette fenêtre, vérifiez le nouveau prix puis validez de nouveau." };
+  }
+  return { offer, dualWan, priceFcfa, dualWanFcfa: prices.dualWanFcfa };
+}
 
 const MAX_PROOF_BYTES = 5 * 1024 * 1024; // 5 Mo
 
@@ -61,7 +86,6 @@ export async function submitAutoSetupAuthorizationRequest(formData: FormData): P
 
   const routerId = String(formData.get("routerId") ?? "");
   const supportsContainers = String(formData.get("supportsContainers") ?? "") === "1";
-  const dualWan = String(formData.get("dualWan") ?? "") === "1";
   const amountFcfa = Number(formData.get("amountFcfa"));
   const paymentMethod = String(formData.get("paymentMethod") ?? "");
   const proof = formData.get("proof");
@@ -80,6 +104,9 @@ export async function submitAutoSetupAuthorizationRequest(formData: FormData): P
     .limit(1);
   if (!router) return { error: "Routeur introuvable." };
 
+  const chosen = await readOffer(formData);
+  if ("error" in chosen) return chosen;
+  const { offer, dualWan, priceFcfa } = chosen;
   const config = getAutoSetupGateConfig();
 
   // Preuve de paiement (optionnelle si le stockage n'est pas configuré — la
@@ -113,6 +140,9 @@ export async function submitAutoSetupAuthorizationRequest(formData: FormData): P
     routerId: router.id,
     routerName: router.name,
     supportsContainers,
+    offer,
+    dualWan,
+    priceFcfa,
     amountFcfa,
     paymentMethod,
     proofUrl,
@@ -120,14 +150,13 @@ export async function submitAutoSetupAuthorizationRequest(formData: FormData): P
   await attachSetup(request.id, router.id);
 
   const methodLabel = PAYMENT_METHODS.find((m) => m.id === paymentMethod)?.label ?? paymentMethod;
-  const expected = autoSetupPriceFcfa(config, supportsContainers, dualWan);
   const lines = [
     "*Demande d'autorisation Auto-Setup — SafeLinkHub*",
     `Utilisateur : ${session.name} (${session.email})`,
     `Routeur : ${router.name}`,
-    `Type MikroTik : ${mikrotikKindLabel(supportsContainers)}`,
-    `Partage de charge : ${dualWan ? `oui (+${formatFcfa(config.dualWanOptionFcfa)})` : "non"}`,
-    `Tarif attendu : ${formatFcfa(expected)}`,
+    `Offre : ${offerLabel(offer, supportsContainers)}`,
+    `Partage de charge : ${dualWan ? `oui (+${formatFcfa(chosen.dualWanFcfa)})` : "non"}`,
+    `Tarif attendu : ${formatFcfa(priceFcfa)}`,
     `Montant payé : ${formatFcfa(amountFcfa)}`,
     `Moyen : ${methodLabel}`,
     proofUrl ? `Preuve : ${proofUrl}` : "Preuve : (jointe dans ce chat WhatsApp)",
@@ -181,19 +210,22 @@ export async function decideAutoSetupAuthorization(
 
 /** Config publique (tarifs + WhatsApp) pour le modal — jamais l'email admin. */
 export async function getAutoSetupGateConfigPublic(): Promise<{
-  priceWithContainerFcfa: number;
-  priceWithoutContainerFcfa: number;
-  dualWanOptionFcfa: number;
+  prices: AutoSetupPrices;
+  /** Un moyen de paiement est actif : le portail peut encaisser. null = inconnu. */
+  portalPayments: boolean | null;
   whatsappNumber: string;
   geniusPayEnabled: boolean;
   intlProviders: IntlProvider[];
 }> {
-  const c = getAutoSetupGateConfig();
+  const session = await getSession();
+  const [prices, gateways] = await Promise.all([
+    getAutoSetupPrices(),
+    session ? availablePortalGateways(session.orgId).catch(() => null) : null,
+  ]);
   return {
-    priceWithContainerFcfa: c.priceWithContainerFcfa,
-    priceWithoutContainerFcfa: c.priceWithoutContainerFcfa,
-    dualWanOptionFcfa: c.dualWanOptionFcfa,
-    whatsappNumber: c.whatsappNumber,
+    prices,
+    portalPayments: gateways && gateways.size > 0,
+    whatsappNumber: getAutoSetupGateConfig().whatsappNumber,
     geniusPayEnabled: isGeniusPayCheckoutEnabled(),
     intlProviders: enabledIntlProviders(),
   };
@@ -202,7 +234,7 @@ export async function getAutoSetupGateConfigPublic(): Promise<{
 /**
  * Démarre un paiement en ligne pour débloquer l'Auto-Setup (org → plateforme) :
  * GeniusPay, ou Stripe / Binance Pay si `provider` est fourni.
- * Le tarif est imposé côté serveur selon le type de MikroTik ; le webhook
+ * Le tarif est imposé côté serveur selon l'offre ; le webhook
  * payment.success approuve ensuite la demande, après quoi l'auto-setup passe la
  * porte (et la consomme).
  */
@@ -214,7 +246,6 @@ export async function startAutoSetupPayment(formData: FormData): Promise<
 
   const routerId = String(formData.get("routerId") ?? "");
   const supportsContainers = String(formData.get("supportsContainers") ?? "") === "1";
-  const dualWan = String(formData.get("dualWan") ?? "") === "1";
   // Numéro saisi au paiement : prime sur celui du profil (souvent absent) pour
   // que GeniusPay reçoive un téléphone sur chaque transaction auto-setup.
   const phoneInput = String(formData.get("phone") ?? "").trim();
@@ -233,7 +264,9 @@ export async function startAutoSetupPayment(formData: FormData): Promise<
     .limit(1);
   if (!router) return { error: "Routeur introuvable." };
 
-  const amountFcfa = autoSetupPriceFcfa(getAutoSetupGateConfig(), supportsContainers, dualWan);
+  const chosen = await readOffer(formData);
+  if ("error" in chosen) return chosen;
+  const { offer, dualWan, priceFcfa: amountFcfa } = chosen;
 
   const row = await createPendingAutoSetupPayment({
     orgId: session.orgId,
@@ -243,6 +276,9 @@ export async function startAutoSetupPayment(formData: FormData): Promise<
     routerId: router.id,
     routerName: router.name,
     supportsContainers,
+    offer,
+    dualWan,
+    priceFcfa: amountFcfa,
     amountFcfa,
   }, intl ?? "geniuspay");
   // Avant d'ouvrir le paiement : le webhook peut arriver avant le retour du client.
@@ -261,7 +297,7 @@ export async function startAutoSetupPayment(formData: FormData): Promise<
     ? `${origin}/admin/settings/router-setup?router=${router.id}&etape=4`
     : undefined;
 
-  const description = `Auto-Setup ${mikrotikKindLabel(supportsContainers)}${dualWan ? " + partage de charge" : ""} — ${router.name ?? "routeur"}`;
+  const description = `Auto-Setup ${offerLabel(offer, supportsContainers)}${dualWan ? " + partage de charge" : ""} — ${router.name ?? "routeur"}`;
   const payment = intl
     ? await createIntlCheckout(intl, {
         id: row.id,
@@ -342,7 +378,6 @@ export async function payAutoSetupFromBalance(formData: FormData): Promise<
 
   const routerId = String(formData.get("routerId") ?? "");
   const supportsContainers = String(formData.get("supportsContainers") ?? "") === "1";
-  const dualWan = String(formData.get("dualWan") ?? "") === "1";
   if (!routerId) return { error: "Routeur manquant." };
 
   const db = getDb();
@@ -361,10 +396,11 @@ export async function payAutoSetupFromBalance(formData: FormData): Promise<
     return { error: "Cette configuration est déjà payée — relancez simplement l'auto-setup." };
   }
 
-  const config = getAutoSetupGateConfig();
-  const amountFcfa = autoSetupPriceFcfa(config, supportsContainers, dualWan);
-  const optionFcfa = dualWan ? config.dualWanOptionFcfa : 0;
-  const scCost = await autoSetupChargeScCents({ supportsContainers, optionFcfa });
+  const chosen = await readOffer(formData);
+  if ("error" in chosen) return chosen;
+  const { offer, dualWan, priceFcfa: amountFcfa } = chosen;
+  const optionFcfa = dualWan ? chosen.dualWanFcfa : 0;
+  const scCost = await autoSetupChargeScCents({ offer, optionFcfa });
   const [walletBal, scBal] = await Promise.all([
     getWalletBalanceCents(session.orgId),
     getSafecoinBalance(session.orgId),
@@ -390,6 +426,9 @@ export async function payAutoSetupFromBalance(formData: FormData): Promise<
     routerId: router.id,
     routerName: router.name,
     supportsContainers,
+    offer,
+    dualWan,
+    priceFcfa: amountFcfa,
     amountFcfa,
     paymentMethod: source,
     adminNote: source === "wallet" ? "Payé avec le portefeuille (XOF)" : "Payé avec les Safecoins",
@@ -403,7 +442,7 @@ export async function payAutoSetupFromBalance(formData: FormData): Promise<
       orgId: session.orgId,
       userId: session.userId,
       routerId: router.id,
-      supportsContainers,
+      offer,
       optionFcfa,
     });
     if ("error" in debit) {
@@ -426,6 +465,7 @@ export async function payAutoSetupFromBalance(formData: FormData): Promise<
 export async function getAutoSetupGateStatus(routerId: string): Promise<{
   superadmin: boolean;
   authorized: boolean;
+  paidOffer: AutoSetupOffer | null;
   latestStatus: string | null;
 }> {
   const session = await getSession();
@@ -433,6 +473,26 @@ export async function getAutoSetupGateStatus(routerId: string): Promise<{
   return {
     superadmin: status.superadmin,
     authorized: status.authorized,
+    paidOffer: status.paidOffer,
     latestStatus: status.latest?.status ?? null,
   };
+}
+
+/** Modifie les tarifs des offres. Super-admin uniquement ; ne touche pas aux demandes déjà faites. */
+export async function updateAutoSetupPrices(prices: AutoSetupPrices): Promise<{ success: true } | { error: string }> {
+  const session = await getSession();
+  if (!session || !isSuperAdmin(session.role)) return { error: "Réservé au superadmin." };
+  const set = {
+    mobileMoneyFcfa: Number(prices?.mobileMoneyFcfa),
+    simpleFcfa: Number(prices?.simpleFcfa),
+    dualWanFcfa: Number(prices?.dualWanFcfa),
+  };
+  if (!Object.values(set).every((n) => Number.isInteger(n) && n >= MIN_PRICE_FCFA && n <= MAX_PRICE_FCFA)) {
+    return { error: `Chaque prix doit être un nombre entier entre ${formatFcfa(MIN_PRICE_FCFA)} et ${formatFcfa(MAX_PRICE_FCFA)}.` };
+  }
+  const row = { ...set, updatedBy: session.userId, updatedAt: new Date() };
+  await getDb().insert(autoSetupPrices).values({ id: 1, ...row }).onConflictDoUpdate({ target: autoSetupPrices.id, set: row });
+  // Les tarifs sont aussi affichés sur le site public.
+  revalidatePath("/", "layout");
+  return { success: true };
 }

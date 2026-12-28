@@ -6,10 +6,8 @@ import {
   BILLING_PERIODS,
   remoteAccessPriceFcfa,
 } from "@/lib/billing/remote-access-gate-config";
-import {
-  AUTO_SETUP_FEE_CENTS,
-  VPN_TRIAL_DAYS,
-} from "@/lib/billing/auto-setup-pricing";
+import { VPN_TRIAL_DAYS } from "@/lib/billing/auto-setup-pricing";
+import type { AutoSetupPrices } from "@/lib/billing/auto-setup-gate-config";
 import { DEFAULT_SC_RATE_FCFA } from "@/lib/safecoin/constants";
 import { fcfaToScCents, formatSc } from "@/lib/safecoin/pricing";
 import type { Dictionary } from "@/lib/i18n/fr";
@@ -19,7 +17,7 @@ const safecoinPrice = (n: number) => formatSc(fcfaToScCents(n, DEFAULT_SC_RATE_F
 
 /*
  * Section Tarifs — 100 % données réelles (importées de la config de
- * facturation : remote-access-gate-config.ts + auto-setup-pricing.ts). Aucun
+ * facturation : remote-access-gate-config.ts, et la base pour l'auto-setup). Aucun
  * chiffre en dur : si la grille change dans le code, la landing suit.
  *
  * Les libellés de période et de service passent par le dictionnaire, indexés
@@ -27,7 +25,7 @@ const safecoinPrice = (n: number) => formatSc(fcfaToScCents(n, DEFAULT_SC_RATE_F
  * peut donc pas décaler les traductions. La config reste la source des ids et
  * des prix ; elle ne porte plus le texte affiché, qui existe en deux langues.
  */
-export default function Pricing({ dict, locale }: { dict: Dictionary; locale: Locale }) {
+export default function Pricing({ dict, locale, prices }: { dict: Dictionary; locale: Locale; prices: AutoSetupPrices }) {
   const t = dict.pricing;
   // Le groupement des milliers suit la langue : « 4 000 » en français,
   // « 4,000 » en anglais.
@@ -101,15 +99,15 @@ export default function Pricing({ dict, locale }: { dict: Dictionary; locale: Lo
               <div className="grid grid-cols-1 divide-y divide-line">
                 <div className="flex items-baseline justify-between gap-3 px-5 py-4">
                   <div>
-                    <p className="text-sm font-semibold text-ink">{t.autoSetup.containerLabel}</p>
-                    <p className="text-xs text-ink-soft">{t.autoSetup.containerSub}</p>
+                    <p className="text-sm font-semibold text-ink">{t.autoSetup.mobileMoneyLabel}</p>
+                    <p className="text-xs text-ink-soft">{t.autoSetup.mobileMoneySub}</p>
                   </div>
                   <span className="text-right">
                     <span className="block whitespace-nowrap font-mono text-lg font-bold tabular-nums text-ink">
-                      {price(AUTO_SETUP_FEE_CENTS.containerCapable)}
+                      {price(prices.mobileMoneyFcfa)}
                     </span>
                     <span className="mt-1 block whitespace-nowrap font-mono text-xs font-bold tabular-nums text-brand-deep">
-                      {safecoinPrice(AUTO_SETUP_FEE_CENTS.containerCapable)} Safecoin
+                      {safecoinPrice(prices.mobileMoneyFcfa)} Safecoin
                     </span>
                   </span>
                 </div>
@@ -120,10 +118,10 @@ export default function Pricing({ dict, locale }: { dict: Dictionary; locale: Lo
                   </div>
                   <span className="text-right">
                     <span className="block whitespace-nowrap font-mono text-lg font-bold tabular-nums text-ink">
-                      {price(AUTO_SETUP_FEE_CENTS.hotspotOnly)}
+                      {price(prices.simpleFcfa)}
                     </span>
                     <span className="mt-1 block whitespace-nowrap font-mono text-xs font-bold tabular-nums text-brand-deep">
-                      {safecoinPrice(AUTO_SETUP_FEE_CENTS.hotspotOnly)} Safecoin
+                      {safecoinPrice(prices.simpleFcfa)} Safecoin
                     </span>
                   </span>
                 </div>

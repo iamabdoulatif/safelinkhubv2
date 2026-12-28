@@ -25,6 +25,7 @@ import SafecoinWalletCard from "./SafecoinWalletCard";
 import SafecoinTopupReturn from "./SafecoinTopupReturn";
 import ReferralCard from "./ReferralCard";
 import PricingTable from "./PricingTable";
+import { getPublicAutoSetupPrices } from "@/lib/billing/auto-setup-prices";
 import { BOUTON_SOLDE } from "./ui";
 import { getReferralSummary } from "@/lib/referrals/service";
 import { getAppUrl } from "@/lib/net/app-url";
@@ -296,7 +297,7 @@ export default async function BillingPage({
             canAdjust={isSuperAdmin(session?.role)}
       />
 
-      <PricingTable rateFcfaPerSc={rateFcfaPerSc} />
+      <PricingTable rateFcfaPerSc={rateFcfaPerSc} prices={await getPublicAutoSetupPrices()} />
 
       {referral && (
         <ReferralCard

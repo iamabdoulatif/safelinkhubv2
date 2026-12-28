@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CircleCheck, CircleX, Clock, Loader2, type LucideIcon } from "lucide-react";
 import Button, { buttonClass } from "@/components/ui/Button";
-import { installSnapshot, plainError, type AssistantRouter, type ConfigType, type Facts, type Forms } from "@/lib/atelier/assistant";
+import { installSnapshot, offerOf, plainError, type AssistantRouter, type ConfigType, type Facts, type Forms } from "@/lib/atelier/assistant";
 import { getAutoSetupGateStatus } from "@/lib/billing/auto-setup-authorization-actions";
+import type { AutoSetupOffer } from "@/lib/billing/auto-setup-gate-config";
 import { serviceLabel } from "@/lib/billing/remote-access-gate-config";
 import { saveBridge } from "@/lib/mikrotik/bridges";
 import { HOTSPOT_BRIDGE_NAME } from "@/lib/mikrotik/constants";
@@ -66,7 +67,7 @@ function After({ router, failed, onEdit }: { router: AssistantRouter; failed: bo
 export default function ResultStep({ type, forms, router, facts, onEdit }: { type: ConfigType; forms: Forms; router: AssistantRouter; facts: Facts; onEdit: () => void }) {
   if (type === "vpn") return <VpnResult forms={forms} router={router} onEdit={onEdit} />;
   if (type === "multiwan") return <WanResult forms={forms} router={router} onEdit={onEdit} />;
-  return <HotspotResult forms={forms} router={router} facts={facts} onEdit={onEdit} />;
+  return <HotspotResult offer={offerOf(type)} forms={forms} router={router} facts={facts} onEdit={onEdit} />;
 }
 
 /** Lance une seule fois, même quand React monte l'écran deux fois. */
@@ -125,7 +126,7 @@ function WanResult({ forms, router, onEdit }: { forms: Forms; router: AssistantR
   );
 }
 
-function HotspotResult({ forms, router, facts, onEdit }: { forms: Forms; router: AssistantRouter; facts: Facts; onEdit: () => void }) {
+function HotspotResult({ offer, forms, router, facts, onEdit }: { offer: AutoSetupOffer; forms: Forms; router: AssistantRouter; facts: Facts; onEdit: () => void }) {
   const tr = useTr();
   const f = forms.hotspot;
   const [phase, setPhase] = useState<"network" | "pay" | "install" | "failed">("network");
@@ -141,7 +142,7 @@ function HotspotResult({ forms, router, facts, onEdit }: { forms: Forms; router:
        revient un paiement. */
     const key = `slh:autosetup:${router.id}`;
     try {
-      sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key) ?? "{}"), ...installSnapshot(f, router, facts.hasUsb), jobId: undefined, confirmedAt: undefined }));
+      sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key) ?? "{}"), ...installSnapshot(f, router, facts.hasUsb, offer), jobId: undefined, confirmedAt: undefined }));
     } catch {
       setError(tr("Ce navigateur refuse d’enregistrer les réglages. Quittez la navigation privée, puis recommencez."));
       return setPhase("failed");
@@ -208,6 +209,7 @@ function HotspotResult({ forms, router, facts, onEdit }: { forms: Forms; router:
         }}
         routerId={router.id}
         supportsContainers={f.mikhmon && facts.supportsContainers !== false}
+        offer={offer}
         latestStatus={latest}
         onSubmitted={() => setSubmitted(true)}
       />
