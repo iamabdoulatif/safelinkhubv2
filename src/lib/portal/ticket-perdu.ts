@@ -31,7 +31,7 @@ export function phraseTicketPerdu(r: ReponseTicketPerdu): { ok: boolean; texte: 
   if (!r.found) {
     return non(
       "Je ne trouve pas d'achat en ligne récent avec ce numéro. Vérifiez le numéro et le pays. " +
-        "Un ticket acheté chez un vendeur n'est lié à aucun numéro : demandez-le à ce vendeur.",
+        "Si vous l'avez acheté chez un vendeur, il n'est lié à aucun numéro : touchez « Chercher avec ce téléphone », ou « Demander au responsable ».",
     );
   }
   if (!r.ready) {

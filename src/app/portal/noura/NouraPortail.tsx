@@ -19,7 +19,7 @@ const RELANCE_CODE = "Je vous attends. Recopiez le code du ticket, lettre par le
 const SANS_MICRO =
   "Cette fenêtre Wi-Fi ne donne pas accès au micro. Touchez le micro de votre clavier pour dicter, ou restez sur ce Wi-Fi et ouvrez le portail dans Chrome ou Safari.";
 const GUIDE: Record<Demande, string> = {
-  perdu: "D'accord, cherchons votre ticket. Touchez « Chercher avec ce téléphone », ou donnez le numéro de l'achat en ligne.",
+  perdu: "D'accord, cherchons votre ticket. Acheté chez un vendeur : touchez « Chercher avec ce téléphone ». Payé par Mobile Money : donnez le numéro du paiement.",
   bloque: "D'accord. Tapez le code du ticket, et je regarde ce qui le bloque.",
   valable: "D'accord. Tapez le code du ticket, et je vous dis s'il est valable.",
   responsable: "D'accord. Écrivez quel ticket vous aviez et quand vous l'avez acheté. Le responsable vous répond ici même.",
@@ -404,9 +404,11 @@ export default function NouraPortail({
         ))}
         {demande === "perdu" && (
           <form onSubmit={ticketPerdu} className="space-y-3 rounded-2xl bg-paper p-4">
+            <p className="text-sm font-semibold">Ticket acheté chez un vendeur</p>
             <button type="button" onClick={() => void memeTelephone()} className="btn btn-md btn-primary w-full">Chercher avec ce téléphone</button>
-            <p className="text-xs text-ink-soft">Ticket papier ou en ligne, déjà utilisé sur ce téléphone.</p>
-            <label htmlFor="noura-tel" className="block border-t border-line pt-3 text-sm font-semibold">Ou le numéro de l&apos;achat en ligne</label>
+            <p className="text-xs text-ink-soft">Pas besoin de numéro : je cherche les tickets déjà utilisés sur ce téléphone.</p>
+            <button type="button" onClick={() => choisir("responsable")} className="btn btn-md btn-outline w-full">Demander au responsable</button>
+            <label htmlFor="noura-tel" className="block border-t border-line pt-3 text-sm font-semibold">Ticket payé par Mobile Money : votre numéro</label>
             <div className="flex gap-2">
               <select name="dial" defaultValue={indicatif} aria-label="Pays du numéro" className="field w-28 shrink-0">
                 {pays.map((p) => <option key={p.n} value={p.d}>{p.f} {p.d}</option>)}
