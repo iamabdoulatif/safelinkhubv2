@@ -8,7 +8,8 @@ import {
   RESELLER_SETUP_FEE_CENTS,
   RESELLER_PACK_FCFA,
 } from "../src/lib/billing/reseller.ts";
-import { autoSetupFeeCentsFor, AUTO_SETUP_FEE_CENTS } from "../src/lib/billing/auto-setup-pricing.ts";
+
+const PUBLIC = 12000;
 
 const NOW = new Date("2026-08-20T12:00:00Z");
 const paid = (over = {}) => ({
@@ -31,24 +32,22 @@ test("aucune remise sans paiement encaissé", () => {
   const demande = resellerState({ accountType: "reseller", resellerActivatedAt: null, resellerExpiresAt: null, resellerQuotaUsed: 0 }, NOW);
   assert.equal(demande.pendingPayment, true);
   assert.equal(demande.active, false);
-  assert.equal(setupFeeCentsFor(demande, false, autoSetupFeeCentsFor), AUTO_SETUP_FEE_CENTS.hotspotOnly);
-  assert.equal(setupFeeCentsFor(demande, true, autoSetupFeeCentsFor), AUTO_SETUP_FEE_CENTS.containerCapable);
+  assert.equal(setupFeeCentsFor(demande, PUBLIC), PUBLIC);
 });
 
-test("un revendeur payé paie 800 XOF, quel que soit le matériel", () => {
-  // Le tarif public distingue conteneur (15 000) et hotspot seul (10 000) ;
+test("un revendeur payé paie 800 XOF, quelle que soit l'offre", () => {
+  // Le tarif public dépend de l'offre ;
   // le tarif revendeur est FORFAITAIRE.
   const s = resellerState(paid(), NOW);
   assert.equal(s.active, true);
-  assert.equal(setupFeeCentsFor(s, false, autoSetupFeeCentsFor), RESELLER_SETUP_FEE_CENTS);
-  assert.equal(setupFeeCentsFor(s, true, autoSetupFeeCentsFor), RESELLER_SETUP_FEE_CENTS);
+  assert.equal(setupFeeCentsFor(s, PUBLIC), RESELLER_SETUP_FEE_CENTS);
 });
 
 test("le quota épuisé fait retomber au tarif public", () => {
   const s = resellerState(paid({ resellerQuotaUsed: RESELLER_QUOTA }), NOW);
   assert.equal(s.quotaLeft, 0);
   assert.equal(s.active, true, "le compte reste revendeur jusqu'à l'échéance");
-  assert.equal(setupFeeCentsFor(s, true, autoSetupFeeCentsFor), AUTO_SETUP_FEE_CENTS.containerCapable);
+  assert.equal(setupFeeCentsFor(s, PUBLIC), PUBLIC);
 });
 
 test("la 50e installation est encore remisée, la 51e ne l'est plus", () => {
@@ -56,18 +55,18 @@ test("la 50e installation est encore remisée, la 51e ne l'est plus", () => {
   // ou en refuser une qui était due.
   const avant = resellerState(paid({ resellerQuotaUsed: 49 }), NOW);
   assert.equal(avant.quotaLeft, 1);
-  assert.equal(setupFeeCentsFor(avant, false, autoSetupFeeCentsFor), RESELLER_SETUP_FEE_CENTS);
+  assert.equal(setupFeeCentsFor(avant, PUBLIC), RESELLER_SETUP_FEE_CENTS);
 
   const apres = resellerState(paid({ resellerQuotaUsed: 50 }), NOW);
   assert.equal(apres.quotaLeft, 0);
-  assert.equal(setupFeeCentsFor(apres, false, autoSetupFeeCentsFor), AUTO_SETUP_FEE_CENTS.hotspotOnly);
+  assert.equal(setupFeeCentsFor(apres, PUBLIC), PUBLIC);
 });
 
 test("un pack expiré ne remise plus rien", () => {
   const s = resellerState(paid({ resellerExpiresAt: new Date("2026-08-19T00:00:00Z") }), NOW);
   assert.equal(s.expired, true);
   assert.equal(s.active, false);
-  assert.equal(setupFeeCentsFor(s, false, autoSetupFeeCentsFor), AUTO_SETUP_FEE_CENTS.hotspotOnly);
+  assert.equal(setupFeeCentsFor(s, PUBLIC), PUBLIC);
 });
 
 test("un compte simple n'est jamais confondu avec un revendeur", () => {
@@ -76,7 +75,7 @@ test("un compte simple n'est jamais confondu avec un revendeur", () => {
     assert.equal(s.requested, false);
     assert.equal(s.active, false);
     assert.equal(s.pendingPayment, false, "un compte simple n'est pas « en attente de paiement »");
-    assert.equal(setupFeeCentsFor(s, true, autoSetupFeeCentsFor), AUTO_SETUP_FEE_CENTS.containerCapable);
+    assert.equal(setupFeeCentsFor(s, PUBLIC), PUBLIC);
   }
 });
 
@@ -113,8 +112,8 @@ test("le prix ANNONCÉ est celui qui sera débité", async () => {
   // Sinon un revendeur lit 15 000 dans l'assistant, se voit refuser pour solde
   // insuffisant, et est en réalité facturé 800.
   const setup = await read("src/lib/mikrotik/container-setup.ts");
-  assert.doesNotMatch(setup, /autoSetupFeeCentsFor\(/, "le devis doit passer par setupFeeFcfaFor");
-  assert.match(setup, /setupFeeFcfaFor\(\{ supportsContainers, orgId: org\.id \}\)/);
+  assert.doesNotMatch(setup, /autoSetupPriceFcfa\(/, "le devis doit passer par setupFeeFcfaFor");
+  assert.match(setup, /setupFeeFcfaFor\(\{ offer: "mobile_money", orgId: org\.id \}\)/);
 });
 
 test("sans organisation, c'est le tarif public — jamais la remise", async () => {
@@ -122,7 +121,7 @@ test("sans organisation, c'est le tarif public — jamais la remise", async () =
   // compte : se tromper vers le tarif public ne lèse personne, l'inverse
   // offrirait la remise à tout le monde.
   const src = await read("src/lib/safecoin/service-charges.ts");
-  assert.match(src, /if \(!opts\.orgId\) return autoSetupFeeCentsFor\(opts\.supportsContainers\);/);
+  assert.match(src, /if \(!opts\.orgId\) return publicFcfa;/);
   // Et un schéma en retard ne doit pas non plus ouvrir la remise.
   assert.match(src, /\.catch\(\(\) => \[\]\)/);
 });

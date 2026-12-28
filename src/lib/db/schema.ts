@@ -1669,6 +1669,16 @@ export const supportTickets = pgTable("support_tickets", {
 // avec sa preuve, et le superadmin la valide. Une demande "approved" non
 // encore "consumedAt" débloque UN lancement d'auto-setup sur le routeur ciblé.
 // TODO: Remplacer par système de paiement intégré (webhook agrégateur).
+/** Tarifs de l'auto-setup, réglés par le super-admin. Une seule ligne (id = 1). */
+export const autoSetupPrices = pgTable("auto_setup_prices", {
+  id: integer("id").primaryKey().default(1),
+  mobileMoneyFcfa: integer("mobile_money_fcfa").notNull().default(15000),
+  simpleFcfa: integer("simple_fcfa").notNull().default(12000),
+  dualWanFcfa: integer("dual_wan_fcfa").notNull().default(25000),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export const autoSetupAuthorizations = pgTable("auto_setup_authorizations", {
   id: uuid("id").primaryKey().defaultRandom(),
   orgId: uuid("org_id")
@@ -1685,7 +1695,7 @@ export const autoSetupAuthorizations = pgTable("auto_setup_authorizations", {
   // Voie agent (architecture A) : autorisation par NUMÉRO DE SÉRIE, le routeur
   // n'existe pas encore au paiement ; il est créé au lancement de l'auto-setup.
   serialNumber: text("serial_number"),
-  // Type de MikroTik : détermine le tarif (avec/sans container).
+  // MikHmon demandé sur un modèle qui l'accepte. Fixait le tarif avant les offres.
   supportsContainers: boolean("supports_containers").notNull(),
   // Montant déclaré par l'utilisateur, en XOF (XOF n'a pas de sous-unité).
   amountFcfa: integer("amount_fcfa").notNull(),
@@ -1709,6 +1719,10 @@ export const autoSetupAuthorizations = pgTable("auto_setup_authorizations", {
   installAttempts: integer("install_attempts").notNull().default(0),
   installNextAt: timestamp("install_next_at"),
   installJobId: uuid("install_job_id"),
+  // Offre choisie, option et tarif imposé par le serveur. null : demande d'avant les offres.
+  offer: text("offer"), // mobile_money | simple
+  dualWan: boolean("dual_wan"),
+  priceFcfa: integer("price_fcfa"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

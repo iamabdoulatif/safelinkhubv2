@@ -1035,7 +1035,7 @@ export type HotspotStackOptions = {
  * itself enforces, just read-only, so the UI can render a paywall instead of
  * letting the admin click through into an error.
  */
-export async function getAutoSetupBillingStatus(routerId: string, supportsContainers: boolean) {
+export async function getAutoSetupBillingStatus(routerId: string) {
   const session = await getSession();
   if (!session) return { error: "Not authenticated." };
 
@@ -1088,7 +1088,7 @@ export async function getAutoSetupBillingStatus(routerId: string, supportsContai
     return { success: true, isFree: true, alreadyBilled: false, feeCents: 0, walletBalanceCents: 0, sufficientBalance: true };
   }
 
-  const feeCents = await setupFeeFcfaFor({ supportsContainers, orgId: org.id });
+  const feeCents = await setupFeeFcfaFor({ offer: "mobile_money", orgId: org.id });
   const walletBalanceCents = await getWalletBalanceCents(org.id);
   return {
     success: true,
@@ -1206,14 +1206,14 @@ export async function provisionHotspotStack(
       : router.autoSetupBilled
         ? null
         : org.freeRouterSetupUsed
-          ? await setupFeeFcfaFor({ supportsContainers: opts.supportsContainers, orgId: org.id })
+          ? await setupFeeFcfaFor({ offer: "mobile_money", orgId: org.id })
           : 0;
 
   const safecoinAccount = billableCents && billableCents > 0
     ? await getSafecoinAccount(org.id)
     : null;
   const safecoinRequiredScCents = safecoinAccount
-    ? await autoSetupChargeScCents({ supportsContainers: opts.supportsContainers })
+    ? await autoSetupChargeScCents({ offer: "mobile_money" })
     : 0;
 
   // Source du débit quand l'auto-setup n'a PAS été payé d'avance : portefeuille
@@ -1285,7 +1285,8 @@ export async function provisionHotspotStack(
       const prepaid = await createApprovedAutoSetupAuthorization({
         orgId: org.id, userId: session.userId, requesterEmail: session.email,
         requesterName: session.name, routerId, routerName: router.name,
-        supportsContainers: opts.supportsContainers, amountFcfa: billableCents,
+        supportsContainers: opts.supportsContainers, offer: "mobile_money", dualWan: false,
+        priceFcfa: billableCents, amountFcfa: billableCents,
         paymentMethod: "wallet", adminNote: "Paiement portefeuille confirmé avant la configuration",
       });
       walletPrepaidAuthorizationId = prepaid.id;
@@ -1302,7 +1303,7 @@ export async function provisionHotspotStack(
       orgId: org.id,
       userId: session.userId,
       routerId,
-      supportsContainers: opts.supportsContainers,
+      offer: "mobile_money",
     });
     if ("error" in charge && charge.error === "INSUFFICIENT_BALANCE") {
       client.close();

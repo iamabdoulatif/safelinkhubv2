@@ -1,7 +1,8 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations, safecoinFeeRules, safecoinSettings } from "@/lib/db/schema";
-import { autoSetupFeeCentsFor } from "@/lib/billing/auto-setup-pricing";
+import { autoSetupPriceFcfa, offerLabel, type AutoSetupOffer } from "@/lib/billing/auto-setup-gate-config";
+import { getAutoSetupPrices } from "@/lib/billing/auto-setup-prices";
 import { resellerState, setupFeeCentsFor, RESELLER_SETUP_FEE_CENTS } from "@/lib/billing/reseller";
 import { PERIOD_PRICE_CENTS, type BillingPeriod } from "@/lib/mikrotik/billing-plans";
 import { DEFAULT_SC_RATE_FCFA } from "./constants";
@@ -15,10 +16,6 @@ export function vpnPriceScCents(rate = DEFAULT_SC_RATE_FCFA) {
       fcfaToScCents(price, rate),
     ]),
   ) as Record<BillingPeriod, number>;
-}
-
-export function autoSetupPriceScCents(supportsContainers: boolean, rate = DEFAULT_SC_RATE_FCFA) {
-  return fcfaToScCents(autoSetupFeeCentsFor(supportsContainers), rate);
 }
 
 async function currentSettings() {
@@ -74,10 +71,11 @@ export async function vpnActivationChargeScCents(opts: {
  * à tout le monde.
  */
 export async function setupFeeFcfaFor(opts: {
-  supportsContainers: boolean;
+  offer: AutoSetupOffer;
   orgId?: string;
 }): Promise<number> {
-  if (!opts.orgId) return autoSetupFeeCentsFor(opts.supportsContainers);
+  const publicFcfa = autoSetupPriceFcfa(await getAutoSetupPrices(), opts.offer);
+  if (!opts.orgId) return publicFcfa;
   const [row] = await getDb()
     .select({
       accountType: organizations.accountType,
@@ -89,11 +87,11 @@ export async function setupFeeFcfaFor(opts: {
     .where(eq(organizations.id, opts.orgId))
     .limit(1)
     .catch(() => []);
-  return setupFeeCentsFor(resellerState(row ?? null), opts.supportsContainers, autoSetupFeeCentsFor);
+  return setupFeeCentsFor(resellerState(row ?? null), publicFcfa);
 }
 
 export async function autoSetupChargeScCents(opts: {
-  supportsContainers: boolean;
+  offer: AutoSetupOffer;
   orgId?: string;
   /** Options XOF payées avec l'installation (dual WAN) — hors tarif revendeur. */
   optionFcfa?: number;
@@ -136,19 +134,19 @@ export async function chargeAutoSetup(opts: {
   orgId: string;
   userId: string;
   routerId: string;
-  supportsContainers: boolean;
+  offer: AutoSetupOffer;
   /** Supplément dual WAN, payé avec l'installation. */
   optionFcfa?: number;
 }) {
   const baseFcfa = await setupFeeFcfaFor({
-    supportsContainers: opts.supportsContainers,
+    offer: opts.offer,
     orgId: opts.orgId,
   });
   // Le tarif revendeur porte sur l'INSTALLATION ; une option ne le fait pas
   // sauter, et ne consomme pas non plus une pose du quota.
   const usedResellerRate = baseFcfa === RESELLER_SETUP_FEE_CENTS;
   const amountScCents = await autoSetupChargeScCents({
-    supportsContainers: opts.supportsContainers,
+    offer: opts.offer,
     orgId: opts.orgId,
     optionFcfa: opts.optionFcfa,
   });
@@ -161,7 +159,7 @@ export async function chargeAutoSetup(opts: {
     idempotencyKey: `auto-setup:${opts.routerId}`,
     referenceType: "router",
     referenceId: opts.routerId,
-    note: supportsContainerLabel(opts.supportsContainers),
+    note: `Auto-Setup : ${offerLabel(opts.offer, true)}`,
   });
 
   // Le quota ne se décompte QUE si l'écriture a réellement été créée.
@@ -177,8 +175,4 @@ export async function chargeAutoSetup(opts: {
   }
 
   return result;
-}
-
-function supportsContainerLabel(supportsContainers: boolean) {
-  return supportsContainers ? "Auto-Setup avec conteneur" : "Auto-Setup hotspot";
 }

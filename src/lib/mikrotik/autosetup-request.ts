@@ -1,6 +1,7 @@
 import type { HotspotStackOptions } from "./container-setup";
 import type { DetectedRouter } from "./device-detect";
 import type { DualWanForm } from "./dualwan-defaults";
+import type { AutoSetupOffer } from "@/lib/billing/auto-setup-gate-config";
 import { mikhmonModel, type MikhmonModel } from "./mikhmon-models";
 import type { VoucherProfile } from "./voucher-profiles";
 
@@ -9,6 +10,8 @@ import type { VoucherProfile } from "./voucher-profiles";
  * serveur en tirent la MÊME installation, que l'utilisateur soit là ou non.
  */
 export type AutoSetupSnapshot = {
+  /** Offre choisie à l'écran ; celle qui fait foi est sur l'autorisation payée. */
+  offer?: AutoSetupOffer;
   hotspotName?: string;
   ssid?: string;
   dnsName?: string;

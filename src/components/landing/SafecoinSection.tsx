@@ -9,7 +9,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import SectionIntro from "./SectionIntro";
-import { autoSetupFeeCentsFor } from "@/lib/billing/auto-setup-pricing";
+import type { AutoSetupPrices } from "@/lib/billing/auto-setup-gate-config";
 import { remoteAccessPriceFcfa } from "@/lib/billing/remote-access-gate-config";
 import { DEFAULT_SC_RATE_FCFA } from "@/lib/safecoin/constants";
 import { fcfaToScCents, formatSc } from "@/lib/safecoin/pricing";
@@ -30,9 +30,11 @@ const VPN_PERIODS = ["monthly", "quarterly", "semiannual", "yearly"] as const;
 export default function SafecoinSection({
   dict,
   locale,
+  prices,
 }: {
   dict: Dictionary;
   locale: Locale;
+  prices: AutoSetupPrices;
 }) {
   const t = dict.safecoin;
   const fcfa = new Intl.NumberFormat(HTML_LANG[locale]);
@@ -168,15 +170,15 @@ export default function SafecoinSection({
             <h3 className="mt-2 font-display text-xl font-bold text-slate-deep">{t.setup.title}</h3>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <div className="border border-slate-deep bg-brand px-3 py-3">
-                <p className="text-xs font-semibold text-slate-deep/80">{t.setup.hotspotOnly}</p>
+                <p className="text-xs font-semibold text-slate-deep/80">{t.setup.simple}</p>
                 <p className="mt-2 font-display text-2xl font-extrabold text-slate-deep">
-                  {scFromFcfa(autoSetupFeeCentsFor(false))}
+                  {scFromFcfa(prices.simpleFcfa)}
                 </p>
               </div>
               <div className="border border-slate-deep bg-slate-deep px-3 py-3 text-white">
-                <p className="text-xs font-semibold text-clay">{t.setup.withContainer}</p>
+                <p className="text-xs font-semibold text-clay">{t.setup.mobileMoney}</p>
                 <p className="mt-2 font-display text-2xl font-extrabold text-brand">
-                  {scFromFcfa(autoSetupFeeCentsFor(true))}
+                  {scFromFcfa(prices.mobileMoneyFcfa)}
                 </p>
               </div>
             </div>

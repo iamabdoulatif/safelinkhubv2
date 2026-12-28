@@ -636,9 +636,24 @@ alter table auto_setup_authorizations add column if not exists install_next_at t
 alter table auto_setup_authorizations add column if not exists install_job_id uuid;
 create index if not exists auto_setup_authorizations_install_idx on auto_setup_authorizations (install_next_at) where install_status in ('queued', 'waiting_router', 'starting', 'installing', 'dualwan');
 `.trim() },
+  // Offres de l'auto-setup : prix modifiables. Miroir : scripts/add-autosetup-offers.sql.
+  { id: "0059_autosetup_offers", sql: `
+create table if not exists auto_setup_prices (
+  id integer primary key default 1 check (id = 1),
+  mobile_money_fcfa integer not null default 15000,
+  simple_fcfa integer not null default 12000,
+  dual_wan_fcfa integer not null default 25000,
+  updated_by uuid references users(id) on delete set null,
+  updated_at timestamp not null default now()
+);
+insert into auto_setup_prices (id) values (1) on conflict (id) do nothing;
+alter table auto_setup_authorizations add column if not exists offer text;
+alter table auto_setup_authorizations add column if not exists dual_wan boolean;
+alter table auto_setup_authorizations add column if not exists price_fcfa integer;
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0059_portal_customers", sql: `
+  { id: "0060_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

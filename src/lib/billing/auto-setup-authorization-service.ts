@@ -10,7 +10,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { autoSetupAuthorizations, routerReplacements } from "@/lib/db/schema";
 import { isSuperAdmin, type SessionPayload } from "@/lib/auth/session";
-import { PAYMENT_METHODS, type PaymentMethodId } from "./auto-setup-gate-config";
+import { isAutoSetupOffer, PAYMENT_METHODS, type AutoSetupOffer, type PaymentMethodId } from "./auto-setup-gate-config";
 import { isReplacementAutoSetupRetry } from "@/lib/mikrotik/router-recovery";
 import { INTL_PROVIDERS, type IntlProvider } from "./international-providers";
 import { settleIntlPayments } from "./international-settlement";
@@ -151,11 +151,13 @@ export async function getAutoSetupGateStatusForRouter(
 ): Promise<{
   superadmin: boolean;
   authorized: boolean;
+  /** Offre déjà réglée : elle ne se change plus. */
+  paidOffer: AutoSetupOffer | null;
   latest: AutoSetupAuthorizationRow | null;
 }> {
   const superadmin = isSuperAdmin(session?.role);
-  if (superadmin) return { superadmin: true, authorized: true, latest: null };
-  if (!session) return { superadmin: false, authorized: false, latest: null };
+  if (superadmin) return { superadmin: true, authorized: true, paidOffer: null, latest: null };
+  if (!session) return { superadmin: false, authorized: false, paidOffer: null, latest: null };
 
   const db = getDb();
   const [latest] = await db
@@ -171,7 +173,10 @@ export async function getAutoSetupGateStatusForRouter(
     .limit(1);
 
   const gate = await evaluateAutoSetupGate(session, routerId);
-  return { superadmin: false, authorized: gate.ok, latest: latest ?? null };
+  if (!gate.ok) return { superadmin: false, authorized: false, paidOffer: null, latest: latest ?? null };
+  // Payé avant les offres (ou routeur remplacé) : le paiement en ligne était compris.
+  const offer = (await findPaidAuthorization(routerId, session.userId))?.offer;
+  return { superadmin: false, authorized: true, paidOffer: isAutoSetupOffer(offer) ? offer : "mobile_money", latest: latest ?? null };
 }
 
 export type CreateAuthorizationInput = {
@@ -182,6 +187,10 @@ export type CreateAuthorizationInput = {
   routerId: string;
   routerName: string | null;
   supportsContainers: boolean;
+  offer: AutoSetupOffer;
+  dualWan: boolean;
+  /** Tarif imposé par le serveur au moment de la demande. */
+  priceFcfa: number;
   amountFcfa: number;
   paymentMethod: PaymentMethodId;
   proofUrl: string | null;
@@ -220,6 +229,10 @@ export type CreatePendingAutoSetupPaymentInput = {
   routerId: string;
   routerName: string | null;
   supportsContainers: boolean;
+  offer: AutoSetupOffer;
+  dualWan: boolean;
+  /** Tarif imposé par le serveur au moment de la demande. */
+  priceFcfa: number;
   amountFcfa: number;
 };
 
@@ -331,6 +344,10 @@ export async function createApprovedAutoSetupAuthorization(input: {
   routerId: string;
   routerName: string | null;
   supportsContainers: boolean;
+  offer: AutoSetupOffer;
+  dualWan: boolean;
+  /** Tarif imposé par le serveur au moment de la demande. */
+  priceFcfa: number;
   amountFcfa: number;
   paymentMethod: string;
   adminNote: string;
@@ -346,6 +363,9 @@ export async function createApprovedAutoSetupAuthorization(input: {
       routerId: input.routerId,
       routerName: input.routerName,
       supportsContainers: input.supportsContainers,
+      offer: input.offer,
+      dualWan: input.dualWan,
+      priceFcfa: input.priceFcfa,
       amountFcfa: input.amountFcfa,
       paymentMethod: input.paymentMethod,
       proofUrl: null,

@@ -1,3 +1,4 @@
+import { getPublicAutoSetupPrices } from "@/lib/billing/auto-setup-prices";
 import type { Metadata } from "next";
 import LandingNav from "@/components/landing/LandingNav";
 import LandingFooter from "@/components/landing/LandingFooter";
@@ -13,6 +14,9 @@ import { localePrefix, type Locale } from "@/lib/i18n/config";
  * la configuration de facturation — c'est pour cela qu'elle est déplacée et
  * non recopiée : deux grilles finiraient par diverger le jour où l'une est
  * modifiée sans l'autre. */
+// Les prix se règlent en base : la page se rafraîchit seule.
+export const revalidate = 300;
+
 export const metadata: Metadata = {
   title: "VPN et accès distant | SafeLinkHub",
   description:
@@ -35,7 +39,7 @@ export async function VpnPageContent({ locale }: { locale: Locale }) {
           <p className="mt-4 max-w-2xl text-base leading-7 text-ink-soft">{t.lead}</p>
         </section>
 
-        <Pricing dict={dict} locale={locale} />
+        <Pricing dict={dict} locale={locale} prices={await getPublicAutoSetupPrices()} />
         <FinalCta dict={dict} locale={locale} />
       </main>
       <LandingFooter dict={dict} locale={locale} />

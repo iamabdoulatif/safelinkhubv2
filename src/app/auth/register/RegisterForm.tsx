@@ -20,7 +20,6 @@ import {
   RESELLER_QUOTA,
   RESELLER_SETUP_FEE_CENTS,
 } from "@/lib/billing/reseller";
-import { AUTO_SETUP_FEE_CENTS } from "@/lib/billing/auto-setup-pricing";
 import { generateStrongPasswordExample } from "@/lib/auth/password-strength";
 import Turnstile from "@/components/auth/Turnstile";
 import PasswordStrengthMeter from "@/components/PasswordStrengthMeter";
@@ -41,6 +40,7 @@ export default function RegisterForm({
   referralCode = "",
   referrerName = null,
   siteKey,
+  setupFcfa,
 }: {
   locale: Locale;
   t: AuthDictionary["register"];
@@ -50,6 +50,8 @@ export default function RegisterForm({
   referrerName?: string | null;
   /** Clé publique Turnstile, null = contrôle anti-robot inactif. */
   siteKey: string | null;
+  /** Installation au tarif public le plus bas. */
+  setupFcfa: number;
 }) {
   const [state, formAction, pending] = useActionState(register, undefined);
   const [verified, setVerified] = useState(false);
@@ -233,7 +235,7 @@ export default function RegisterForm({
                   .replace("{pack}", fmtFcfa(RESELLER_PACK_FCFA))
                   .replace("{quota}", String(RESELLER_QUOTA))
                   .replace("{fee}", fmtFcfa(RESELLER_SETUP_FEE_CENTS))
-                  .replace("{normal}", fmtFcfa(AUTO_SETUP_FEE_CENTS.hotspotOnly))}
+                  .replace("{normal}", fmtFcfa(setupFcfa))}
               </span>
               <span className="mt-1.5 block text-xs font-semibold text-brand-deep">
                 {t.resellerPayment}

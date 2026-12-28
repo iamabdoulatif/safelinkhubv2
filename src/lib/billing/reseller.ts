@@ -6,7 +6,7 @@
 //
 //   Le revendeur paie 40 000 XOF. Cette somme lui revient INTÉGRALEMENT en
 //   crédit libre sur son portefeuille (400 SC au taux de 100 XOF/SC), et lui
-//   ouvre 50 installations à 800 XOF au lieu de 10 000 ou 15 000.
+//   ouvre 50 installations à 800 XOF au lieu du tarif public.
 //
 //   400 SC ÷ 8 SC par installation = exactement 50. Le pack n'est donc pas un
 //   droit d'entrée : c'est un prépaiement dont le montant finance très
@@ -20,9 +20,8 @@ export const RESELLER_PACK_FCFA = 40000;
 /** Installations remisées ouvertes par un pack, sur douze mois. */
 export const RESELLER_QUOTA = 50;
 
-/** Prix FORFAITAIRE d'une installation pour un revendeur : le matériel
- *  compatible conteneur ne coûte pas plus cher que le matériel léger, à la
- *  différence du tarif public. */
+/** Prix FORFAITAIRE d'une installation pour un revendeur : les deux
+ *  offres au même prix, à la différence du tarif public. */
 export const RESELLER_SETUP_FEE_CENTS = 800;
 
 export const RESELLER_PACK_MONTHS = 12;
@@ -83,11 +82,10 @@ export function resellerState(row: ResellerRecord | null, now = new Date()): Res
  */
 export function setupFeeCentsFor(
   state: ResellerState,
-  supportsContainers: boolean,
-  publicFee: (supportsContainers: boolean) => number,
+  publicFcfa: number,
 ): number {
   if (state.active && state.quotaLeft > 0) return RESELLER_SETUP_FEE_CENTS;
-  return publicFee(supportsContainers);
+  return publicFcfa;
 }
 
 /** Échéance d'un pack activé maintenant. */
