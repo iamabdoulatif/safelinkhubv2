@@ -43,11 +43,14 @@ const PUBLIC_SUBMISSION_MAX_ATTEMPTS: Record<PublicSubmissionBucket, number> = {
   portal_renvoi: 3,
   // Par JOUR (FENETRES) : deux déblocages d'un même ticket, pas plus.
   portal_liberer: 2,
+  // Par téléphone et par jour, puis par zone : chaque demande dérange le gérant.
+  portal_demande: 3,
+  portal_demande_zone: 15,
   auth_email: 10,
 };
 const PUBLIC_SUBMISSION_PRUNE_AFTER_HOURS = 24;
 /** Fenêtres autres que l'heure, en minutes ; au plus la durée de conservation ci-dessus. */
-const FENETRES: Partial<Record<PublicSubmissionBucket, number>> = { portal_liberer: 24 * 60 };
+const FENETRES: Partial<Record<PublicSubmissionBucket, number>> = { portal_liberer: 24 * 60, portal_demande: 24 * 60 };
 
 export type PublicSubmissionBucket =
   | "contact"
@@ -70,6 +73,8 @@ export type PublicSubmissionBucket =
   | "portal_parole"
   | "portal_renvoi"
   | "portal_liberer"
+  | "portal_demande"
+  | "portal_demande_zone"
   | "auth_email";
 
 type PublicSubmissionRateLimitResult =

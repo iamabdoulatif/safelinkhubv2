@@ -995,6 +995,26 @@ export const nouraIncidents = pgTable("noura_incidents", {
   index("noura_incidents_kind_idx").on(t.kind, t.closedAt),
 ]);
 
+/** « Demander au responsable » : le client n'a aucune preuve, un humain tranche. */
+export const ticketRequests = pgTable("ticket_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  routerId: uuid("router_id").notNull().references(() => routers.id, { onDelete: "cascade" }),
+  mac: text("mac").notNull(),
+  typedCode: text("typed_code"),
+  message: text("message").notNull(),
+  phone: text("phone"),
+  status: text("status").$type<"open" | "accepted" | "refused">().notNull().default("open"),
+  /** Le ticket rendu, une fois la demande acceptée. */
+  code: text("code"),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("ticket_requests_org_idx").on(t.orgId, t.status, t.createdAt),
+  index("ticket_requests_phone_idx").on(t.routerId, t.mac, t.status),
+]);
+
 export const mikhmonDailySales = pgTable(
   "mikhmon_daily_sales",
   {

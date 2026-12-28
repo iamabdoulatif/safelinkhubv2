@@ -14,6 +14,11 @@ export const ALERTS = [
     hint: "SafeLinkHub a relancé automatiquement un portail qui ne s'affichait plus chez vos clients.",
   },
   {
+    key: "ticket_request",
+    label: "Demande de ticket",
+    hint: "Un client a perdu son ticket ou le voit refusé, et demande votre accord depuis le portail.",
+  },
+  {
     key: "conversion_drop",
     label: "Paiements en baisse",
     hint: "Rapport du matin quand trop peu des commandes de la veille ont abouti au paiement.",

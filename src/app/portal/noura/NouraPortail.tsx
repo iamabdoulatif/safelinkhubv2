@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowUp, BadgeCheck, KeyRound, Loader2, LockKeyhole, Mic, Square, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, ArrowUp, BadgeCheck, KeyRound, Loader2, LockKeyhole, MessageCircleQuestion, Mic, Square, Volume2, VolumeX } from "lucide-react";
 import { NOURA } from "@/components/support/support-chat-ui";
 import { choisirMainsLibres, deverrouiller, sonPermis, useMainsLibres } from "@/components/support/noura-ecran";
 import { useLecture, useMicro } from "@/components/support/use-voix";
 import { lireDemande, phraseTicketPerdu, type Demande, type ReponseTicketPerdu } from "@/lib/portal/ticket-perdu";
 
-type Message = { role: "user" | "assistant"; content: string; code?: string; loginUrl?: string | null; bloque?: boolean; local?: boolean };
+type Message = { role: "user" | "assistant"; content: string; code?: string; motDePasse?: string; loginUrl?: string | null; bloque?: boolean; demande?: boolean; local?: boolean };
 
 const ACCUEIL = "Bonjour, je suis Noura, votre assistante Wi-Fi. Dites-moi ce qui vous arrive : ticket perdu, ticket bloqué, ou ticket à vérifier ?";
 /** Le client se tait : deux relances, puis elle attend. */
@@ -19,19 +19,22 @@ const RELANCE_CODE = "Je vous attends. Recopiez le code du ticket, lettre par le
 const SANS_MICRO =
   "Cette fenêtre Wi-Fi ne donne pas accès au micro. Touchez le micro de votre clavier pour dicter, ou restez sur ce Wi-Fi et ouvrez le portail dans Chrome ou Safari.";
 const GUIDE: Record<Demande, string> = {
-  perdu: "D'accord, cherchons votre ticket. Touchez « Chercher avec ce téléphone », ou donnez le numéro de l'achat en ligne.",
+  perdu: "D'accord, cherchons votre ticket. Acheté chez un vendeur : touchez « Chercher avec ce téléphone ». Payé par Mobile Money : donnez le numéro du paiement.",
   bloque: "D'accord. Tapez le code du ticket, et je regarde ce qui le bloque.",
   valable: "D'accord. Tapez le code du ticket, et je vous dis s'il est valable.",
+  responsable: "D'accord. Écrivez quel ticket vous aviez et quand vous l'avez acheté. Le responsable vous répond ici même.",
 };
 const HORS_LIGNE = "Je n'arrive pas à joindre le serveur. Restez connecté à ce Wi-Fi et réessayez.";
 
 /** Le MAC arrive après « # », posé par la bulle du portail. */
 const lireMac = () => new URLSearchParams(window.location.hash.slice(1)).get("mac") ?? "";
+/** Les derniers codes saisis sur ce téléphone, par le même chemin. */
+const lireCodes = () => (new URLSearchParams(window.location.hash.slice(1)).get("codes") ?? "").split(",").filter(Boolean);
 
-function lienConnexion(loginUrl: string, code: string) {
+function lienConnexion(loginUrl: string, code: string, motDePasse = code) {
   const url = new URL(loginUrl);
   url.searchParams.set("username", code);
-  url.searchParams.set("password", code);
+  url.searchParams.set("password", motDePasse);
   return url.toString();
 }
 
@@ -56,6 +59,10 @@ export default function NouraPortail({
   const [demande, setDemande] = useState<Demande | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [question, setQuestion] = useState("");
+  /** Demande envoyée au responsable, en attente de sa réponse. */
+  const [attente, setAttente] = useState<string | null>(null);
+  /** Code refusé juste avant : il part avec la demande. */
+  const [codeRefuse, setCodeRefuse] = useState("");
   const bas = useRef<HTMLDivElement>(null);
   const dire = (m: Message) => setMessages((l) => [...l, m]);
   const base = `/api/portal/${encodeURIComponent(slug)}`;
@@ -112,10 +119,10 @@ export default function NouraPortail({
 
   const memeTelephone = (titre = "Retrouver mon ticket avec ce téléphone") =>
     traiter(titre, async () => {
-      const r = (await (await envoyer("/noura/telephone", { routerId, mac: lireMac() })).json()) as { texte?: string; code?: string; bloque?: boolean; error?: string };
+      const r = (await (await envoyer("/noura/telephone", { routerId, mac: lireMac(), codes: lireCodes() })).json()) as { texte?: string; code?: string; motDePasse?: string; bloque?: boolean; demande?: boolean; error?: string };
       // Rien par l'appareil : reste le numéro de l'achat.
       if (!r.code) setDemande("perdu");
-      return { content: r.texte ?? r.error ?? HORS_LIGNE, code: r.code, bloque: r.bloque, loginUrl: portail };
+      return { content: r.texte ?? r.error ?? HORS_LIGNE, code: r.code, motDePasse: r.motDePasse, bloque: r.bloque, demande: r.demande, loginUrl: portail };
     });
 
   function verifierCode(e: FormEvent<HTMLFormElement>, verifier: boolean) {
@@ -125,10 +132,42 @@ export default function NouraPortail({
 
   function traiterCode(code: string, verifier: boolean) {
     return traiter(verifier ? "Mon ticket est-il valable ?" : "Mon ticket est bloqué", async () => {
-      const r = (await (await envoyer("/noura/ticket", { code, verifier, routerId, mac: lireMac() })).json()) as { texte?: string; ok?: boolean; error?: string };
-      return { content: r.texte ?? r.error ?? HORS_LIGNE, ...(r.ok && { code, loginUrl: portail }) };
+      const r = (await (await envoyer("/noura/ticket", { code, verifier, routerId, mac: lireMac() })).json()) as { texte?: string; ok?: boolean; code?: string; demande?: boolean; error?: string };
+      setCodeRefuse(r.demande ? code : "");
+      // Le code tel que la borne le connaît : le clavier met des majuscules en trop.
+      return { content: r.texte ?? r.error ?? HORS_LIGNE, demande: r.demande, ...(r.ok && { code: r.code ?? code, loginUrl: portail }) };
     });
   }
+
+  function demanderAuResponsable(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    void traiter("Demander au responsable", async () => {
+      const r = (await (await envoyer("/noura/demande", { routerId, mac: lireMac(), message: f.get("message"), phone: f.get("phone"), code: codeRefuse })).json()) as { id?: string; texte?: string; error?: string };
+      if (r.id) setAttente(r.id);
+      return { content: r.texte ?? r.error ?? HORS_LIGNE };
+    });
+  }
+
+  const suivre = useRef(async () => {});
+  useEffect(() => {
+    suivre.current = async () => {
+      if (!attente || occupe) return;
+      const r = (await fetch(`${base}/noura/demande?id=${attente}`).then((x) => x.json()).catch(() => ({}))) as { statut?: string | null };
+      if (r.statut === "accepted") {
+        setAttente(null);
+        await memeTelephone("Réponse du responsable");
+      } else if (r.statut === "refused" || r.statut === null) {
+        setAttente(null);
+        repondre({ content: "Le responsable n'a pas pu reconnaître ce ticket. Voyez avec lui directement, avec votre reçu si vous l'avez encore.", local: true });
+      }
+    };
+  });
+  useEffect(() => {
+    if (!attente) return;
+    const id = setInterval(() => void suivre.current(), 10_000);
+    return () => clearInterval(id);
+  }, [attente]);
 
   function ecrire(e: FormEvent) {
     e.preventDefault();
@@ -207,8 +246,8 @@ export default function NouraPortail({
   const commencer = useRef(() => {});
   useEffect(() => {
     ecouter.current = () => {
-      // Un code se tape : pas de micro ouvert pendant ce temps.
-      if (!vocal.current || microCoupe.current || !micro.disponible || occupe || question || document.hidden || demande === "bloque" || demande === "valable") return;
+      // Un code ou une demande se tape : pas de micro ouvert pendant ce temps.
+      if (!vocal.current || microCoupe.current || !micro.disponible || occupe || question || document.hidden || attente || (demande && demande !== "perdu")) return;
       manuel.current = false;
       void micro.demarrer(true);
     };
@@ -255,7 +294,7 @@ export default function NouraPortail({
   const relancer = useRef(() => {});
   useEffect(() => {
     relancer.current = () => {
-      if (!vocal.current || document.hidden || relances.current >= RELANCES.length) return;
+      if (!vocal.current || document.hidden || attente || demande === "responsable" || relances.current >= RELANCES.length) return;
       const content = demande === "bloque" || demande === "valable" ? RELANCE_CODE : RELANCES[relances.current];
       relances.current++;
       repondre({ content, local: true });
@@ -328,6 +367,7 @@ export default function NouraPortail({
               ["perdu", "J'ai perdu mon ticket", KeyRound],
               ["bloque", "Mon ticket est bloqué", LockKeyhole],
               ["valable", "Mon ticket est-il valable ?", BadgeCheck],
+              ["responsable", "Demander au responsable", MessageCircleQuestion],
             ] as const
           ).map(([id, libelle, Icone]) => (
             <button
@@ -336,7 +376,7 @@ export default function NouraPortail({
               disabled={occupe}
               aria-expanded={demande === id}
               onClick={() => choisir(id)}
-              className={`${choix} last:col-span-2 ${demande === id ? "border-ink bg-brand" : "border-line bg-paper"} disabled:opacity-50`}
+              className={`${choix} ${demande === id ? "border-ink bg-brand" : "border-line bg-paper"} disabled:opacity-50`}
             >
               <Icone aria-hidden="true" className="h-5 w-5 shrink-0" />
               {libelle}
@@ -349,20 +389,26 @@ export default function NouraPortail({
             <div className={`${bulle} ${m.role === "user" ? "bg-slate-deep text-paper" : "bg-paper"}`}>
               {m.content || "…"}
               {m.code && <p className="mt-2 rounded-lg bg-clay px-3 py-2 text-center font-mono text-xl font-bold tracking-widest">{m.code}</p>}
+              {m.motDePasse && <p className="mt-2 text-center text-sm">Mot de passe : <span className="font-mono font-bold">{m.motDePasse}</span></p>}
               {m.code && m.bloque && (
                 <button type="button" disabled={occupe} onClick={() => void traiterCode(m.code!, false)} className="btn btn-md btn-primary mt-3 w-full">Débloquer</button>
               )}
               {m.code && !m.bloque && m.loginUrl && (
-                <a href={lienConnexion(m.loginUrl, m.code)} className="btn btn-md btn-primary mt-3 w-full">Me connecter</a>
+                <a href={lienConnexion(m.loginUrl, m.code, m.motDePasse)} className="btn btn-md btn-primary mt-3 w-full">Me connecter</a>
+              )}
+              {m.demande && !attente && demande !== "responsable" && (
+                <button type="button" disabled={occupe} onClick={() => choisir("responsable")} className="btn btn-md btn-outline mt-3 w-full">Demander au responsable</button>
               )}
             </div>
           </div>
         ))}
         {demande === "perdu" && (
           <form onSubmit={ticketPerdu} className="space-y-3 rounded-2xl bg-paper p-4">
+            <p className="text-sm font-semibold">Ticket acheté chez un vendeur</p>
             <button type="button" onClick={() => void memeTelephone()} className="btn btn-md btn-primary w-full">Chercher avec ce téléphone</button>
-            <p className="text-xs text-ink-soft">Ticket papier ou en ligne, déjà utilisé sur ce téléphone.</p>
-            <label htmlFor="noura-tel" className="block border-t border-line pt-3 text-sm font-semibold">Ou le numéro de l&apos;achat en ligne</label>
+            <p className="text-xs text-ink-soft">Pas besoin de numéro : je cherche les tickets déjà utilisés sur ce téléphone.</p>
+            <button type="button" onClick={() => choisir("responsable")} className="btn btn-md btn-outline w-full">Demander au responsable</button>
+            <label htmlFor="noura-tel" className="block border-t border-line pt-3 text-sm font-semibold">Ticket payé par Mobile Money : votre numéro</label>
             <div className="flex gap-2">
               <select name="dial" defaultValue={indicatif} aria-label="Pays du numéro" className="field w-28 shrink-0">
                 {pays.map((p) => <option key={p.n} value={p.d}>{p.f} {p.d}</option>)}
@@ -380,6 +426,22 @@ export default function NouraPortail({
             <p className="text-xs text-ink-soft">{demande === "valable" ? "Je réponds oui ou non, et jusqu'à quand." : "Depuis le premier téléphone qui l'a connecté : je déconnecte l'autre appareil. Deux fois par jour au plus."}</p>
             <button className="btn btn-md btn-primary w-full">{demande === "valable" ? "Vérifier" : "Vérifier et débloquer"}</button>
           </form>
+        )}
+
+        {demande === "responsable" && (
+          <form onSubmit={demanderAuResponsable} className="space-y-3 rounded-2xl bg-paper p-4">
+            <label htmlFor="noura-message" className="block text-sm font-semibold">Quel ticket, et quand l&apos;avez-vous acheté ?</label>
+            <textarea id="noura-message" name="message" required minLength={5} maxLength={300} rows={3} placeholder="Ex. : ticket d'une semaine, acheté samedi à la boutique" className="field w-full" />
+            <label htmlFor="noura-joindre" className="block text-sm font-semibold">Votre numéro <span className="font-normal text-ink-soft">(facultatif)</span></label>
+            <input id="noura-joindre" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={24} className="field w-full" />
+            <p className="text-xs text-ink-soft">{codeRefuse ? `Le code ${codeRefuse} part avec la demande. ` : ""}Le responsable voit ce message et choisit votre ticket.</p>
+            <button className="btn btn-md btn-primary w-full">Envoyer la demande</button>
+          </form>
+        )}
+        {attente && !occupe && (
+          <p className="flex items-center gap-2 text-sm text-ink-soft">
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> J&apos;attends la réponse du responsable…
+          </p>
         )}
 
         {occupe && (
