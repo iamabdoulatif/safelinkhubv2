@@ -1,6 +1,7 @@
 import type { RouterOSClient } from "./client";
 import { inspectExpiryFormats } from "./ticket-expiry-format";
 import { superfluousServicesToDisable } from "./router-audit-fixes";
+import { inspectBrokenOnLogin } from "./hotspot-accounting-repair";
 import { inspectProfileOnLogin, inspectSweepSchedulers } from "./expiry-sweep-script";
 import { readWifiState } from "./wifi-compat";
 import { readRouterboardFirmware, missingApiGroupPolicies, API_GROUP_NAME } from "./router-audit-fixes";
@@ -210,6 +211,19 @@ export async function auditRouter(
       `${onLogin.stale.length} profil(s) qui datent mal les nouveaux tickets`,
       `Leur script de connexion recopie telle quelle la date rendue par RouterOS 7.24 (« 2026-08-25 02:15:40 »), que le balayage ne sait pas lire : chaque nouvelle connexion refabrique un ticket qui n'expirera jamais. Profils touchés : ${onLogin.stale.map((s) => s.name).join(", ")}. Le même correctif y insère la conversion manquante.`,
       "expiry-sweep",
+    );
+
+  // Script refusé en entier par RouterOS : ni date, ni vente. Le remède passe
+  // par une simulation (hotspot-accounting-repair.ts), jamais par un simple clic.
+  // Contrôle indisponible (RouterOS trop ancien) : on ne dit rien.
+  const refuses = await inspectBrokenOnLogin(client, profilsHotspot as Record<string, string>[]).catch(() => []);
+  if (refuses.length > 0)
+    add(
+      "error",
+      "Tickets",
+      "onlogin-refused",
+      `${refuses.length} forfait(s) sans expiration ni vente`,
+      `RouterOS refuse leur script de connexion : les tickets ne s'arrêtent jamais et les ventes ne sont pas inscrites. Forfaits touchés : ${refuses.map((p) => p.name).join(", ")}. Ouvrez Maintenance, puis « Réparer l’expiration et les ventes ».`,
     );
 
   // ── Services : ce qui écoute pour rien ──────────────────────────────────
