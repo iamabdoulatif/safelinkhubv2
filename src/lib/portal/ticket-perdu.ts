@@ -56,7 +56,7 @@ export function commandeDuReferent(referent: string): string {
   return /\/portal\/(?:pay|paid)\?(?:[^#]*&)?orderId=([0-9a-f-]{36})(?:[&#]|$)/i.exec(referent)?.[1] ?? "";
 }
 
-export type Demande = "perdu" | "bloque" | "valable";
+export type Demande = "perdu" | "bloque" | "valable" | "responsable";
 
 /** Dit ou écrit : la phrase désigne-t-elle un des boutons ? Sinon, le modèle répond. */
 export function lireDemande(texte: string): Demande | null {
