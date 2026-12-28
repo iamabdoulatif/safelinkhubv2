@@ -46,11 +46,13 @@ const PUBLIC_SUBMISSION_MAX_ATTEMPTS: Record<PublicSubmissionBucket, number> = {
   // Par téléphone et par jour, puis par zone : chaque demande dérange le gérant.
   portal_demande: 3,
   portal_demande_zone: 15,
+  // Essais du code secret d'un ticket protégé, par numéro et par jour.
+  portal_secret: 5,
   auth_email: 10,
 };
 const PUBLIC_SUBMISSION_PRUNE_AFTER_HOURS = 24;
 /** Fenêtres autres que l'heure, en minutes ; au plus la durée de conservation ci-dessus. */
-const FENETRES: Partial<Record<PublicSubmissionBucket, number>> = { portal_liberer: 24 * 60, portal_demande: 24 * 60 };
+const FENETRES: Partial<Record<PublicSubmissionBucket, number>> = { portal_liberer: 24 * 60, portal_demande: 24 * 60, portal_secret: 24 * 60 };
 
 export type PublicSubmissionBucket =
   | "contact"
@@ -74,6 +76,7 @@ export type PublicSubmissionBucket =
   | "portal_renvoi"
   | "portal_liberer"
   | "portal_demande"
+  | "portal_secret"
   | "portal_demande_zone"
   | "auth_email";
 

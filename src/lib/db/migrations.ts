@@ -702,9 +702,25 @@ alter table ticket_requests add column if not exists device text;
 alter table ticket_requests add column if not exists suggested_code text;
 alter table ticket_requests add column if not exists matched_at timestamp;
 `.trim() },
+  // Ticket lié à un numéro et à un code secret. Miroir : scripts/create-ticket-protections.sql.
+  { id: "0064_ticket_protections", sql: `
+create table if not exists ticket_protections (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organizations(id) on delete cascade,
+  router_id uuid not null references routers(id) on delete cascade,
+  code text not null,
+  phone text not null,
+  secret_hash text not null,
+  sms_hash text,
+  sms_expires_at timestamp,
+  created_at timestamp not null default now()
+);
+create unique index if not exists ticket_protections_router_code_idx on ticket_protections (router_id, code);
+create index if not exists ticket_protections_org_phone_idx on ticket_protections (org_id, phone);
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0064_portal_customers", sql: `
+  { id: "0065_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

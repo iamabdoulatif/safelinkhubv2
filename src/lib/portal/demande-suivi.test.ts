@@ -37,11 +37,12 @@ test("le client est prévenu une fois, s'il a laissé un numéro", () => {
 
 // ── Vraie route et vraie exécution ; base, SMS et e-mail remplacés ───────────
 type Ligne = Suivi & { id: string; attempts: number; router: { name: string; orgId: string } };
-const g = globalThis as typeof globalThis & { __s: { d: Ligne; perdue: boolean; mails: number; mailOk: boolean; telephone?: object; menage?: boolean; sms: { to: string; content: string }[] } };
+const g = globalThis as typeof globalThis & { __s: { d: Ligne; perdue: boolean; mails: number; mailOk: boolean; telephone?: object; menage?: boolean; menageNumeros?: boolean; sms: { to: string; content: string }[] } };
 const STUBS: Record<string, string> = {
   "./debloquer-ticket": "export const ticketDuTelephone = async () => globalThis.__s.telephone;",
   "./carnet-appareils": "export const menageAppareils = async () => { globalThis.__s.menage = true; };",
   "@/lib/portal/carnet-appareils": "export { menageAppareils } from './carnet-appareils';",
+  "@/lib/portal/ticket-protege": "export const menageProtections = async () => { globalThis.__s.menageNumeros = true; };",
   "@/lib/auth/email": "export const sendNoticeEmail = async () => { globalThis.__s.mails++; return globalThis.__s.mailOk; };",
   "@/lib/notifications/notification-delivery": "export const sendAlertExtras = async () => {}; export const wantsAlertEmail = async () => true;",
   "@/lib/public-rate-limit": "export const enforcePublicSubmissionRateLimit = async () => ({ allowed: true });",
@@ -153,6 +154,7 @@ test("ménage de nuit : demandé par n8n, sans identifiant", async () => {
   assert.equal(g.__s.menage, undefined);
   assert.equal((await POST(appel("POST", { etape: "menage" }))).status, 200);
   assert.equal(g.__s.menage, true);
+  assert.equal(g.__s.menageNumeros, true);
 });
 
 test("workflow n8n : seulement SafeLinkHub, sans secret ni donnée client", async () => {

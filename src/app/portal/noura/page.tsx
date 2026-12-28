@@ -1,4 +1,5 @@
 // Noura sur le portail captif : page légère, ouverte depuis la bulle.
+import type { Viewport } from "next";
 import { getOrgDial } from "@/lib/portal/org-dial";
 import { COUNTRIES, countryFlag } from "@/lib/intl/countries";
 import { isMistralConfigured } from "@/lib/ai/mistral";
@@ -7,6 +8,9 @@ import { routeurAvecNoura } from "@/lib/portal/noura-portail";
 import NouraPortail from "./NouraPortail";
 
 export const dynamic = "force-dynamic";
+
+/** Chrome Android pose le clavier PAR-DESSUS la page : la zone de saisie disparaissait. */
+export const viewport: Viewport = { width: "device-width", initialScale: 1, interactiveWidget: "resizes-content" };
 
 export default async function NouraPortailPage({ searchParams }: { searchParams: Promise<{ slug?: string; routerId?: string }> }) {
   const { slug = "", routerId = "" } = await searchParams;
