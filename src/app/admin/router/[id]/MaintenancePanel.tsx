@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CalendarX,
+  ChartNoAxesColumn,
   ChevronDown,
   Gauge,
   Globe,
@@ -35,6 +36,8 @@ import {
 } from "@/lib/mikrotik/actions";
 import { reinstallMikhmonContainer } from "@/lib/mikrotik/container-setup";
 import { reposerPortailRouteur } from "@/lib/captive-templates/actions";
+import { startSalesReportRepair } from "@/lib/mikrotik/accounting-repair-actions";
+import { followJob } from "./follow-job";
 import AccountingRepairDialog from "./AccountingRepairDialog";
 import ExpiredTicketsDialog from "./ExpiredTicketsDialog";
 import RouterDangerDialog from "../RouterDangerDialog";
@@ -205,6 +208,13 @@ export default function MaintenancePanel({
           hint: tr("Affiche d’abord la simulation. Rien n’est modifié sans votre accord."),
           cta: tr("Voir"),
           onClick: () => setDialog("compta"),
+        },
+        {
+          key: "ventes",
+          icon: ChartNoAxesColumn,
+          label: tr("Réparer l’affichage des ventes"),
+          hint: tr("Quand le rapport reste vide. Aucune vente n’est ajoutée ni supprimée."),
+          onClick: () => run("ventes", () => followJob(() => startSalesReportRepair(routerId)), tr("Affichage des ventes vérifié.")),
         },
         {
           key: "expires",

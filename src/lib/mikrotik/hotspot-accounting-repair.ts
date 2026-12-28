@@ -298,3 +298,12 @@ export async function readRepairPlan(client: Talker, past: readonly HotspotSight
   });
   return { plan, broken: await inspectBrokenOnLogin(client, profiles) };
 }
+
+/** Le compte rendu de « Réparer l'affichage des ventes ». */
+export function salesReportSummary(r: { refused: number; total: number; fixed: number; failed: number }): string {
+  if (r.refused > 0)
+    return `${r.refused} forfait(s) n'inscrivent aucune vente, leur script est refusé. Utilisez « Réparer l’expiration et les ventes ». Ventes déjà au journal : ${r.total}.`;
+  if (r.total === 0) return "Aucune vente au journal de ce routeur : il n'y a rien à afficher.";
+  if (r.failed > 0) return `${r.total} vente(s) au journal, ${r.fixed} remise(s) au bon format, ${r.failed} refusée(s) par le routeur. Totaux SafeLinkHub refaits.`;
+  return `${r.total} vente(s) au journal, ${r.fixed} remise(s) au bon format. Totaux SafeLinkHub refaits. Rechargez votre rapport.`;
+}

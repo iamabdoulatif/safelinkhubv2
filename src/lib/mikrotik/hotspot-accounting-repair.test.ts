@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  applyTicketRepair, closedComment, inspectBrokenOnLogin, missingSale, planTicketRepair, readSaleProfile, rosDuration, routerNow,
+  applyTicketRepair, closedComment, inspectBrokenOnLogin, missingSale, planTicketRepair, readSaleProfile, rosDuration, routerNow, salesReportSummary,
 } from "./hotspot-accounting-repair";
 import { dailySales } from "./mikhmon-sales";
 import { parseExpiryComment } from "@/lib/vouchers/reconcile";
@@ -127,4 +127,11 @@ test("appliquer deux fois : une seule vente par ticket, clients valides intacts,
   const again = await applyTicketRepair(router, plan(), []);
   assert.deepEqual(again, { profiles: 0, sales: 0, closed: 0, dated: 0, skipped: 4, failed: [] });
   assert.equal(router.db["/system/script"].length, 4);
+});
+
+test("affichage des ventes : le compte rendu dit la vraie cause", () => {
+  assert.match(salesReportSummary({ refused: 5, total: 0, fixed: 0, failed: 0 }), /^5 forfait\(s\) n'inscrivent aucune vente/);
+  assert.match(salesReportSummary({ refused: 0, total: 0, fixed: 0, failed: 0 }), /^Aucune vente/);
+  assert.match(salesReportSummary({ refused: 0, total: 9, fixed: 4, failed: 1 }), /1 refusée/);
+  assert.match(salesReportSummary({ refused: 0, total: 9, fixed: 4, failed: 0 }), /Rechargez/);
 });

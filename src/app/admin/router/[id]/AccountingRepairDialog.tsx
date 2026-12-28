@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Download, Loader2, ReceiptText, X } from "lucide-react";
 import { previewAccountingRepair, startAccountingRepair, type AccountingPreview } from "@/lib/mikrotik/accounting-repair-actions";
-import { getRestoreJob } from "@/lib/mikrotik/backup-actions";
 import type { RepairReport } from "@/lib/mikrotik/hotspot-accounting-repair";
 import Button from "@/components/ui/Button";
 import { useTr } from "@/lib/i18n/phrases/client";
+import { followJob } from "./follow-job";
 
 type Etat = AccountingPreview["tickets"][number]["etat"];
 
@@ -17,7 +17,6 @@ export default function AccountingRepairDialog({ routerId, routerName, onClose }
   const [vu, setVu] = useState<AccountingPreview | null>(null);
   const [ventes, setVentes] = useState(false);
   const [accord, setAccord] = useState(false);
-  const [jobId, setJobId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [bilan, setBilan] = useState<RepairReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,44 +37,13 @@ export default function AccountingRepairDialog({ routerId, routerName, onClose }
     };
   }, [routerId]);
 
-  useEffect(() => {
-    if (!jobId) return;
-    let timer: ReturnType<typeof setTimeout>;
-    let la = true;
-    const fin = (message: string | null) => {
-      setJobId(null);
-      setPending(false);
-      setError(message);
-    };
-    const suivre = async () => {
-      const job = await getRestoreJob(jobId).catch(() => null);
-      if (!la) return;
-      // Coupure passagère : la réparation continue sur le serveur.
-      if (!job || (job.status === "running" && !job.stale)) {
-        timer = setTimeout(suivre, 2000);
-        return;
-      }
-      if (!job.status) return fin(job.error ?? "Réponse perdue. Rouvrez cette fenêtre pour voir ce qui reste.");
-      if (job.stale) return fin("Réparation interrompue. Relancez : ce qui est déjà fait ne sera pas refait.");
-      setBilan((job.progress as { accounting?: RepairReport | null } | null)?.accounting ?? null);
-      fin(job.error ?? null);
-    };
-    void suivre();
-    return () => {
-      la = false;
-      clearTimeout(timer);
-    };
-  }, [jobId]);
-
   async function appliquer() {
     setError(null);
     setPending(true);
-    const res = await startAccountingRepair(routerId, ventes).catch(() => ({ error: "Réponse perdue. Rouvrez cette fenêtre pour voir ce qui reste." }));
-    if ("error" in res) {
-      setPending(false);
-      return setError(res.error);
-    }
-    setJobId(res.jobId);
+    const res = await followJob(() => startAccountingRepair(routerId, ventes));
+    setPending(false);
+    if (res.error !== undefined) return setError(res.error);
+    setBilan(res.accounting ?? null);
   }
 
   const libelle: Record<Etat, string> = { expired: tr("À couper"), running: tr("Encore valide"), uncertain: tr("Incertain, laissé actif") };

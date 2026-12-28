@@ -7,8 +7,11 @@ import { getDb } from "@/lib/db";
 import { routerBackups, routerRestoreJobs, routers } from "@/lib/db/schema";
 import { requireCapability } from "@/lib/auth/session";
 import { denyRouterForSession } from "@/lib/org/member-sites";
+import { readMikhmonSales } from "@/lib/sales/zone-revenue";
 import { connectToRouter } from "./router-sync";
-import { applyTicketRepair, readRepairPlan, soldTickets, type HotspotSighting, type RepairReport } from "./hotspot-accounting-repair";
+import { applyTicketRepair, inspectBrokenOnLogin, readRepairPlan, salesReportSummary, soldTickets, type HotspotSighting, type RepairReport } from "./hotspot-accounting-repair";
+import { rewriteIsoSalesRecords } from "./mikhmon-sales";
+import { repairOwnerSweep } from "./router-audit-fixes";
 import { captureRouterBackup, decodeSnapshot } from "./router-backup";
 
 const CLOCK = "L'horloge du routeur est fausse : aucune échéance ne serait fiable. Remettez-le à l'heure, puis recommencez.";
@@ -80,15 +83,14 @@ export async function previewAccountingRepair(routerId: string): Promise<Account
   }
 }
 
+type JobResult = { accounting?: RepairReport; summary?: string };
+
 /**
- * Sauvegarde, puis réparation, en tâche de fond (getRestoreJob la suit) : des
- * centaines d'écritures dépassent les ~100 s de Cloudflare. Le plan est relu
- * sur le routeur au départ ; sans sauvegarde réussie, rien n'est écrit.
+ * Lance `work` en tâche de fond (getRestoreJob la suit) : des centaines
+ * d'écritures dépassent les ~100 s de Cloudflare. Une seule opération à la fois
+ * par routeur.
  */
-export async function startAccountingRepair(routerId: string, withSales: boolean): Promise<{ error: string } | { jobId: string }> {
-  const gate = await allowedRouter(routerId);
-  if ("error" in gate) return gate;
-  const { router } = gate;
+async function startJob(router: RouterRow, work: () => Promise<JobResult>): Promise<{ error: string } | { jobId: string }> {
   const db = getDb();
   const [running] = await db
     .select({ updatedAt: routerRestoreJobs.updatedAt })
@@ -108,21 +110,10 @@ export async function startAccountingRepair(routerId: string, withSales: boolean
     const heartbeat = setInterval(() => {
       db.update(routerRestoreJobs).set({ updatedAt: new Date() }).where(eq(routerRestoreJobs.id, job.id)).catch(() => {});
     }, 30_000);
-    let report: RepairReport | null = null;
+    let result: JobResult = {};
     let error: string | null = null;
     try {
-      // Avant la sauvegarde : elle efface la plus ancienne, qui porte des preuves.
-      const past = await pastSightings(router);
-      const backup = await captureRouterBackup(router.id, { trigger: "manual" });
-      if ("error" in backup) throw new Error(`Sauvegarde impossible, rien n'a été modifié. ${backup.error}`);
-      const client = await connectToRouter(router);
-      try {
-        const read = await readRepairPlan(client, past);
-        if (!read) throw new Error(CLOCK);
-        report = await applyTicketRepair(client, read.plan, read.broken, withSales);
-      } finally {
-        client.close();
-      }
+      result = await work();
     } catch (err) {
       error = err instanceof Error ? err.message : "Réparation interrompue.";
     } finally {
@@ -130,10 +121,64 @@ export async function startAccountingRepair(routerId: string, withSales: boolean
     }
     await db
       .update(routerRestoreJobs)
-      .set({ status: error ? "error" : "done", error, progress: { phase: "done", accounting: report }, updatedAt: new Date(), finishedAt: new Date() })
+      .set({ status: error ? "error" : "done", error, progress: { phase: "done", ...result }, updatedAt: new Date(), finishedAt: new Date() })
       .where(eq(routerRestoreJobs.id, job.id))
       .catch(() => {});
     revalidatePath(`/admin/router/${router.id}`);
   });
   return { jobId: job.id };
+}
+
+/** Sauvegarde, puis réparation. Le plan est relu au départ ; sans sauvegarde réussie, rien n'est écrit. */
+export async function startAccountingRepair(routerId: string, withSales: boolean): Promise<{ error: string } | { jobId: string }> {
+  const gate = await allowedRouter(routerId);
+  if ("error" in gate) return gate;
+  const { router } = gate;
+  return startJob(router, async () => {
+    // Avant la sauvegarde : elle efface la plus ancienne, qui porte des preuves.
+    const past = await pastSightings(router);
+    const backup = await captureRouterBackup(router.id, { trigger: "manual" });
+    if ("error" in backup) throw new Error(`Sauvegarde impossible, rien n'a été modifié. ${backup.error}`);
+    const client = await connectToRouter(router);
+    let accounting: RepairReport;
+    try {
+      const read = await readRepairPlan(client, past);
+      if (!read) throw new Error(CLOCK);
+      accounting = await applyTicketRepair(client, read.plan, read.broken, withSales);
+      await repairOwnerSweep(client);
+    } finally {
+      client.close();
+    }
+    // Les revenus SafeLinkHub tout de suite, sans attendre le relevé de l'heure.
+    await readMikhmonSales(router).catch(() => {});
+    return { accounting };
+  });
+}
+
+/**
+ * Rapport de ventes vide ou incomplet : remet au format MikHmon les ventes
+ * déjà inscrites, puis refait les totaux SafeLinkHub. N'ajoute ni ne supprime
+ * aucune vente.
+ */
+export async function startSalesReportRepair(routerId: string): Promise<{ error: string } | { jobId: string }> {
+  const gate = await allowedRouter(routerId);
+  if ("error" in gate) return gate;
+  const { router } = gate;
+  return startJob(router, async () => {
+    const client = await connectToRouter(router);
+    let refused = 0;
+    let total = 0;
+    let fixed = 0;
+    let failed = 0;
+    try {
+      const profiles = await client.talk(["/ip/hotspot/user/profile/print", "=.proplist=.id,name,on-login"], 30_000);
+      refused = (await inspectBrokenOnLogin(client, profiles).catch(() => [])).length;
+      await repairOwnerSweep(client);
+      ({ total, rewritten: fixed, failed } = await rewriteIsoSalesRecords(client));
+    } finally {
+      client.close();
+    }
+    await readMikhmonSales(router);
+    return { summary: salesReportSummary({ refused, total, fixed, failed }) };
+  });
 }
