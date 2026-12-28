@@ -40,6 +40,7 @@ export const DEPANNAGE = `### Liaison et routeur hors ligne
 - « Redémarrage refusé », « not enough permissions (9) » au redémarrage : le droit de redémarrer manque ; reproposer [redemarrage], qui se l'accorde lui-même ou demande une seule fois le compte admin du routeur.
 - « cannot open file: permission denied » en posant le portail : droits manquants ; [api-policy], puis réappliquer le portail.
 - Le portail s'affiche par câble mais pas sur un point d'accès externe (antenne, routeur Wi-Fi d'une autre marque) : cet appareil doit être en mode pont (AP/Bridge), son propre DHCP et son propre portail éteints.
+- Forfaits créés dans MikHmon absents du portail : sur un routeur ajouté récemment, ils sont repris seuls en 15 minutes environ s'il est en ligne. Sinon : /admin/packages, « Forfaits créés dans MikHmon », choisir le routeur, « Ajouter les forfaits manquants » ; le portail les affiche sans être réappliqué. Un profil sans prix ou à 0 n'est jamais repris. Désactiver ensuite ceux à ne pas vendre en ligne.
 - Changer le logo, la photo, les vendeurs ou les numéros du portail, ou poser un autre modèle : /admin/settings/captive-templates. Un portail importé doit avoir login.html à sa racine. Prix modifié dans /admin/packages mais pas sur le portail : Réappliquer le portail.
 - Sur Android, la petite fenêtre « Se connecter au réseau » se ferme pendant le paiement : rouvrir la page dans le navigateur, le paiement reprend où il en était.
 ### Tickets

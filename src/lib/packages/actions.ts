@@ -258,6 +258,34 @@ export async function updatePackagePrice(_prevState: unknown, formData: FormData
   }
 }
 
+/** Ajoute à la plateforme les forfaits créés dans MikHmon sur ce routeur. */
+export async function importRouterPlans(routerId: string): Promise<{ error: string } | { names: string[] }> {
+  const session = await requireCapability("packages");
+  if (!session) return { error: "Votre rôle ne permet pas de gérer les forfaits." };
+  const [router] = await getDb()
+    .select()
+    .from(routers)
+    .where(and(eq(routers.id, routerId), eq(routers.orgId, session.orgId), await scopeRoutersClause(session)))
+    .limit(1);
+  if (!router) return { error: "Routeur introuvable." };
+
+  const { connectToRouter } = await import("@/lib/mikrotik/router-sync");
+  const { importRouterHotspotPlans } = await import("@/lib/mikrotik/hotspot-profile-import");
+  try {
+    const client = await connectToRouter(router, 20000);
+    try {
+      const { imported } = await importRouterHotspotPlans(client, router.id, router.orgId, 30000, { force: true });
+      revalidatePath("/admin/packages");
+      return { names: imported.map((p) => p.name) };
+    } finally {
+      client.close();
+    }
+  } catch (err) {
+    console.error("[forfaits] reprise MikHmon échouée", router.id, err);
+    return { error: "Le routeur ne répond pas. Vérifiez qu'il est en ligne, puis réessayez." };
+  }
+}
+
 export async function togglePackageStatus(packageId: string) {
   const session = await requireCapability("packages");
   if (!session) return;

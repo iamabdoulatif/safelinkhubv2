@@ -109,4 +109,24 @@ describe("provisionnement de profil voucher", () => {
     assert.ok(!(await add(1)).some((a) => a.startsWith("=shared-users=")));
     assert.ok(!(await add(undefined)).some((a) => a.startsWith("=shared-users=")));
   });
+
+  it("n'exige pas POOL-HOTSPOT sur un routeur sans auto-setup", async () => {
+    const add = async (pool: () => Record<string, string>[]) => {
+      let sent: string[] = [];
+      const client = {
+        talk: async (s: string[]) => {
+          if (s[0] === "/ip/hotspot/user/profile/add") sent = s;
+          return s[0] === "/ip/pool/print" ? pool() : [];
+        },
+      };
+      await ensureVoucherProfileOnRouter(client as never, {
+        name: "04-JOURS", label: "4 jours", durationCode: "4d", onLogin: ":put x", monitorInterval: "2m", monitorOnEvent: ":put m",
+      });
+      return sent.find((w) => w.startsWith("=address-pool="));
+    };
+    assert.equal(await add(() => []), undefined);
+    assert.equal(await add(() => [{ name: "POOL-HOTSPOT" }]), "=address-pool=POOL-HOTSPOT");
+    // Lecture en échec : on garde le comportement habituel.
+    assert.equal(await add(() => { throw Error("timeout"); }), "=address-pool=POOL-HOTSPOT");
+  });
 });

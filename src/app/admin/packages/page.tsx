@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth/session";
 import { routerScopeForSession, scopeRoutersClause } from "@/lib/org/member-sites";
 import CreatePackageModal from "./CreatePackageModal";
 import PackageCatalog from "./PackageCatalog";
+import ImportPlansCard from "./ImportPlansCard";
 import DevicesPerVoucherCard from "./DevicesPerVoucherCard";
 import { getOrgDevicesPerVoucher } from "@/lib/org/devices-per-voucher";
 import { devicesForProfile } from "@/lib/org/devices-rules";
@@ -105,6 +106,10 @@ export default async function PackagesPage() {
           forfaits={forfaits}
         />
       ) : null}
+
+      {orgRouters.length > 0 && (
+        <ImportPlansCard routers={orgRouters.map(({ id, name }) => ({ id, name }))} />
+      )}
 
       {/* Ont disparu d'ici : un bouton « Colonnes », un champ « Filtrer » et
           une pagination « Précédent / Suivant » qui ne faisaient RIEN, des

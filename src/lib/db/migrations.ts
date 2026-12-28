@@ -651,4 +651,10 @@ alter table auto_setup_authorizations add column if not exists offer text;
 alter table auto_setup_authorizations add column if not exists dual_wan boolean;
 alter table auto_setup_authorizations add column if not exists price_fcfa integer;
 `.trim() },
+  // Reprise des forfaits MikHmon : routeurs existants à null (rien d'automatique),
+  // nouveaux routeurs à []. Miroir : scripts/add-router-hotspot-plans-seen.sql.
+  { id: "0060_router_hotspot_plans_seen", sql: `
+alter table routers add column if not exists hotspot_plans_seen jsonb;
+alter table routers alter column hotspot_plans_seen set default '[]'::jsonb;
+`.trim() },
 ];
