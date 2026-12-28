@@ -683,9 +683,28 @@ alter table ticket_requests add column if not exists step integer not null defau
 alter table ticket_requests add column if not exists attempts integer not null default 0;
 alter table ticket_requests add column if not exists client_notified_at timestamp;
 `.trim() },
+  // Carnet ticket ↔ téléphone, et ticket probable d'une demande.
+  // Miroir : scripts/create-ticket-devices.sql.
+  { id: "0063_ticket_devices", sql: `
+create table if not exists ticket_devices (
+  router_id uuid not null references routers(id) on delete cascade,
+  mac text not null,
+  code text not null,
+  name text,
+  first_seen_at timestamp not null default now(),
+  last_seen_at timestamp not null default now(),
+  primary key (router_id, mac, code)
+);
+create index if not exists ticket_devices_code_idx on ticket_devices (router_id, code);
+create index if not exists ticket_devices_name_idx on ticket_devices (router_id, name);
+create index if not exists ticket_devices_seen_idx on ticket_devices (last_seen_at);
+alter table ticket_requests add column if not exists device text;
+alter table ticket_requests add column if not exists suggested_code text;
+alter table ticket_requests add column if not exists matched_at timestamp;
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0063_portal_customers", sql: `
+  { id: "0064_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

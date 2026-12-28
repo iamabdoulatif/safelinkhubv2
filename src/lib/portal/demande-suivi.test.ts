@@ -7,7 +7,7 @@ import { build } from "esbuild";
 import { etapeDue, type Suivi } from "./demande-etapes";
 
 const T0 = new Date("2026-12-28T10:00:00Z");
-const demande = (d: Partial<Suivi> = {}): Suivi => ({ status: "open", step: 0, phone: null, clientNotifiedAt: null, createdAt: T0, ...d });
+const demande = (d: Partial<Suivi> = {}): Suivi => ({ status: "open", step: 0, phone: null, clientNotifiedAt: null, matchedAt: T0, enLigne: true, createdAt: T0, ...d });
 const apres = (minutes: number) => new Date(T0.getTime() + minutes * 60_000);
 
 test("étapes : alerte rattrapée, deux rappels, puis fermeture à 48 h", () => {
@@ -37,8 +37,11 @@ test("le client est prévenu une fois, s'il a laissé un numéro", () => {
 
 // ── Vraie route et vraie exécution ; base, SMS et e-mail remplacés ───────────
 type Ligne = Suivi & { id: string; attempts: number; router: { name: string; orgId: string } };
-const g = globalThis as typeof globalThis & { __s: { d: Ligne; perdue: boolean; mails: number; mailOk: boolean; sms: { to: string; content: string }[] } };
+const g = globalThis as typeof globalThis & { __s: { d: Ligne; perdue: boolean; mails: number; mailOk: boolean; telephone?: object; menage?: boolean; sms: { to: string; content: string }[] } };
 const STUBS: Record<string, string> = {
+  "./debloquer-ticket": "export const ticketDuTelephone = async () => globalThis.__s.telephone;",
+  "./carnet-appareils": "export const menageAppareils = async () => { globalThis.__s.menage = true; };",
+  "@/lib/portal/carnet-appareils": "export { menageAppareils } from './carnet-appareils';",
   "@/lib/auth/email": "export const sendNoticeEmail = async () => { globalThis.__s.mails++; return globalThis.__s.mailOk; };",
   "@/lib/notifications/notification-delivery": "export const sendAlertExtras = async () => {}; export const wantsAlertEmail = async () => true;",
   "@/lib/public-rate-limit": "export const enforcePublicSubmissionRateLimit = async () => ({ allowed: true });",
@@ -116,6 +119,40 @@ test("message au client : pas de code dedans, et le bon numéro", async () => {
   assert.match(g.__s.sms[0].content, /Zone Marché : votre ticket est retrouve/);
   await POST(appel("POST", { id: ID, etape: "client" }));
   assert.equal(g.__s.sms.length, 1);
+});
+
+test("rapprochement : preuve = rendu seul ; même modèle = proposé ; borne muette = repris", async () => {
+  const { GET, POST } = await route;
+  const faire = async () => (await POST(appel("POST", { id: ID, etape: "rapprocher" }))).status;
+  const vierge = { matchedAt: null, step: 1 };
+  poser(vierge, { telephone: { etat: "trouve", code: "1sab12", bloque: false, appareil: "Awa-s-iPhone" } });
+  assert.deepEqual(await (await GET(appel("GET"))).json(), { etapes: [{ id: ID, etape: "rapprocher" }] });
+  assert.equal(await faire(), 200);
+  const d = () => g.__s.d as unknown as Record<string, unknown>;
+  assert.deepEqual([d().status, d().code], ["accepted", "1sab12"]);
+
+  poser(vierge, { telephone: { etat: "aucun", probable: "1sab12", appareil: "TECNO-POP-10" } });
+  assert.equal(await faire(), 200);
+  assert.deepEqual([d().status, d().code, d().suggestedCode, d().device], ["open", undefined, "1sab12", "TECNO-POP-10"]);
+
+  // Il réclame un autre code que le sien : un humain regarde.
+  poser({ ...vierge, typedCode: "autre99" } as never, { telephone: { etat: "trouve", code: "1sab12", bloque: false } });
+  await faire();
+  assert.equal(d().status, "open");
+
+  poser(vierge, { telephone: { etat: "injoignable" } });
+  assert.deepEqual([await faire(), d().matchedAt], [503, null]);
+  assert.equal(etapeDue(demande({ step: 1, matchedAt: null, enLigne: false }), apres(5)), null);
+  assert.equal(etapeDue(demande({ step: 3, matchedAt: null }), apres(90)), null);
+});
+
+test("ménage de nuit : demandé par n8n, sans identifiant", async () => {
+  const { POST } = await route;
+  poser();
+  assert.equal((await POST(appel("POST", { etape: "menage" }, "faux"))).status, 401);
+  assert.equal(g.__s.menage, undefined);
+  assert.equal((await POST(appel("POST", { etape: "menage" }))).status, 200);
+  assert.equal(g.__s.menage, true);
 });
 
 test("workflow n8n : seulement SafeLinkHub, sans secret ni donnée client", async () => {

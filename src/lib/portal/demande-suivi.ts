@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routers, ticketRequests } from "@/lib/db/schema";
 import { isOrgSmsEnabled, sendOrgSms } from "@/lib/sms/send";
+import { ticketDuTelephone } from "./debloquer-ticket";
 import { DEMANDE_MS, etapeDue, type Etape } from "./demande-etapes";
 import { prevenirResponsable } from "./demande-ticket";
 import { getOrgDial } from "./org-dial";
@@ -22,6 +23,8 @@ const COLONNES = {
   phone: ticketRequests.phone,
   clientNotifiedAt: ticketRequests.clientNotifiedAt,
   createdAt: ticketRequests.createdAt,
+  matchedAt: ticketRequests.matchedAt,
+  enLigne: sql<boolean>`${routers.status} = 'online'`,
 } as const;
 
 /** Lecture seule : ce qu'il y a à faire maintenant. */
@@ -29,6 +32,7 @@ export async function etapesDues(): Promise<{ id: string; etape: Etape }[]> {
   const lignes = await getDb()
     .select(COLONNES)
     .from(ticketRequests)
+    .innerJoin(routers, eq(routers.id, ticketRequests.routerId))
     .where(
       or(
         eq(ticketRequests.status, "open"),
@@ -53,20 +57,32 @@ export type Resultat = "fait" | "deja_fait" | "a_reprendre" | "inconnu";
 export async function executerEtape(id: string, etape: Etape): Promise<Resultat> {
   const db = getDb();
   const [d] = await db
-    .select({ ...COLONNES, router: { name: routers.name, orgId: routers.orgId } })
+    .select({ ...COLONNES, mac: ticketRequests.mac, typedCode: ticketRequests.typedCode, router: routers })
     .from(ticketRequests)
     .innerJoin(routers, eq(routers.id, ticketRequests.routerId))
     .where(eq(ticketRequests.id, id))
     .limit(1);
   if (!d) return "inconnu";
 
-  // L'application envoie la première alerte tout de suite, sans attendre n8n.
-  const due = etapeDue(d) ?? (d.status === "open" && d.step === 0 ? "alerte" : null);
-  if (due !== etape) return "deja_fait";
+  // À la création, l'application fait ces deux étapes sans attendre n8n.
+  const surLeChamp = d.status === "open" && ((etape === "alerte" && d.step === 0) || (etape === "rapprocher" && !d.matchedAt));
+  if (!surLeChamp && etapeDue(d) !== etape) return "deja_fait";
 
   // `prendre` réserve l'étape : la condition ne passe que pour le premier appel.
   const prendre = async (valeurs: Partial<typeof ticketRequests.$inferInsert>, tant: ReturnType<typeof eq>) =>
     (await db.update(ticketRequests).set(valeurs).where(and(eq(ticketRequests.id, id), eq(ticketRequests.status, d.status), tant)).returning({ id: ticketRequests.id })).length > 0;
+
+  if (etape === "rapprocher") {
+    const r = await ticketDuTelephone(d.router, d.mac);
+    if (r.etat === "injoignable") return "a_reprendre";
+    const trouve = { matchedAt: new Date(), device: r.appareil ?? null };
+    // Preuve suffisante, et pas un autre ticket que celui qu'il a tapé : rendu sans attendre.
+    if (r.etat === "trouve" && (!d.typedCode || d.typedCode.toLowerCase() === r.code.toLowerCase())) {
+      return (await prendre({ ...trouve, status: "accepted", code: r.code, decidedAt: new Date() }, isNull(ticketRequests.matchedAt))) ? "fait" : "deja_fait";
+    }
+    const probable = r.etat === "aucun" || r.etat === "termine" ? r.probable : undefined;
+    return (await prendre({ ...trouve, suggestedCode: probable ?? null }, isNull(ticketRequests.matchedAt))) ? "fait" : "deja_fait";
+  }
 
   if (etape === "expirer") return (await prendre({ status: "expired" }, eq(ticketRequests.step, d.step))) ? "fait" : "deja_fait";
 

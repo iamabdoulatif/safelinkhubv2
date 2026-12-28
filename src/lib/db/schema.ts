@@ -1014,9 +1014,29 @@ export const ticketRequests = pgTable("ticket_requests", {
   step: integer("step").notNull().default(0),
   attempts: integer("attempts").notNull().default(0),
   clientNotifiedAt: timestamp("client_notified_at"),
+  /** Nom du téléphone qui demande, et ticket probable trouvé par le rapprochement. */
+  device: text("device"),
+  suggestedCode: text("suggested_code"),
+  matchedAt: timestamp("matched_at"),
 }, (t) => [
   index("ticket_requests_org_idx").on(t.orgId, t.status, t.createdAt),
   index("ticket_requests_phone_idx").on(t.routerId, t.mac, t.status),
+]);
+
+/** Quel téléphone a utilisé quel ticket : relevé par le contrôle de santé, gardé 45 jours. */
+export const ticketDevices = pgTable("ticket_devices", {
+  routerId: uuid("router_id").notNull().references(() => routers.id, { onDelete: "cascade" }),
+  mac: text("mac").notNull(),
+  code: text("code").notNull(),
+  /** Nom donné par le téléphone au DHCP : souvent son modèle. */
+  name: text("name"),
+  firstSeenAt: timestamp("first_seen_at").notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at").notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.routerId, t.mac, t.code] }),
+  index("ticket_devices_code_idx").on(t.routerId, t.code),
+  index("ticket_devices_name_idx").on(t.routerId, t.name),
+  index("ticket_devices_seen_idx").on(t.lastSeenAt),
 ]);
 
 export const mikhmonDailySales = pgTable(
