@@ -133,22 +133,26 @@ const TON =
 
 /** Carte de l'espace client — seules pages que l'agent peut citer. */
 const PAGES = `/admin — tableau de bord
-/admin/router — parc de routeurs ; la fiche d'un routeur a un onglet Santé (bilan, points à traiter, mise à niveau du firmware puis « Redémarrer maintenant ») et un bouton Maintenance en haut (redémarrage : « Redémarrer : Redémarrer le routeur », mise à jour RouterOS et firmware, portail, Wi-Fi, réinstallation)
+/admin/router — parc de routeurs ; la fiche d'un routeur a un onglet Santé (bilan, points à traiter, mise à niveau du firmware puis « Redémarrer maintenant », et tout en bas « Entretien » : redémarrage, mise à jour, Wi-Fi, réparation des tickets et des ventes, portail, MikHmon, zone sensible). Un bouton d'Entretien ne se voit qu'une fois l'onglet ouvert : montre d'abord « Santé », puis le bouton au message suivant. Autres onglets : Historique, Consommation, Ressources, Filtrage, Services, Partage de charge
 /admin/settings/router-setup — ajouter un routeur : commande à coller dans New Terminal (WinBox), scan de l'étiquette, auto-setup
 /admin/settings/router-setup/telephone — installer un MikroTik depuis un téléphone
 /admin/router/backups — sauvegardes et restauration
 /admin/remote-access — accès distant au routeur (WinBox, web)
-/admin/roaming — itinérance entre zones
+/admin/roaming — itinérance entre zones ; /admin/roaming/guide — son mode d'emploi
 /admin/mikhmon-online — MikHmon en ligne
 /admin/usage-analytics — supervision : utilisateurs actifs, routeurs en ligne
 /admin/packages — forfaits : prix, durée, débit, appareils
 /admin/vouchers — tickets : création par lots, impression
 /admin/agent — agents de vente : ventes en espèces, commissions
 /admin/sales — ventes ; /admin/conversion — commandes du portail captif
-/admin/transactions — transactions ; /admin/float — solde flottant ; /admin/expenses — dépenses
-/admin/users — clients Wi-Fi ; /admin/sites — sites ; /admin/members — équipe et rôles
+/admin/transactions — transactions ; /admin/float — solde flottant ; /admin/float/retraits — suivi des retraits ; /admin/expenses — dépenses
+/admin/users — personnes qui ont un accès au compte (pas les clients Wi-Fi) ; /admin/sites — sites ; /admin/members — équipe et rôles
+/admin/atelier — tous les outils, et l'assistant de configuration ; /admin/profile — profil, mot de passe, double authentification
 /admin/router-transfers — transfert d'un routeur ; /admin/verification — vérification du compte
 /admin/settings/general — réglages ; /admin/settings/notifications — alertes par e-mail, SMS, WhatsApp ; /admin/billing — facturation et portefeuille
+/admin/settings/captive-templates — portail captif : modèle, logo, contacts, vendeurs ; /admin/settings/walled-garden — sites de paiement ouverts avant connexion ; /admin/settings/payment-gateways — passerelles de paiement et retrait des gains ; /admin/settings/sms — passerelle SMS
+/admin/settings/advanced — nom de l'organisation, suppression du compte ; /admin/settings/autopilot — liaison avec Auto-Pilot
+/auth/mot-de-passe-oublie — mot de passe du compte oublié
 /admin/support — demandes au support`;
 
 /** Les pages où « montrer_bouton » peut envoyer. */

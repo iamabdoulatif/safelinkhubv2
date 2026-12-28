@@ -1816,7 +1816,7 @@ export const phrasesEn: Record<string, string> = {
   "L'horloge du routeur est fausse : aucune échéance ne serait fiable. Remettez-le à l'heure, puis recommencez.": "The router clock is wrong: no end date would be reliable. Set the time, then try again.",
   "Sauvegarde impossible, rien n'a été modifié. {0}": "Backup failed, nothing was changed. {0}",
   "{0} forfait(s) sans expiration ni vente": "{0} plan(s) with no expiry and no sales",
-  "RouterOS refuse leur script de connexion : les tickets ne s'arrêtent jamais et les ventes ne sont pas inscrites. Forfaits touchés : {0}. Ouvrez Maintenance, puis « Réparer l’expiration et les ventes ».": "RouterOS rejects their login script: tickets never end and sales are not recorded. Plans affected: {0}. Open Maintenance, then \"Repair expiry and sales\".",
+  "RouterOS refuse leur script de connexion : les tickets ne s'arrêtent jamais et les ventes ne sont pas inscrites. Forfaits touchés : {0}. Dans l'onglet Santé, en bas, à Entretien : « Réparer l’expiration et les ventes ».": "RouterOS rejects their login script: tickets never end and sales are not recorded. Plans affected: {0}. In the Health tab, at the bottom, under Maintenance: \"Repair expiry and sales\".",
   "Routeur injoignable : il doit être en ligne pour lire ses tickets.": "Router unreachable: it must be online to read its tickets.",
   "L'horloge du routeur est fausse : la liste ne serait pas fiable. Remettez-le à l'heure, puis recommencez.": "The router's clock is wrong, so the list would not be reliable. Set its clock, then try again.",
   "Le routeur n'a pas rendu la liste. Réessayez.": "The router did not return the list. Try again.",
