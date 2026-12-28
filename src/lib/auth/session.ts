@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { SignJWT, jwtVerify } from "jose";
@@ -64,7 +65,28 @@ export async function createSession(payload: SessionPayload) {
   cookieStore.set(AUTH_HINT_COOKIE_NAME, "1", authHintCookieOptions());
 }
 
+// Sur globalThis : Next peut charger ce module dans plusieurs bundles, et un
+// second exemplaire ne verrait pas le compte posé par le premier.
+const partage = globalThis as typeof globalThis & { __slhActeur?: AsyncLocalStorage<string> };
+const acteur = (partage.__slhActeur ??= new AsyncLocalStorage<string>());
+
+/**
+ * Exécute un travail du serveur AU NOM d'un compte, sans navigateur (auto-setup
+ * lancé après l'accord). Le compte est relu en base : un membre retiré ou
+ * rétrogradé n'installe plus rien.
+ * Ne jamais l'appeler avec un identifiant venu du client.
+ */
+export function runAsUser<T>(userId: string, work: () => Promise<T>): Promise<T> {
+  return acteur.run(userId, work);
+}
+
 export async function getSession(): Promise<SessionPayload | null> {
+  const actingAs = acteur.getStore();
+  if (actingAs) {
+    const account = await loadAccount(actingAs);
+    if (!account || !isMemberRole(account.role)) return null;
+    return { userId: actingAs, orgId: account.orgId, email: account.email, name: account.name, role: account.role };
+  }
   const cookieStore = await cookies();
   // Navigateur : cookie. Application mobile : même jeton, en en-tête
   // « Authorization: Bearer » (voir app/api/mobile/v1). Un seul contrôle, donc

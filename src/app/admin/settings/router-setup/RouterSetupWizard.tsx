@@ -9,6 +9,7 @@ import RouterResetButton from "./RouterResetButton";
 import StepIndicator from "./StepIndicator";
 import { hardwareLabel } from "@/app/admin/router/backups/backup-fleet";
 import type { InternetProviderId } from "@/lib/mikrotik/internet-providers";
+import type { AutoSetupSnapshot } from "@/lib/mikrotik/autosetup-request";
 import NouraGuide from "@/components/support/NouraGuide";
 import { useTr } from "@/lib/i18n/phrases/client";
 
@@ -35,6 +36,7 @@ export default function RouterSetupWizard({
   routerName,
   routerModel,
   savedProvider,
+  savedSetup,
   initialBridges,
   savedHotspotNames,
   initialStep = 2,
@@ -43,6 +45,7 @@ export default function RouterSetupWizard({
   routerName: string;
   routerModel: string | null;
   savedProvider: InternetProviderId | null;
+  savedSetup: AutoSetupSnapshot | null;
   initialBridges: SavedBridge[];
   savedHotspotNames: { serverName: string | null };
   // "?etape=3" : revenir directement sur la configuration automatique —
@@ -169,6 +172,7 @@ export default function RouterSetupWizard({
             routerId={routerId}
             routerName={routerName}
             savedProvider={savedProvider}
+            savedSetup={savedSetup}
             hotspotBridge={hotspotBridge}
           />
         </div>

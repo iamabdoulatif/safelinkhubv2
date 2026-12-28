@@ -12,6 +12,7 @@ import { HOTSPOT_BRIDGE_NAME } from "@/lib/mikrotik/constants";
 import { enablePortForward } from "@/lib/mikrotik/port-forward";
 import AutoSetupInstallStep from "../../settings/router-setup/AutoSetupInstallStep";
 import AutoSetupPaywallModal from "../../settings/router-setup/AutoSetupPaywallModal";
+import { markConfirmed } from "../../settings/router-setup/setup-draft";
 import { StepTitle } from "./StepFrame";
 import { useDualWan } from "./useDualWan";
 import { useTr } from "@/lib/i18n/phrases/client";
@@ -130,6 +131,7 @@ function HotspotResult({ forms, router, facts, onEdit }: { forms: Forms; router:
   const [phase, setPhase] = useState<"network" | "pay" | "install" | "failed">("network");
   const [error, setError] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [latest, setLatest] = useState<string | null>(null);
 
   async function applyNetwork() {
@@ -139,7 +141,7 @@ function HotspotResult({ forms, router, facts, onEdit }: { forms: Forms; router:
        revient un paiement. */
     const key = `slh:autosetup:${router.id}`;
     try {
-      sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key) ?? "{}"), ...installSnapshot(f, router, facts.hasUsb), jobId: undefined }));
+      sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key) ?? "{}"), ...installSnapshot(f, router, facts.hasUsb), jobId: undefined, confirmedAt: undefined }));
     } catch {
       setError(tr("Ce navigateur refuse d’enregistrer les réglages. Quittez la navigation privée, puis recommencez."));
       return setPhase("failed");
@@ -159,7 +161,9 @@ function HotspotResult({ forms, router, facts, onEdit }: { forms: Forms; router:
     }
     const gate = await getAutoSetupGateStatus(router.id).catch(() => null);
     setLatest(gate?.latestStatus ?? null);
-    setPhase(gate && !gate.superadmin && !gate.authorized ? "pay" : "install");
+    const unpaid = gate && !gate.superadmin && !gate.authorized;
+    if (!unpaid) markConfirmed(router.id);
+    setPhase(unpaid ? "pay" : "install");
   }
   useOnce(() => void applyNetwork());
 
@@ -197,11 +201,15 @@ function HotspotResult({ forms, router, facts, onEdit }: { forms: Forms; router:
       )}
       <AutoSetupPaywallModal
         open={payOpen}
-        onClose={() => setPayOpen(false)}
+        onClose={() => {
+          setPayOpen(false);
+          // Demande envoyée ou solde débité : le serveur installe, on montre le suivi.
+          if (submitted) setPhase("install");
+        }}
         routerId={router.id}
         supportsContainers={f.mikhmon && facts.supportsContainers !== false}
         latestStatus={latest}
-        onSubmitted={() => void getAutoSetupGateStatus(router.id).then((g) => (g.superadmin || g.authorized ? setPhase("install") : setLatest(g.latestStatus)))}
+        onSubmitted={() => setSubmitted(true)}
       />
     </>
   );

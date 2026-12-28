@@ -14,6 +14,7 @@ import { listSerialUnlockRequests } from "@/lib/mikrotik/serial-unlock-service";
 import { mikrotikKindLabel } from "@/lib/billing/auto-setup-gate-config";
 import { serviceLabel, periodLabel } from "@/lib/billing/remote-access-gate-config";
 import { authorizationsCsv } from "@/lib/billing/authorizations-csv";
+import { setupState } from "@/lib/mikrotik/autosetup-request";
 import AuthorizationsView from "./AuthorizationsView";
 
 /** Lien `data:` téléchargeable (BOM UTF-8 pour qu'Excel lise les accents). */
@@ -81,7 +82,13 @@ export default async function AuthorizationsPage() {
 
   return (
     <AuthorizationsView
-      autoSetup={autoSetup.map((r) => ({ ...r, phone: phoneFor(r.userId) }))}
+      autoSetup={autoSetup.map(({ setupRequest, ...r }) => ({
+        ...r,
+        phone: phoneFor(r.userId),
+        // La configuration contient un compte : seule son existence part à l'écran.
+        ready: !!setupRequest,
+        installState: setupState(r),
+      }))}
       remoteAccess={remoteAccess.map((r) => ({ ...r, phone: phoneFor(r.userId) }))}
       autoSetupCsvHref={autoSetupCsvHref}
       remoteAccessCsvHref={remoteAccessCsvHref}

@@ -15,6 +15,7 @@ import NouraGuide from "@/components/support/NouraGuide";
 import RouterSetupWizard from "./RouterSetupWizard";
 import RouterReconnecting from "./RouterReconnecting";
 import RouterResetButton from "./RouterResetButton";
+import { getAutoSetupProgress } from "@/lib/billing/auto-setup-draft-actions";
 import { getTr } from "@/lib/i18n/phrases/server";
 
 // provisionHotspotStack (the "Lancer l'auto-setup complet" Server Action
@@ -78,6 +79,8 @@ export default async function RouterSetupPage({
   const routerBridges = isOnline
     ? await db.select().from(bridges).where(eq(bridges.routerId, router!.id))
     : [];
+  // Saisie enregistrée sur le serveur : retrouvée sur n'importe quel appareil.
+  const savedSetup = isOnline ? (await getAutoSetupProgress(router!.id)).setup : null;
 
   return (
     <div className={`avec-noura mx-auto ${isOnline ? "max-w-6xl" : "max-w-3xl"}`}>
@@ -163,6 +166,7 @@ export default async function RouterSetupPage({
             routerName={router!.name}
             routerModel={router!.model}
             savedProvider={internetProvider(router!.internetProvider)?.id ?? (router!.linkType === "starlink" ? "starlink" : null)}
+            savedSetup={savedSetup}
             initialBridges={routerBridges.map((b) => ({
               id: b.id,
               name: b.name,
