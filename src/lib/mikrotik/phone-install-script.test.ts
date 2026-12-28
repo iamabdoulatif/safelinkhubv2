@@ -36,17 +36,27 @@ it("le script du téléphone arme la reprise AVANT de demander le déblocage, pu
   assert.ok(script.includes('default-name="ether1"'));
 });
 
-it("la ligne New Terminal range le script du téléphone tel quel, puis le lance", () => {
+it("New Terminal : des lignes courtes qui rangent le script du téléphone tel quel, puis le lancent", () => {
   const inner = ':local x "A"; :log info ("SLH $x ?"); /interface/ethernet/set [find name=ether1] name=E1-WAN-FAI';
-  const line = terminalInstallCommand(inner);
-  // Une seule ligne : le terminal exécute chaque retour à la ligne.
-  assert.ok(!line.includes("\n"));
-  const m = /source="((?:\\.|[^"\\])*)"; \/system\/script\/run /.exec(line);
-  assert.ok(m, "source entre guillemets, suivie du lancement");
-  // Le `?` nu ouvrirait l'aide du terminal.
-  assert.ok(!/(^|[^\\])\?/.test(m[1]));
-  const unescaped = m[1].replace(/\\r\\n/g, "\n").replace(/\\(.)/g, "$1");
-  assert.equal(unescaped, phoneInstallScript(inner));
+  const lines = terminalInstallCommand(inner).split("\n");
+  assert.equal(lines.pop(), "", "retour final : la dernière ligne part toute seule");
+  const last = lines.pop()!;
+  assert.equal(lines.shift(), ':global slh ""');
+  const source = lines
+    .map((line) => {
+      // WinBox 3 coupe les longues lignes.
+      assert.ok(line.length < 300, `ligne de ${line.length} caractères`);
+      const m = /^:set slh \(\$slh \. "((?:\\.|[^"\\])*)"\)$/.exec(line);
+      assert.ok(m, line);
+      // Le `?` nu ouvrirait l'aide du terminal.
+      assert.ok(!/(^|[^\\])\?/.test(m[1]));
+      return m[1].replace(/\\(.)/g, (_, c) => (c === "r" ? "\r" : c === "n" ? "\n" : c));
+    })
+    .join("");
+  assert.equal(source.replace(/\r\n/g, "\n"), phoneInstallScript(inner));
+  // Collage incomplet : rien n'est lancé.
+  assert.ok(last.startsWith(`:if ([:len $slh] = ${source.length}) do={`));
+  assert.ok(last.indexOf("/system/script/run") < last.indexOf("} else={"));
 });
 
 it("clé USB / microSD : la commande d'installation n'efface jamais rien", async () => {

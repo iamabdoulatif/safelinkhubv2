@@ -66,16 +66,28 @@ export const DEVICE_MODE_UNLOCK_COMMAND =
  * (en temps réel, un essai pouvant durer 10 s) on le dit et on s'arrête, au lieu du « resolving error » nu de /tool fetch.
  */
 /** Chaîne RouterOS entre guillemets : `\`, `"`, `$` et `?` (aide du terminal) échappés, retours à la ligne en \r\n. */
-const rosQuoted = (s: string) => `"${s.replace(/[\\"$?]/g, (c) => `\\${c}`).replace(/\r?\n/g, "\\r\\n")}"`;
+const rosQuoted = (s: string) => `"${s.replace(/[\\"$?]/g, (c) => `\\${c}`).replace(/\r/g, "\\r").replace(/\n/g, "\\n")}"`;
 
 /**
- * Installation à l'ordinateur : la MÊME logique que le téléphone, en une ligne
- * pour New Terminal. Elle range le script sur le routeur puis le lance : un
- * routeur neuf demande sa coupure de courant et le client DHCP le relance au
- * rallumage, sans agent local ni étape préalable.
+ * Installation à l'ordinateur : la MÊME logique que le téléphone, pour New
+ * Terminal. Elle range le script sur le routeur puis le lance : un routeur neuf
+ * demande sa coupure de courant et le client DHCP le relance au rallumage.
+ *
+ * Des lignes COURTES, jamais une seule de 2 000 caractères : coupée en route
+ * (vu sous WinBox 3, arrêt net sur « wifiwave2 »), elle laissait le terminal
+ * attendre un guillemet. La dernière ligne compte les caractères reçus : un
+ * collage incomplet n'enregistre et ne lance rien.
  */
 export function terminalInstallCommand(command: string): string {
-  return `/system/script/remove [find name="safelinkhub-install"]; /system/script/add name="safelinkhub-install" source=${rosQuoted(phoneInstallScript(command))}; /system/script/run [find name="safelinkhub-install"]`;
+  // \r\n comptés ici comme sur le routeur.
+  const source = phoneInstallScript(command).replace(/\r?\n/g, "\r\n");
+  const chunks = source.match(/[\s\S]{1,120}/g) ?? [];
+  return [
+    ':global slh ""',
+    ...chunks.map((c) => `:set slh ($slh . ${rosQuoted(c)})`),
+    `:if ([:len $slh] = ${source.length}) do={ /system/script/remove [find name="safelinkhub-install"]; /system/script/add name="safelinkhub-install" source=$slh; /system/script/run [find name="safelinkhub-install"] } else={ :put "SafeLinkHub : collage incomplet, rien n'a ete installe. Recollez la commande." }`,
+    "",
+  ].join("\n");
 }
 
 /** Nom de volume ext4 (16 caractères au plus) tiré du nom de la zone Wi-Fi. */
