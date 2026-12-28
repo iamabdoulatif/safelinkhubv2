@@ -4,6 +4,8 @@ import { ticketRequests, users, type routers } from "@/lib/db/schema";
 import { sendNoticeEmail } from "@/lib/auth/email";
 import { sendAlertExtras, wantsAlertEmail } from "@/lib/notifications/notification-delivery";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
+import { DEMANDE_MS } from "./demande-etapes";
+import { executerEtape } from "./demande-suivi";
 
 /**
  * « Demander au responsable ». Un ticket MikHmon ne porte ni nom ni numéro : sans
@@ -11,8 +13,6 @@ import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
  * date ou un forfait donnerait le ticket d'un autre. Un humain tranche donc.
  */
 
-/** Au-delà, le client a acheté autre chose ou est reparti. */
-export const DEMANDE_MS = 48 * 3_600_000;
 const recente = () => gte(ticketRequests.createdAt, new Date(Date.now() - DEMANDE_MS));
 
 export async function creerDemande(
@@ -39,22 +39,25 @@ export async function creerDemande(
     .insert(ticketRequests)
     .values({ orgId: router.orgId, routerId: router.id, mac: d.mac, ...contenu })
     .returning({ id: ticketRequests.id });
-  void prevenir(router).catch(() => {});
+  // n8n rattrape cette alerte si elle échoue ou si le serveur redémarre ici (demande-suivi.ts).
+  void executerEtape(cree.id, "alerte").catch(() => {});
   return cree;
 }
 
-async function prevenir(router: typeof routers.$inferSelect) {
-  const texte = `${router.name} : un client demande votre aide pour son ticket. Ouvrez la page Tickets pour répondre.`;
-  void sendAlertExtras(router.orgId, "ticket_request", `SafeLinkHub : ${texte}`);
-  if (!(await wantsAlertEmail(router.orgId, "ticket_request"))) return;
+/** true = parti, ou rien à envoyer par e-mail (canal coupé par le responsable). */
+export async function prevenirResponsable(router: { name: string; orgId: string }, rappel: boolean): Promise<boolean> {
+  const texte = `${router.name} : un client ${rappel ? "attend toujours" : "demande"} votre aide pour son ticket. Ouvrez la page Tickets pour répondre.`;
+  await sendAlertExtras(router.orgId, "ticket_request", `SafeLinkHub : ${texte}`);
+  if (!(await wantsAlertEmail(router.orgId, "ticket_request"))) return true;
   const membres = await getDb()
     .select({ email: users.email })
     .from(users)
     .where(and(eq(users.orgId, router.orgId), eq(users.emailVerified, true)));
   // Un envoi par membre : leurs adresses ne se voient pas entre elles.
-  await Promise.all(
-    membres.map((m) => sendNoticeEmail(m.email, "un client demande son ticket", "Un client attend votre réponse", [texte], "Voir la demande", "/admin/vouchers").catch(() => false)),
+  const partis = await Promise.all(
+    membres.map((m) => sendNoticeEmail(m.email, rappel ? "rappel, un client attend son ticket" : "un client demande son ticket", "Un client attend votre réponse", [texte], "Voir la demande", "/admin/vouchers").catch(() => false)),
   );
+  return membres.length === 0 || partis.some(Boolean);
 }
 
 /** Suivi par le client. Le code n'est pas rendu ici : c'est la borne qui reconnaît le téléphone. */
