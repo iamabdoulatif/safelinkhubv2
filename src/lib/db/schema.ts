@@ -1004,12 +1004,16 @@ export const ticketRequests = pgTable("ticket_requests", {
   typedCode: text("typed_code"),
   message: text("message").notNull(),
   phone: text("phone"),
-  status: text("status").$type<"open" | "accepted" | "refused">().notNull().default("open"),
+  status: text("status").$type<"open" | "accepted" | "refused" | "expired">().notNull().default("open"),
   /** Le ticket rendu, une fois la demande acceptée. */
   code: text("code"),
   decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
   decidedAt: timestamp("decided_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  /** Alertes parties au responsable : 1 = la première, 2 et 3 = les rappels. */
+  step: integer("step").notNull().default(0),
+  attempts: integer("attempts").notNull().default(0),
+  clientNotifiedAt: timestamp("client_notified_at"),
 }, (t) => [
   index("ticket_requests_org_idx").on(t.orgId, t.status, t.createdAt),
   index("ticket_requests_phone_idx").on(t.routerId, t.mac, t.status),

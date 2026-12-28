@@ -7,7 +7,7 @@ import { routers, ticketRequests } from "@/lib/db/schema";
 import { requireCapability } from "@/lib/auth/session";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { libererPourLeClient, ticketsSansTelephone } from "./debloquer-ticket";
-import { DEMANDE_MS } from "./demande-ticket";
+import { DEMANDE_MS } from "./demande-etapes";
 import { estUnTicket, PHRASES_TICKET, type TicketPossible } from "./ticket-bloque";
 
 export type DemandeClient = { id: string; zone: string; message: string; phone: string | null; typedCode: string | null; createdAt: Date };

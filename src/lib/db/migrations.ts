@@ -677,9 +677,15 @@ create table if not exists ticket_requests (
 create index if not exists ticket_requests_org_idx on ticket_requests (org_id, status, created_at);
 create index if not exists ticket_requests_phone_idx on ticket_requests (router_id, mac, status);
 `.trim() },
+  // Suivi des demandes de tickets par n8n. Miroir : scripts/add-ticket-requests-followup.sql.
+  { id: "0062_ticket_requests_followup", sql: `
+alter table ticket_requests add column if not exists step integer not null default 0;
+alter table ticket_requests add column if not exists attempts integer not null default 0;
+alter table ticket_requests add column if not exists client_notified_at timestamp;
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0062_portal_customers", sql: `
+  { id: "0063_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,
