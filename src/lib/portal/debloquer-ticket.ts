@@ -143,6 +143,78 @@ export async function libererPourLeClient(router: typeof routers.$inferSelect, s
   }
 }
 
+/** Sur le Wi-Fi de ce routeur : une demande faite depuis internet n'obtient rien. */
+const estPresent = async (client: Client, mac: string) => mac !== "" && (await client.talk(["/ip/hotspot/host/print", `?mac-address=${mac}`])).length > 0;
+
+/**
+ * Peut-il lier ce ticket à son numéro ? Le ticket doit être à lui : jamais utilisé,
+ * ou déjà connecté par ce téléphone. Lire le code sur le papier d'un autre ne suffit
+ * pas. « valide » = oui.
+ */
+export async function peutProteger(router: typeof routers.$inferSelect, saisi: string, mac: string): Promise<{ etat: EtatTicket; code: string }> {
+  let client: Client;
+  try {
+    client = await connectToRouter(router, 8000, 1);
+  } catch {
+    return { etat: "injoignable", code: saisi };
+  }
+  try {
+    if (!(await estPresent(client, mac))) return { etat: "absent", code: saisi };
+    const { code, verdict, epingle, connectes, horloge } = await lireTicket(client, saisi, mac);
+    const bon = ["valide", "deja_connecte", "mot_de_passe", "a_liberer", "occupe"].includes(verdict.etat);
+    if (!bon) return { code, ...(await preciser(client, router, code, verdict.etat as Refus, horloge)) };
+    const premier = await proprietaire(client, router.id, code, epingle);
+    const sien =
+      verdict.etat === "deja_connecte" ||
+      premier === mac ||
+      (premier === "" && connectes.length === 0) ||
+      (await fichesDeLAdresse(router.id, mac)).some((f) => f.code === code);
+    if (sien) return { etat: "valide", code };
+    if (verdict.etat === "occupe") return { etat: "pas_premier", code };
+    // Le même téléphone, revenu avec une autre adresse.
+    const anciennes = [...new Set([premier, epingle, ...connectes])].filter(Boolean);
+    const hotes = [];
+    for (const m of anciennes) hotes.push(...(await client.talk(["/ip/hotspot/host/print", `?mac-address=${m}`])));
+    return { etat: retourDuClient(mac, anciennes, hotes) ? "valide" : "pas_premier", code };
+  } catch (error) {
+    console.warn("[noura:portail] protection", { routerId: router.id, error: error instanceof Error ? error.message : "?" });
+    return { etat: "injoignable", code: saisi };
+  } finally {
+    client.close();
+  }
+}
+
+/** Le numéro et le code secret sont bons : le premier ticket encore valable est rendu. */
+export async function rendreTicketProtege(router: typeof routers.$inferSelect, codes: string[], mac: string): Promise<{ etat: EtatTicket; code: string; motDePasse?: string }> {
+  let client: Client;
+  try {
+    client = await connectToRouter(router, 8000, 1);
+  } catch {
+    return { etat: "injoignable", code: "" };
+  }
+  try {
+    if (!(await estPresent(client, mac))) return { etat: "absent", code: "" };
+    let refus: { etat: EtatTicket; code: string } = { etat: "inconnu", code: "" };
+    for (const saisi of codes) {
+      const { code, verdict, motDePasse, horloge } = await lireTicket(client, saisi, mac);
+      if (verdict.etat === "a_liberer" || verdict.etat === "occupe") {
+        // Même plafond que Noura : deux amis ne se passent pas un ticket toute la journée.
+        if (!(await enforcePublicSubmissionRateLimit("portal_liberer", `${router.id}:${code}`)).allowed) return { etat: "trop", code };
+        await liberer(client, code, verdict);
+        return { etat: "libere", code, motDePasse };
+      }
+      if (verdict.etat === "valide" || verdict.etat === "deja_connecte" || verdict.etat === "mot_de_passe") return { etat: verdict.etat, code, motDePasse };
+      if (refus.code === "") refus = { code, ...(await preciser(client, router, code, verdict.etat, horloge)) };
+    }
+    return refus;
+  } catch (error) {
+    console.warn("[noura:portail] ticket protégé", { routerId: router.id, error: error instanceof Error ? error.message : "?" });
+    return { etat: "injoignable", code: "" };
+  } finally {
+    client.close();
+  }
+}
+
 /**
  * Les tickets encore bons dont le téléphone n'est plus sur le Wi-Fi, du plus
  * récent au plus ancien : ceux qu'un client à l'adresse changée a pu perdre.

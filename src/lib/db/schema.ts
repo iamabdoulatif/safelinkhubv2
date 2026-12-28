@@ -1039,6 +1039,24 @@ export const ticketDevices = pgTable("ticket_devices", {
   index("ticket_devices_seen_idx").on(t.lastSeenAt),
 ]);
 
+/** « Protéger mon ticket » : numéro et code secret choisis par le client. Gardé 45 jours. */
+export const ticketProtections = pgTable("ticket_protections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  routerId: uuid("router_id").notNull().references(() => routers.id, { onDelete: "cascade" }),
+  code: text("code").notNull(),
+  /** International, chiffres seulement. */
+  phone: text("phone").notNull(),
+  secretHash: text("secret_hash").notNull(),
+  /** Code reçu par SMS quand le code secret est oublié. */
+  smsHash: text("sms_hash"),
+  smsExpiresAt: timestamp("sms_expires_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("ticket_protections_router_code_idx").on(t.routerId, t.code),
+  index("ticket_protections_org_phone_idx").on(t.orgId, t.phone),
+]);
+
 export const mikhmonDailySales = pgTable(
   "mikhmon_daily_sales",
   {

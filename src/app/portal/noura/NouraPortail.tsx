@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowUp, BadgeCheck, CircleHelp, KeyRound, Loader2, LockKeyhole, MessageCircleQuestion, Mic, Square, Volume2, VolumeX, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowUp, BadgeCheck, CircleHelp, KeyRound, Loader2, LockKeyhole, MessageCircleQuestion, Mic, ShieldCheck, Square, Volume2, VolumeX, WifiOff } from "lucide-react";
 import { NOURA } from "@/components/support/support-chat-ui";
 import { choisirMainsLibres, deverrouiller, sonPermis, useMainsLibres } from "@/components/support/noura-ecran";
 import { useLecture, useMicro } from "@/components/support/use-voix";
+import s from "./noura.module.css";
 import { lireDemande, phraseTicketPerdu, type Demande, type ReponseTicketPerdu } from "@/lib/portal/ticket-perdu";
 
-type Message = { role: "user" | "assistant"; content: string; code?: string; motDePasse?: string; loginUrl?: string | null; bloque?: boolean; demande?: boolean; local?: boolean };
+type Message = { role: "user" | "assistant"; content: string; code?: string; motDePasse?: string; loginUrl?: string | null; bloque?: boolean; demande?: boolean; sms?: boolean; proteger?: boolean; local?: boolean };
 
 const ACCUEIL = "Bonjour, je suis Noura, votre assistante Wi-Fi. Dites-moi ce qui vous arrive : ticket perdu, oublié, déconnecté ou bloqué ?";
 /** Le client se tait : deux relances, puis elle attend. */
@@ -24,6 +25,7 @@ const GUIDE: Record<Demande, string> = {
   deconnecte: "D'accord. Je regarde pourquoi votre ticket s'est déconnecté.",
   bloque: "D'accord. Tapez le code du ticket, et je regarde ce qui le bloque.",
   valable: "D'accord. Tapez le code du ticket, et je vous dis s'il est valable.",
+  proteger: "Bonne idée. Donnez votre numéro et choisissez un code secret de quatre chiffres. Vous retrouverez ce ticket même avec un autre téléphone.",
   responsable: "D'accord. Écrivez quel ticket vous aviez et quand vous l'avez acheté. Le responsable vous répond ici même.",
 };
 const HORS_LIGNE = "Je n'arrive pas à joindre le serveur. Restez connecté à ce Wi-Fi et réessayez.";
@@ -65,7 +67,13 @@ export default function NouraPortail({
   const [attente, setAttente] = useState<string | null>(null);
   /** Code refusé juste avant : il part avec la demande. */
   const [codeRefuse, setCodeRefuse] = useState("");
+  /** Ticket que Noura vient de rendre : proposé à la protection. */
+  const [aProteger, setAProteger] = useState("");
+  /** Code secret oublié : le numéro qui attend son code par SMS. */
+  const [parSms, setParSms] = useState<{ phone: string; dialCode: string } | null>(null);
+  const [attenteSms, setAttenteSms] = useState(false);
   const bas = useRef<HTMLDivElement>(null);
+  const fil = useRef<HTMLDivElement>(null);
   const dire = (m: Message) => setMessages((l) => [...l, m]);
   const base = `/api/portal/${encodeURIComponent(slug)}`;
   /** La conversation est parlée : elle répond à voix haute, puis écoute. */
@@ -80,7 +88,10 @@ export default function NouraPortail({
   const manuel = useRef(false);
   const relances = useRef(0);
   useEffect(() => {
-    if (messages.length) bas.current?.scrollIntoView({ block: "end" });
+    // Un formulaire s'ouvre souvent sous l'écran : on l'amène, sinon rien ne semble se passer.
+    const carte = demande && fil.current?.querySelector("form");
+    if (carte) carte.scrollIntoView({ block: "start" });
+    else if (messages.length) bas.current?.scrollIntoView({ block: "end" });
   }, [messages, occupe, demande]);
 
   const ecouter = useRef(() => {});
@@ -98,6 +109,7 @@ export default function NouraPortail({
   async function traiter(titre: string, action: () => Promise<Omit<Message, "role">>) {
     relances.current = 0;
     setDemande(null);
+    setAttenteSms(false);
     dire({ role: "user", content: titre, local: true });
     setOccupe(true);
     try {
@@ -112,6 +124,12 @@ export default function NouraPortail({
   function ticketPerdu(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const secret = String(f.get("secret") ?? "").trim();
+    if (secret) {
+      const numero = { phone: String(f.get("phone") ?? ""), dialCode: String(f.get("dial") ?? "") };
+      setParSms(numero);
+      return void ticketProtege("Retrouver mon ticket protégé", { ...numero, secret });
+    }
     void traiter("J'ai perdu mon ticket", async () => {
       const r = (await (await envoyer("/recover-code", { phone: f.get("phone"), dialCode: f.get("dial"), mac: lireMac() })).json()) as ReponseTicketPerdu;
       if (r.code) return { content: "Je reconnais ce téléphone, c'est bien lui qui a acheté. Voici votre code :", code: r.code, loginUrl: r.loginUrl };
@@ -119,12 +137,26 @@ export default function NouraPortail({
     });
   }
 
+  /** Protéger (avec `code`), retrouver, ou recevoir un code par SMS : même route. */
+  const ticketProtege = (titre: string, corps: Record<string, unknown>) =>
+    traiter(titre, async () => {
+      const r = (await (await envoyer("/noura/proteger", { routerId, mac: lireMac(), ...corps })).json()) as { ok?: boolean; texte?: string; code?: string; motDePasse?: string; sms?: boolean; attenteSms?: boolean; demande?: boolean; error?: string };
+      setAttenteSms(!!r.attenteSms);
+      return { content: r.texte ?? r.error ?? HORS_LIGNE, sms: r.sms, demande: r.demande, ...(r.ok && r.code && { code: r.code, motDePasse: r.motDePasse, loginUrl: portail }) };
+    });
+
+  function proteger(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    void ticketProtege("Protéger mon ticket", { code: f.get("code"), phone: f.get("phone"), dialCode: f.get("dial"), secret: f.get("secret") });
+  }
+
   const memeTelephone = (titre = "Retrouver mon ticket avec ce téléphone", deconnecte = false) =>
     traiter(titre, async () => {
       const r = (await (await envoyer("/noura/telephone", { routerId, mac: lireMac(), codes: lireCodes(), deconnecte })).json()) as { texte?: string; code?: string; motDePasse?: string; bloque?: boolean; demande?: boolean; error?: string };
       // Rien par l'appareil : reste le numéro de l'achat.
       if (!r.code) setDemande("perdu");
-      return { content: r.texte ?? r.error ?? HORS_LIGNE, code: r.code, motDePasse: r.motDePasse, bloque: r.bloque, demande: r.demande, loginUrl: portail };
+      return { content: r.texte ?? r.error ?? HORS_LIGNE, code: r.code, motDePasse: r.motDePasse, bloque: r.bloque, demande: r.demande, proteger: !!r.code && !r.bloque, loginUrl: portail };
     });
 
   function verifierCode(e: FormEvent<HTMLFormElement>, verifier: boolean) {
@@ -137,7 +169,7 @@ export default function NouraPortail({
       const r = (await (await envoyer("/noura/ticket", { code, verifier, routerId, mac: lireMac() })).json()) as { texte?: string; ok?: boolean; code?: string; demande?: boolean; error?: string };
       setCodeRefuse(r.demande ? code : "");
       // Le code tel que la borne le connaît : le clavier met des majuscules en trop.
-      return { content: r.texte ?? r.error ?? HORS_LIGNE, demande: r.demande, ...(r.ok && { code: r.code ?? code, loginUrl: portail }) };
+      return { content: r.texte ?? r.error ?? HORS_LIGNE, demande: r.demande, proteger: r.ok, ...(r.ok && { code: r.code ?? code, loginUrl: portail }) };
     });
   }
 
@@ -249,7 +281,7 @@ export default function NouraPortail({
   useEffect(() => {
     ecouter.current = () => {
       // Un code ou une demande se tape : pas de micro ouvert pendant ce temps.
-      if (!vocal.current || microCoupe.current || !micro.disponible || occupe || question || document.hidden || attente || (demande && demande !== "perdu")) return;
+      if (!vocal.current || microCoupe.current || !micro.disponible || occupe || question || document.hidden || attente || attenteSms || (demande && demande !== "perdu")) return;
       manuel.current = false;
       void micro.demarrer(true);
     };
@@ -296,7 +328,7 @@ export default function NouraPortail({
   const relancer = useRef(() => {});
   useEffect(() => {
     relancer.current = () => {
-      if (!vocal.current || document.hidden || attente || demande === "responsable" || relances.current >= RELANCES.length) return;
+      if (!vocal.current || document.hidden || attente || attenteSms || demande === "responsable" || demande === "proteger" || relances.current >= RELANCES.length) return;
       const content = demande === "bloque" || demande === "valable" ? RELANCE_CODE : RELANCES[relances.current];
       relances.current++;
       repondre({ content, local: true });
@@ -337,47 +369,61 @@ export default function NouraPortail({
     commencer.current();
   }
 
-  const bulle = "max-w-[88%] whitespace-pre-line rounded-2xl px-4 py-3 text-[15px] leading-relaxed";
-  const choix = "flex min-h-14 items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-sm font-semibold leading-snug";
+  const champNumero = (id: string, libelle: string) => (
+    <>
+      <label htmlFor={id} className={s.libelle}>{libelle}</label>
+      <div className={s.numero}>
+        <select name="dial" defaultValue={indicatif} aria-label="Pays du numéro" className={s.champ}>
+          {pays.map((p) => <option key={p.n} value={p.d}>{p.f} {p.d}</option>)}
+        </select>
+        <input id={id} name="phone" type="tel" inputMode="tel" autoComplete="tel" required minLength={7} placeholder="07 00 00 00 00" className={s.champ} />
+      </div>
+    </>
+  );
+  const champSecret = (id: string, requis: boolean) => (
+    <input id={id} name="secret" required={requis} inputMode="numeric" pattern="[0-9]{4}" title="4 chiffres" maxLength={4} autoComplete="off" placeholder="4 chiffres" className={`${s.champ} ${s.code}`} />
+  );
+
 
   return (
-    <main className="theme-slate h-screen text-ink supports-[height:100dvh]:h-dvh">
-      <div className="flex h-full flex-col bg-clay">
-      <header className="flex items-center gap-3 bg-slate-deep px-3 py-2.5 text-paper">
+    <main className={`theme-slate ${s.page}`}>
+      <div className={s.colonne}>
+      <header className={s.entete}>
         {portail && (
-          <a href={portail} aria-label="Revenir au portail" className="grid h-11 w-11 shrink-0 place-items-center rounded-full">
-            <ArrowLeft aria-hidden="true" className="h-5 w-5" />
+          <a href={portail} aria-label="Revenir au portail" className={s.rond}>
+            <ArrowLeft aria-hidden="true" />
           </a>
         )}
         {/* eslint-disable-next-line @next/next/no-img-element -- 6 Ko, déjà optimisée */}
-        <img src={NOURA} alt="" className="h-11 w-11 shrink-0 rounded-full border-2 border-brand object-cover" />
-        <div className="min-w-0 flex-1">
-          <h1 className="text-base font-semibold leading-tight">Noura</h1>
-          <p className="truncate text-xs opacity-80">Assistante IA du Wi-Fi {zone}</p>
+        <img src={NOURA} alt="" className={s.photo} />
+        <div className={s.identite}>
+          <h1>Noura</h1>
+          <p>Assistante IA du Wi-Fi {zone}</p>
         </div>
         {conversation && (
-          <button type="button" onClick={basculerVoix} aria-label={mainsLibres ? "Couper la voix de Noura" : "Activer la voix de Noura"} className="grid h-11 w-11 shrink-0 place-items-center rounded-full">
-            {mainsLibres ? <Volume2 aria-hidden="true" className="h-5 w-5" /> : <VolumeX aria-hidden="true" className="h-5 w-5" />}
+          <button type="button" onClick={basculerVoix} aria-label={mainsLibres ? "Couper la voix de Noura" : "Activer la voix de Noura"} className={s.rond}>
+            {mainsLibres ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
           </button>
         )}
       </header>
 
-      <div className="mx-auto w-full max-w-lg flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite" onInput={() => (relances.current = RELANCES.length)}>
-        <p className={`${bulle} bg-paper`}>{ACCUEIL}</p>
+      <div ref={fil} className={s.fil} aria-live="polite" onInput={() => (relances.current = RELANCES.length)}>
+        <p className={s.bulle}>{ACCUEIL}</p>
         {attendGeste && (
-          <p className="flex items-center gap-2 text-sm font-semibold">
-            <Volume2 aria-hidden="true" className="h-4 w-4" /> Touchez l&apos;écran pour parler avec moi.
+          <p className={`${s.etat} ${s.invite}`}>
+            <Volume2 aria-hidden="true" /> Touchez l&apos;écran pour parler avec moi.
           </p>
         )}
-        <div className="grid grid-cols-2 gap-2">
+        <div className={s.choix}>
           {(
             [
               ["perdu", "J'ai perdu mon ticket", KeyRound],
               ["oublie", "J'ai oublié mon code", CircleHelp],
               ["deconnecte", "Mon ticket est déconnecté", WifiOff],
               ["bloque", "Mon ticket est bloqué", LockKeyhole],
-              ["valable", "Mon ticket est-il valable ?", BadgeCheck],
+              ["valable", "Mon ticket est-il valable\u00a0?", BadgeCheck],
               ["responsable", "Demander au responsable", MessageCircleQuestion],
+              ["proteger", "Protéger mon ticket", ShieldCheck],
             ] as const
           ).map(([id, libelle, Icone]) => (
             <button
@@ -386,96 +432,123 @@ export default function NouraPortail({
               disabled={occupe}
               aria-expanded={demande === id}
               onClick={() => choisir(id)}
-              className={`${choix} ${demande === id ? "border-ink bg-brand" : "border-line bg-paper"} disabled:opacity-50`}
+              className={s.tuile}
             >
-              <Icone aria-hidden="true" className="h-5 w-5 shrink-0" />
+              <Icone aria-hidden="true" />
               {libelle}
             </button>
           ))}
         </div>
 
         {messages.map((m, i) => (
-          <div key={i} className={m.role === "user" ? "flex justify-end" : ""}>
-            <div className={`${bulle} ${m.role === "user" ? "bg-slate-deep text-paper" : "bg-paper"}`}>
+          <div key={i} className={m.role === "user" ? s.moi : undefined}>
+            <div className={s.bulle}>
               {m.content || "…"}
-              {m.code && <p className="mt-2 rounded-lg bg-clay px-3 py-2 text-center font-mono text-xl font-bold tracking-widest">{m.code}</p>}
-              {m.motDePasse && <p className="mt-2 text-center text-sm">Mot de passe : <span className="font-mono font-bold">{m.motDePasse}</span></p>}
+              {m.code && <p className={`${s.ticket} ${s.code}`}>{m.code}</p>}
+              {m.motDePasse && <p className={s.secret}>Mot de passe : <strong className={s.code}>{m.motDePasse}</strong></p>}
               {m.code && m.bloque && (
-                <button type="button" disabled={occupe} onClick={() => void traiterCode(m.code!, false)} className="btn btn-md btn-primary mt-3 w-full">Débloquer</button>
+                <button type="button" disabled={occupe} onClick={() => void traiterCode(m.code!, false)} className={`${s.bouton} ${s.principal}`}>Débloquer</button>
               )}
               {m.code && !m.bloque && m.loginUrl && (
-                <a href={lienConnexion(m.loginUrl, m.code, m.motDePasse)} className="btn btn-md btn-primary mt-3 w-full">Me connecter</a>
+                <a href={lienConnexion(m.loginUrl, m.code, m.motDePasse)} className={`${s.bouton} ${s.principal}`}>Me connecter</a>
+              )}
+              {m.proteger && m.code && (
+                <button type="button" disabled={occupe} onClick={() => { setAProteger(m.code!); choisir("proteger"); }} className={s.bouton}>Protéger ce ticket</button>
+              )}
+              {m.sms && parSms && (
+                <button type="button" disabled={occupe} onClick={() => void ticketProtege("Code secret oublié", { ...parSms, sms: true })} className={s.bouton}>Code secret oublié : recevoir un SMS</button>
               )}
               {m.demande && !attente && demande !== "responsable" && (
-                <button type="button" disabled={occupe} onClick={() => choisir("responsable")} className="btn btn-md btn-outline mt-3 w-full">Demander au responsable</button>
+                <button type="button" disabled={occupe} onClick={() => choisir("responsable")} className={s.bouton}>Demander au responsable</button>
               )}
             </div>
           </div>
         ))}
         {demande === "perdu" && (
-          <form onSubmit={ticketPerdu} className="space-y-3 rounded-2xl bg-paper p-4">
-            <button type="button" onClick={() => void memeTelephone()} className="btn btn-md btn-primary w-full">Chercher avec ce téléphone</button>
-            <p className="text-xs text-ink-soft">Pour tous les tickets déjà utilisés ici : achetés chez un vendeur ou payés par Mobile Money. Pas besoin de numéro.</p>
-            <label htmlFor="noura-tel" className="block border-t border-line pt-3 text-sm font-semibold">Payé par Mobile Money avec un autre téléphone ?</label>
-            <div className="flex gap-2">
-              <select name="dial" defaultValue={indicatif} aria-label="Pays du numéro" className="field w-28 shrink-0">
-                {pays.map((p) => <option key={p.n} value={p.d}>{p.f} {p.d}</option>)}
-              </select>
-              <input id="noura-tel" name="phone" type="tel" inputMode="tel" autoComplete="tel" required minLength={7} placeholder="07 00 00 00 00" className="field min-w-0 flex-1" />
-            </div>
-            <p className="text-xs text-ink-soft">Donnez le numéro du paiement : le code y part par message.</p>
-            <button className="btn btn-md btn-outline w-full">Envoyer le code à ce numéro</button>
-            <p className="border-t border-line pt-3 text-sm font-semibold">Toujours rien ?</p>
-            <button type="button" onClick={() => choisir("responsable")} className="btn btn-md btn-outline w-full">Demander au responsable</button>
+          <form onSubmit={ticketPerdu} className={s.carte}>
+            <button type="button" onClick={() => void memeTelephone()} className={`${s.bouton} ${s.principal}`}>Chercher avec ce téléphone</button>
+            <p className={s.aide}>Pour tous les tickets déjà utilisés ici : achetés chez un vendeur ou payés par Mobile Money. Pas besoin de numéro.</p>
+            <p className={`${s.libelle} ${s.filet}`}>Ou avec votre numéro</p>
+            {champNumero("noura-tel", "Numéro")}
+            <label htmlFor="noura-secret" className={s.libelle}>Code secret <span className={s.leger}>(si votre ticket est protégé)</span></label>
+            {champSecret("noura-secret", false)}
+            <p className={s.aide}>Payé par Mobile Money : laissez le code secret vide, votre ticket part par message au numéro du paiement.</p>
+            <button className={s.bouton}>Chercher avec ce numéro</button>
+            <p className={`${s.libelle} ${s.filet}`}>Toujours rien ?</p>
+            <button type="button" onClick={() => choisir("responsable")} className={s.bouton}>Demander au responsable</button>
           </form>
         )}
         {(demande === "bloque" || demande === "valable") && (
-          <form key={demande} onSubmit={(e) => verifierCode(e, demande === "valable")} className="space-y-3 rounded-2xl bg-paper p-4">
-            <label htmlFor="noura-code" className="block text-sm font-semibold">Code écrit sur le ticket</label>
-            <input id="noura-code" name="code" required minLength={3} maxLength={32} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} className="field w-full font-mono" />
-            <p className="text-xs text-ink-soft">{demande === "valable" ? "Je réponds oui ou non, et jusqu'à quand." : "Depuis le premier téléphone qui l'a connecté : je déconnecte l'autre appareil. Deux fois par jour au plus."}</p>
-            <button className="btn btn-md btn-primary w-full">{demande === "valable" ? "Vérifier" : "Vérifier et débloquer"}</button>
+          <form key={demande} onSubmit={(e) => verifierCode(e, demande === "valable")} className={s.carte}>
+            <label htmlFor="noura-code" className={s.libelle}>Code écrit sur le ticket</label>
+            <input id="noura-code" name="code" required minLength={3} maxLength={32} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} className={`${s.champ} ${s.code}`} />
+            <p className={s.aide}>{demande === "valable" ? "Je réponds oui ou non, et jusqu'à quand." : "Depuis le premier téléphone qui l'a connecté : je déconnecte l'autre appareil. Deux fois par jour au plus."}</p>
+            <button className={`${s.bouton} ${s.principal}`}>{demande === "valable" ? "Vérifier" : "Vérifier et débloquer"}</button>
           </form>
         )}
 
+        {demande === "proteger" && (
+          <form onSubmit={proteger} className={s.carte}>
+            <label htmlFor="noura-p-code" className={s.libelle}>Code écrit sur le ticket</label>
+            <input id="noura-p-code" name="code" required minLength={3} maxLength={32} defaultValue={aProteger} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} className={`${s.champ} ${s.code}`} />
+            {champNumero("noura-p-tel", "Votre numéro")}
+            <label htmlFor="noura-p-secret" className={s.libelle}>Choisissez un code secret de 4 chiffres</label>
+            {champSecret("noura-p-secret", true)}
+            <p className={s.aide}>Gratuit et sans SMS. Votre numéro sert seulement à retrouver ce ticket ; il est effacé après 45 jours. N&apos;utilisez pas le code secret de votre Mobile Money.</p>
+            <button className={`${s.bouton} ${s.principal}`}>Protéger ce ticket</button>
+          </form>
+        )}
+        {attenteSms && parSms && !occupe && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void ticketProtege("Code reçu par SMS", { ...parSms, codeSms: new FormData(e.currentTarget).get("sms") });
+            }}
+            className={s.carte}
+          >
+            <label htmlFor="noura-sms" className={s.libelle}>Code reçu par SMS</label>
+            <input id="noura-sms" name="sms" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,8}" maxLength={8} className={`${s.champ} ${s.code}`} />
+            <button className={`${s.bouton} ${s.principal}`}>Retrouver mon ticket</button>
+          </form>
+        )}
         {demande === "responsable" && (
-          <form onSubmit={demanderAuResponsable} className="space-y-3 rounded-2xl bg-paper p-4">
-            <label htmlFor="noura-message" className="block text-sm font-semibold">Quel ticket, et quand l&apos;avez-vous acheté ?</label>
-            <textarea id="noura-message" name="message" required minLength={5} maxLength={300} rows={3} placeholder="Ex. : ticket d'une semaine, acheté samedi à la boutique" className="field w-full" />
-            <label htmlFor="noura-joindre" className="block text-sm font-semibold">Votre numéro <span className="font-normal text-ink-soft">(facultatif)</span></label>
-            <input id="noura-joindre" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={24} className="field w-full" />
-            <p className="text-xs text-ink-soft">{codeRefuse ? `Le code ${codeRefuse} part avec la demande. ` : ""}Le responsable voit ce message et choisit votre ticket.</p>
-            <button className="btn btn-md btn-primary w-full">Envoyer la demande</button>
+          <form onSubmit={demanderAuResponsable} className={s.carte}>
+            <label htmlFor="noura-message" className={s.libelle}>Quel ticket, et quand l&apos;avez-vous acheté ?</label>
+            <textarea id="noura-message" name="message" required minLength={5} maxLength={300} rows={3} placeholder="Ex. : ticket d'une semaine, acheté samedi à la boutique" className={s.champ} />
+            <label htmlFor="noura-joindre" className={s.libelle}>Votre numéro <span className={s.leger}>(facultatif)</span></label>
+            <input id="noura-joindre" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={24} className={s.champ} />
+            <p className={s.aide}>{codeRefuse ? `Le code ${codeRefuse} part avec la demande. ` : ""}Le responsable voit ce message et choisit votre ticket.</p>
+            <button className={`${s.bouton} ${s.principal}`}>Envoyer la demande</button>
           </form>
         )}
         {attente && !occupe && (
-          <p className="flex items-center gap-2 text-sm text-ink-soft">
-            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> J&apos;attends la réponse du responsable…
+          <p className={s.etat}>
+            <Loader2 aria-hidden="true" className={s.tourne} /> J&apos;attends la réponse du responsable…
           </p>
         )}
 
         {occupe && (
-          <p className="flex items-center gap-2 text-sm text-ink-soft">
-            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> Je regarde…
+          <p className={s.etat}>
+            <Loader2 aria-hidden="true" className={s.tourne} /> Je regarde…
           </p>
         )}
         <div ref={bas} />
       </div>
 
       {conversation && (
-        <form onSubmit={ecrire} className="mx-auto flex w-full max-w-lg gap-2 p-3">
-          <input value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={600} aria-label="Votre question" placeholder={micro.etat === "ecoute" ? "Je vous écoute…" : micro.etat === "transcription" ? "J'écris ce que vous avez dit…" : "Écrivez ou parlez"} className="field min-w-0 flex-1" />
+        <form onSubmit={ecrire} className={s.saisie}>
+          <input value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={600} aria-label="Votre question" placeholder={micro.etat === "ecoute" ? "Je vous écoute…" : micro.etat === "transcription" ? "J'écris ce que vous avez dit…" : "Écrivez ou parlez"} className={s.champ} />
           <button
             type="button"
             onClick={parler}
             disabled={occupe || micro.etat === "transcription"}
             aria-label={micro.etat === "ecoute" ? "Envoyer le message vocal" : "Parler à Noura"}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-full disabled:opacity-40 ${micro.etat === "ecoute" ? "bg-err text-paper" : "bg-slate-deep text-paper"}`}
+            className={`${s.rond} ${micro.etat === "ecoute" ? s.ecoute : s.fonce}`}
           >
-            {micro.etat === "ecoute" ? <Square aria-hidden="true" className="h-4 w-4 fill-current" /> : <Mic aria-hidden="true" className="h-5 w-5" />}
+            {micro.etat === "ecoute" ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}
           </button>
-          <button disabled={occupe || !question.trim()} aria-label="Envoyer" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-ink disabled:opacity-40">
-            <ArrowUp aria-hidden="true" className="h-5 w-5" />
+          <button disabled={occupe || !question.trim()} aria-label="Envoyer" className={`${s.rond} ${s.lime}`}>
+            <ArrowUp aria-hidden="true" />
           </button>
         </form>
       )}
