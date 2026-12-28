@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Banknote, Trash2, Users, X } from "lucide-react";
 import { deleteAgent, sellPackageAsAgent, type AgentWithStats } from "@/lib/agents/actions";
+import { useTr } from "@/lib/i18n/phrases/client";
 import { useDismiss } from "@/components/ui/useDismiss";
 
 type PackageRow = {
@@ -12,7 +13,10 @@ type PackageRow = {
   priceCents: number;
   commissionCents: number;
   active: boolean;
+  /** null = forfait commun à toutes les zones. */
+  routerId: string | null;
 };
+type Zone = { id: string; name: string; status: string };
 
 function formatFcfa(cents: number) {
   // fr-FR : espace insécable comme séparateur de milliers, comme partout
@@ -78,64 +82,110 @@ function DeleteAgentButton({ agentId }: { agentId: string }) {
 function SellPackageModal({
   agent,
   packages,
+  zones,
   onClose,
 }: {
   agent: AgentWithStats;
   packages: PackageRow[];
+  zones: Zone[];
   onClose: () => void;
 }) {
   const router = useRouter();
+  const tr = useTr();
   const [state, formAction, pending] = useActionState(sellPackageAsAgent, undefined);
+  // Une seule zone : rien à choisir. Plusieurs : l'agent dit où est le client,
+  // un code créé sur la mauvaise zone serait refusé.
+  const [zoneId, setZoneId] = useState(zones.length === 1 ? zones[0].id : "");
 
   useEffect(() => {
     if (state?.success) router.refresh();
   }, [state, router]);
 
-  const activePackages = packages.filter((p) => p.active);
+  const offered = packages.filter((p) => p.active && (p.routerId === null || p.routerId === zoneId));
+  const canSell = zoneId !== "" && offered.length > 0;
 
   useDismiss(true, onClose);
   return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <form action={formAction} className="max-h-[90dvh] overflow-y-auto w-full max-w-md rounded-xl bg-paper p-6">
+    <div role="dialog" aria-modal="true" aria-labelledby="sell-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <form
+        // Pas `action=` : React viderait le formulaire après l'envoi, et la zone
+        // affichée ne serait plus celle retenue.
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          startTransition(() => formAction(data));
+        }}
+        className="max-h-[90dvh] overflow-y-auto w-full max-w-md rounded-xl bg-paper p-6"
+      >
         <input type="hidden" name="agentId" value={agent.id} />
 
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-ink">
-            Vendre un forfait — {agent.name}
+          <h2 id="sell-title" className="text-lg font-semibold text-ink">
+            {tr("Vendre un forfait — {0}", [agent.name])}
           </h2>
-          <button type="button" onClick={onClose}>
+          <button type="button" aria-label={tr("Fermer")} onClick={onClose}>
             <X className="h-5 w-5 text-ink-soft" />
           </button>
         </div>
         <p className="mt-1 text-sm text-ink-soft">
-          L&apos;agent collecte le paiement en espèces ; un voucher est généré et le
-          solde flottant est crédité automatiquement du prix du forfait.
+          {tr("Le code est créé sur le routeur de la zone. Encaissez les espèces une fois le code affiché : le solde flottant est crédité du prix du forfait.")}
         </p>
 
-        {state?.error && (
-          <p className="mt-4 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{state.error}</p>
-        )}
+        <div aria-live="polite">
+          {!pending && state?.error && (
+            <p className="mt-4 rounded-lg bg-err-soft px-3 py-2 text-sm text-err">{tr(state.error)}</p>
+          )}
 
-        {state?.success && (
-          <div className="mt-4 rounded-lg bg-clay px-3 py-2.5 text-sm text-ok">
-            <p className="font-medium">Vente enregistrée — {state.packageName}</p>
-            <p className="mt-1">
-              Voucher :{" "}
-              <span className="rounded bg-clay px-1.5 py-0.5 font-mono font-semibold">
-                {state.voucherCode}
-              </span>{" "}
-              ({formatFcfa(state.priceCents ?? 0)})
-            </p>
-          </div>
-        )}
+          {!pending && state?.success && (
+            <div className="mt-4 rounded-lg bg-clay px-3 py-2.5 text-sm text-ok">
+              <p className="font-medium">{tr("Vente enregistrée — {0}", [state.packageName])}</p>
+              <p className="mt-1">
+                {tr("Code :")}{" "}
+                <span className="rounded bg-clay px-1.5 py-0.5 font-mono font-semibold">
+                  {state.voucherCode}
+                </span>{" "}
+                ({formatFcfa(state.priceCents ?? 0)})
+              </p>
+              <p className="mt-1">{tr("Valable sur {0}.", [state.zoneName])}</p>
+            </div>
+          )}
+        </div>
 
-        {activePackages.length === 0 ? (
+        {zones.length === 0 ? (
           <p className="mt-4 rounded-lg bg-clay px-3 py-2 text-sm text-warn">
-            Aucun forfait actif — créez-en un depuis la page Forfaits avant de vendre.
+            {tr("Aucune zone Wi-Fi accessible : ajoutez un routeur, ou demandez l'accès à un site.")}
           </p>
         ) : (
-          <div className="mt-5 space-y-2">
-            {activePackages.map((pkg) => (
+          <label className="mt-5 block text-sm font-medium text-ink">
+            {tr("Zone Wi-Fi du client")}
+            <select
+              name="routerId"
+              required
+              disabled={pending}
+              value={zoneId}
+              onChange={(e) => setZoneId(e.target.value)}
+              className="field mt-1 w-full"
+            >
+              <option value="" disabled>
+                {tr("Choisir une zone")}
+              </option>
+              {zones.map((z) => (
+                <option key={z.id} value={z.id}>
+                  {z.status === "online" ? z.name : tr("{0} (hors ligne)", [z.name])}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {zoneId !== "" && offered.length === 0 && (
+          <p className="mt-4 rounded-lg bg-clay px-3 py-2 text-sm text-warn">
+            {tr("Aucun forfait actif sur cette zone : créez-en un depuis la page Forfaits avant de vendre.")}
+          </p>
+        )}
+        {canSell && (
+          <div className="mt-4 space-y-2">
+            {offered.map((pkg) => (
               <label
                 key={pkg.id}
                 className="flex cursor-pointer items-center justify-between rounded-lg border border-line-soft px-3 py-2.5 text-sm hover:bg-clay"
@@ -146,6 +196,7 @@ function SellPackageModal({
                     name="packageId"
                     value={pkg.id}
                     required
+                    disabled={pending}
                     className="h-4 w-4 border-line-soft"
                   />
                   <span className="font-medium text-ink">{pkg.name}</span>
@@ -153,7 +204,7 @@ function SellPackageModal({
                 <span className="text-right text-xs text-ink-soft">
                   <span className="font-semibold text-ink">{formatFcfa(pkg.priceCents)}</span>
                   <br />
-                  commission {formatFcfa(pkg.commissionCents)}
+                  {tr("commission {0}", [formatFcfa(pkg.commissionCents)])}
                 </span>
               </label>
             ))}
@@ -161,21 +212,17 @@ function SellPackageModal({
         )}
 
         <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn btn-md btn-outline"
-          >
-            Fermer
+          <button type="button" onClick={onClose} className="btn btn-md btn-outline">
+            {tr("Fermer")}
           </button>
-          {activePackages.length > 0 && (
+          {canSell && (
             <button
               type="submit"
               disabled={pending}
               className="btn btn-md btn-secondary flex items-center gap-1.5"
             >
               <Banknote className="h-4 w-4" />
-              {pending ? "Enregistrement..." : "Encaisser & générer le voucher"}
+              {pending ? tr("Création sur le routeur…") : tr("Créer le code")}
             </button>
           )}
         </div>
@@ -187,9 +234,11 @@ function SellPackageModal({
 export default function AgentList({
   agents,
   packages,
+  zones,
 }: {
   agents: AgentWithStats[];
   packages: PackageRow[];
+  zones: Zone[];
 }) {
   const [sellingFor, setSellingFor] = useState<AgentWithStats | null>(null);
   const totaux = agents.reduce(
@@ -319,6 +368,7 @@ export default function AgentList({
         <SellPackageModal
           agent={sellingFor}
           packages={packages}
+          zones={zones}
           onClose={() => setSellingFor(null)}
         />
       )}
