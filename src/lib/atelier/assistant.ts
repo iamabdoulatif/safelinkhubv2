@@ -169,7 +169,6 @@ export function checkConfig(type: ConfigType, forms: Forms, router: AssistantRou
     if (!a || !b) block("Indiquez les deux prises reliées à internet.");
     else if (a === b) block("Les deux connexions internet doivent être sur deux prises différentes.");
     if (f.mode === "complement" && !f.lanInterface.trim()) block("Indiquez le réseau du hotspot déjà en place.");
-    if (!router.services.includes("ssh")) block("Ouvrez d’abord l’accès distant SSH : le moteur s’en sert pour joindre le routeur.");
     if (facts.engine?.ready) ok("Le moteur de répartition répond.");
     else if (facts.engine) block(`Moteur de répartition indisponible : ${facts.engine.reason ?? "cause inconnue"}.`);
     risk("La sortie internet change pendant l’application : une courte coupure est possible.");

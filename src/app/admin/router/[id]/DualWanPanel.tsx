@@ -181,7 +181,7 @@ export default function DualWanPanel({ routerId }: { routerId: string }) {
         <Split aria-hidden="true" className="h-5 w-5 text-brand-deep" />{tr("Partage de charge Starlink")}
       </h2>
       <p className="mt-1 max-w-prose text-sm text-ink-soft">
-        {tr("Deux antennes Starlink se partagent les clients selon leur débit ; si l'une tombe, l'autre prend le relais. La configuration est sauvegardée avant toute écriture. Demande un accès distant SSH actif sur ce routeur.")}
+        {tr("Deux antennes Starlink se partagent les clients selon leur débit ; si l'une tombe, l'autre prend le relais. La configuration est sauvegardée avant toute écriture. Le routeur doit être en ligne ; aucun accès distant n'est nécessaire.")}
       </p>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
