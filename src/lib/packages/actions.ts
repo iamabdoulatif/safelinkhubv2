@@ -276,7 +276,7 @@ export async function importRouterPlans(routerId: string): Promise<{ error: stri
     try {
       const { imported } = await importRouterHotspotPlans(client, router.id, router.orgId, 30000, { force: true });
       revalidatePath("/admin/packages");
-      return { names: imported.map((p) => p.name) };
+      return { names: imported.map((p) => `${p.name} (${p.priceCents.toLocaleString("fr-FR")} F)`) };
     } finally {
       client.close();
     }
