@@ -1,3 +1,4 @@
+import { getPublicAutoSetupPrices } from "@/lib/billing/auto-setup-prices";
 import BackToTop from "@/components/BackToTop";
 import Reveal from "@/components/motion/Reveal";
 import AnnounceBar from "./AnnounceBar";
@@ -22,7 +23,7 @@ import type { PlatformStats } from "@/lib/landing/platform-stats";
  * Sans elle, ajouter une section demanderait de penser à la déclarer deux fois
  * — et l'oubli ne casserait rien : la page anglaise perdrait simplement un
  * bloc, en silence. */
-export default function LandingPage({
+export default async function LandingPage({
   dict,
   locale,
   stats,
@@ -31,6 +32,7 @@ export default function LandingPage({
   locale: Locale;
   stats: PlatformStats;
 }) {
+  const prices = await getPublicAutoSetupPrices();
   /* Fonctionnalités, plateforme et matériel sont partis sur /services ; la
      grille tarifaire sur /vpn. Déplacés, pas recopiés : deux pages servant le
      même contenu se concurrenceraient au référencement. La landing garde ce
@@ -49,10 +51,10 @@ export default function LandingPage({
         <CockpitSection dict={dict} />
         <AutopilotSection dict={dict} />
         <SitesSection dict={dict} />
-        <ProductDemo dict={dict} locale={locale} />
+        <ProductDemo dict={dict} locale={locale} prices={prices} />
         <PaymentsSection dict={dict} />
-        <ResellerSection dict={dict} locale={locale} />
-        <SafecoinSection dict={dict} locale={locale} />
+        <ResellerSection dict={dict} locale={locale} prices={prices} />
+        <SafecoinSection dict={dict} locale={locale} prices={prices} />
         <Testimonials dict={dict} locale={locale} />
         <BlogTeaser dict={dict} locale={locale} />
         <FaqSection dict={dict} />

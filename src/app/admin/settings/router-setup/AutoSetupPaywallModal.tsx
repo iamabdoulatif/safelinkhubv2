@@ -25,7 +25,9 @@ import {
   type PaymentMethodId,
   autoSetupPriceFcfa,
   formatFcfa,
-  mikrotikKindLabel,
+  offerLabel,
+  type AutoSetupOffer,
+  type AutoSetupPrices,
 } from "@/lib/billing/auto-setup-gate-config";
 import type { IntlProvider } from "@/lib/billing/international-providers";
 import IntlPayButtons from "@/components/billing/IntlPayButtons";
@@ -39,9 +41,7 @@ import {
 import { useTr } from "@/lib/i18n/phrases/client";
 
 type PublicConfig = {
-  priceWithContainerFcfa: number;
-  priceWithoutContainerFcfa: number;
-  dualWanOptionFcfa: number;
+  prices: AutoSetupPrices;
   whatsappNumber: string;
   geniusPayEnabled: boolean;
   intlProviders: IntlProvider[];
@@ -52,6 +52,7 @@ export default function AutoSetupPaywallModal({
   onClose,
   routerId,
   supportsContainers,
+  offer,
   dualWan = false,
   latestStatus,
   onSubmitted,
@@ -59,7 +60,9 @@ export default function AutoSetupPaywallModal({
   open: boolean;
   onClose: () => void;
   routerId: string;
+  /** MikHmon demandé : à installer, sans effet sur le prix. */
   supportsContainers: boolean;
+  offer: AutoSetupOffer;
   /** Option dual WAN choisie à l'étape 3 : elle majore le tarif imposé côté serveur. */
   dualWan?: boolean;
   /** Statut de la dernière demande pour ce routeur (pending/rejected/…). */
@@ -84,9 +87,9 @@ export default function AutoSetupPaywallModal({
     if (!open) return;
     getAutoSetupGateConfigPublic().then((c) => {
       setConfig(c);
-      setAmount(String(autoSetupPriceFcfa(c, supportsContainers, dualWan)));
+      setAmount(String(autoSetupPriceFcfa(c.prices, offer, dualWan)));
     });
-  }, [open, supportsContainers, dualWan]);
+  }, [open, offer, dualWan]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,7 +114,7 @@ export default function AutoSetupPaywallModal({
 
   if (!open) return null;
 
-  const applicable = config ? autoSetupPriceFcfa(config, supportsContainers, dualWan) : null;
+  const applicable = config ? autoSetupPriceFcfa(config.prices, offer, dualWan) : null;
   const priceLabel = applicable !== null ? formatFcfa(applicable) : null;
   const geniusOn = !!config?.geniusPayEnabled;
   // Sans GeniusPay, le paiement manuel EST le parcours principal : toujours ouvert.
@@ -134,7 +137,9 @@ export default function AutoSetupPaywallModal({
     const fd = new FormData();
     fd.set("routerId", routerId);
     fd.set("supportsContainers", supportsContainers ? "1" : "0");
+    fd.set("offer", offer);
     fd.set("dualWan", dualWan ? "1" : "0");
+    fd.set("shownFcfa", String(applicable));
     fd.set("amountFcfa", String(amountFcfa));
     fd.set("paymentMethod", method);
     if (proof) fd.set("proof", proof);
@@ -160,7 +165,9 @@ export default function AutoSetupPaywallModal({
     const fd = new FormData();
     fd.set("routerId", routerId);
     fd.set("supportsContainers", supportsContainers ? "1" : "0");
+    fd.set("offer", offer);
     fd.set("dualWan", dualWan ? "1" : "0");
+    fd.set("shownFcfa", String(applicable));
     if (provider) fd.set("provider", provider);
     else if (phone.trim()) fd.set("phone", phone.trim());
     startTransition(async () => {
@@ -182,7 +189,9 @@ export default function AutoSetupPaywallModal({
     const fd = new FormData();
     fd.set("routerId", routerId);
     fd.set("supportsContainers", supportsContainers ? "1" : "0");
+    fd.set("offer", offer);
     fd.set("dualWan", dualWan ? "1" : "0");
+    fd.set("shownFcfa", String(applicable));
     startTransition(async () => {
       await saveSetupDraft(routerId).catch(() => false);
       const res = await payAutoSetupFromBalance(fd);
@@ -289,12 +298,12 @@ export default function AutoSetupPaywallModal({
               </p>
             )}
 
-            {/* Montant unique, mis en avant — seul le tarif du routeur détecté. */}
+            {/* Montant unique, mis en avant — celui de l'offre choisie. */}
             <div className="mt-5 text-center">
               <p className="text-xs text-ink-soft">
-                {tr("Routeur détecté ")}{mikrotikKindLabel(supportsContainers).toLowerCase()}{tr(" · paiement unique")}
+                {tr(offerLabel(offer, supportsContainers))}{tr(" · paiement unique")}
                 {dualWan && config
-                  ? tr(" · partage de charge +{0}", [formatFcfa(config.dualWanOptionFcfa)])
+                  ? tr(" · partage de charge +{0}", [formatFcfa(config.prices.dualWanFcfa)])
                   : ""}
               </p>
               {priceLabel ? (

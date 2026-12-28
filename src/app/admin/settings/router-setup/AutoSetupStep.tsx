@@ -34,7 +34,15 @@ import {
   getAutoSetupGateConfigPublic,
   getAutoSetupGateStatus,
 } from "@/lib/billing/auto-setup-authorization-actions";
-import { formatFcfa } from "@/lib/billing/auto-setup-gate-config";
+import {
+  AUTO_SETUP_OFFERS,
+  autoSetupPriceFcfa,
+  formatFcfa,
+  isAutoSetupOffer,
+  offerLabel,
+  type AutoSetupOffer,
+} from "@/lib/billing/auto-setup-gate-config";
+import OfferCards from "./OfferCards";
 import { STARLINK_PAIRS, starlinkPair, type DualWanForm } from "@/lib/mikrotik/dualwan-defaults";
 import { dualWanEngineReady } from "@/lib/mikrotik/dualwan-actions";
 import { listCaptiveTemplates, getRouterPortalBranding } from "@/lib/captive-templates/actions";
@@ -67,7 +75,6 @@ import { detectRouterModel, type DetectedRouter } from "@/lib/mikrotik/device-de
 import DetectedModelBadge from "./DetectedModelBadge";
 import { useFormulaireNoura, type ChampNoura } from "@/components/support/noura-ecran";
 import TrialBadge from "@/components/billing/TrialBadge";
-import PaywallCard from "@/components/billing/PaywallCard";
 import { DEVICE_MODE_UNLOCK_COMMAND } from "@/lib/mikrotik/provisioning-commands";
 import { useTr } from "@/lib/i18n/phrases/client";
 import { trDuration } from "@/lib/i18n/phrases/translate";
@@ -129,10 +136,10 @@ function UnlockCommandBlock() {
 }
 
 /** Une partie du formulaire : titre à gauche, réglages à droite sur grand écran. */
-function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+function Section({ title, hint, wide, children }: { title: string; hint: string; wide?: boolean; children: ReactNode }) {
   const tr = useTr();
   return (
-    <section className="grid gap-x-8 gap-y-4 border-t border-line py-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+    <section className={`grid gap-x-8 gap-y-4 border-t border-line py-6 ${wide ? "" : "lg:grid-cols-[13rem_minmax(0,1fr)]"}`}>
       <div>
         <h3 className="text-base font-semibold text-ink">{tr(title)}</h3>
         <p className="mt-0.5 text-sm text-ink-soft">{tr(hint)}</p>
@@ -315,6 +322,7 @@ export default function AutoSetupStep({
   // ex. Starlink + FAI — répartis en PCC + failover). Choisi ici, appliqué
   // automatiquement à l'étape 4 juste après le hotspot, sans attendre.
   const [wanMode, setWanMode] = useState<"uni" | "dual">("uni");
+  const [offerPicked, setOfferPicked] = useState<AutoSetupOffer | null>(null);
   // Quel couple d'antennes est branché : il fixe le ratio des seaux PCC.
   const [starlinkCas, setStarlinkCas] = useState<DualWanForm["cas"]>("cas1");
   // L'option n'est proposée que si le moteur qui la pose tourne — on ne
@@ -426,6 +434,7 @@ export default function AutoSetupStep({
         if (typeof s.skipMikhmon === "boolean") setSkipMikhmon(s.skipMikhmon);
         const connu = internetProvider(s.internetProvider);
         if (connu) setFournisseur(connu.id);
+        if (isAutoSetupOffer(s.offer)) setOfferPicked(s.offer);
         if (s.wanMode === "uni" || s.wanMode === "dual") setWanMode(s.wanMode);
         const paire = STARLINK_PAIRS.find((p) => p.cas === s.starlinkCas);
         if (paire) setStarlinkCas(paire.cas);
@@ -485,6 +494,7 @@ export default function AutoSetupStep({
           mikhmonModel: model,
           skipMikhmon,
           internetProvider: fournisseur,
+          offer: offerPicked ?? undefined,
           wanMode,
           starlinkCas,
           installCaptivePortal,
@@ -534,6 +544,7 @@ export default function AutoSetupStep({
     model,
     skipMikhmon,
     fournisseur,
+    offerPicked,
     wanMode,
     starlinkCas,
     installCaptivePortal,
@@ -625,7 +636,7 @@ export default function AutoSetupStep({
   useEffect(() => {
     if (detected === null) return;
     let cancelled = false;
-    getAutoSetupBillingStatus(routerId, detected.supportsContainers).then((res) => {
+    getAutoSetupBillingStatus(routerId).then((res) => {
       if (cancelled) return;
       if (res?.success) {
         setBilling({
@@ -648,15 +659,17 @@ export default function AutoSetupStep({
   const [gate, setGate] = useState<{
     superadmin: boolean;
     authorized: boolean;
+    paidOffer: AutoSetupOffer | null;
     latestStatus: string | null;
   } | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [dualWanFcfa, setDualWanFcfa] = useState<number | null>(null);
+  const [tarifs, setTarifs] = useState<Awaited<ReturnType<typeof getAutoSetupGateConfigPublic>> | null>(null);
+  const dualWanFcfa = tarifs?.prices.dualWanFcfa ?? null;
   useEffect(() => {
     let cancelled = false;
     getAutoSetupGateConfigPublic().then((c) => {
-      if (!cancelled) setDualWanFcfa(c.dualWanOptionFcfa);
+      if (!cancelled) setTarifs(c);
     });
     return () => {
       cancelled = true;
@@ -760,9 +773,23 @@ export default function AutoSetupStep({
   // Non superadmin → soumis à la porte de monétisation manuelle.
   const underManualGate = gate ? !gate.superadmin : false;
 
+  // Une offre réglée ne se change plus : c'est elle qui s'installe.
+  const paidOffer = gate?.paidOffer ?? null;
+  const offer = paidOffer ?? offerPicked;
+  const totalFcfa = tarifs && offer && underManualGate && !paidOffer ? autoSetupPriceFcfa(tarifs.prices, offer, wanMode === "dual") : null;
+  function choisirOffre(id: AutoSetupOffer) {
+    setOfferPicked(id);
+    // Sans portail, il n'y a pas d'endroit où payer.
+    if (id === "mobile_money") setInstallCaptivePortal(true);
+  }
+
   /** Ce qui empêche le lancement : bouton grisé, et raison dite par Noura. */
   const launchBlocked = !hotspotBridge
     ? tr("Le réseau n'est pas configuré. Revenez à l'étape 2.")
+    : underManualGate && !offer
+      ? tr("Choisissez votre offre.")
+    : !paidOffer && offer === "mobile_money" && !installCaptivePortal
+      ? tr("Le paiement par Mobile Money passe par le portail captif : activez-le, ou prenez l'offre Hotspot simple.")
     : !fournisseur
       ? tr("Choisissez le fournisseur internet de ce routeur.")
     : !hotspotName.trim()
@@ -792,7 +819,9 @@ export default function AutoSetupStep({
   });
   useFormulaireNoura({
     etape: "Étape 3 sur 4 : configuration du hotspot",
-    bienvenue: !fournisseur
+    bienvenue: underManualGate && !offer && tarifs
+      ? `Quelle offre voulez-vous ? ${AUTO_SETUP_OFFERS.map((o) => `${o.label} à ${formatFcfa(autoSetupPriceFcfa(tarifs.prices, o.id))}`).join(", ou ")}. Dites-le-moi, je choisis la carte.`
+      : !fournisseur
       ? "Par quel fournisseur internet arrive-t-il sur ce routeur : Canalbox, Moov, MTN, Orange, Starlink ou Amazon Leo ? Dites-le-moi, je choisis la carte."
       : hotspotName.trim()
       ? "La configuration est presque prête. Dites-moi ce qui reste à changer : le nom, les forfaits, le contact ou les vendeurs. Sinon, demandez-moi de lancer."
@@ -813,12 +842,28 @@ export default function AutoSetupStep({
       faire: launch,
     },
     champs: [
+      ...(paidOffer
+        ? []
+        : [
+            {
+              id: "offre",
+              libelle: "Offre",
+              valeur: offer ? offerLabel(offer, true) : "",
+              options: AUTO_SETUP_OFFERS.map((o) => o.label),
+              aide: `obligatoire, à demander en premier ; elle fixe le prix : ${AUTO_SETUP_OFFERS.map((o) => `${o.label}${tarifs ? ` ${formatFcfa(autoSetupPriceFcfa(tarifs.prices, o.id))}` : ""} (${o.text})`).join(" ; ")}. Dis le prix avant de choisir`,
+              ecrire(valeur: string) {
+                const choix = AUTO_SETUP_OFFERS.find((o) => o.label === valeur);
+                if (!choix) return "Cette offre n'existe pas.";
+                choisirOffre(choix.id);
+              },
+            },
+          ]),
       {
         id: "fournisseur_internet",
         libelle: "Fournisseur internet",
         valeur: internetProvider(fournisseur)?.name ?? "",
         options: INTERNET_PROVIDERS.map((p) => p.name),
-        aide: "obligatoire, à demander en premier ; l'abonnement branché sur ce routeur ; « Autre connexion » pour la 4G, la radio ou un autre opérateur",
+        aide: "obligatoire ; l'abonnement branché sur ce routeur ; « Autre connexion » pour la 4G, la radio ou un autre opérateur",
         ecrire(valeur) {
           const choix = INTERNET_PROVIDERS.find((p) => p.name === valeur);
           if (!choix) return "Ce fournisseur n'est pas dans la liste.";
@@ -976,7 +1021,7 @@ export default function AutoSetupStep({
         </div>
       </div>
       <p className="mt-1 max-w-prose text-sm text-ink-soft">
-        {tr("Tout est déjà rempli. Choisissez votre connexion, nommez le hotspot, puis lancez.")}
+        {tr("Tout est déjà rempli. Choisissez votre offre et votre connexion, nommez le hotspot, puis lancez.")}
       </p>
 
       <div className="my-4">
@@ -989,12 +1034,29 @@ export default function AutoSetupStep({
         </p>
       )}
 
-      {/* ── Le fournisseur : le premier choix ────────────────────────── */}
+      {/* ── L'offre : elle fixe le prix ──────────────────────────────── */}
+      <Section
+        title={tr("Votre offre")}
+        hint={paidOffer ? tr("Déjà réglée pour ce routeur.") : tr("Un seul paiement par routeur, montré avant de lancer.")}
+        wide
+      >
+        <OfferCards value={offer} onChange={choisirOffre} prices={tarifs?.prices ?? null} paid={paidOffer} />
+        {offer === "mobile_money" && tarifs?.portalPayments === false && (
+          <p role="status" className="rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
+            {tr("Aucun moyen de paiement n'est actif sur votre compte : le portail s'affichera, mais personne ne pourra payer.")}{" "}
+            <Link href="/admin/settings/payment-gateways" className="font-semibold underline">
+              {tr("Activer un moyen de paiement")}
+            </Link>
+          </p>
+        )}
+      </Section>
+
+      {/* ── Le fournisseur ───────────────────────────────────────────── */}
       <Section title={tr("Fournisseur internet")} hint={tr("L'abonnement qui alimente ce routeur.")}>
         <FournisseurInternet value={fournisseur} onChange={choisirFournisseur} routerName={routerName} />
       </Section>
 
-      {/* ── Connexion internet : elle fixe le prix ───────────────────── */}
+      {/* ── Connexion internet ───────────────────────────────────────── */}
       <Section
         title={tr("Connexion internet")}
         hint={tr("Combien de connexions arrivent sur ce routeur ?")}
@@ -1499,30 +1561,13 @@ export default function AutoSetupStep({
         </Disclosure>
       </Section>
 
-      {/* Ancien paywall wallet — masqué sous la porte manuelle (le paiement
-          passe désormais par la demande d'autorisation superadmin). */}
-      {!underManualGate && billing && !billing.isFree && !billing.alreadyBilled && (
-        <div className="mb-6">
-          <PaywallCard
-            title={tr("Configuration automatique payante")}
-            description={
-              archSupportsContainers
-                ? tr("Routeur compatible Container (Hotspot + MikHmon) — tarif plein.")
-                : tr("Routeur sans support Container (Hotspot seul) — tarif réduit.")
-            }
-            feeCents={billing.feeCents}
-            walletBalanceCents={billing.walletBalanceCents}
-            sufficientBalance={billing.sufficientBalance}
-          />
-        </div>
-      )}
-
       {/* ── Récapitulatif ─────────────────────────────────────────────── */}
       <section className="rounded-xl bg-clay p-4 sm:p-5">
         <h3 className="text-base font-semibold text-ink">{tr("Avant de lancer")}</h3>
         <dl className="mt-3 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {(
             [
+              [tr("Offre"), offer ? tr(offerLabel(offer, true)) : tr("À choisir")],
               [tr("Fournisseur internet"), tr(internetProvider(fournisseur)?.name ?? "À choisir")],
               [
                 tr("Connexion internet"),
@@ -1555,6 +1600,12 @@ export default function AutoSetupStep({
             </div>
           ))}
         </dl>
+        {totalFcfa !== null && (
+          <p className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-4 text-sm text-ink">
+            <span>{tr("À payer, une seule fois")}</span>
+            <span className="text-xl font-bold tabular-nums">{formatFcfa(totalFcfa)}</span>
+          </p>
+        )}
         {launchBlocked && (
           <p id="as-blocage" role="status" className="mt-4 text-sm font-medium text-warn">
             {launchBlocked}
@@ -1587,22 +1638,25 @@ export default function AutoSetupStep({
       </div>
 
       {/* Porte de monétisation manuelle (temporaire). */}
-      <AutoSetupPaywallModal
-        open={paywallOpen}
-        onClose={() => {
-          setPaywallOpen(false);
-          // Demande envoyée ou solde débité : le serveur s'en charge, on montre le suivi.
-          if (submitted) onLaunch();
-        }}
-        routerId={routerId}
-        supportsContainers={mikhmonIncluded}
-        dualWan={wanMode === "dual"}
-        latestStatus={gate?.latestStatus ?? null}
-        onSubmitted={() => {
-          setSubmitted(true);
-          refreshGate();
-        }}
-      />
+      {offer && (
+        <AutoSetupPaywallModal
+          open={paywallOpen}
+          onClose={() => {
+            setPaywallOpen(false);
+            // Demande envoyée ou solde débité : le serveur s'en charge, on montre le suivi.
+            if (submitted) onLaunch();
+          }}
+          routerId={routerId}
+          supportsContainers={mikhmonIncluded}
+          offer={offer}
+          dualWan={wanMode === "dual"}
+          latestStatus={gate?.latestStatus ?? null}
+          onSubmitted={() => {
+            setSubmitted(true);
+            refreshGate();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -9,9 +9,11 @@ import { useRouter } from "next/navigation";
 import { Check, X, Loader2, Download } from "lucide-react";
 import {
   formatFcfa,
-  mikrotikKindLabel,
+  offerLabel,
+  type AutoSetupPrices,
   PAYMENT_METHODS,
 } from "@/lib/billing/auto-setup-gate-config";
+import PricesForm from "./PricesForm";
 import type { SetupState } from "@/lib/mikrotik/autosetup-request";
 import { INTL_PROVIDERS } from "@/lib/billing/international-providers";
 import { serviceLabel, periodLabel } from "@/lib/billing/remote-access-gate-config";
@@ -38,6 +40,9 @@ type BaseRow = {
   decidedAt: string | Date | null;
 };
 type AutoSetupRow = BaseRow & {
+  offer: string | null;
+  dualWan: boolean | null;
+  priceFcfa: number | null;
   supportsContainers: boolean;
   /** Configuration jointe : l'accord lance l'installation. */
   ready: boolean;
@@ -301,6 +306,7 @@ function SerialUnlockCard({ row }: { row: SerialUnlockRow }) {
 }
 
 export default function AuthorizationsView({
+  prices,
   autoSetup,
   remoteAccess,
   autoSetupCsvHref,
@@ -308,6 +314,7 @@ export default function AuthorizationsView({
   featureAccess,
   serialUnlock,
 }: {
+  prices: AutoSetupPrices;
   autoSetup: AutoSetupRow[];
   remoteAccess: RemoteAccessRow[];
   /** Lien `data:` CSV (réf GeniusPay + nom/email/téléphone) des demandes Auto-Setup. */
@@ -368,6 +375,8 @@ export default function AuthorizationsView({
         />
       </div>
 
+      {tab === "auto_setup" && <PricesForm prices={prices} />}
+
       {isEmpty ? (
         <div className="mt-8 rounded-xl border border-line-soft bg-paper p-8 text-center text-sm text-ink-soft">
           Aucune demande pour le moment.
@@ -397,7 +406,10 @@ export default function AuthorizationsView({
                 row={r}
                 feature="auto_setup"
                 details={[
-                  { label: "Type", value: mikrotikKindLabel(r.supportsContainers) },
+                  { label: "Offre", value: `${offerLabel(r.offer, r.supportsContainers)}${r.dualWan ? " + partage de charge" : ""}` },
+                  ...(r.priceFcfa !== null && r.priceFcfa !== r.amountFcfa
+                    ? [{ label: "Tarif attendu", value: formatFcfa(r.priceFcfa) }]
+                    : []),
                   ...(r.installState && INSTALL_LABEL[r.installState]
                     ? [{ label: "Installation", value: `${INSTALL_LABEL[r.installState]}${r.installError ? ` (${r.installError})` : ""}` }]
                     : []),

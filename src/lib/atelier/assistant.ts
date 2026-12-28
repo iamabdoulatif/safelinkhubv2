@@ -1,5 +1,6 @@
 // Assistant de configuration : ce qui se vérifie et se compare AVANT d'écrire
 // sur un routeur. Fonctions pures, testées ; les écrans ne font qu'afficher.
+import type { AutoSetupOffer } from "@/lib/billing/auto-setup-gate-config";
 import { computeSubnetInfo } from "@/lib/net/subnet";
 import { remoteAccessPriceFcfa, serviceLabel, periodLabel, type RemoteAccessService } from "@/lib/billing/remote-access-gate-config";
 import type { BillingPeriod } from "@/lib/mikrotik/billing-plans";
@@ -235,7 +236,10 @@ export function addTariff(form: HotspotForm, router: AssistantRouter, amount: nu
  * est envoyée, ceux du routeur qui n'y sont pas sont SUPPRIMÉS. On renvoie donc
  * toujours le contact, et la liste entière (inactifs compris) si on en ajoute.
  */
-export function installSnapshot(form: HotspotForm, router: AssistantRouter, hasUsb: boolean) {
+/** L'offre facturée pour ce type de hotspot. */
+export const offerOf = (type: ConfigType): AutoSetupOffer => (type === "mobileMoney" ? "mobile_money" : "simple");
+
+export function installSnapshot(form: HotspotForm, router: AssistantRouter, hasUsb: boolean, offer: AutoSetupOffer) {
   const units = Object.fromEntries(TARIFF_UNITS.map((u) => [u.id, u.stored]));
   const money = (t: Tariff) => (t.price > 0 ? `${tariffLabel(t)}, ${t.price.toLocaleString("fr-FR")} XOF` : tariffLabel(t));
   const profiles = new Map(tariffsOf(form, router).map((t) => {
@@ -243,7 +247,7 @@ export function installSnapshot(form: HotspotForm, router: AssistantRouter, hasU
     return [name, buildVoucherProfile({ name, label: money(t), durationCode: buildCustomDurationCode(t.amount, t.unit), price: t.price })];
   }));
   return {
-    hotspotName: form.hotspotName.trim(), ssid: form.ssid.trim(), ssidTouched: true, dnsName: form.dnsName.trim(), dnsTouched: true,
+    offer, hotspotName: form.hotspotName.trim(), ssid: form.ssid.trim(), ssidTouched: true, dnsName: form.dnsName.trim(), dnsTouched: true,
     installCaptivePortal: form.portal, skipMikhmon: !form.mikhmon, hasUsbStorage: hasUsb, formatUsb: form.formatUsb === true, wanMode: "uni" as const,
     mikhmonModel: router.saved?.mikhmonModel, selectedTemplateId: form.templateId,
     portalSupportWhatsapp: form.whatsapp.trim(), portalSupportPhone: form.phone.trim(), portalVendors: router.contact.vendors,

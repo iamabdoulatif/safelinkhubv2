@@ -178,7 +178,7 @@ export const en: Dictionary = {
     remoteAccess: "Remote access",
     remoteAccessSub: "per service / month",
     autoSetup: "Router auto-setup",
-    autoSetupSub: "depending on hardware",
+    autoSetupSub: "depending on the offer",
     trial: "Free trial",
     trialSub: "remote access free from the moment you sign up",
     nativeRouter: "Native MikroTik RouterOS control",
@@ -222,8 +222,8 @@ export const en: Dictionary = {
       price: "Free",
       priceNote: "Nothing to pay at sign-up",
       cta: "Create an account",
-      points: (setup: string, container: string, trialDays: number) => [
-        `Installation at ${setup} — ${container} with container`,
+      points: (setup: string, mobileMoney: string, trialDays: number) => [
+        `Installation at ${setup}, or ${mobileMoney} with Mobile Money`,
         "First router installed free of charge",
         `${trialDays} days of remote access included`,
         "Mobile money billing and unlimited vouchers",
@@ -237,7 +237,7 @@ export const en: Dictionary = {
       discount: (pct: number) => `${pct}% off`,
       points: (quota: number, fee: string, normal: string) => [
         `${quota} installations at ${fee} instead of ${normal}`,
-        "One flat rate, whether or not the board supports containers",
+        "One flat rate, whichever offer you pick",
         "The full pack amount comes back to your wallet",
         "Quota reset to zero on every yearly renewal",
       ],
@@ -469,10 +469,10 @@ export const en: Dictionary = {
     autoSetup: {
       title: "Auto-setup installation",
       sub: "Complete router configuration in one click.",
-      containerLabel: "Hotspot router + MikHmon",
-      containerSub: "Container-capable boards",
-      hotspotLabel: "Hotspot only",
-      hotspotSub: "Lighter hardware (RB951…)",
+      mobileMoneyLabel: "Hotspot with Mobile Money",
+      mobileMoneySub: "Your customers pay on the portal",
+      hotspotLabel: "Simple hotspot",
+      hotspotSub: "Your customers enter a ticket",
       note: "One-off fee · binding and tunnel free.",
     },
     trial: {
@@ -521,8 +521,8 @@ export const en: Dictionary = {
     setup: {
       eyebrow: "Auto-Setup",
       title: "A clear budget for every installation.",
-      hotspotOnly: "Hotspot only",
-      withContainer: "With container",
+      simple: "Simple hotspot",
+      mobileMoney: "With Mobile Money",
       cta: "Open my Safecoin account",
     },
     disclaimer: "Safecoin is an internal SafeLinkHub credit, not a cryptocurrency. The rate and the fees are steered from the control station; free allowances, referrals and rewards stay free.",

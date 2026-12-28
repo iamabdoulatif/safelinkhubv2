@@ -4,32 +4,33 @@ import { readFileSync } from "node:fs";
 import { autoSetupPriceFcfa, dualWanPaidFor } from "./auto-setup-gate-config";
 import { STARLINK_PAIRS } from "@/lib/mikrotik/dualwan-defaults";
 
-const PRIX = {
-  priceWithContainerFcfa: 15000,
-  priceWithoutContainerFcfa: 10000,
-  dualWanOptionFcfa: 25000,
-};
+const PRIX = { mobileMoneyFcfa: 15000, simpleFcfa: 12000, dualWanFcfa: 25000 };
 
-describe("option dual WAN de l'auto-setup", () => {
-  it("s'ajoute au socle, qui dépend toujours du type de routeur", () => {
-    assert.equal(autoSetupPriceFcfa(PRIX, true), 15000);
-    assert.equal(autoSetupPriceFcfa(PRIX, false), 10000);
-    assert.equal(autoSetupPriceFcfa(PRIX, true, true), 40000);
-    assert.equal(autoSetupPriceFcfa(PRIX, false, true), 35000);
+describe("prix des offres de l'auto-setup", () => {
+  it("l'offre donne le socle, l'option dual WAN s'y ajoute", () => {
+    assert.equal(autoSetupPriceFcfa(PRIX, "mobile_money"), 15000);
+    assert.equal(autoSetupPriceFcfa(PRIX, "simple"), 12000);
+    assert.equal(autoSetupPriceFcfa(PRIX, "mobile_money", true), 40000);
+    assert.equal(autoSetupPriceFcfa(PRIX, "simple", true), 37000);
+    assert.equal(autoSetupPriceFcfa({ ...PRIX, simpleFcfa: 9000 }, "simple"), 9000);
   });
 
-  it("un tarif simple ne donne PAS droit à la répartition PCC", () => {
-    // Le piège que la garde existe pour attraper : payer 15 000 puis cocher
-    // « deux antennes » sur l'écran avant de lancer l'installation.
-    assert.equal(dualWanPaidFor(PRIX, { amountFcfa: 15000, supportsContainers: true }), false);
-    assert.equal(dualWanPaidFor(PRIX, { amountFcfa: 40000, supportsContainers: true }), true);
+  it("l'option se lit sur la demande, quel que soit le montant ou le prix du jour", () => {
+    assert.equal(dualWanPaidFor({ dualWan: false, amountFcfa: 90000, supportsContainers: true }), false);
+    assert.equal(dualWanPaidFor({ dualWan: true, amountFcfa: 1000, supportsContainers: true }), true);
   });
 
-  it("chaque type de routeur est jugé sur SON socle", () => {
-    // 35 000 suffisent pour un routeur sans conteneur (10 000 + 25 000), pas
-    // pour un routeur avec conteneur (15 000 + 25 000).
-    assert.equal(dualWanPaidFor(PRIX, { amountFcfa: 35000, supportsContainers: false }), true);
-    assert.equal(dualWanPaidFor(PRIX, { amountFcfa: 35000, supportsContainers: true }), false);
+  it("les demandes d'avant les offres restent jugées aux tarifs de l'époque", () => {
+    assert.equal(dualWanPaidFor({ dualWan: null, amountFcfa: 15000, supportsContainers: true }), false);
+    assert.equal(dualWanPaidFor({ dualWan: null, amountFcfa: 40000, supportsContainers: true }), true);
+    assert.equal(dualWanPaidFor({ dualWan: null, amountFcfa: 35000, supportsContainers: false }), true);
+    assert.equal(dualWanPaidFor({ dualWan: null, amountFcfa: 35000, supportsContainers: true }), false);
+  });
+
+  it("aucun chemin de paiement ne prend le prix du navigateur", () => {
+    const src = readFileSync(new URL("./auto-setup-authorization-actions.ts", import.meta.url), "utf8");
+    assert.equal(src.match(/const chosen = await readOffer\(formData\);/g)?.length, 3);
+    assert.match(src, /if \(Number\(formData\.get\("shownFcfa"\)\) !== priceFcfa\)/);
   });
 });
 

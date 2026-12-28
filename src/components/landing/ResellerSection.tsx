@@ -6,7 +6,8 @@ import {
   RESELLER_QUOTA,
   RESELLER_SETUP_FEE_CENTS,
 } from "@/lib/billing/reseller";
-import { AUTO_SETUP_FEE_CENTS, VPN_TRIAL_DAYS } from "@/lib/billing/auto-setup-pricing";
+import { VPN_TRIAL_DAYS } from "@/lib/billing/auto-setup-pricing";
+import type { AutoSetupPrices } from "@/lib/billing/auto-setup-gate-config";
 import type { Dictionary } from "@/lib/i18n/fr";
 import { type Locale, localeHref } from "@/lib/i18n/config";
 
@@ -17,9 +18,8 @@ import { type Locale, localeHref } from "@/lib/i18n/config";
  * Si le pack change dans lib/billing/reseller.ts, cette section suit. */
 
 const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n)} XOF`;
-const economie = RESELLER_QUOTA * (AUTO_SETUP_FEE_CENTS.hotspotOnly - RESELLER_SETUP_FEE_CENTS);
 
-const buildPlans = (dict: Dictionary) =>
+const buildPlans = (dict: Dictionary, prices: AutoSetupPrices) =>
   [
     {
       name: dict.reseller.user.name,
@@ -29,8 +29,8 @@ const buildPlans = (dict: Dictionary) =>
       featured: false,
       cta: dict.reseller.user.cta,
       points: dict.reseller.user.points(
-        fcfa(AUTO_SETUP_FEE_CENTS.hotspotOnly),
-        fcfa(AUTO_SETUP_FEE_CENTS.containerCapable),
+        fcfa(prices.simpleFcfa),
+        fcfa(prices.mobileMoneyFcfa),
         VPN_TRIAL_DAYS,
       ),
     },
@@ -44,7 +44,7 @@ const buildPlans = (dict: Dictionary) =>
       points: dict.reseller.pro.points(
         RESELLER_QUOTA,
         fcfa(RESELLER_SETUP_FEE_CENTS),
-        fcfa(AUTO_SETUP_FEE_CENTS.hotspotOnly),
+        fcfa(prices.simpleFcfa),
       ),
     },
   ] as const;
@@ -52,11 +52,14 @@ const buildPlans = (dict: Dictionary) =>
 export default function ResellerSection({
   dict,
   locale,
+  prices,
 }: {
   dict: Dictionary;
   locale: Locale;
+  prices: AutoSetupPrices;
 }) {
-  const plans = buildPlans(dict);
+  const plans = buildPlans(dict, prices);
+  const economie = RESELLER_QUOTA * (prices.simpleFcfa - RESELLER_SETUP_FEE_CENTS);
   return (
     <section
       id="revendeurs"
@@ -83,7 +86,7 @@ export default function ResellerSection({
                 <h3 className="font-display text-xl font-bold text-ink">{plan.name}</h3>
                 {plan.featured && (
                   <span className="shrink-0 rounded-full bg-slate-deep px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white">
-                    {dict.reseller.pro.discount(Math.round((1 - RESELLER_SETUP_FEE_CENTS / AUTO_SETUP_FEE_CENTS.hotspotOnly) * 100))}
+                    {dict.reseller.pro.discount(Math.round((1 - RESELLER_SETUP_FEE_CENTS / prices.simpleFcfa) * 100))}
                   </span>
                 )}
               </div>

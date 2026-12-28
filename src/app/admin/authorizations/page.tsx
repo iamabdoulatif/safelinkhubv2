@@ -11,7 +11,8 @@ import { listAuthorizations } from "@/lib/billing/auto-setup-authorization-servi
 import { listRemoteAccessAuthorizations } from "@/lib/billing/remote-access-authorization-service";
 import { listFeatureAccessAuthorizations } from "@/lib/billing/feature-access-service";
 import { listSerialUnlockRequests } from "@/lib/mikrotik/serial-unlock-service";
-import { mikrotikKindLabel } from "@/lib/billing/auto-setup-gate-config";
+import { offerLabel } from "@/lib/billing/auto-setup-gate-config";
+import { getAutoSetupPrices } from "@/lib/billing/auto-setup-prices";
 import { serviceLabel, periodLabel } from "@/lib/billing/remote-access-gate-config";
 import { authorizationsCsv } from "@/lib/billing/authorizations-csv";
 import { setupState } from "@/lib/mikrotik/autosetup-request";
@@ -26,11 +27,12 @@ export default async function AuthorizationsPage() {
   const session = await getSession();
   if (!isSuperAdmin(session?.role)) redirect("/admin");
 
-  const [autoSetup, remoteAccess, featureAccess, serialUnlock] = await Promise.all([
+  const [autoSetup, remoteAccess, featureAccess, serialUnlock, prices] = await Promise.all([
     listAuthorizations(),
     listRemoteAccessAuthorizations(),
     listFeatureAccessAuthorizations(),
     listSerialUnlockRequests(),
+    getAutoSetupPrices(),
   ]);
 
   // Le téléphone du client vit sur la fiche utilisateur, pas sur la demande :
@@ -54,7 +56,7 @@ export default async function AuthorizationsPage() {
         requesterName: r.requesterName,
         requesterEmail: r.requesterEmail,
         phone: phoneFor(r.userId),
-        detail: mikrotikKindLabel(r.supportsContainers),
+        detail: offerLabel(r.offer, r.supportsContainers),
         routerName: r.routerName,
         amountFcfa: r.amountFcfa,
         paymentMethod: r.paymentMethod,
@@ -82,6 +84,7 @@ export default async function AuthorizationsPage() {
 
   return (
     <AuthorizationsView
+      prices={prices}
       autoSetup={autoSetup.map(({ setupRequest, ...r }) => ({
         ...r,
         phone: phoneFor(r.userId),

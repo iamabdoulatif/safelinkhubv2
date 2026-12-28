@@ -73,7 +73,8 @@ test("l'installation précédente est reprise, sans mot de passe", () => {
 });
 
 test("l'installation ne supprime ni forfait ni contact déjà en place", () => {
-  const same = installSnapshot(forms().hotspot, router, false);
+  const same = installSnapshot(forms().hotspot, router, false, "simple");
+  assert.equal(same.offer, "simple");
   assert.deepEqual(same.customProfileMeta, [], "rien à synchroniser, donc rien à purger");
   assert.deepEqual(same.customProfiles.map((p) => p.name), ["01-JOUR"]);
   assert.equal(same.portalSupportWhatsapp, "+225 01");
@@ -81,7 +82,7 @@ test("l'installation ne supprime ni forfait ni contact déjà en place", () => {
   const more = addTariff(forms().hotspot, router, 1, "h", 100);
   assert.ok(typeof more !== "string");
   // Le forfait inactif figure dans la liste : absent, le moteur l'effacerait.
-  assert.deepEqual(installSnapshot(more, router, false).customProfileMeta.map((m) => m.name), ["1 jour", "01-MOIS", "01-HEURE"]);
+  assert.deepEqual(installSnapshot(more, router, false, "simple").customProfileMeta.map((m) => m.name), ["1 jour", "01-MOIS", "01-HEURE"]);
   assert.equal(addTariff(forms().hotspot, router, 1, "d", 100), "Un tarif de cette durée existe déjà.");
 });
 
@@ -90,6 +91,6 @@ test("une clé USB non ext4 bloque jusqu'à l'accord, jamais supposé", () => {
   assert.equal(blocks("hotspot", forms(), router, cle).length, 1);
   assert.deepEqual(blocks("hotspot", forms({ formatUsb: true }), router, cle), []);
   assert.deepEqual(blocks("hotspot", forms({ mikhmon: false }), router, cle), []);
-  assert.equal(installSnapshot(forms().hotspot, router, true).formatUsb, false);
-  assert.equal(installSnapshot(forms({ formatUsb: true }).hotspot, router, true).formatUsb, true);
+  assert.equal(installSnapshot(forms().hotspot, router, true, "simple").formatUsb, false);
+  assert.equal(installSnapshot(forms({ formatUsb: true }).hotspot, router, true, "simple").formatUsb, true);
 });
