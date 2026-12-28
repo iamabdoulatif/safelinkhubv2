@@ -1,0 +1,146 @@
+{
+  "id": "slhnourademandes01",
+  "name": "Noura - Suivi des demandes de tickets",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "Chaque minute",
+      "name": "Chaque minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://slh-app:3000/api/internal/n8n/demandes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "Lire les étapes à faire",
+      "name": "Lire les étapes à faire",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "slhbearer000000001",
+          "name": "SafeLinkHub n8n (Bearer)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Seulement un identifiant et le nom de l'étape : ni code de ticket, ni numéro, ni message.\nconst etapes = $input.first().json.etapes ?? [];\nreturn etapes.map(({ id, etape }) => ({ json: { id, etape } }));\n"
+      },
+      "id": "Une ligne par étape",
+      "name": "Une ligne par étape",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://slh-app:3000/api/internal/n8n/demandes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.id, etape: $json.etape }) }}",
+        "options": {
+          "timeout": 30000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          }
+        }
+      },
+      "id": "Exécuter l'étape",
+      "name": "Exécuter l'étape",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "slhbearer000000001",
+          "name": "SafeLinkHub n8n (Bearer)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Chaque minute": {
+      "main": [
+        [
+          {
+            "node": "Lire les étapes à faire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les étapes à faire": {
+      "main": [
+        [
+          {
+            "node": "Une ligne par étape",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Une ligne par étape": {
+      "main": [
+        [
+          {
+            "node": "Exécuter l'étape",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Abidjan",
+    "executionTimeout": 300,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false
+  }
+}

@@ -677,4 +677,10 @@ create table if not exists ticket_requests (
 create index if not exists ticket_requests_org_idx on ticket_requests (org_id, status, created_at);
 create index if not exists ticket_requests_phone_idx on ticket_requests (router_id, mac, status);
 `.trim() },
+  // Suivi des demandes de tickets par n8n. Miroir : scripts/add-ticket-requests-followup.sql.
+  { id: "0062_ticket_requests_followup", sql: `
+alter table ticket_requests add column if not exists step integer not null default 0;
+alter table ticket_requests add column if not exists attempts integer not null default 0;
+alter table ticket_requests add column if not exists client_notified_at timestamp;
+`.trim() },
 ];
