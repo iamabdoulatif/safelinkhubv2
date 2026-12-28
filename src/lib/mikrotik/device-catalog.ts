@@ -43,6 +43,9 @@ export type MikrotikModel = {
    * le never-tmpfs même si le slot disk1 n'est pas encore live-détecté.
    */
   hasEmmcStorage?: boolean;
+  /** Carte sans aucun port USB : ne jamais lui parler de clé (MikHmon va en
+   * mémoire interne). À ne poser que sur un modèle vérifié. */
+  noUsbPort?: boolean;
 };
 
 /**
@@ -127,7 +130,7 @@ export function architectureLabel(architecture: Architecture): string {
  */
 export const MIKROTIK_MODELS: MikrotikModel[] = [
   // 2.4GHz only
-  { boardName: "hAP ax lite", architecture: "arm", wifiBands: "2.4" },
+  { boardName: "hAP ax lite", architecture: "arm", wifiBands: "2.4", noUsbPort: true },
   {
     boardName: "L009UiGS-2HaxD-IN",
     architecture: "arm",
@@ -138,7 +141,7 @@ export const MIKROTIK_MODELS: MikrotikModel[] = [
   // 2.4GHz + 5GHz, ARM 32bit
   { boardName: "hAP be lite", architecture: "arm", wifiBands: "2.4+5" },
   { boardName: "Audience", architecture: "arm", wifiBands: "2.4+5" },
-  { boardName: "cAP ac", architecture: "arm", wifiBands: "2.4+5" },
+  { boardName: "cAP ac", architecture: "arm", wifiBands: "2.4+5", noUsbPort: true },
   { boardName: "hAP ac²", architecture: "arm", wifiBands: "2.4+5" },
   {
     boardName: "RB4011iGS+5HacQ2HnD-IN",
@@ -165,14 +168,14 @@ export const MIKROTIK_MODELS: MikrotikModel[] = [
   { boardName: "Chateau LTE18 ax", architecture: "arm64", wifiBands: "2.4+5" },
   { boardName: "cAP LTE12 ax", architecture: "arm64", wifiBands: "2.4+5" },
   { boardName: "Chateau 5G R17 ax", architecture: "arm64", wifiBands: "2.4+5" },
-  { boardName: "hAP ax²", architecture: "arm64", wifiBands: "2.4+5" },
+  { boardName: "hAP ax²", architecture: "arm64", wifiBands: "2.4+5", noUsbPort: true },
   {
     boardName: "hAP ax³",
     architecture: "arm64",
     wifiBands: "2.4+5",
     requiresUsbForContainer: true,
   },
-  { boardName: "cAP ax", architecture: "arm64", wifiBands: "2.4+5" },
+  { boardName: "cAP ax", architecture: "arm64", wifiBands: "2.4+5", noUsbPort: true },
   {
     boardName: "Chateau PRO ax",
     architecture: "arm64",

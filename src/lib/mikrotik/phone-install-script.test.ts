@@ -27,22 +27,36 @@ it("le script du téléphone arme la reprise AVANT de demander le déblocage, pu
   // La reprise est retirée avant d'installer, sinon chaque bail DHCP réinstalle.
   assert.ok(at(":if (!$locked)") < at('set [find] script=""'));
   assert.ok(at('set [find] script=""') < at(':put "INSTALL"'));
+  // Pas d'internet : un DNS de secours, puis un message, jamais l'installation à l'aveugle.
+  assert.ok(at("/ip/dns/set servers=") < at(":if ($ok) do={"));
+  assert.ok(at(":if ($ok) do={") < at(':put "INSTALL"'));
+  assert.ok(at(':put "INSTALL"') < at("pas d'internet sur ce routeur"));
   // Sans client DHCP (routeur sans config d'usine), on en pose un sur ether1 AVANT d'armer la reprise.
   assert.ok(at('/ip/dhcp-client/add interface=') < at("set [find] script=\":if"));
   assert.ok(script.includes('default-name="ether1"'));
 });
 
-it("la ligne New Terminal range le script du téléphone tel quel, puis le lance", () => {
+it("New Terminal : des lignes courtes qui rangent le script du téléphone tel quel, puis le lancent", () => {
   const inner = ':local x "A"; :log info ("SLH $x ?"); /interface/ethernet/set [find name=ether1] name=E1-WAN-FAI';
-  const line = terminalInstallCommand(inner);
-  // Une seule ligne : le terminal exécute chaque retour à la ligne.
-  assert.ok(!line.includes("\n"));
-  const m = /source="((?:\\.|[^"\\])*)"; \/system\/script\/run /.exec(line);
-  assert.ok(m, "source entre guillemets, suivie du lancement");
-  // Le `?` nu ouvrirait l'aide du terminal.
-  assert.ok(!/(^|[^\\])\?/.test(m[1]));
-  const unescaped = m[1].replace(/\\r\\n/g, "\n").replace(/\\(.)/g, "$1");
-  assert.equal(unescaped, phoneInstallScript(inner));
+  const lines = terminalInstallCommand(inner).split("\n");
+  assert.equal(lines.pop(), "", "retour final : la dernière ligne part toute seule");
+  const last = lines.pop()!;
+  assert.equal(lines.shift(), ':global slh ""');
+  const source = lines
+    .map((line) => {
+      // WinBox 3 coupe les longues lignes.
+      assert.ok(line.length < 300, `ligne de ${line.length} caractères`);
+      const m = /^:set slh \(\$slh \. "((?:\\.|[^"\\])*)"\)$/.exec(line);
+      assert.ok(m, line);
+      // Le `?` nu ouvrirait l'aide du terminal.
+      assert.ok(!/(^|[^\\])\?/.test(m[1]));
+      return m[1].replace(/\\(.)/g, (_, c) => (c === "r" ? "\r" : c === "n" ? "\n" : c));
+    })
+    .join("");
+  assert.equal(source.replace(/\r\n/g, "\n"), phoneInstallScript(inner));
+  // Collage incomplet : rien n'est lancé.
+  assert.ok(last.startsWith(`:if ([:len $slh] = ${source.length}) do={`));
+  assert.ok(last.indexOf("/system/script/run") < last.indexOf("} else={"));
 });
 
 it("clé USB / microSD : la commande d'installation n'efface jamais rien", async () => {
@@ -71,6 +85,8 @@ it("nom de volume : 16 caractères, sans accent ni espace, repli sans nom", () =
 it("avertissement écrit selon le modèle détecté", () => {
   assert.match(removableMediaNotice("hAP ax3"), /^hAP ax³ : une clé USB .* nécessaire/);
   assert.match(removableMediaNotice("RB4011iGS+"), /aucune clé nécessaire/);
+  for (const m of ["hAP ax lite", "hAP ax²", "cAP ax", "cAP ac"]) assert.match(removableMediaNotice(m), /pas de port USB, aucune clé/);
+  for (const m of ["hAP ax3", "hAP ac3", "L009UiGS-2HaxD-IN"]) assert.doesNotMatch(removableMediaNotice(m), /pas de port USB/);
   assert.match(removableMediaNotice(null), /^Cette commande n'efface rien/);
   for (const m of ["hAP ax3", "RB4011iGS+", null]) assert.match(removableMediaNotice(m), /demandera votre accord avant de l'effacer/);
 });
