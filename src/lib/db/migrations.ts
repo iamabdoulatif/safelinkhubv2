@@ -651,9 +651,15 @@ alter table auto_setup_authorizations add column if not exists offer text;
 alter table auto_setup_authorizations add column if not exists dual_wan boolean;
 alter table auto_setup_authorizations add column if not exists price_fcfa integer;
 `.trim() },
+  // Reprise des forfaits MikHmon : routeurs existants à null (rien d'automatique),
+  // nouveaux routeurs à []. Miroir : scripts/add-router-hotspot-plans-seen.sql.
+  { id: "0060_router_hotspot_plans_seen", sql: `
+alter table routers add column if not exists hotspot_plans_seen jsonb;
+alter table routers alter column hotspot_plans_seen set default '[]'::jsonb;
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0060_portal_customers", sql: `
+  { id: "0061_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

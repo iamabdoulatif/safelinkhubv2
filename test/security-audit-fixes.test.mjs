@@ -61,9 +61,10 @@ test("package actions require the packages capability and validate finite numeri
 });
 
 test("voucher generation verifies package ownership before insert", async () => {
-  const source = await readFile(new URL("../src/lib/vouchers/actions.ts", import.meta.url), "utf8");
+  const actions = await readFile(new URL("../src/lib/vouchers/actions.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/lib/vouchers/provision.ts", import.meta.url), "utf8");
 
-  assert.match(source, /requireCapability\("tickets"\)/);
+  assert.match(actions, /requireCapability\("tickets"\)/);
   assert.match(source, /eq\(packages\.orgId, session\.orgId\)/);
   assert.match(source, /Forfait introuvable/);
 });

@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { routerMikhmonCloudInstances, routers, routerPortForwards } from "@/lib/db/schema";
+import { packages, routerMikhmonCloudInstances, routers, routerPortForwards } from "@/lib/db/schema";
 import { decryptSecret } from "./crypto";
 import {
   openRouterTunnelWithRetry,
@@ -39,6 +39,8 @@ type RouterRow = typeof routers.$inferSelect;
 // de plus) ; colonne horodatée si l'app tourne un jour sur plusieurs instances.
 const SSID_READ_EVERY_MS = 60 * 60 * 1000;
 const ssidReadAt = new Map<string, number>();
+const PLANS_READ_EVERY_MS = 15 * 60 * 1000;
+const plansReadAt = new Map<string, number>();
 /** Re-création automatique d'un conteneur MikHmon cassé : au plus une par demi-heure. */
 const MIKHMON_RECREATE_EVERY_MS = 30 * 60 * 1000;
 const mikhmonRecreatedAt = new Map<string, number>();
@@ -231,6 +233,30 @@ export async function syncRouterStats(
         const ssid = primarySsid(await readWifiState(client, timeoutMs));
         if (ssid && ssid !== router.wifiSsid) {
           await db.update(routers).set({ wifiSsid: ssid }).where(eq(routers.id, routerId));
+        }
+      } catch {
+        // Non-fatal : relu au prochain créneau.
+      }
+    }
+
+    // Forfaits créés dans MikHmon après l'installation : repris seuls, le portail
+    // les lit en direct. Pas sur un routeur d'avant cette reprise (null), ni sur
+    // un routeur sans forfait à lui, qui vend les forfaits communs.
+    if (
+      router.hotspotPlansSeen !== null &&
+      (wasOffline || Date.now() - (plansReadAt.get(routerId) ?? 0) > PLANS_READ_EVERY_MS)
+    ) {
+      plansReadAt.set(routerId, Date.now());
+      try {
+        const [own] = await db
+          .select({ id: packages.id })
+          .from(packages)
+          .where(eq(packages.routerId, routerId))
+          .limit(1);
+        if (own) {
+          const { importRouterHotspotPlans } = await import("./hotspot-profile-import");
+          const { imported } = await importRouterHotspotPlans(client, routerId, router.orgId, timeoutMs);
+          if (imported.length > 0) console.info("[forfaits] %s : %d repris de MikHmon", router.name, imported.length);
         }
       } catch {
         // Non-fatal : relu au prochain créneau.

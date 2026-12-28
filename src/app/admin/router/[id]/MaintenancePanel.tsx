@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CalendarX,
+  ChartNoAxesColumn,
   ChevronDown,
   Gauge,
   Globe,
@@ -14,6 +15,7 @@ import {
   Loader2,
   PackageOpen,
   Power,
+  ReceiptText,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -34,6 +36,9 @@ import {
 } from "@/lib/mikrotik/actions";
 import { reinstallMikhmonContainer } from "@/lib/mikrotik/container-setup";
 import { reposerPortailRouteur } from "@/lib/captive-templates/actions";
+import { startSalesReportRepair } from "@/lib/mikrotik/accounting-repair-actions";
+import { followJob } from "./follow-job";
+import AccountingRepairDialog from "./AccountingRepairDialog";
 import ExpiredTicketsDialog from "./ExpiredTicketsDialog";
 import RouterDangerDialog from "../RouterDangerDialog";
 import MikhmonCredentialsDialog from "./MikhmonCredentialsDialog";
@@ -67,7 +72,7 @@ export default function MaintenancePanel({
   const [pending, start] = useTransition();
   const [running, setRunning] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, Result>>({});
-  const [dialog, setDialog] = useState<"update" | "downgrade" | "reset" | "reboot" | "reinstall" | "delete" | "mikhmon" | "expires" | null>(null);
+  const [dialog, setDialog] = useState<"update" | "downgrade" | "reset" | "reboot" | "reinstall" | "delete" | "mikhmon" | "expires" | "compta" | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   /** Le routeur a une clé non ext4 : le prochain clic vaut accord pour l'effacer. */
   const [effacerCle, setEffacerCle] = useState(false);
@@ -195,6 +200,21 @@ export default function MaintenancePanel({
           label: tr("Réparer les dates d’expiration"),
           hint: tr("Pour les tickets qui n’expirent jamais. Rien n’est supprimé."),
           onClick: () => run("dates", () => repairRouterTicketDates(routerId), tr("Dates vérifiées.")),
+        },
+        {
+          key: "compta",
+          icon: ReceiptText,
+          label: tr("Réparer l’expiration et les ventes"),
+          hint: tr("Affiche d’abord la simulation. Rien n’est modifié sans votre accord."),
+          cta: tr("Voir"),
+          onClick: () => setDialog("compta"),
+        },
+        {
+          key: "ventes",
+          icon: ChartNoAxesColumn,
+          label: tr("Réparer l’affichage des ventes"),
+          hint: tr("Quand le rapport reste vide. Aucune vente n’est ajoutée ni supprimée."),
+          onClick: () => run("ventes", () => followJob(() => startSalesReportRepair(routerId)), tr("Affichage des ventes vérifié.")),
         },
         {
           key: "expires",
@@ -398,6 +418,7 @@ export default function MaintenancePanel({
           }}
         />
       )}
+      {dialog === "compta" && <AccountingRepairDialog routerId={routerId} routerName={routerName} onClose={() => setDialog(null)} />}
       {dialog === "update" && <RouterUpdateDialog routerId={routerId} routerName={routerName} onClose={() => setDialog(null)} />}
       {dialog === "downgrade" && <RouterOsDowngradeDialog routerId={routerId} routerName={routerName} onClose={() => setDialog(null)} />}
       {dialog === "reset" && <RouterResetDialog routerId={routerId} routerName={routerName} onClose={() => setDialog(null)} />}

@@ -4,10 +4,9 @@ import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { eq, and, desc } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { users, vouchers, packages, floatTransactions } from "@/lib/db/schema";
+import { users, vouchers, packages } from "@/lib/db/schema";
 import { getSession, requireCapability } from "@/lib/auth/session";
-
-import { randomAccessCode as randomCode } from "@/lib/access-code";
+import { provisionVouchers } from "@/lib/vouchers/provision";
 
 export type AgentWithStats = {
   id: string;
@@ -127,66 +126,62 @@ export async function deleteAgent(agentId: string) {
 }
 
 /**
- * The actual POS action: an agent collects cash for a package on the spot,
- * so this both issues the voucher (tagged to the agent for commission
- * tracking) and books the cash received as a float deposit in one step —
- * mirroring what createFloatTransaction does for the manual float page.
+ * Vente au comptoir : l'agent encaisse des espèces contre un code. Le ticket est
+ * d'abord créé sur le MikroTik de la zone ; la vente et l'encaissement ne sont
+ * enregistrés que si le routeur l'a accepté.
  */
 export async function sellPackageAsAgent(_prevState: unknown, formData: FormData) {
   const session = await requireCapability("tickets");
-  if (!session) return { error: "Not authenticated." };
+  if (!session) return { error: "Votre rôle ne permet pas de vendre des tickets." };
 
   const agentId = String(formData.get("agentId") ?? "");
   const packageId = String(formData.get("packageId") ?? "");
+  const routerId = String(formData.get("routerId") ?? "");
 
-  if (!agentId || !packageId) {
-    return { error: "Sélectionnez un agent et un forfait." };
-  }
+  if (!agentId || !packageId) return { error: "Sélectionnez un agent et un forfait." };
+  if (!routerId) return { error: "Choisissez la zone Wi-Fi du client." };
 
-  const db = getDb();
-  const [agent] = await db
+  const [agent] = await getDb()
     .select({ id: users.id, name: users.name, orgId: users.orgId, role: users.role })
     .from(users)
     .where(eq(users.id, agentId))
     .limit(1);
   if (!agent || agent.orgId !== session.orgId || agent.role !== "agent") {
-    return { error: "Agent not found." };
+    return { error: "Agent introuvable." };
   }
 
-  const [pkg] = await db
-    .select()
-    .from(packages)
-    .where(and(eq(packages.id, packageId), eq(packages.orgId, session.orgId)))
-    .limit(1);
-  if (!pkg) {
-    return { error: "Forfait introuvable." };
+  let result: Awaited<ReturnType<typeof provisionVouchers>>;
+  try {
+    result = await provisionVouchers(session, {
+      packageId,
+      routerIds: [routerId],
+      quantity: 1,
+      note: `Vendu en espèces par ${agent.name}`,
+      sale: { agentId: agent.id, agentName: agent.name },
+    });
+  } catch (e) {
+    console.error("[vente-agent] échec", e);
+    return { error: "Le ticket n'a pas pu être créé. Aucune vente n'est enregistrée. N'encaissez pas et réessayez." };
   }
-  if (!pkg.active) {
-    return { error: "Ce forfait est désactivé." };
+  if ("error" in result) return { error: result.error };
+
+  const [code] = result.created;
+  if (!code) {
+    console.error("[vente-agent] ticket non créé :", result.routerErrors.join(" ; "));
+    return {
+      error: `Le routeur de la zone « ${result.routerNames[0]} » n'a pas créé le ticket : il est peut-être hors ligne. Aucune vente n'est enregistrée. N'encaissez pas et réessayez quand il sera en ligne.`,
+    };
   }
-
-  const username = randomCode();
-  await db.insert(vouchers).values({
-    orgId: session.orgId,
-    username,
-    packageId: pkg.id,
-    agentId: agent.id,
-    status: "PROVISIONED",
-    useCase: "Agent / POS",
-    note: `Vendu en espèces par ${agent.name}`,
-  });
-
-  await db.insert(floatTransactions).values({
-    orgId: session.orgId,
-    type: "deposit",
-    amountCents: pkg.priceCents,
-    note: `Vente "${pkg.name}" par l'agent ${agent.name} (voucher ${username})`,
-    createdBy: session.userId,
-  });
 
   revalidatePath("/admin/agent");
   revalidatePath("/admin/float");
   revalidatePath("/admin/sales");
   revalidatePath("/admin/vouchers");
-  return { success: true, voucherCode: username, packageName: pkg.name, priceCents: pkg.priceCents };
+  return {
+    success: true,
+    voucherCode: code,
+    packageName: result.pkg.name,
+    priceCents: result.pkg.priceCents,
+    zoneName: result.routerNames[0],
+  };
 }

@@ -5,12 +5,11 @@ import assert from "node:assert/strict";
 const read = (p) => readFile(new URL(`../${p}`, import.meta.url), "utf8");
 
 const GENERATOR = "src/lib/access-code.ts";
-// Les quatre modules qui fabriquaient chacun leur propre générateur.
+// Les modules qui fabriquent des codes (la vente par agent passe par provision.ts).
 const CONSUMERS = [
   "src/lib/portal/fulfill.ts",
-  "src/lib/vouchers/actions.ts",
+  "src/lib/vouchers/provision.ts",
   "src/lib/roaming/actions.ts",
-  "src/lib/agents/actions.ts",
 ];
 
 test("les codes d'accès sont tirés d'une source cryptographique", async () => {

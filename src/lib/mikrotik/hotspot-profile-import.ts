@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { packages } from "@/lib/db/schema";
+import { packages, routers } from "@/lib/db/schema";
 import type { RouterOSClient } from "./client";
+import { packageProfileName } from "./package-voucher-profile";
 
 /**
  * Adopte les forfaits d'un MikroTik configuré À LA MAIN (MikHmon), pour que le
@@ -27,8 +28,15 @@ export type ImportedHotspotPlan = {
 //   :put (",remc,<prix>,<durée>,<prix de vente>,,Enable,")
 // C'est la même convention que voucher-profiles.ts écrit à l'aller ; on la relit
 // ici au retour plutôt que de deviner d'après le nom du profil (« 01-MOIS » ne
-// dit rien du prix, et les noms sont libres).
-const MIKHMON_ON_LOGIN_RE = /,remc,(\d+),(\d+)([mhdw]),/;
+// dit rien du prix, et les noms sont libres). `rem`, `ntf` et `ntfc` sont les
+// autres modes d'expiration de MikHmon.
+const MIKHMON_ON_LOGIN_RE = /,(?:remc?|ntfc?),([^,]*),(\d+)([mhdw]),([^,]*),/;
+
+/** Le prix est une saisie LIBRE dans MikHmon : « 200 », « 200F », « 1 000 FCFA ». */
+function parsePrice(raw: string): number | null {
+  const m = /^\s*(\d{1,3}(?:[ .]\d{3})+|\d{1,9})\s*(?:f|frs?|cfa|f ?cfa|xof)?\s*$/i.exec(raw);
+  return m ? Number(m[1].replace(/[ .]/g, "")) : null;
+}
 
 /** Jours → semaines/mois quand la durée tombe juste, pour retrouver les
  *  libellés usuels (7j → « 01 Semaine », 30j → « 01 Mois ») plutôt que « 30 Jours ». */
@@ -44,13 +52,14 @@ function normalizeDuration(value: number, code: string): { durationValue: number
 export function parseHotspotProfilePlan(name: string, onLogin: string): ImportedHotspotPlan | null {
   const match = MIKHMON_ON_LOGIN_RE.exec(onLogin);
   if (!match) return null;
-  const priceCents = Number(match[1]);
+  // Prix illisible : celui « de vente », juste après, est parfois le seul rempli.
+  const priceCents = parsePrice(match[1]) ?? parsePrice(match[4]);
   const durationValue = Number(match[2]);
   // Un profil à 0 F n'est pas vendable (promo/interne) — l'afficher inviterait à
   // « payer » zéro. Idem pour une durée nulle : rien à vendre.
-  if (!Number.isFinite(priceCents) || priceCents <= 0) return null;
+  if (!priceCents) return null;
   if (!Number.isFinite(durationValue) || durationValue <= 0) return null;
-  return { name, ...normalizeDuration(durationValue, match[3]) , priceCents };
+  return { name, ...normalizeDuration(durationValue, match[3]), priceCents };
 }
 
 /** Lit les profils hotspot du routeur et n'en garde que les forfaits vendables. */
@@ -58,15 +67,45 @@ export async function readRouterHotspotPlans(
   client: RouterOSClient,
   timeoutMs = 30000,
 ): Promise<ImportedHotspotPlan[]> {
-  const rows = await client.talk(["/ip/hotspot/user/profile/print"], timeoutMs);
+  const rows = await client.talk(
+    ["/ip/hotspot/user/profile/print", "=.proplist=name,on-login"],
+    timeoutMs,
+  );
   const plans: ImportedHotspotPlan[] = [];
   for (const row of rows) {
     const name = (row.name ?? "").trim();
-    if (!name || name === "default") continue;
+    // ROAM-… : offres multi-zones, vendues par le roaming et pas par cette zone.
+    if (!name || name === "default" || name.startsWith("ROAM-")) continue;
     const plan = parseHotspotProfilePlan(name, row["on-login"] ?? "");
     if (plan) plans.push(plan);
   }
   return plans;
+}
+
+/**
+ * Forfaits du routeur que la plateforme ne connaît pas encore. Écarte ceux déjà
+ * enregistrés (même désactivés), les noms de `seen`, les doublons de durée ET de
+ * prix, et le profil que la vente crée elle-même pour un forfait (« 04-JOURS »
+ * pour « 04-JOURS-500F ») : sans cela, chaque vente ajouterait un double.
+ */
+export function missingPlans(
+  onRouter: ImportedHotspotPlan[],
+  known: ImportedHotspotPlan[],
+  seen: readonly string[] = [],
+): ImportedHotspotPlan[] {
+  const names = new Set([...known.map((p) => p.name), ...seen].map((n) => n.toLowerCase()));
+  for (const p of known) {
+    const derived = packageProfileName(p.durationValue, p.durationUnit);
+    if (derived) names.add(derived.toLowerCase());
+  }
+  const offer = (p: ImportedHotspotPlan) => `${p.durationValue}|${p.durationUnit}|${p.priceCents}`;
+  const offers = new Set(known.map(offer));
+  return onRouter.filter((p) => {
+    if (names.has(p.name.toLowerCase()) || offers.has(offer(p))) return false;
+    names.add(p.name.toLowerCase());
+    offers.add(offer(p));
+    return true;
+  });
 }
 
 export type HotspotPlanImportResult = {
@@ -75,42 +114,64 @@ export type HotspotPlanImportResult = {
 };
 
 /**
- * Rattache les forfaits lus sur le routeur — UNIQUEMENT si rien n'est déjà
- * enregistré pour lui. Un routeur passé par l'auto-setup a des forfaits gérés
- * depuis /admin/packages (la base fait foi, et l'admin peut y avoir changé un
- * prix pas encore poussé) : les écraser avec ce que porte l'appareil annulerait
- * silencieusement sa saisie. On ne comble donc que le trou : le routeur qui n'a
- * aucun forfait à lui.
+ * Rattache au routeur les forfaits créés dans MikHmon qui manquent à la
+ * plateforme. N'écrase et ne réactive jamais un forfait existant.
+ *
+ * `routers.hotspot_plans_seen` retient les noms déjà lus : un forfait retiré de
+ * la plateforme ne revient pas tout seul. NULL = routeur d'avant cette reprise :
+ * ses profils peuvent dater de plusieurs grilles, on n'y met rien en vente sans
+ * que le gérant le demande (`force`, page Forfaits), sauf s'il n'a aucun forfait.
  */
 export async function importRouterHotspotPlans(
   client: RouterOSClient,
   routerId: string,
   orgId: string,
   timeoutMs = 30000,
+  { force = false }: { force?: boolean } = {},
 ): Promise<HotspotPlanImportResult> {
-  const db = getDb();
-  const existing = await db
-    .select({ id: packages.id })
-    .from(packages)
-    .where(and(eq(packages.orgId, orgId), eq(packages.routerId, routerId)))
-    .limit(1);
-  if (existing.length > 0) return { imported: [], skipped: "already-managed" };
-
   const plans = await readRouterHotspotPlans(client, timeoutMs);
   if (plans.length === 0) return { imported: [], skipped: "no-priced-profile" };
 
-  // Les lignes « legacy » (routerId=null) restent intactes : d'autres routeurs
-  // de l'org retombent encore dessus. On ajoute, on n'adopte pas.
-  await db.insert(packages).values(
-    plans.map((plan) => ({
-      orgId,
-      routerId,
-      name: plan.name,
-      priceCents: plan.priceCents,
-      durationValue: plan.durationValue,
-      durationUnit: plan.durationUnit,
-    })),
-  );
+  return getDb().transaction(async (tx) => {
+    // Verrou : la sonde et l'auto-setup peuvent importer au même moment.
+    const [router] = await tx
+      .select({ seen: routers.hotspotPlansSeen })
+      .from(routers)
+      .where(and(eq(routers.id, routerId), eq(routers.orgId, orgId)))
+      .for("update");
+    if (!router) return { imported: [], skipped: "already-managed" as const };
+    const known = await tx
+      .select({
+        name: packages.name,
+        priceCents: packages.priceCents,
+        durationValue: packages.durationValue,
+        durationUnit: packages.durationUnit,
+      })
+      .from(packages)
+      .where(and(eq(packages.orgId, orgId), eq(packages.routerId, routerId)));
+    if (!force && router.seen === null && known.length > 0) {
+      return { imported: [], skipped: "already-managed" as const };
+    }
 
-  return { imported: plans, skipped: null };
+    const imported = missingPlans(plans, known, force ? [] : (router.seen ?? []));
+    if (imported.length > 0) {
+      // Les lignes « legacy » (routerId=null) restent intactes : d'autres
+      // routeurs de l'org retombent encore dessus. On ajoute, on n'adopte pas.
+      await tx.insert(packages).values(
+        imported.map((plan) => ({
+          orgId,
+          routerId,
+          name: plan.name,
+          priceCents: plan.priceCents,
+          durationValue: plan.durationValue,
+          durationUnit: plan.durationUnit,
+        })),
+      );
+    }
+    const seen = [...new Set([...(router.seen ?? []), ...plans.map((p) => p.name)])];
+    if (seen.length !== router.seen?.length) {
+      await tx.update(routers).set({ hotspotPlansSeen: seen }).where(eq(routers.id, routerId));
+    }
+    return { imported, skipped: null };
+  });
 }
