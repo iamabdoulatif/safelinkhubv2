@@ -41,7 +41,10 @@ import { listCaptiveTemplates, getRouterPortalBranding } from "@/lib/captive-tem
 import { listActivePackages } from "@/lib/packages/actions";
 import AutoSetupPaywallModal from "./AutoSetupPaywallModal";
 import { checkDomainTaken } from "@/lib/net/domain-availability";
-import { portalDomainSuggestions, ssidFromHotspotName } from "@/lib/net/portal-domain";
+import { portalDomainSuggestions } from "@/lib/net/portal-domain";
+import { networkNames } from "@/lib/net/network-name";
+import { markConfirmed, saveSetupDraft } from "./setup-draft";
+import type { AutoSetupSnapshot } from "@/lib/mikrotik/autosetup-request";
 import {
   classForPrefix,
   CLASS_DEFAULT_PREFIX,
@@ -163,6 +166,7 @@ export default function AutoSetupStep({
   routerId,
   routerName,
   savedProvider,
+  savedSetup,
   hotspotBridge,
 }: {
   onBack: () => void;
@@ -174,6 +178,8 @@ export default function AutoSetupStep({
   routerName: string;
   /** Déjà connu pour ce routeur : la carte est choisie d'avance. */
   savedProvider: InternetProviderId | null;
+  /** Saisie gardée par le serveur, reprise si cet onglet n'en a pas. */
+  savedSetup: AutoSetupSnapshot | null;
   hotspotBridge: { gatewayIp: string; subnetBits: number } | null;
 }) {
   const tr = useTr();
@@ -275,11 +281,27 @@ export default function AutoSetupStep({
 
   function onHotspotNameChange(value: string) {
     setHotspotName(value);
-    if (!ssidTouched && hasWifi) setSsid(ssidFromHotspotName(value));
+    if (!ssidTouched && hasWifi) setSsid(networkNames(value)?.ssid ?? "");
     if (!dnsTouched) {
       setDnsName(portalDomainSuggestions(value)[0] ?? "");
       setDomainCheck(null);
     }
+  }
+
+  // Noms tirés du nom du routeur, remplis d'office et toujours modifiables.
+  const names = useMemo(() => networkNames(routerName), [routerName]);
+  const namesChanged = !!names && (hotspotName !== names.hotspot || (hasWifi && ssid !== names.ssid));
+
+  function regenerateNames() {
+    if (!names) return;
+    const typed = ssidTouched || dnsTouched || (!!hotspotName.trim() && hotspotName !== names.hotspot);
+    if (typed && !window.confirm(tr("Remplacer les noms que vous avez saisis par {0} et {1} ?", [names.hotspot, names.ssid]))) return;
+    setHotspotName(names.hotspot);
+    setSsid(names.ssid);
+    setSsidTouched(false);
+    setDnsName(portalDomainSuggestions(names.hotspot)[0] ?? "");
+    setDnsTouched(false);
+    setDomainCheck(null);
   }
 
   const [hasUsbStorage, setHasUsbStorage] = useState(false);
@@ -380,13 +402,15 @@ export default function AutoSetupStep({
   const persistKey = `slh:autosetup:${routerId}`;
   const hadSnapshotRef = useRef(false);
   const [hydrated, setHydrated] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- hydratation ponctuelle au montage depuis sessionStorage (retour de paiement) ; l'init paresseux de useState provoquerait un mismatch d'hydratation SSR */
     try {
+      // L'onglet d'abord (le plus récent), sinon la saisie gardée par le serveur.
       const raw = sessionStorage.getItem(persistKey);
-      if (raw) {
-        const s = JSON.parse(raw) as Record<string, unknown>;
+      const s = (raw ? JSON.parse(raw) : savedSetup) as Record<string, unknown> | null;
+      if (s) {
         hadSnapshotRef.current = true;
         if (typeof s.hotspotName === "string") setHotspotName(s.hotspotName);
         if (typeof s.ssid === "string") setSsid(s.ssid);
@@ -429,8 +453,15 @@ export default function AutoSetupStep({
     } catch {
       /* sessionStorage indisponible / JSON corrompu : on repart des défauts */
     }
+    if (!hadSnapshotRef.current && names) {
+      setHotspotName(names.hotspot);
+      setSsid(names.ssid);
+      setDnsName(portalDomainSuggestions(names.hotspot)[0] ?? "");
+    }
     setHydrated(true);
     /* eslint-enable react-hooks/set-state-in-effect */
+    // Une seule fois par routeur : la saisie en cours ne doit pas être remplacée.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [persistKey]);
 
   useEffect(() => {
@@ -449,6 +480,7 @@ export default function AutoSetupStep({
           hotspotPrefixBits,
           hasUsbStorage,
           formatUsb,
+          usbToErase: detected?.usbToErase ?? null,
           usbTouched,
           mikhmonModel: model,
           skipMikhmon,
@@ -478,9 +510,16 @@ export default function AutoSetupStep({
     } catch {
       /* quota / mode privé : la persistance est best-effort */
     }
+    // Et sur le serveur, une fois la frappe posée.
+    const timer = window.setTimeout(() => {
+      saveSetupDraft(routerId).then((ok) => setDraftSaved(ok)).catch(() => setDraftSaved(false));
+    }, 1500);
+    return () => window.clearTimeout(timer);
   }, [
     hydrated,
     persistKey,
+    routerId,
+    detected?.usbToErase,
     hotspotName,
     ssid,
     ssidTouched,
@@ -612,6 +651,7 @@ export default function AutoSetupStep({
     latestStatus: string | null;
   } | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [dualWanFcfa, setDualWanFcfa] = useState<number | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -713,6 +753,7 @@ export default function AutoSetupStep({
       setPaywallOpen(true);
       return tr("L'installation est à régler d'abord. Le paiement se fait à l'écran, je ne m'en occupe pas à la voix.");
     }
+    markConfirmed(routerId);
     onLaunch();
   }
 
@@ -1061,6 +1102,38 @@ export default function AutoSetupStep({
             />
           </Field>
         </div>
+        {names && (
+          <div className="flex flex-wrap items-center gap-2">
+            {hasWifi && (
+              <>
+                <span className="text-xs text-ink-soft">{tr("Noms de Wi-Fi proposés :")}</span>
+                {names.variants.map((variant) => (
+                  <button
+                    key={variant}
+                    type="button"
+                    aria-pressed={ssid === variant}
+                    onClick={() => {
+                      setSsidTouched(true);
+                      setSsid(variant);
+                    }}
+                    className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
+                      ssid === variant
+                        ? "border-ink bg-clay font-medium text-ink"
+                        : "border-line text-ink-soft hover:border-ink"
+                    }`}
+                  >
+                    {variant}
+                  </button>
+                ))}
+              </>
+            )}
+            {namesChanged && (
+              <button type="button" onClick={regenerateNames} className="btn btn-sm btn-outline">
+                {tr("Régénérer les noms automatiquement")}
+              </button>
+            )}
+          </div>
+        )}
         {(domainSuggestions.length > 0 || domainChecking || domainCheck) && (
           <div className="flex flex-wrap items-center gap-2">
             {domainSuggestions.length > 0 && (
@@ -1489,6 +1562,10 @@ export default function AutoSetupStep({
         )}
       </section>
 
+      <p role="status" className="mt-4 text-xs text-ink-soft empty:hidden">
+        {draftSaved ? tr("Vos réglages sont enregistrés : vous pouvez fermer cette page et les retrouver sur un autre appareil.") : null}
+      </p>
+
       <div className="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:justify-between">
         <button
           type="button"
@@ -1512,12 +1589,19 @@ export default function AutoSetupStep({
       {/* Porte de monétisation manuelle (temporaire). */}
       <AutoSetupPaywallModal
         open={paywallOpen}
-        onClose={() => setPaywallOpen(false)}
+        onClose={() => {
+          setPaywallOpen(false);
+          // Demande envoyée ou solde débité : le serveur s'en charge, on montre le suivi.
+          if (submitted) onLaunch();
+        }}
         routerId={routerId}
         supportsContainers={mikhmonIncluded}
         dualWan={wanMode === "dual"}
         latestStatus={gate?.latestStatus ?? null}
-        onSubmitted={refreshGate}
+        onSubmitted={() => {
+          setSubmitted(true);
+          refreshGate();
+        }}
       />
     </div>
   );

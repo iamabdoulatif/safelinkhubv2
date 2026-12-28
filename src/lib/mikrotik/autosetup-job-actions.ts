@@ -41,7 +41,7 @@ export type AutoSetupJobProgress = {
   phase: "autosetup";
   /** Étape en cours (AUTOSETUP_STEPS), ou "done" une fois terminé. */
   step: string;
-  result?: Awaited<ReturnType<typeof provisionHotspotStack>>;
+  result?: Awaited<ReturnType<typeof provisionHotspotStack>> | { error: string; interrupted: true };
 };
 
 export async function startAutoSetupJob(routerId: string, opts: HotspotStackOptions, providerId?: string) {
@@ -157,30 +157,6 @@ async function enqueue(
     routerDevices: router?.devices ?? null,
   };
 
-  const [running] = await db
-    .select({
-      id: routerRestoreJobs.id,
-      updatedAt: routerRestoreJobs.updatedAt,
-      progress: routerRestoreJobs.progress,
-    })
-    .from(routerRestoreJobs)
-    .where(
-      and(eq(routerRestoreJobs.targetRouterId, routerId), eq(routerRestoreJobs.status, "running")),
-    )
-    .orderBy(desc(routerRestoreJobs.updatedAt))
-    .limit(1);
-  if (running && Date.now() - running.updatedAt.getTime() < JOB_STALE_MS) {
-    // Rechargement de page pendant l'installation : on RACCROCHE au job en
-    // cours au lieu d'en lancer un second sur le même routeur.
-    if ((running.progress as { phase?: string } | null)?.phase === "autosetup") {
-      return { success: true as const, jobId: running.id, resumed: true };
-    }
-    if ((running.progress as { phase?: string } | null)?.phase === "update") {
-      return { error: "Mise à jour RouterOS et firmware en cours (quelques minutes, le routeur redémarre) : relancez l'auto-setup ensuite." };
-    }
-    return { error: "Une opération est déjà en cours sur ce routeur — attendez qu'elle finisse." };
-  }
-
   // La porte de paiement est revérifiée par provisionHotspotStack ; ce
   // pré-contrôle ne sert qu'à répondre TOUT DE SUITE au navigateur, qui repasse
   // alors en attente de confirmation au lieu d'ouvrir un job voué à l'échec.
@@ -189,16 +165,49 @@ async function enqueue(
     if (!gate.superadmin && !gate.authorized) return { needsAuthorization: true as const };
   }
 
-  const [job] = await db
-    .insert(routerRestoreJobs)
-    .values({
-      orgId,
-      backupId: null,
-      targetRouterId: routerId,
-      status: "running",
-      progress: { phase: "autosetup", step: "connect" } satisfies AutoSetupJobProgress,
-    })
-    .returning({ id: routerRestoreJobs.id });
+  // Contrôle et création sous un même verrou : l'utilisateur, l'accord du
+  // super-admin et le cron peuvent arriver ensemble sur le même routeur.
+  const started = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`autosetup:${routerId}`}))`);
+    const [running] = await tx
+      .select({
+        id: routerRestoreJobs.id,
+        updatedAt: routerRestoreJobs.updatedAt,
+        progress: routerRestoreJobs.progress,
+      })
+      .from(routerRestoreJobs)
+      .where(
+        and(eq(routerRestoreJobs.targetRouterId, routerId), eq(routerRestoreJobs.status, "running")),
+      )
+      .orderBy(desc(routerRestoreJobs.updatedAt))
+      .limit(1);
+    if (running && Date.now() - running.updatedAt.getTime() < JOB_STALE_MS) {
+      // Rechargement de page pendant l'installation : on RACCROCHE au job en
+      // cours au lieu d'en lancer un second sur le même routeur.
+      if ((running.progress as { phase?: string } | null)?.phase === "autosetup") {
+        return { success: true as const, jobId: running.id, resumed: true };
+      }
+      if ((running.progress as { phase?: string } | null)?.phase === "update") {
+        return { busy: true as const, error: "Mise à jour RouterOS et firmware en cours (quelques minutes, le routeur redémarre) : relancez l'auto-setup ensuite." };
+      }
+      return { busy: true as const, error: "Une opération est déjà en cours sur ce routeur — attendez qu'elle finisse." };
+    }
+
+    const [created] = await tx
+      .insert(routerRestoreJobs)
+      .values({
+        orgId,
+        backupId: null,
+        targetRouterId: routerId,
+        status: "running",
+        progress: { phase: "autosetup", step: "connect" } satisfies AutoSetupJobProgress,
+      })
+      .returning({ id: routerRestoreJobs.id });
+
+    return created.id;
+  });
+  if (typeof started !== "string") return started;
+  const job = { id: started };
 
   after(async () => {
     const touch = (progress?: AutoSetupJobProgress) =>
@@ -221,7 +230,7 @@ async function enqueue(
         },
       });
     } catch (err) {
-      result = { error: err instanceof Error ? err.message : "Erreur inattendue." };
+      result = { error: err instanceof Error ? err.message : "Erreur inattendue.", interrupted: true as const };
     } finally {
       clearInterval(heartbeat);
     }
@@ -244,6 +253,10 @@ async function enqueue(
       .catch(() => {
         /* best-effort : la configuration est sur le routeur même si le suivi échoue */
       });
+    // Installé : la saisie en cours n'a plus lieu d'être reproposée.
+    if (result && "success" in result && result.success) {
+      await db.update(routers).set({ setupDraft: null }).where(eq(routers.id, routerId)).catch(() => {});
+    }
   });
 
   return { success: true as const, jobId: job.id, resumed: false };

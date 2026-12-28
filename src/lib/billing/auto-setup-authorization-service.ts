@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { chargeWalletAtomically } from "@/lib/wallet/charge";
 // TEMPORAIRE — logique métier de la porte d'autorisation Auto-Setup.
 // Module "plain" (pas de "use server") : importable à la fois par les server
@@ -9,7 +10,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { autoSetupAuthorizations, routerReplacements } from "@/lib/db/schema";
 import { isSuperAdmin, type SessionPayload } from "@/lib/auth/session";
-import type { PaymentMethodId } from "./auto-setup-gate-config";
+import { PAYMENT_METHODS, type PaymentMethodId } from "./auto-setup-gate-config";
 import { isReplacementAutoSetupRetry } from "@/lib/mikrotik/router-recovery";
 import { INTL_PROVIDERS, type IntlProvider } from "./international-providers";
 import { settleIntlPayments } from "./international-settlement";
@@ -190,6 +191,20 @@ export async function createAuthorizationRequest(
   input: CreateAuthorizationInput,
 ): Promise<AutoSetupAuthorizationRow> {
   const db = getDb();
+  // Une seule demande manuelle en attente par routeur : la renvoyer la met à jour.
+  const [again] = await db
+    .update(autoSetupAuthorizations)
+    .set({ ...input, proofUrl: input.proofUrl ?? undefined })
+    .where(
+      and(
+        eq(autoSetupAuthorizations.routerId, input.routerId),
+        eq(autoSetupAuthorizations.userId, input.userId),
+        eq(autoSetupAuthorizations.status, "pending"),
+        inArray(autoSetupAuthorizations.paymentMethod, PAYMENT_METHODS.map((m) => m.id)),
+      ),
+    )
+    .returning();
+  if (again) return again;
   const [row] = await db
     .insert(autoSetupAuthorizations)
     .values({ ...input, status: "pending" })
@@ -225,6 +240,18 @@ export async function createPendingAutoSetupPayment(
   return row;
 }
 
+/**
+ * Demande approuvée : l'installation enregistrée part toute seule.
+ * Import différé : le moteur d'installation dépend lui-même de ce module.
+ */
+export function installSoon(row: AutoSetupAuthorizationRow): void {
+  if (!row.setupRequest) return;
+  after(async () => {
+    const { launchApprovedAutoSetup } = await import("./auto-setup-launch");
+    await launchApprovedAutoSetup(row.id).catch((e) => console.error("[auto-setup] lancement", { id: row.id, error: String(e) }));
+  });
+}
+
 /** Attache la référence GeniusPay à une demande (après création du checkout). */
 export async function attachAutoSetupPaymentReference(
   id: string,
@@ -257,6 +284,7 @@ export async function approveAutoSetupPaymentByReference(
       ),
     )
     .returning();
+  if (row) installSoon(row);
   return row ?? null;
 }
 
@@ -379,5 +407,6 @@ export async function decideAuthorization(
       ),
     )
     .returning();
+  if (row && decision === "approved") installSoon(row);
   return row ?? null;
 }

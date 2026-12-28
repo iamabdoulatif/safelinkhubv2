@@ -23,6 +23,7 @@ import { scCentsToFcfa } from "@/lib/safecoin/pricing";
 import { DEFAULT_SC_RATE_FCFA } from "@/lib/safecoin/constants";
 import { getAppUrl } from "@/lib/net/app-url";
 import { pickBalanceSource } from "./balance-source";
+import { attachSetup } from "./auto-setup-launch";
 import {
   autoSetupPriceFcfa,
   buildWhatsappLink,
@@ -41,6 +42,7 @@ import {
   createApprovedAutoSetupAuthorization,
   markAutoSetupAuthorizationRejected,
   findUsableAuthorization,
+  installSoon,
 } from "./auto-setup-authorization-service";
 
 const MAX_PROOF_BYTES = 5 * 1024 * 1024; // 5 Mo
@@ -115,6 +117,7 @@ export async function submitAutoSetupAuthorizationRequest(formData: FormData): P
     paymentMethod,
     proofUrl,
   });
+  await attachSetup(request.id, router.id);
 
   const methodLabel = PAYMENT_METHODS.find((m) => m.id === paymentMethod)?.label ?? paymentMethod;
   const expected = autoSetupPriceFcfa(config, supportsContainers, dualWan);
@@ -242,6 +245,8 @@ export async function startAutoSetupPayment(formData: FormData): Promise<
     supportsContainers,
     amountFcfa,
   }, intl ?? "geniuspay");
+  // Avant d'ouvrir le paiement : le webhook peut arriver avant le retour du client.
+  await attachSetup(row.id, router.id);
 
   const hdrs = await headers();
   const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "";
@@ -409,6 +414,8 @@ export async function payAutoSetupFromBalance(formData: FormData): Promise<
       return { error: "Solde Safecoin insuffisant." };
     }
   }
+  // Débit confirmé : l'installation part, page ouverte ou non.
+  if (await attachSetup(auth.id, router.id)) installSoon({ ...auth, setupRequest: "attached" });
 
   revalidatePath("/admin/settings/router-setup");
   revalidatePath("/admin/authorizations");

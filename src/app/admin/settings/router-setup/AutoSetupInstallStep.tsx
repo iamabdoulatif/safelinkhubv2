@@ -1,6 +1,8 @@
 "use client";
 
-import { mikhmonModel, type MikhmonModel } from "@/lib/mikrotik/mikhmon-models";
+import { nextInstallStep, setupOptions, type AutoSetupSnapshot } from "@/lib/mikrotik/autosetup-request";
+import { mikhmonModel } from "@/lib/mikrotik/mikhmon-models";
+import { getAutoSetupProgress } from "@/lib/billing/auto-setup-draft-actions";
 
 /**
  * Étape 4 : Installation. Écran dédié au LANCEMENT de l'auto-setup, séparé du
@@ -71,46 +73,15 @@ import {
   CLASS_PREFIX_OPTIONS,
   GATEWAY_IP_PRESETS,
 } from "@/lib/net/subnet";
-import type { VoucherProfile } from "@/lib/mikrotik/voucher-profiles";
 import { useTr } from "@/lib/i18n/phrases/client";
 import type { Tr } from "@/lib/i18n/phrases/translate";
 
 // Même clé que l'étape 3 : c'est elle qui écrit l'instantané avant le
 // checkout, c'est ici qu'on le lit au retour.
-type Snapshot = {
-  hotspotName?: string;
-  ssid?: string;
-  dnsName?: string;
-  hasUsbStorage?: boolean;
-  formatUsb?: boolean;
-  skipMikhmon?: boolean;
-  mikhmonModel?: MikhmonModel;
-  installCaptivePortal?: boolean;
-  adminPortalUser?: string;
-  adminPortalPassword?: string;
-  selectedTemplateId?: string;
-  selectedTemplateName?: string | null;
-  customProfiles?: VoucherProfile[];
-  customProfileMeta?: {
-    name: string;
-    priceCents: number;
-    durationValue: number;
-    durationUnit: string;
-    uploadMbps?: number;
-    downloadMbps?: number;
-  }[];
-  portalSupportWhatsapp?: string;
-  portalSupportPhone?: string;
-  portalVendors?: { name: string; location: string; phone: string }[];
-  internetProvider?: string;
-  wanMode?: "uni" | "dual";
-  starlinkCas?: DualWanForm["cas"];
-  /** Installation déjà lancée avec ces réglages : un rechargement la suit au
-   * lieu d'en relancer une. L'étape 3 réécrit l'instantané sans ce champ. */
-  jobId?: string;
-};
+type Snapshot = AutoSetupSnapshot;
 
 type Phase = "checking" | "no-snapshot" | "denied" | "running" | "done";
+type Waiting = "awaiting_payment" | "awaiting_admin" | "queued" | "waiting_router";
 
 type RunResult = {
   success?: boolean;
@@ -123,13 +94,34 @@ type RunResult = {
   serial?: string | null;
 };
 
-// Le webhook GeniusPay peut arriver quelques secondes APRÈS la redirection :
-// on re-vérifie la porte pendant ~30 s avant de conclure à un paiement manqué.
-const GATE_RECHECK_INTERVAL_MS = 5000;
-const GATE_RECHECK_MAX = 6;
+// L'attente peut durer (accord du super-admin, routeur éteint) : rapide la
+// première minute, le temps d'un webhook, puis espacée.
+const WAIT_FAST_MS = 5000;
+const WAIT_SLOW_MS = 20_000;
+const WAIT_FAST_COUNT = 12;
 // Le routeur coupe quelques secondes après la fin : l'interroger avant ferait
 // croire qu'il est déjà revenu.
 const REBOOT_GRACE_MS = 40_000;
+
+/** Ce qu'on attend, et ce que l'utilisateur a à faire : rien. */
+const WAITING: Record<Waiting, { title: string; text: string }> = {
+  awaiting_payment: {
+    title: "Paiement en attente de confirmation",
+    text: "Votre configuration est enregistrée. L'installation démarre toute seule dès que le paiement est confirmé. Si vous avez annulé le paiement, revenez à l'étape précédente.",
+  },
+  awaiting_admin: {
+    title: "En attente de l'accord de l'administrateur",
+    text: "Votre configuration est enregistrée et votre demande est transmise. Dès l'accord de l'administrateur, l'installation démarre toute seule. Vous n'avez rien à recommencer.",
+  },
+  queued: {
+    title: "L'installation va démarrer",
+    text: "C'est accordé. Le serveur vérifie le routeur, puis lance l'installation.",
+  },
+  waiting_router: {
+    title: "En attente du routeur",
+    text: "Le routeur n'est pas joignable pour le moment. L'installation démarre ou reprend toute seule dès qu'il revient en ligne.",
+  },
+};
 
 export default function AutoSetupInstallStep({
   onBack,
@@ -162,6 +154,9 @@ export default function AutoSetupInstallStep({
     | { phase: "error"; message: string; cas: DualWanForm["cas"] }
     | null
   >(null);
+  const [waiting, setWaiting] = useState<Waiting>("awaiting_payment");
+  // Partage de charge à lancer d'ici, dès que le routeur répond.
+  const [dualTodo, setDualTodo] = useState<DualWanForm["cas"] | null>(null);
   const [unlockModal, setUnlockModal] = useState<{
     serial: string;
     latestStatus: string | null;
@@ -215,50 +210,17 @@ export default function AutoSetupInstallStep({
       setStartedAt(Date.now());
       setFinishedAt(null);
       setPhase("running");
-      const hasWifi = device?.hasWifi ?? true;
-      const archSupportsContainers = device?.supportsContainers ?? true;
-      const mikhmonIncluded = archSupportsContainers && !snapshot.skipMikhmon;
-      const installCaptivePortal = snapshot.installCaptivePortal !== false;
-
-      const res = await startAutoSetupJob(routerId, {
-        hotspotAddress,
-        hotspotPrefixBits,
-        hotspotName: snapshot.hotspotName ?? "",
-        dnsName: snapshot.dnsName ?? "",
-        ssid: hasWifi ? snapshot.ssid?.trim() || undefined : undefined,
-        defaultHotspotUsers: snapshot.adminPortalUser?.trim()
-          ? [
-              {
-                name: snapshot.adminPortalUser.trim(),
-                password: snapshot.adminPortalPassword?.trim() || undefined,
-              },
-            ]
-          : [],
-        mikhmonModel: mikhmonIncluded ? mikhmonModel(snapshot.mikhmonModel).id : undefined,
-        hasUsbStorage: snapshot.hasUsbStorage ?? false,
-        formatUsb: snapshot.formatUsb === true,
-        hasLargeOnboardStorage: device?.hasLargeOnboardStorage ?? false,
-        hasEmmcStorage: device?.hasEmmcStorage ?? false,
-        routerSupportsContainers: device?.supportsContainers,
-        supportsContainers: mikhmonIncluded,
-        reboot: true,
-        voucherProfiles: snapshot.customProfiles ?? [],
-        packagesToSync: snapshot.customProfileMeta ?? [],
-        portalSupportWhatsapp: snapshot.portalSupportWhatsapp?.trim() ?? "",
-        portalSupportPhone: snapshot.portalSupportPhone?.trim() ?? "",
-        portalVendors: snapshot.portalVendors ?? [],
-        installCaptivePortal,
-        captiveTemplateId: installCaptivePortal
-          ? (snapshot.selectedTemplateId ?? undefined)
-          : undefined,
-        serverName: savedHotspotNames.serverName ?? undefined,
-      }, snapshot.internetProvider);
+      const res = await startAutoSetupJob(
+        routerId,
+        setupOptions(snapshot, { hotspotAddress, hotspotPrefixBits, serverName: savedHotspotNames.serverName }, device),
+        snapshot.internetProvider,
+      );
       if (cancelled) return;
 
       // Verrou serveur : autorisation expirée/consommée entre-temps → on
       // repasse en attente de paiement plutôt qu'en erreur brute.
       if ("needsAuthorization" in res && res.needsAuthorization) {
-        waitForAuthorization(snapshot, device);
+        waitForServer(snapshot, device);
         return;
       }
       if (!("jobId" in res) || !res.jobId) {
@@ -277,7 +239,7 @@ export default function AutoSetupInstallStep({
     // L'installation tourne sur le serveur (job asynchrone) : on relit son
     // avancement toutes les 2 s. Recharger la page ne l'interrompt pas — au
     // retour, startAutoSetupJob renvoie le même job et le suivi reprend.
-    async function pollJob(jobId: string, snapshot: Snapshot, device: DetectedRouter | null) {
+    async function pollJob(jobId: string, snapshot: Snapshot, device: DetectedRouter | null, byServer = false) {
       const out = await followAutoSetupJob<RunResult & { needsAuthorization?: boolean }>(jobId, {
         onStep: (step) => {
           setCurrentStep(step);
@@ -287,13 +249,19 @@ export default function AutoSetupInstallStep({
         isCancelled: () => cancelled,
       });
       if (out.kind === "cancelled") return;
+      if (byServer && out.kind === "stale") return waitForServer(snapshot, device, jobId);
       if (out.kind === "lost") return finish(snapshot, { error: JOB_LOST_MESSAGE });
       if (out.kind === "stale") return finish(snapshot, { error: JOB_STALE_MESSAGE });
-      if (out.result?.needsAuthorization) return waitForAuthorization(snapshot, device);
-      return finish(snapshot, out.result ?? { error: out.error ?? tr("Cause inconnue.") });
+      if (out.result?.needsAuthorization) return waitForServer(snapshot, device);
+      // Lancée par le serveur : après une mise à jour RouterOS ou une coupure, il
+      // reprend lui-même, sans nouveau clic.
+      const resumes =
+        byServer && nextInstallStep({ status: "error", error: out.error, result: out.result }, false, 0, false).status === "waiting_router";
+      if (resumes) return waitForServer(snapshot, device, jobId);
+      return finish(snapshot, out.result ?? { error: out.error ?? tr("Cause inconnue.") }, byServer);
     }
 
-    async function finish(snapshot: Snapshot, res: RunResult) {
+    async function finish(snapshot: Snapshot, res: RunResult, byServer = false) {
       if (cancelled) return;
 
       setResult(res);
@@ -303,48 +271,61 @@ export default function AutoSetupInstallStep({
 
       clearSnapshot();
 
-      // Choix « dual WAN » de l'étape 3 : on enchaîne sans attendre — la
-      // répartition PCC part vers n8n dès que le hotspot est posé. L'option
-      // étant payante, le serveur revérifie qu'elle figure bien dans le
-      // montant réglé (le superadmin en est exempté).
-      if (snapshot.wanMode === "dual") {
-        const cas = STARLINK_PAIRS.find((p) => p.cas === snapshot.starlinkCas)?.cas ?? "cas1";
-        setDualStatus({ phase: "running", cas });
-        const dw = await startDualWanAfterAutoSetup(routerId, cas);
-        if (cancelled) return;
-        setDualStatus(
-          "error" in dw
-            ? { phase: "error", message: dw.error ?? "cause inconnue.", cas }
-            : { phase: "started", cas },
-        );
+      // Partage de charge : posé une fois le routeur revenu de son redémarrage.
+      // Le serveur s'en occupe quand c'est lui qui a installé.
+      if (snapshot.wanMode === "dual" && !byServer) {
+        setDualTodo(STARLINK_PAIRS.find((p) => p.cas === snapshot.starlinkCas)?.cas ?? "cas1");
       }
     }
 
-    // Paiement pas (encore) confirmé : re-vérification automatique — le
-    // webhook GeniusPay débloque la porte avec quelques secondes de retard
-    // sur la redirection, et l'installation démarre alors toute seule.
-    function waitForAuthorization(snapshot: Snapshot, device: DetectedRouter | null) {
+    // Tout ce qui dépend d'autre chose que ce navigateur : paiement, accord,
+    // retour du routeur. Le serveur décide et installe ; l'écran suit.
+    function waitForServer(snapshot: Snapshot, device: DetectedRouter | null, doneJobId?: string) {
+      if (cancelled) return;
       setPhase("denied");
-      let attempts = 0;
-      recheckTimer = window.setInterval(() => {
-        attempts += 1;
-        if (attempts > GATE_RECHECK_MAX || cancelled) {
-          if (recheckTimer !== null) window.clearInterval(recheckTimer);
-          return;
+      let count = 0;
+      const check = async () => {
+        const p = await getAutoSetupProgress(routerId).catch(() => null);
+        if (cancelled) return;
+        if (p?.jobId && p.jobId !== doneJobId && (p.state === "installing" || p.state === "verifying" || p.state === "completed")) {
+          setPhase("running");
+          setStartedAt(p.jobAt ?? Date.now());
+          return void pollJob(p.jobId, snapshot, device, true);
         }
-        getAutoSetupGateStatus(routerId).then((g) => {
+        if (p?.state === "failed") return void finish(snapshot, { error: p.error ?? tr("Cause inconnue.") });
+        if (p?.state === "rejected") return void finish(snapshot, { error: p.error ? tr("Votre demande a été refusée : {0}", [p.error]) : tr("Votre demande a été refusée. Vérifiez le paiement puis réessayez.") });
+        if (p?.state === "awaiting_payment" || p?.state === "awaiting_admin" || p?.state === "queued" || p?.state === "waiting_router") {
+          setWaiting(p.state);
+        } else if (p?.state === "installing") {
+          setWaiting("queued"); // tâche précédente finie, le serveur prépare la suite
+        } else if (!p?.state) {
+          // Demande d'avant l'installation autonome : débloquée ici, comme avant.
+          const g = await getAutoSetupGateStatus(routerId).catch(() => null);
           if (cancelled) return;
-          if (g.superadmin || g.authorized) {
-            if (recheckTimer !== null) window.clearInterval(recheckTimer);
-            void launch(snapshot, device);
-          }
-        });
-      }, GATE_RECHECK_INTERVAL_MS);
+          if (g?.superadmin || g?.authorized) return void launch(snapshot, device);
+        }
+        count += 1;
+        recheckTimer = window.setTimeout(() => void check(), count < WAIT_FAST_COUNT ? WAIT_FAST_MS : WAIT_SLOW_MS);
+      };
+      void check();
     }
 
     async function boot() {
-      const snapshot = readSnapshot();
+      const local = readSnapshot();
+      const progress = await getAutoSetupProgress(routerId).catch(() => null);
+      if (cancelled) return;
+      // Autre appareil, onglet fermé : les réglages gardés par le serveur.
+      const snapshot = local?.hotspotName?.trim() ? local : (progress?.setup ?? local);
       setSnap(snapshot);
+      const state = progress?.state;
+      const over = state === "completed" || state === "failed" || state === "rejected";
+      // Une fois finie, elle ne masque pas un « Lancer » cliqué depuis.
+      const relaunched = !!local?.confirmedAt && local.confirmedAt > (progress?.jobAt ?? 0);
+      if (snapshot && state && (over ? !relaunched && !local?.jobId : true)) {
+        const seen = detectRouterModel(routerId).catch(() => null);
+        void seen.then((d) => !cancelled && setDetected(d?.detected ?? null));
+        return waitForServer(snapshot, null);
+      }
       // Installation déjà lancée (page rechargée pendant ou après) : on la
       // suit, on n'en relance pas une seconde.
       const jobId =
@@ -376,7 +357,7 @@ export default function AutoSetupInstallStep({
       const device = detection?.detected ?? null;
       setDetected(device);
       if (!gate.superadmin && !gate.authorized) {
-        waitForAuthorization(snapshot, device);
+        waitForServer(snapshot, device);
         return;
       }
       await launch(snapshot, device);
@@ -389,11 +370,18 @@ export default function AutoSetupInstallStep({
       // Remonté aussitôt (mode strict) : sans ça, l'écran se croyait déjà lancé et
       // restait sur « Confirmation du paiement ». Le serveur rend le même job.
       startedRef.current = false;
-      if (recheckTimer !== null) window.clearInterval(recheckTimer);
+      if (recheckTimer !== null) window.clearTimeout(recheckTimer);
     };
     // routerId/hotspotBridge stables pour la durée de vie du composant.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routerId]);
+
+  async function launchDualWan(cas: DualWanForm["cas"]) {
+    setDualTodo(null);
+    setDualStatus({ phase: "running", cas });
+    const dw = await startDualWanAfterAutoSetup(routerId, cas).catch(() => ({ error: "Connexion interrompue." }));
+    setDualStatus("error" in dw ? { phase: "error", message: dw.error ?? "cause inconnue.", cas } : { phase: "started", cas });
+  }
 
   const archSupportsContainers = detected?.supportsContainers ?? true;
   const hasWifi = detected?.hasWifi ?? true;
@@ -434,13 +422,13 @@ export default function AutoSetupInstallStep({
 
   /* Rien à remplir ici : Noura annonce le départ, l'arrivée et l'échec. */
   useFormulaireNoura({
-    etape: `Étape 4 sur 4 : installation (${succeeded ? "terminée" : failed ? "arrêtée" : phase === "running" ? "en cours" : phase === "checking" ? "en cours" : phase === "denied" ? "paiement attendu" : "rien à installer"})`,
+    etape: `Étape 4 sur 4 : installation (${succeeded ? "terminée" : failed ? "arrêtée" : phase === "running" ? "en cours" : phase === "checking" ? "en cours" : phase === "denied" ? "en attente" : "rien à installer"})`,
     bienvenue: succeeded
       ? "C'est terminé, votre hotspot est installé. Le routeur redémarre : attendez deux minutes, puis testez le Wi-Fi avec un téléphone."
       : failed
         ? "L'installation s'est arrêtée avant la fin. Voulez-vous que je regarde pourquoi ?"
         : phase === "denied"
-          ? "L'installation attend la confirmation du paiement. Elle partira toute seule."
+          ? WAITING[waiting].text
           : phase === "no-snapshot"
             ? "Je ne retrouve pas vos réglages. Revenez à l'étape 3, vérifiez-les, puis relancez."
             : "L'installation est lancée. Comptez quelques minutes, je vous préviens à la fin. Vous pouvez me poser vos questions en attendant.",
@@ -497,7 +485,7 @@ export default function AutoSetupInstallStep({
                       aria-live="polite"
                     >
                       {phase === "checking" && tr("Vérification du paiement et du routeur")}
-                      {phase === "denied" && tr("Paiement en attente de confirmation")}
+                      {phase === "denied" && tr(WAITING[waiting].title)}
                       {phase === "running" && tr("Installation en cours")}
                       {succeeded && tr("Configuration appliquée")}
                       {failed && tr("L’installation s’est arrêtée")}
@@ -585,12 +573,8 @@ export default function AutoSetupInstallStep({
 
               {phase === "denied" && (
                 <div className="rounded-xl border border-warn/30 bg-warn-soft p-4">
-                  <p className="text-sm font-semibold text-warn">
-                    {tr("Nouvelle vérification automatique toutes les 5 secondes.")}
-                  </p>
-                  <p className="mt-1 text-sm text-ink-soft">
-                    {tr("Si vous venez de payer, la confirmation arrive dans quelques secondes et l'installation démarre toute seule. Rien n'a encore été modifié sur le routeur. Si vous avez annulé le paiement, revenez à l'étape précédente.")}
-                  </p>
+                  <p className="text-sm font-semibold text-warn">{tr("Vous pouvez fermer cette page.")}</p>
+                  <p className="mt-1 text-sm text-ink-soft">{tr(WAITING[waiting].text)}</p>
                 </div>
               )}
 
@@ -623,7 +607,10 @@ export default function AutoSetupInstallStep({
                   routerId={routerId}
                   routerName={routerLabel}
                   delayMs={graceMs}
-                  onOnline={() => setRouterBack(true)}
+                  onOnline={() => {
+                    setRouterBack(true);
+                    if (dualTodo) void launchDualWan(dualTodo);
+                  }}
                 />
               )}
 
@@ -792,7 +779,7 @@ export default function AutoSetupInstallStep({
                   {tr(dualPair.label)}{tr(" · répartition ")}{tr(dualPair.ratio)}
                 </p>
                 {!dualStatus && !failed && (
-                  <p className="text-sm text-ink-soft">{tr("Démarre dès que le hotspot est posé.")}</p>
+                  <p className="text-sm text-ink-soft">{tr("Démarre dès que le routeur est revenu en ligne.")}{dualTodo ? ` ${tr("Gardez cette page ouverte.")}` : ""}</p>
                 )}
                 {dualStatus?.phase === "running" && (
                   <p className="flex items-center gap-2 text-sm text-ink-soft">

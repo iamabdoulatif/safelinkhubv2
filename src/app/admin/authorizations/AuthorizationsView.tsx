@@ -12,6 +12,7 @@ import {
   mikrotikKindLabel,
   PAYMENT_METHODS,
 } from "@/lib/billing/auto-setup-gate-config";
+import type { SetupState } from "@/lib/mikrotik/autosetup-request";
 import { INTL_PROVIDERS } from "@/lib/billing/international-providers";
 import { serviceLabel, periodLabel } from "@/lib/billing/remote-access-gate-config";
 import { featureAccessLabel } from "@/lib/billing/feature-access-config";
@@ -36,7 +37,13 @@ type BaseRow = {
   createdAt: string | Date;
   decidedAt: string | Date | null;
 };
-type AutoSetupRow = BaseRow & { supportsContainers: boolean };
+type AutoSetupRow = BaseRow & {
+  supportsContainers: boolean;
+  /** Configuration jointe : l'accord lance l'installation. */
+  ready: boolean;
+  installState: SetupState | null;
+  installError: string | null;
+};
 type RemoteAccessRow = BaseRow & { service: string; billingPeriod: string };
 // Demandes d'accès génériques (router_link / remote_access) — sans paiement.
 type FeatureAccessRow = {
@@ -63,6 +70,15 @@ type SerialUnlockRow = {
   decidedAt: string | Date | null;
 };
 
+const INSTALL_LABEL: Partial<Record<SetupState, string>> = {
+  queued: "va démarrer",
+  waiting_router: "attend le routeur",
+  installing: "en cours",
+  verifying: "hotspot posé, partage de charge à suivre",
+  completed: "terminée",
+  failed: "arrêtée",
+};
+
 type Feature = "auto_setup" | "remote_access";
 type Tab = Feature | "feature_access" | "serial_unlock";
 
@@ -86,7 +102,7 @@ function methodLabel(id: string) {
   return [...PAYMENT_METHODS, ...INTL_PROVIDERS].find((m) => m.id === id)?.label ?? id;
 }
 
-function DecisionButtons({ id, feature }: { id: string; feature: Tab }) {
+function DecisionButtons({ id, feature, approve = "Valider" }: { id: string; feature: Tab; approve?: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +135,7 @@ function DecisionButtons({ id, feature }: { id: string; feature: Tab }) {
           className="inline-flex items-center gap-1 rounded-lg bg-ok px-2.5 py-1.5 text-xs font-medium text-white hover:bg-ink disabled:opacity-60"
         >
           {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-          Valider
+          {approve}
         </button>
         <button
           onClick={() => decide("rejected")}
@@ -139,9 +155,11 @@ function RequestCard({
   row,
   feature,
   details,
+  approve,
 }: {
   row: BaseRow;
   feature: Feature;
+  approve?: string;
   details: { label: string; value: string }[];
 }) {
   const badge = STATUS_BADGE[row.status] ?? STATUS_BADGE.pending;
@@ -197,7 +215,7 @@ function RequestCard({
             </p>
           )}
         </div>
-        {row.status === "pending" && <DecisionButtons id={row.id} feature={feature} />}
+        {row.status === "pending" && <DecisionButtons id={row.id} feature={feature} approve={approve} />}
       </div>
     </div>
   );
@@ -378,7 +396,13 @@ export default function AuthorizationsView({
                 key={r.id}
                 row={r}
                 feature="auto_setup"
-                details={[{ label: "Type", value: mikrotikKindLabel(r.supportsContainers) }]}
+                details={[
+                  { label: "Type", value: mikrotikKindLabel(r.supportsContainers) },
+                  ...(r.installState && INSTALL_LABEL[r.installState]
+                    ? [{ label: "Installation", value: `${INSTALL_LABEL[r.installState]}${r.installError ? ` (${r.installError})` : ""}` }]
+                    : []),
+                ]}
+                approve={r.ready ? "Approuver et lancer l'installation" : undefined}
               />
             ))}
           {tab === "remote_access" &&
