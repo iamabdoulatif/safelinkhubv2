@@ -7,10 +7,11 @@ import { routers, ticketRequests } from "@/lib/db/schema";
 import { requireCapability } from "@/lib/auth/session";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { libererPourLeClient, ticketsSansTelephone } from "./debloquer-ticket";
+import { nomLisible } from "./appareils";
 import { DEMANDE_MS } from "./demande-etapes";
 import { estUnTicket, PHRASES_TICKET, type TicketPossible } from "./ticket-bloque";
 
-export type DemandeClient = { id: string; zone: string; message: string; phone: string | null; typedCode: string | null; createdAt: Date };
+export type DemandeClient = { id: string; zone: string; message: string; phone: string | null; typedCode: string | null; appareil: string | null; probable: string | null; createdAt: Date };
 
 const REFUS = "Votre rôle ne permet pas de gérer les tickets.";
 const CLOSE = "Cette demande est déjà traitée ou trop ancienne.";
@@ -20,13 +21,15 @@ const MUET = "Le routeur ne répond pas. Vérifiez qu'il est en ligne, puis rée
 export async function listerDemandes(): Promise<DemandeClient[]> {
   const session = await requireCapability("tickets");
   if (!session) return [];
-  return getDb()
+  const lignes = await getDb()
     .select({
       id: ticketRequests.id,
       zone: routers.name,
       message: ticketRequests.message,
       phone: ticketRequests.phone,
       typedCode: ticketRequests.typedCode,
+      device: ticketRequests.device,
+      probable: ticketRequests.suggestedCode,
       createdAt: ticketRequests.createdAt,
     })
     .from(ticketRequests)
@@ -34,6 +37,7 @@ export async function listerDemandes(): Promise<DemandeClient[]> {
     .where(and(eq(ticketRequests.orgId, session.orgId), eq(ticketRequests.status, "open"), gte(ticketRequests.createdAt, new Date(Date.now() - DEMANDE_MS)), await scopeRoutersClause(session)))
     .orderBy(desc(ticketRequests.createdAt))
     .limit(30);
+  return lignes.map(({ device, ...d }) => ({ ...d, appareil: nomLisible(device) }));
 }
 
 async function ouvrir(id: string) {
@@ -53,7 +57,7 @@ export async function ticketsPossibles(id: string): Promise<{ error: string } | 
   const d = await ouvrir(id);
   if ("error" in d) return { error: d.error! };
   try {
-    return { tickets: await ticketsSansTelephone(d.router) };
+    return { tickets: await ticketsSansTelephone(d.router, d.demande.device) };
   } catch (e) {
     console.error("[demande-ticket] lecture", d.router.id, e);
     return { error: MUET };

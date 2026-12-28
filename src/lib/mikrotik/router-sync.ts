@@ -263,6 +263,15 @@ export async function syncRouterStats(
       }
     }
 
+    // Quel téléphone utilise quel ticket : Noura s'en sert pour rendre un ticket
+    // déconnecté. Les sessions viennent d'être lues, seuls les baux s'ajoutent.
+    try {
+      const { noterAppareils } = await import("@/lib/portal/carnet-appareils");
+      await noterAppareils(client, routerId, activeUsers, timeoutMs);
+    } catch {
+      // Non-fatal : relevé au prochain passage.
+    }
+
     // Retour en ligne : les comptes roaming qui avaient mémorisé un appareil
     // pendant cette indisponibilité sont posés maintenant, sur la connexion API
     // déjà ouverte. L'import dynamique évite un cycle de chargement avec le
