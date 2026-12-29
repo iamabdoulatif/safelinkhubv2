@@ -56,30 +56,34 @@ export type AssistantUiLocale = keyof typeof UI;
 export const AGENT_UI = {
   fr: {
     ...UI.fr,
+    placeholder: "Votre question…",
     relances: ["Je suis toujours là. Quel routeur ou quel ticket vous pose problème ?", "Prenez votre temps. Touchez le micro ou écrivez-moi quand vous voulez."],
     intro:
-      "Akwaba ! Je suis Noura, votre assistante de dépannage SafeLinkHub. Je vous accompagne pour régler vos difficultés et les pannes de toutes vos zones Wi-Fi. Merci de votre confiance : rien ne change sans votre accord. Écrivez, parlez ou envoyez une photo.",
+      "Akwaba ! Je suis Noura, votre assistante de dépannage SafeLinkHub. Je vous accompagne pour régler vos difficultés et les pannes de toutes vos zones Wi-Fi. Merci de votre confiance : rien ne change sans votre accord. Écrivez, parlez, ou montrez-moi le problème avec la caméra.",
     suggestions: [
       "Fais le point de mes revenus du mois",
       "Quels routeurs ont un problème ?",
       "Le portail Wi-Fi ne s'affiche plus",
       "Donne-moi l'accès MikHmon d'un routeur",
       "Un client a payé sans recevoir son code",
+      "Regarde avec ma caméra",
     ],
     disclaimer: "Rien ne change sans votre accord. Ne dictez ni mot de passe ni code.",
     human: "Voir mes demandes",
   },
   en: {
     ...UI.en,
+    placeholder: "Your question…",
     relances: ["I'm still here. Which router or ticket is giving you trouble?", "Take your time. Tap the microphone or write to me whenever you like."],
     intro:
-      "Akwaba! I'm Noura, your SafeLinkHub troubleshooting assistant. I help you sort out any difficulty and any outage across your Wi-Fi zones. Thank you for your trust: nothing changes without your approval. Type, talk or send a photo.",
+      "Akwaba! I'm Noura, your SafeLinkHub troubleshooting assistant. I help you sort out any difficulty and any outage across your Wi-Fi zones. Thank you for your trust: nothing changes without your approval. Type, talk, or show me the problem with the camera.",
     suggestions: [
       "Sum up my revenue this month",
       "Which routers have a problem?",
       "The Wi-Fi portal no longer shows",
       "Give me the MikHmon access of a router",
       "A customer paid but got no code",
+      "Look through my camera",
     ],
     disclaimer: "Nothing changes without your approval. Never dictate passwords or codes.",
     human: "See my requests",
