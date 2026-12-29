@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowUp, BadgeCheck, CircleHelp, KeyRound, Loader2, LockKeyhole, MessageCircleQuestion, Mic, ShieldCheck, Square, Volume2, VolumeX, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowUp, BadgeCheck, Camera, CircleHelp, Image as ImageIcon, KeyRound, Loader2, LockKeyhole, MessageCircleQuestion, Mic, ShieldCheck, Square, Volume2, VolumeX, WifiOff } from "lucide-react";
 import { NOURA } from "@/components/support/support-chat-ui";
 import { choisirMainsLibres, deverrouiller, sonPermis, useMainsLibres } from "@/components/support/noura-ecran";
 import { useLecture, useMicro } from "@/components/support/use-voix";
+import { reduirePhoto } from "@/components/support/photo";
 import s from "./noura.module.css";
+import { codeDuQr, type PhotoLue } from "@/lib/portal/photo-ticket";
 import { lireDemande, phraseTicketPerdu, type Demande, type ReponseTicketPerdu } from "@/lib/portal/ticket-perdu";
 
 type Message = { role: "user" | "assistant"; content: string; code?: string; motDePasse?: string; loginUrl?: string | null; bloque?: boolean; demande?: boolean; sms?: boolean; proteger?: boolean; local?: boolean };
@@ -19,6 +21,9 @@ const RELANCES = [
 const RELANCE_CODE = "Je vous attends. Recopiez le code du ticket, lettre par lettre, puis touchez le bouton.";
 const SANS_MICRO =
   "Cette fenêtre Wi-Fi ne donne pas accès au micro. Touchez le micro de votre clavier pour dicter, ou restez sur ce Wi-Fi et ouvrez le portail dans Chrome ou Safari.";
+const SANS_PHOTO =
+  "Cette fenêtre Wi-Fi n'ouvre pas l'appareil photo. Tapez le code du ticket, ou restez sur ce Wi-Fi et ouvrez le portail dans Chrome.";
+const PHOTO_LUE = "J'ai lu votre ticket. Comparez chaque lettre du code avec le papier, corrigez si besoin, puis touchez le bouton.";
 const GUIDE: Record<Demande, string> = {
   perdu: "D'accord, cherchons votre ticket. Touchez d'abord « Chercher avec ce téléphone » : ça marche pour tous les tickets.",
   oublie: "Pas de souci. Je cherche avec votre téléphone, sans le code.",
@@ -34,6 +39,20 @@ const HORS_LIGNE = "Je n'arrive pas à joindre le serveur. Restez connecté à c
 const lireMac = () => new URLSearchParams(window.location.hash.slice(1)).get("mac") ?? "";
 /** Les derniers codes saisis sur ce téléphone, par le même chemin. */
 const lireCodes = () => (new URLSearchParams(window.location.hash.slice(1)).get("codes") ?? "").split(",").filter(Boolean);
+
+/** QR lu par le téléphone lui-même, quand il sait le faire : exact, et la photo ne part nulle part. */
+async function qrDuTicket(photo: Blob): Promise<string> {
+  type Lecteur = new (o: { formats: string[] }) => { detect(image: ImageBitmap): Promise<{ rawValue: string }[]> };
+  const Detecteur = (window as unknown as { BarcodeDetector?: Lecteur }).BarcodeDetector;
+  if (!Detecteur) return "";
+  try {
+    const trouves = await new Detecteur({ formats: ["qr_code"] }).detect(await createImageBitmap(photo));
+    const codes = [...new Set(trouves.map((t) => codeDuQr(t.rawValue)).filter(Boolean))];
+    return codes.length === 1 ? codes[0] : "";
+  } catch {
+    return "";
+  }
+}
 
 function lienConnexion(loginUrl: string, code: string, motDePasse = code) {
   const url = new URL(loginUrl);
@@ -69,6 +88,9 @@ export default function NouraPortail({
   const [codeRefuse, setCodeRefuse] = useState("");
   /** Ticket que Noura vient de rendre : proposé à la protection. */
   const [aProteger, setAProteger] = useState("");
+  /** Code lu sur une photo : écrit dans la case, le client le relit. */
+  const [codeLu, setCodeLu] = useState("");
+  const appareil = useRef<HTMLInputElement>(null);
   /** Code secret oublié : le numéro qui attend son code par SMS. */
   const [parSms, setParSms] = useState<{ phone: string; dialCode: string } | null>(null);
   const [attenteSms, setAttenteSms] = useState(false);
@@ -171,6 +193,51 @@ export default function NouraPortail({
       // Le code tel que la borne le connaît : le clavier met des majuscules en trop.
       return { content: r.texte ?? r.error ?? HORS_LIGNE, demande: r.demande, proteger: r.ok, ...(r.ok && { code: r.code ?? code, loginUrl: portail }) };
     });
+  }
+
+  /** Android récent n'ouvre que la galerie sans « capture », et que l'appareil photo avec. */
+  function photographier(galerie = false) {
+    finir(false);
+    taire();
+    // Il cadre son ticket : ni relance, ni micro pendant ce temps.
+    relances.current = RELANCES.length;
+    if (galerie) appareil.current?.removeAttribute("capture");
+    else appareil.current?.setAttribute("capture", "environment");
+    appareil.current?.click();
+    // La fenêtre Wi-Fi d'Android ignore le choix d'un fichier, sans rien dire.
+    if (/Android/.test(navigator.userAgent)) {
+      setTimeout(() => {
+        if (!document.hidden && document.hasFocus()) dire({ role: "assistant", content: SANS_PHOTO, local: true });
+      }, 2500);
+    }
+  }
+
+  async function regarder(fichier: File) {
+    const attendu = demande === "bloque" || demande === "proteger" ? demande : "valable";
+    relances.current = 0;
+    setDemande(null);
+    dire({ role: "user", content: "Voici une photo." });
+    setOccupe(true);
+    try {
+      let lu: PhotoLue | { error?: string } = { code: await qrDuTicket(fichier) };
+      if (!("code" in lu && lu.code)) {
+        const image = await reduirePhoto(fichier).catch(() => "");
+        lu = image ? await (await envoyer("/noura/photo", { routerId, image })).json() : { error: "Cette photo ne s'ouvre pas. Reprenez-la, ou tapez le code." };
+      }
+      if ("code" in lu) {
+        setCodeLu(lu.code);
+        if (attendu === "proteger") setAProteger(lu.code);
+        setDemande(attendu);
+        return repondre({ content: PHOTO_LUE, local: true });
+      }
+      if ("texte" in lu) return repondre({ content: lu.texte });
+      setDemande(attendu);
+      repondre({ content: ("error" in lu && lu.error) || HORS_LIGNE, local: true });
+    } catch {
+      dire({ role: "assistant", content: HORS_LIGNE, local: true });
+    } finally {
+      setOccupe(false);
+    }
   }
 
   function demanderAuResponsable(e: FormEvent<HTMLFormElement>) {
@@ -351,6 +418,7 @@ export default function NouraPortail({
     const ouvre = demande !== id;
     relances.current = 0;
     finir(false);
+    setCodeLu("");
     setDemande(ouvre ? id : null);
     if (ouvre && vocal.current) void lire(GUIDE[id], 0);
   }
@@ -383,7 +451,11 @@ export default function NouraPortail({
   const champSecret = (id: string, requis: boolean) => (
     <input id={id} name="secret" required={requis} inputMode="numeric" pattern="[0-9]{4}" title="4 chiffres" maxLength={4} autoComplete="off" placeholder="4 chiffres" className={`${s.champ} ${s.code}`} />
   );
-
+  const boutonPhoto = conversation && (
+    <button type="button" onClick={() => photographier()} className={s.bouton}>
+      <Camera aria-hidden="true" className={s.avant} /> Photographier le ticket
+    </button>
+  );
 
   return (
     <main className={`theme-slate ${s.page}`}>
@@ -438,7 +510,25 @@ export default function NouraPortail({
               {libelle}
             </button>
           ))}
+          {conversation && (
+            <button type="button" disabled={occupe} onClick={() => photographier()} className={s.tuile}>
+              <Camera aria-hidden="true" />
+              Photographier mon ticket
+            </button>
+          )}
         </div>
+        {conversation && <p className={s.aide}>La photo est lue par une IA. SafeLinkHub ne la garde pas.</p>}
+        <input
+          ref={appareil}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const fichier = e.target.files?.[0];
+            e.target.value = ""; // la même photo peut être reprise
+            if (fichier) void regarder(fichier);
+          }}
+        />
 
         {messages.map((m, i) => (
           <div key={i} className={m.role === "user" ? s.moi : undefined}>
@@ -481,7 +571,8 @@ export default function NouraPortail({
         {(demande === "bloque" || demande === "valable") && (
           <form key={demande} onSubmit={(e) => verifierCode(e, demande === "valable")} className={s.carte}>
             <label htmlFor="noura-code" className={s.libelle}>Code écrit sur le ticket</label>
-            <input id="noura-code" name="code" required minLength={3} maxLength={32} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} className={`${s.champ} ${s.code}`} />
+            <input key={codeLu} id="noura-code" name="code" required minLength={3} maxLength={32} defaultValue={codeLu} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} className={`${s.champ} ${s.code}`} />
+            {boutonPhoto}
             <p className={s.aide}>{demande === "valable" ? "Je réponds oui ou non, et jusqu'à quand." : "Depuis le premier téléphone qui l'a connecté : je déconnecte l'autre appareil. Deux fois par jour au plus."}</p>
             <button className={`${s.bouton} ${s.principal}`}>{demande === "valable" ? "Vérifier" : "Vérifier et débloquer"}</button>
           </form>
@@ -490,7 +581,8 @@ export default function NouraPortail({
         {demande === "proteger" && (
           <form onSubmit={proteger} className={s.carte}>
             <label htmlFor="noura-p-code" className={s.libelle}>Code écrit sur le ticket</label>
-            <input id="noura-p-code" name="code" required minLength={3} maxLength={32} defaultValue={aProteger} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} className={`${s.champ} ${s.code}`} />
+            <input key={aProteger} id="noura-p-code" name="code" required minLength={3} maxLength={32} defaultValue={aProteger} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} className={`${s.champ} ${s.code}`} />
+            {boutonPhoto}
             {champNumero("noura-p-tel", "Votre numéro")}
             <label htmlFor="noura-p-secret" className={s.libelle}>Choisissez un code secret de 4 chiffres</label>
             {champSecret("noura-p-secret", true)}
@@ -538,6 +630,9 @@ export default function NouraPortail({
       {conversation && (
         <form onSubmit={ecrire} className={s.saisie}>
           <input value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={600} aria-label="Votre question" placeholder={micro.etat === "ecoute" ? "Je vous écoute…" : micro.etat === "transcription" ? "J'écris ce que vous avez dit…" : "Écrivez ou parlez"} className={s.champ} />
+          <button type="button" onClick={() => photographier(true)} disabled={occupe} aria-label="Envoyer une image déjà prise" className={s.rond}>
+            <ImageIcon aria-hidden="true" />
+          </button>
           <button
             type="button"
             onClick={parler}
