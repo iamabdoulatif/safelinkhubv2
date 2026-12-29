@@ -23,7 +23,7 @@ export default function CopyCommand({ command }: { command: string }) {
 
 	return (
 		<div className="mt-2">
-			<pre className="code-block whitespace-pre-wrap break-all select-all p-4">
+			<pre className="code-block max-h-48 overflow-auto whitespace-pre-wrap break-all select-all p-4">
 				{command}
 			</pre>
 			<button

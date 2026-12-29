@@ -34,6 +34,32 @@ export async function readExpiredTickets(client: RouterOSClient, timeoutMs = 60_
   return expiredTickets(await client.talk(["/ip/hotspot/user/print", "=.proplist=.id,name,profile,comment,dynamic,default"], timeoutMs), clock);
 }
 
+export type ComptesProfil = { profil: string; total: number; jamais_utilises: number; en_cours: number; expires: number | null; utilises_sans_date: number; desactives: number };
+
+/**
+ * Les tickets comptés profil par profil, les plus nombreux d'abord. `expires`
+ * vaut `null` quand l'horloge du routeur est fausse : ils sont alors dans
+ * `en_cours`, faute de pouvoir les distinguer.
+ */
+export function ticketsParProfil(users: readonly Row[], clock: Row | undefined, now = new Date()): ComptesProfil[] {
+  const perimes = expiredTickets(users, clock, now);
+  const vus = new Set(perimes);
+  const profils = new Map<string, ComptesProfil>();
+  for (const u of users) {
+    if (u.dynamic === "true" || u.default === "true") continue;
+    const profil = u.profile || "default";
+    const c = profils.get(profil) ?? { profil, total: 0, jamais_utilises: 0, en_cours: 0, expires: perimes && 0, utilises_sans_date: 0, desactives: 0 };
+    profils.set(profil, c);
+    c.total++;
+    if (u.disabled === "true") c.desactives++;
+    if (vus.has(u)) c.expires!++;
+    else if (toWall(u.comment ?? "")) c.en_cours++;
+    else if (u.uptime && u.uptime !== "0s") c.utilises_sans_date++;
+    else c.jamais_utilises++;
+  }
+  return [...profils.values()].sort((a, b) => b.total - a.total || a.profil.localeCompare(b.profil));
+}
+
 export type ExpiredPreview = {
   total: number;
   connectes: number;
