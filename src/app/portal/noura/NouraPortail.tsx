@@ -23,7 +23,7 @@ const SANS_MICRO =
   "Cette fenêtre Wi-Fi ne donne pas accès au micro. Touchez le micro de votre clavier pour dicter, ou restez sur ce Wi-Fi et ouvrez le portail dans Chrome ou Safari.";
 const SANS_PHOTO =
   "Cette fenêtre Wi-Fi n'ouvre pas l'appareil photo. Tapez le code du ticket, ou restez sur ce Wi-Fi et ouvrez le portail dans Chrome.";
-const PHOTO_LUE = "J'ai lu votre ticket. Comparez chaque lettre du code avec le papier, corrigez si besoin, puis touchez le bouton.";
+const PHOTO_LUE = "J'ai lu votre ticket. Comparez chaque lettre du code avec le papier, corrigez si besoin (0 et O, 1 et l se ressemblent), puis touchez le bouton.";
 const GUIDE: Record<Demande, string> = {
   perdu: "D'accord, cherchons votre ticket. Touchez d'abord « Chercher avec ce téléphone » : ça marche pour tous les tickets.",
   oublie: "Pas de souci. Je cherche avec votre téléphone, sans le code.",

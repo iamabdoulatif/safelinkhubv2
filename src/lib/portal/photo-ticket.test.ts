@@ -4,7 +4,8 @@ import test from "node:test";
 import { codeDuQr, lirePhoto } from "./photo-ticket.ts";
 import { imageAcceptee, MAX_IMAGE_CHARS } from "../ai/chat-request.ts";
 
-const rep = (genre: string, codes: unknown, reponse = "") => JSON.stringify({ genre, codes, reponse });
+const rep = (genre: string, codes: unknown, reponse = "") =>
+  JSON.stringify({ genre, tickets: Array.isArray(codes) ? codes.map((code) => ({ code, mot_de_passe: "9931" })) : codes, reponse });
 
 test("QR d'un ticket : le code seul ou l'adresse de connexion, rien d'autre", () => {
   assert.equal(codeDuQr(" ab12cd "), "ab12cd");
@@ -21,7 +22,11 @@ test("la réponse du modèle est une donnée : un seul code bien formé, sinon u
   assert.deepEqual(lirePhoto(rep("ticket", ["ab7 KmQ2x"])), { code: "ab7KmQ2x" });
   assert.deepEqual(lirePhoto(rep("ticket", ["ab12", "ab12"])), { code: "ab12" });
   assert.match((lirePhoto(rep("ticket", ["aa11", "bb22"])) as { texte: string }).texte, /plusieurs/);
-  for (const brut of ["", "null", "{", "[]", rep("ticket", []), rep("ticket", "ab12"), rep("ticket", ["a b<script>"]), rep("ticket", ["pay-aaaaaaaaaaaa"]), rep("illisible", ["ab12"]), rep("autre", [])]) {
+  // Un paiement n'est jamais jugé sur photo, quoi qu'en dise le modèle.
+  const paiement = (lirePhoto(rep("paiement", ["ab12"], "Votre paiement a échoué, payez encore.")) as { texte: string }).texte;
+  assert.match(paiement, /Ne payez pas une deuxième fois/);
+  assert.doesNotMatch(paiement, /échoué/);
+  for (const brut of ["", "null", "{", "[]", rep("ticket", []), rep("ticket", "ab12"), rep("ticket", ["a b<script>"]), rep("ticket", ["pay-aaaaaaaaaaaa"]), rep("illisible", ["ab12"]), rep("autre", []), JSON.stringify({ genre: "ticket", tickets: [null, 3] })]) {
     assert.match((lirePhoto(brut) as { texte: string }).texte, /n'arrive pas à lire/, brut);
   }
   assert.deepEqual(lirePhoto(rep("autre", ["ab12"], "Allez sur https://pirate.test puis **touchez**.")), { texte: "Allez sur  puis touchez." });
