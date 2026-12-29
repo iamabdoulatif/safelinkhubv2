@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowUp, AudioLines, GripVertical, Hand, FileText, Paperclip, Languages, Loader2, Maximize2, Mic, Minus, Square, Volume2, X } from "lucide-react";
+import { ArrowUp, AudioLines, Camera, GripVertical, Hand, FileText, Paperclip, Languages, Loader2, Maximize2, Mic, Minus, Square, SwitchCamera, Volume2, X } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
 import { parseAssistantBlocks, tokenizeAssistantInline } from "@/lib/ai/assistant-links";
 import type { AgentCard, ShowCard } from "@/lib/ai/agent-card";
@@ -11,13 +11,14 @@ import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
 import type { PretVoix } from "./AgentCards";
 import type { Ton } from "@/lib/ai/ton";
 import { AGENT_MAX_CHARS, MAX_CHARS } from "@/lib/ai/chat-request";
-import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, malEntendu, ordreArret, ordreCoupant, ordreRedemarrage, phraseAccord, sePresenter, verbeDe, VOIX_UI } from "./agent-ui";
+import { accord, annonceCorrectif, annoncer, contient, etapeAgent, LENTES, malEntendu, ordreArret, ordreCoupant, ordreRedemarrage, ordreVue, phraseAccord, sePresenter, verbeDe, VOIX_UI } from "./agent-ui";
 import { autreCote, etirer, etirerAuClavier, pousser, reprendreTaille, tailleDOffice, tirer } from "./deplacer";
 import { choisirMainsLibres, choisirReduite, decrireFormulaire, deverrouiller, formulaireOuvert, reduireIci, remplirCases, useEtapeOuverte, useEveillee, useMainsLibres, useReduite } from "./noura-ecran";
 import { cesserDeMontrer, decrireEcran, montrerBouton } from "./montrer";
 import { reduirePhoto } from "./photo";
 import { AGENT_UI, NOURA, UI, type AssistantUiLocale } from "./support-chat-ui";
 import { useGestes } from "./use-gestes";
+import { useVue } from "./use-vue";
 import { INTERRUPTIBLE, useLecture, useMicro, type Reste } from "./use-voix";
 
 /** Accès et correctifs : espace client seulement, jamais chargés sur le site public. */
@@ -37,6 +38,8 @@ type Message = {
   content: string;
   /** Question : photo jointe (data URL), et posée à la voix (la réponse est alors lue). */
   image?: string;
+  /** L'image vient de la caméra en direct, pas d'une photo choisie. */
+  vue?: boolean;
   vocal?: boolean;
   /** Document joint, déjà lu par le serveur : seul son texte repart. */
   document?: DocumentLu;
@@ -153,6 +156,8 @@ export default function SupportChatPanel({
   const mini = (useReduite() ?? parcours) && agent;
   const eveillee = useEveillee();
   const [gestes, setGestes] = useState(false);
+  const vue = useVue(() => setError(v.vueCoupee));
+  const { fermer: fermerVue } = vue;
   /** Phrases mal entendues de suite : elle fait répéter deux fois, puis se met en pause au lieu d'insister. */
   const vides = useRef(0);
   /** Ce qu'elle disait quand on lui a coupé la parole. */
@@ -281,12 +286,20 @@ export default function SupportChatPanel({
     };
   }, [open, etapeOuverte]);
 
-  // Onglet quitté : le micro ne reste pas ouvert derrière.
+  // Onglet quitté : ni micro ni caméra ne restent ouverts derrière.
   useEffect(() => {
-    const quitter = () => document.hidden && finir(false);
+    const quitter = () => {
+      if (!document.hidden) return;
+      finir(false);
+      fermerVue();
+    };
     document.addEventListener("visibilitychange", quitter);
     return () => document.removeEventListener("visibilitychange", quitter);
-  }, [finir]);
+  }, [finir, fermerVue]);
+  // Fermée ou réduite, l'aperçu n'est plus à l'écran : la caméra s'éteint aussi.
+  useEffect(() => {
+    if (!open || mini) fermerVue();
+  }, [open, mini, fermerVue]);
 
   // L'appelant recrée onClose à chaque rendu : par une ref, l'ouverture ne se rejoue pas.
   const closeRef = useRef(onClose);
@@ -523,19 +536,41 @@ export default function SupportChatPanel({
     if (vocal || libre) void lecture.lire(v.adieu, fil.length + 1, "joie");
   }
 
-  async function ask(question: string, { vocal, image = photo ?? undefined, document = document_ ?? undefined, fil = messages, auto, coupant }: { vocal?: boolean; image?: string; document?: DocumentLu; fil?: Message[]; auto?: boolean; coupant?: boolean } = {}) {
-    const trimmed = question.trim() || (image ? v.photoSeule : document ? v.docSeul : "");
+  /** « Regarde ça », « ferme la caméra » : la page le fait elle-même, sans appel payant. */
+  async function regler(ordre: "ouvrir" | "fermer", question: string, fil: Message[], vocal?: boolean) {
+    const voix = vocal || libre;
+    taire();
+    finir(false);
+    setDraft("");
+    setError(null);
+    setMessages([...fil, { role: "user", content: question, vocal }]);
+    setGestes(false);
+    if (ordre === "fermer") fermerVue();
+    const texte = ordre === "fermer" ? v.vueFermee : (await vue.ouvrir()) ? v.vueOuverte : v.vueRefus;
+    if (!actuel.current.open) return;
+    setMessages([...fil, { role: "user", content: question, vocal }, { role: "assistant", content: texte }]);
+    if (voix) void dire(texte, fil.length + 1);
+  }
+
+  async function ask(question: string, { vocal, image: jointe = photo ?? undefined, vue: deCamera, document = document_ ?? undefined, fil = messages, auto, coupant }: { vocal?: boolean; image?: string; vue?: boolean; document?: DocumentLu; fil?: Message[]; auto?: boolean; coupant?: boolean } = {}) {
+    const trimmed = question.trim() || (jointe ? v.photoSeule : document ? v.docSeul : "");
     if (!trimmed || streaming || lit) return;
     aVerifierRef.current = false;
     relances.current = 0;
     setAVerifier(null);
     cesserDeMontrer();
-    const ordre = image || document || auto ? null : coupant ? ordreCoupant(trimmed) : ordreArret(trimmed);
+    const ordre = jointe || document || auto ? null : coupant ? ordreCoupant(trimmed) : ordreArret(trimmed);
     if (ordre) return sArreter(ordre, trimmed, fil, vocal);
     conge.current = false;
-    const geste = agent && !image && !document && !auto ? gesteDemande(trimmed, fil, coupant) : null;
+    const ordreCamera = agent && !jointe && !document && !auto ? ordreVue(trimmed) : null;
+    // Déjà ouverte, « regarde ça » est la question elle-même.
+    if (ordreCamera && !(ordreCamera === "ouvrir" && vue.flux)) return void regler(ordreCamera, trimmed, fil, vocal);
+    const geste = agent && !jointe && !document && !auto ? gesteDemande(trimmed, fil, coupant) : null;
 
-    const historique: Message[] = [...fil, { role: "user", content: trimmed, image, document, vocal, auto }];
+    // Caméra ouverte : la question part avec ce qu'elle montre à cet instant.
+    const vu = agent && !jointe && !document && !auto && !geste ? vue.prendre() : undefined;
+    const image = jointe ?? vu;
+    const historique: Message[] = [...fil, { role: "user", content: trimmed, image, vue: deCamera || Boolean(vu), document, vocal, auto }];
     setMessages(historique);
     setDraft("");
     setPhoto(null);
@@ -566,7 +601,7 @@ export default function SupportChatPanel({
         ...(m === avecDocument ? { document: { nom: m.document?.nom, texte: m.document?.texte } } : {}),
       })),
       locale,
-      ...(agent ? { vocal: voix, ecran: decrireEcran(), formulaire: decrireFormulaire((verbe) => phraseAccord(locale, verbe)) } : {}),
+      ...(agent ? { vocal: voix, vue: historique.at(-1)?.vue, ecran: decrireEcran(), formulaire: decrireFormulaire((verbe) => phraseAccord(locale, verbe)) } : {}),
     });
 
     try {
@@ -715,6 +750,13 @@ export default function SupportChatPanel({
   function confirmer() {
     const verbe = verbeAttendu();
     if (verbe) void ask(phraseAccord(locale, verbe));
+  }
+  /** Une seule caméra à la fois : la vue et les gestes se remplacent. */
+  async function montrerCamera() {
+    setError(null);
+    if (vue.flux) return fermerVue();
+    setGestes(false);
+    if (!(await vue.ouvrir()) && actuel.current.open) setError(v.vueRefus);
   }
   const camera = useGestes(
     gestes && open && libre,
@@ -930,7 +972,7 @@ export default function SupportChatPanel({
             >
               {m.image && (
                 // eslint-disable-next-line @next/next/no-img-element -- photo locale, en data URL
-                <img src={m.image} alt={v.photoJointe} className="mb-2 max-h-56 w-auto rounded-xl" />
+                <img src={m.image} alt={v.photoJointe} className={`mb-2 w-auto rounded-xl ${m.vue ? "max-h-20" : "max-h-56"}`} />
               )}
               {m.document && (
                 <span className="mb-2 flex items-center gap-2 text-sm font-medium">
@@ -1012,8 +1054,8 @@ export default function SupportChatPanel({
               <button
                 type="button"
                 onClick={() => {
-                  const { content, image, document, vocal, auto } = messages[messages.length - 1];
-                  ask(content, { image, document, vocal, auto, fil: messages.slice(0, -1) });
+                  const { content, image, vue, document, vocal, auto } = messages[messages.length - 1];
+                  ask(content, { image, vue, document, vocal, auto, fil: messages.slice(0, -1) });
                 }}
                 className={buttonClass({ variant: "outline" })}
               >
@@ -1062,6 +1104,7 @@ export default function SupportChatPanel({
               aria-pressed={gestes}
               onClick={() => {
                 setError(null);
+                fermerVue();
                 setGestes(!gestes);
               }}
               aria-label={gestes ? v.gestesOff : v.gestesOn}
@@ -1082,6 +1125,40 @@ export default function SupportChatPanel({
         }}
         className="shrink-0 border-t border-line p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
+        {vue.flux && (
+          /* En volet ou sur un petit téléphone, l'aperçu se met à côté de son bouton : la réponse doit rester visible au-dessus. */
+          <div className="mb-2 flex flex-col overflow-hidden rounded-2xl border border-line bg-clay compact:flex-row">
+            <div className="relative shrink-0">
+              <video
+                ref={vue.video}
+                autoPlay
+                muted
+                playsInline
+                aria-label={v.vueApercu}
+                className="block h-[min(15rem,30dvh)] w-full bg-slate-deep object-contain compact:h-auto compact:max-h-40 compact:min-h-28 compact:w-37"
+              />
+              {vue.plusieurs && (
+                <button
+                  type="button"
+                  onClick={() => void vue.retourner().then((ok) => ok || setError(v.vueRefus))}
+                  aria-label={v.vueTourner}
+                  title={v.vueTourner}
+                  className="absolute bottom-0 right-0 grid h-11 w-11 place-items-center text-white"
+                >
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-slate-deep">
+                    <SwitchCamera aria-hidden="true" className="h-4 w-4" />
+                  </span>
+                </button>
+              )}
+            </div>
+            <div className="flex min-w-0 flex-1 items-center gap-3 p-2.5 compact:flex-col compact:items-stretch compact:justify-between compact:gap-1.5">
+              <p className="min-w-0 flex-1 text-[13px] leading-[1.35] text-ink-soft">{v.vueAide}</p>
+              <button type="button" onClick={() => void ask(v.vueQuestion)} disabled={streaming} className={buttonClass({ className: "shrink-0" })}>
+                {v.vueQuestion}
+              </button>
+            </div>
+          </div>
+        )}
         {photo && (
           <div className="relative mb-2 w-fit">
             {/* eslint-disable-next-line @next/next/no-img-element -- photo locale, en data URL */}
@@ -1120,6 +1197,18 @@ export default function SupportChatPanel({
               <button type="button" onClick={() => photoRef.current?.click()} aria-label={v.photo} className={BOUTON_CHAMP}>
                 <Paperclip aria-hidden="true" className="h-5 w-5" />
               </button>
+              {!!navigator.mediaDevices?.getUserMedia && (
+                <button
+                  type="button"
+                  onClick={() => void montrerCamera()}
+                  aria-pressed={!!vue.flux}
+                  aria-label={vue.flux ? v.vueOff : v.vueOn}
+                  title={vue.flux ? v.vueOff : v.vueOn}
+                  className={vue.flux ? "grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-ink" : BOUTON_CHAMP}
+                >
+                  <Camera aria-hidden="true" className="h-5 w-5" />
+                </button>
+              )}
               {/* Sur téléphone, le système propose lui-même l'appareil photo ou la galerie. */}
               <input
                 ref={photoRef}
@@ -1207,7 +1296,7 @@ export default function SupportChatPanel({
             )}
           </button>
         </div>
-        <p className="chat-extra mt-2 text-center text-[13px] leading-5 text-ink-soft">
+        <p hidden={!!vue.flux} className="chat-extra mt-2 text-center text-[13px] leading-5 text-ink-soft">
           {t.disclaimer}{" "}
           <Link
             href={agent ? "/admin/support" : locale === "en" ? "/en/contact" : "/contact"}

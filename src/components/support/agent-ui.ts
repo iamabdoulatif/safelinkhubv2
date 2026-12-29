@@ -56,6 +56,16 @@ export const VOIX_UI = {
     taille: "Changer la taille : tirez ce coin ou utilisez les flèches, double-clic pour revenir à la taille d'office",
     touchez: "Touchez le micro pour me parler.",
     confirmer: "Confirmer",
+    vueOn: "Montrer avec la caméra",
+    vueOff: "Fermer la caméra",
+    vueApercu: "Ce que Noura voit par votre caméra",
+    vueAide: "L'image part à l'IA avec chaque question. Cachez vos mots de passe.",
+    vueQuestion: "Que voyez-vous ?",
+    vueTourner: "Changer de caméra",
+    vueOuverte: "La caméra est ouverte. Montrez-moi l'écran, les voyants, le câble ou l'étiquette, puis posez votre question.",
+    vueFermee: "La caméra est fermée.",
+    vueRefus: "La caméra ne s'ouvre pas. Autorisez-la pour safelinkhub.io dans les réglages du navigateur, ou joignez une photo avec le trombone.",
+    vueCoupee: "La caméra s'est arrêtée. Touchez son icône pour la rouvrir.",
     gestesOn: "Activer les gestes : la caméra s'allume, l'image reste sur votre appareil. 20 Mo à charger la première fois.",
     gestesOff: "Couper la caméra et les gestes",
     gestesCharge: "Je prépare la caméra…",
@@ -124,6 +134,16 @@ export const VOIX_UI = {
     taille: "Resize: drag this corner or use the arrow keys, double-click for the default size",
     touchez: "Tap the microphone to talk to me.",
     confirmer: "Confirm",
+    vueOn: "Show with the camera",
+    vueOff: "Close the camera",
+    vueApercu: "What Noura sees through your camera",
+    vueAide: "The picture goes to the AI with each question. Hide your passwords.",
+    vueQuestion: "What do you see?",
+    vueTourner: "Switch camera",
+    vueOuverte: "The camera is open. Show me the screen, the lights, the cable or the label, then ask your question.",
+    vueFermee: "The camera is closed.",
+    vueRefus: "The camera does not open. Allow it for safelinkhub.io in your browser settings, or attach a photo with the paper clip.",
+    vueCoupee: "The camera stopped. Tap its icon to open it again.",
     gestesOn: "Turn gestures on: the camera starts, the picture stays on your device. 20 MB to load the first time.",
     gestesOff: "Turn the camera and gestures off",
     gestesCharge: "Getting the camera ready…",
@@ -282,6 +302,15 @@ export function ordreArret(texte: string): "silence" | "fin" | null {
 }
 /** Le même ordre, dit par-dessus sa voix : un reste de ce qu'elle disait peut le précéder. */
 export const ordreCoupant = (texte: string) => ordreArret(texte) ?? ordreArret(texte.trim().split(/[.!…]\s+/).at(-1) ?? "");
+
+const OUVRIR_VUE = /^(regardez? (ca|ceci|ici|(avec|par|dans) (la|ma|ta) camera)|(ouvre|ouvrez|allume|allumez|active|activez|mets|mettez) (la|ma|ta|votre) camera( et regardez?)?|look (at this|here|(through|with|at) (the|my) camera)|(open|turn on|start) (the|my|your) camera( and look)?)$/;
+const FERMER_VUE = /^((ferme|fermez|eteins|eteignez|coupe|coupez|arrete|arretez) (la|ma|ta|votre) camera|(close|turn off|stop) (the|my|your) camera)$/;
+/** « Regarde ça », « ferme la caméra » : reconnu ICI, et seulement si la phrase ne dit rien d'autre. */
+export function ordreVue(texte: string): "ouvrir" | "fermer" | null {
+  if (texte.includes("?")) return null;
+  const dit = mots(mots(texte).replace(POLITESSES, " ")).trim();
+  return OUVRIR_VUE.test(dit) ? "ouvrir" : FERMER_VUE.test(dit) ? "fermer" : null;
+}
 
 /** Rien d'exploitable : une hésitation, un mot en boucle, ou ce que les transcriptions inventent sur du bruit. */
 export function malEntendu(texte: string): boolean {
