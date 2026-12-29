@@ -91,7 +91,7 @@ export async function POST(request: Request) {
         const fin = await runAgentTurn(
           buildAgentInstructions(dict.content.faqs, new Date(), { formulaire, ecran, vocal, vue, createur: estCreateur(session), memoire }),
           questions,
-          agentTools(session, ecran),
+          agentTools(session, ecran, image?.url ?? null),
           (fonction, args) => envoyer({ etape: fonction, routeur: readText(args.nom, 60) }),
           formulaire,
         );

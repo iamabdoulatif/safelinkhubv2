@@ -20,6 +20,7 @@ import { resolveRange } from "@/lib/dashboard/range";
 import { getZoneRevenue, readMikhmonSales } from "@/lib/sales/zone-revenue";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { chercherInternet, epurer } from "./internet";
+import { reconnaitreModele } from "./modeles-mikrotik";
 import { estGenre, GENRES } from "./veille";
 import { lireIncidents } from "./veille-incidents";
 import { apprendre, desapprendre, lireAcquis, lireEchanges } from "./memoire";
@@ -37,7 +38,7 @@ import { filtrerRouteurs, ilYa, keywords, tunnelMuet, readHours, readText, resou
  * numéro ou code de client. Un accès ou un correctif passe par une `carte`,
  * que seul le navigateur reçoit.
  */
-export function agentTools(session: SessionPayload, ecran: Ecran | null = null): ToolExecutor {
+export function agentTools(session: SessionPayload, ecran: Ecran | null = null, photo: string | null = null): ToolExecutor {
   const db = getDb();
   const mine = async () => and(eq(routers.orgId, session.orgId), await scopeRoutersClause(session));
 
@@ -341,6 +342,15 @@ export function agentTools(session: SessionPayload, ecran: Ecran | null = null):
 
   return async (name, args) => {
     if (name === "chercher_internet") return internet(args);
+    if (name === "reconnaitre_modele") {
+      if (!photo) return { resultat: { note: "Aucune photo dans l'échange : demande-lui d'en envoyer une, ou d'ouvrir la caméra." } };
+      return {
+        resultat: await reconnaitreModele(photo).catch((e) => {
+          console.error("[agent] reconnaître un modèle", e instanceof Error ? e.message : e);
+          return { note: "Comparaison impossible pour le moment : n'insiste pas, ne nomme pas l'appareil, demande le nom écrit sur l'étiquette, dessous." };
+        }),
+      };
+    }
     if (Object.hasOwn(surLeRouteur, name)) return surLeRouteur[name](args);
     return { resultat: Object.hasOwn(tools, name) ? await tools[name](args) : { erreur: "Fonction inconnue." } };
   };
