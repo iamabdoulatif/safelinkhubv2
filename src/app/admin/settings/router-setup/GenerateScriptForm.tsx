@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { ButtonLoader } from "@/components/FancyLoader";
 import { generateInstallScript, checkRouterConnection } from "@/lib/mikrotik/actions";
 import FeatureAccessRequestModal from "@/components/billing/FeatureAccessRequestModal";
@@ -34,7 +34,6 @@ export default function GenerateScriptForm() {
   const router = useRouter();
   const [state0, formAction, pending] = useActionState(generateInstallScript, undefined);
   const state = state0 as GenState;
-  const [copied, setCopied] = useState(false);
   const [blocked, setBlocked] = useState<{ serial: string; superadmin: boolean } | null>(null);
   const [connection, setConnection] = useState<ConnectionState>("idle");
   const [gateDismissed, setGateDismissed] = useState(false);
@@ -122,13 +121,6 @@ export default function GenerateScriptForm() {
           },
   );
 
-  function copyCommand() {
-    if (!command) return;
-    navigator.clipboard.writeText(command);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
   if (connection === "connected") {
     return (
       <div className="rounded-lg bg-clay px-4 py-3 text-sm text-ok">
@@ -157,18 +149,7 @@ export default function GenerateScriptForm() {
         <p role="note" className="mt-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-sm text-warn">
           <strong className="font-semibold">{tr("Clé USB / carte microSD :")}</strong> {tr(removableMediaNotice(scannedModel))}
         </p>
-        <div className="relative mt-2">
-          <pre className="code-block max-h-48 overflow-auto whitespace-pre-wrap break-all p-4 pr-12">
-            {command}
-          </pre>
-          <button
-            onClick={copyCommand}
-            className="absolute right-2 top-2 rounded-lg bg-slate-deep-line p-1.5 text-white hover:bg-slate-deep-line"
-            title={tr("Copier la commande")}
-          >
-            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          </button>
-        </div>
+        <CopyCommand command={command} />
         <details className="mt-3 text-sm text-ink-soft">
           <summary className="cursor-pointer py-2 font-semibold text-ink">
             {tr("Le terminal refuse la commande ? (ancien WinBox 3)")}
