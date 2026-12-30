@@ -88,7 +88,7 @@ function Row({ hidden = false }: { hidden?: boolean }) {
 export default function VendorMarquee({ dict }: { dict: Dictionary }) {
   return (
     <div className="border-t border-line bg-clay py-5">
-      <p className="mb-3 text-center text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
+      <p className="mb-3 text-center text-[13px] font-medium text-ink-soft">
         {dict.hero.compatible}
       </p>
       <div className="marquee">

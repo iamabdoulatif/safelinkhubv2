@@ -23,7 +23,15 @@ const nextConfig: NextConfig = {
     if (process.env.NODE_ENV === "production") {
       headers.push({ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" });
     }
-    return [{ source: "/:path*", headers }];
+    return [
+      { source: "/:path*", headers },
+      // Film du hero : dossier versionné (-v1, -v2…), donc jamais modifié sur
+      // place. Sans cela, chaque visite revérifie une à une ses 240 images.
+      {
+        source: "/landing/port-village-v1/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+    ];
   },
   experimental: {
     serverActions: {

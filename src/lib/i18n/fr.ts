@@ -54,21 +54,28 @@ export const fr = {
     eyebrow: "SafeLinkHub / Control layer",
     titleA: "Votre réseau. ",
     titleMark: "Sous contrôle.",
-    lead: "Supervisez vos équipements, automatisez vos accès et encaissez vos forfaits depuis un seul cockpit.",
+    lead: "Installez vos MikroTik, vendez vos tickets Wi-Fi et encaissez en mobile money, depuis une seule console.",
     emailLabel: "Adresse e-mail professionnelle",
     emailPlaceholder: "vous@votre-reseau.ci",
-    submit: "Voir votre réseau",
+    submit: "Créer mon compte",
     microcopy: (days: number) =>
       `Plan gratuit · ${days} jours d'accès distant offerts · rien à payer à l'inscription`,
     watch: "Voir le tableau de bord en 60 secondes",
     routerAlt: "Routeur MikroTik hAP ax³ supervisé par SafeLinkHub",
     // Phrases qui défilent sur le film du hero, au rythme du scroll.
     film: [
-      { title: "Chaque port. Chaque client.", text: "L'activité de vos routeurs, lue en direct." },
-      { title: "Tous vos sites. Un seul réseau.", text: "Hotspots, zones et points d'accès réunis dans la même couche de contrôle." },
-      { title: "Sous contrôle.", text: "Disponibilité, accès et encaissements : rien ne vous échappe." },
+      { title: "Vos équipements", text: "SafeLinkHub pilote vos routeurs MikroTik. Le reste de votre matériel garde sa place." },
+      { title: "Au cœur de la baie", text: "Switch, passerelle, onduleur : chaque pièce à sa place, chaque câble à son port." },
+      { title: "Chaque bureau connecté", text: "Un lien par poste, et le hotspot sur une branche à part." },
+      { title: "Du premier site au dernier village", text: "De mât en mât, la liaison porte le réseau jusqu'à la dernière cour." },
     ],
     scroll: "Faites défiler",
+    filmUi: {
+      skip: "Passer l'animation",
+      play: "Lire le film",
+      pause: "Mettre le film en pause",
+      steps: "Étapes du film",
+    },
     cards: {
       routers: "Routeurs supervisés",
       routersSub: "parc total sur la plateforme",
@@ -80,11 +87,12 @@ export const fr = {
       mobileMoney: "Moyens de paiement",
     },
     console: {
-      title: "Parc de routeurs",
+      title: "Mon parc SafeLinkHub",
+      now: "3 zones en service, 142 clients connectés",
       action: "Ajouter un routeur",
       online: "En ligne",
       setup: "Configuration",
-      caption: "Aperçu de l'interface — noms de zones fictifs.",
+      caption: "Aperçu de la console, données fictives.",
     },
     compatible: "Compatible avec",
   },
@@ -105,8 +113,8 @@ export const fr = {
       eyebrow: "Les opérations qui avancent seules",
       title: "Ce que vous faisiez à la main tourne tout seul.",
       items: [
-        { title: "Provisionnement", text: "Hotspot, PPPoE, profils de forfaits et portail captif posés en une passe, sans écrire une ligne de RouterOS." },
-        { title: "Tickets Wi-Fi", text: "Des lots de codes générés, imprimés et posés sur chaque zone, ou vendus directement depuis le portail." },
+        { title: "Installation guidée", text: "Hotspot, PPPoE, forfaits et portail captif posés en une passe, depuis un ordinateur ou un téléphone." },
+        { title: "Tickets Wi-Fi", text: "Des lots de codes générés et imprimés, vendus par vos agents ou directement sur le portail." },
         { title: "Mobile money", text: "Wave, Orange Money, MTN MoMo et Moov : le client paie, son code arrive, la vente est enregistrée." },
         { title: "Expiration automatique", text: "Chaque ticket se coupe à l'heure prévue. Plus de compte à fermer, plus d'accès qui traîne." },
       ],
@@ -116,7 +124,48 @@ export const fr = {
       eyebrow: "Chaque site vous répond",
       title: "Chaque routeur, chaque zone, en un coup d'œil.",
       lead: "Disponibilité, charge, clients connectés : le parc se lit d'un regard, et un site en panne se voit avant que vos clients ne vous appellent.",
-      metrics: ["Disponibilité", "Processeur", "Mémoire", "Utilisateurs actifs", "Accès distant sécurisé"],
+      metrics: ["Disponibilité", "Processeur", "Mémoire", "Utilisateurs actifs", "Sauvegardes", "Accès distant sécurisé"],
+    },
+    console: {
+      aria: "Ce que contient la console",
+      title: "Tout se passe dans la même console.",
+      marker: "même console",
+      lead: "Ce sont les menus que vous retrouvez en vous connectant, rangés comme dans SafeLinkHub.",
+      groups: [
+        { name: "Réseau", items: [
+          { name: "Routeurs", text: "État, charge et clients connectés de chaque MikroTik." },
+          { name: "Atelier", text: "Un assistant en huit étapes compare avant et après, puis attend votre accord." },
+          { name: "Sauvegardes", text: "Copier un routeur et le remettre sur un autre." },
+          { name: "Accès distant", text: "WinBox, WebFig, SSH et MikHmon, sans vous déplacer." },
+          { name: "Supervision", text: "Clients connectés et consommation, zone par zone." },
+        ] },
+        { name: "Vente", items: [
+          { name: "Forfaits", text: "Durée, données, débit et prix de ce que vous vendez." },
+          { name: "Tickets", text: "Générer, imprimer et suivre les codes d'accès." },
+          { name: "Agents", text: "Ils vendent en espèces, la vente s'inscrit toute seule." },
+          { name: "Roaming", text: "Un même ticket valable dans plusieurs zones." },
+          { name: "MikHmon Online", text: "Votre MikHmon en ligne, relié par le tunnel." },
+        ] },
+        { name: "Finances", items: [
+          { name: "Ventes", text: "Le total de chaque zone, en ligne et MikHmon réunis." },
+          { name: "Transactions", text: "Chaque paiement, son moyen et son état." },
+          { name: "Mes gains", text: "Vos soldes et le retrait vers votre mobile money." },
+          { name: "Dépenses", text: "Ce que coûte le réseau, à côté de ce qu'il rapporte." },
+        ] },
+        { name: "Organisation", items: [
+          { name: "Sites & agences", text: "Chaque routeur rangé dans son agence." },
+          { name: "Membres", text: "Quatre rôles, et un accès limité aux bons sites." },
+        ] },
+      ],
+    },
+    noura: {
+      aria: "Noura, l'assistante de SafeLinkHub",
+      title: "Noura répond à vos clients. Et à vous.",
+      lead: "L'assistante de SafeLinkHub écrit, parle et regarde les photos. Elle est sur le portail Wi-Fi et dans votre console.",
+      sides: [
+        { name: "Sur le portail Wi-Fi", points: ["Retrouve un ticket perdu et dit s'il est encore valable", "Lit la photo d'un ticket ou d'un message d'erreur", "Vous transmet ce qu'elle ne peut pas régler", "Ne donne jamais internet sans code"] },
+        { name: "Dans votre console", points: ["Cherche la panne avec vous, par écrit ou à la voix", "Lit vos photos et vos documents", "Propose la correction et n'agit qu'avec votre accord"] },
+      ],
     },
   },
   trust: {
@@ -157,9 +206,9 @@ export const fr = {
     marker: "comme ils veulent",
     lead: "Au portail Wi-Fi, le client choisit son moyen de paiement : l'app de son opérateur s'ouvre, il valide, son ticket s'active tout seul.",
     collectTitle: "Encaissement au portail",
-    collectNote: "Mobile money, Djamo ou carte bancaire Visa / Mastercard (page sécurisée 3-D Secure).",
+    collectNote: "Mobile money, Djamo ou carte bancaire Visa / Mastercard (page sécurisée 3‑D Secure).",
     payoutTitle: "Retraits des organisateurs",
-    payoutNote: "Retirez vos gains quand vous voulez, vers votre mobile money ou votre carte Djamo (Visa).",
+    payoutNote: "Demandez le retrait depuis la console, vers votre mobile money ou votre carte Djamo. Les frais s'affichent avant de valider.",
     card: "Carte bancaire",
   },
   process: {
@@ -352,7 +401,7 @@ export const fr = {
       },
       {
         title: "Paiement encaissé",
-        description: "Mobile money, carte ou virement : chaque forfait vendu est facturé et réconcilié en temps réel.",
+        description: "Mobile money ou carte bancaire : chaque forfait vendu est encaissé et inscrit dans vos ventes.",
       },
       {
         title: "Suivi en temps réel",
@@ -362,7 +411,7 @@ export const fr = {
     platformFeatures: [
       {
         title: "Facturation automatisée complète",
-        description: "Du Mobile Money (MTN, Airtel) aux paiements par carte et virements bancaires, automatisez tout votre cycle de revenus.",
+        description: "Wave, Orange Money, MTN MoMo, Moov, Djamo ou carte bancaire : le client paie au portail et son ticket s'active tout seul.",
       },
       {
         title: "Gestion avancée PPPoE et Hotspot",
@@ -410,7 +459,7 @@ export const fr = {
       },
       {
         q: "Comment fonctionne le système de facturation de SafeLinkHub ?",
-        a: "SafeLinkHub automatise votre cycle de revenus : les clients paient par mobile money, carte ou virement bancaire, et les forfaits sont provisionnés et expirés automatiquement.",
+        a: "Vous fixez vos forfaits et vos prix. Le client paie sur le portail Wi-Fi par mobile money, Djamo ou carte bancaire, son ticket s'active, puis il se coupe à l'heure prévue. Les ventes en espèces de vos agents s'ajoutent au même tableau.",
       },
       {
         q: "Puis-je intégrer SafeLinkHub à mon réseau existant ?",
@@ -418,7 +467,7 @@ export const fr = {
       },
       {
         q: "Qu'est-ce qui est inclus dans le plan gratuit ?",
-        a: "Le plan gratuit inclut la facturation hotspot de base, la génération de vouchers et la surveillance basique des routeurs pour tester SafeLinkHub avant de passer à un plan supérieur.",
+        a: "Le compte est gratuit, sans paiement à l'inscription : forfaits, tickets, portail de paiement et suivi des routeurs. L'installation automatique et l'accès distant sont payants, avec un premier routeur installé gratuitement et une période d'accès distant offerte.",
       },
       {
         q: "Qu'est-ce que le Safecoin ?",
@@ -426,11 +475,19 @@ export const fr = {
       },
       {
         q: "Comment fonctionne la surveillance réseau ?",
-        a: "SafeLinkHub interroge continuellement vos routeurs pour le temps de fonctionnement, les utilisateurs actifs, la charge CPU et l'utilisation mémoire, et affiche tout en temps réel.",
+        a: "SafeLinkHub relève régulièrement chaque routeur : disponibilité, clients connectés, processeur et mémoire. Quand un routeur tombe hors ligne, vous recevez un e-mail ; le SMS et WhatsApp s'activent dans les réglages.",
       },
       {
         q: "Mes données réseau sont-elles sécurisées ?",
-        a: "Tous les accès distants passent par un tunnel de gestion chiffré, et vos données sont isolées par organisation.",
+        a: "Tous les accès distants passent par un tunnel de gestion chiffré, et vos données sont isolées par organisation. Chaque membre de votre équipe a son rôle, limité aux sites que vous choisissez.",
+      },
+      {
+        q: "Un client a perdu son ticket, que faire ?",
+        a: "Il touche le visage de Noura sur la page de connexion du Wi-Fi. Elle retrouve le ticket déjà utilisé sur son téléphone et dit s'il est encore valable. Sinon, elle vous transmet la demande. Elle ne donne jamais internet sans code.",
+      },
+      {
+        q: "Comment retirer l'argent de mes ventes ?",
+        a: "Depuis « Mes gains », dans la console : vous choisissez le montant et le compte de réception, les frais s'affichent, puis la demande est vérifiée avant l'envoi. Vous suivez chaque étape jusqu'à l'arrivée de l'argent.",
       },
     ],
   },

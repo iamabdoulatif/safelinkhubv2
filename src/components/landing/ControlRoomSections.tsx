@@ -1,6 +1,8 @@
 import Image from "next/image";
-import { Activity, Banknote, Clock, Cpu, Gauge, KeyRound, Router as RouterIcon, Ticket, Users, Wrench } from "lucide-react";
+import { Activity, Banknote, Clock, Cpu, DatabaseBackup, Gauge, KeyRound, Router as RouterIcon, Ticket, Users, Wrench } from "lucide-react";
 import type { Dictionary } from "@/lib/i18n/fr";
+import Hologram from "./Hologram";
+import Words from "./Words";
 
 /*
  * Les trois sections « Control Room » qui suivent le film du hero :
@@ -24,36 +26,36 @@ const APERCU = [
 
 const VENDOR_ICONS = [RouterIcon, Activity, Activity];
 const AUTOPILOT_ICONS = [Wrench, Ticket, Banknote, Clock];
-const METRIC_ICONS = [Gauge, Cpu, Activity, Users, KeyRound];
+const METRIC_ICONS = [Gauge, Cpu, Activity, Users, DatabaseBackup, KeyRound];
 
 export function CockpitSection({ dict }: { dict: Dictionary }) {
   const t = dict.controlRoom.cockpit;
   return (
-    <section aria-label={t.aria} className="relative overflow-hidden bg-slate-deep py-20 text-white sm:py-28">
-      <Image
-        src="/landing/control-room/network.webp"
-        alt=""
-        fill
-        sizes="100vw"
-        className="object-cover opacity-35"
+    <section aria-label={t.aria} className="relative overflow-clip bg-slate-deep pb-20 pt-72 text-white sm:pt-80 lg:py-28">
+      {/* En arrière-plan : le routeur en hologramme, au-dessus du titre sur
+          téléphone, à sa droite sur ordinateur. */}
+      <Hologram
+        model="routeur"
+        tone="nuit"
+        className="absolute inset-x-0 top-0 h-80 w-full sm:h-96 lg:left-auto lg:-right-6 lg:top-0 lg:h-[30rem] lg:w-[46%]"
       />
-      <div aria-hidden="true" className="absolute inset-0 bg-slate-deep/60" />
       <div className="relative mx-auto max-w-6xl px-5 sm:px-8">
-        <p className="font-mono text-xs uppercase tracking-[0.3em] text-[#D5F43B]">{t.eyebrow}</p>
-        <h2 className="mt-4 max-w-3xl text-balance text-3xl font-semibold tracking-tight sm:text-5xl">{t.title}</h2>
-        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-white/65">{t.lead}</p>
+        <div className="reveal mots lg:max-w-[54%]">
+          <h2 className="lp-h2"><Words text={t.title} /></h2>
+          <p className="suite lp-lead mt-5 text-white/75">{t.lead}</p>
+        </div>
         <ul role="list" className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 lg:grid-cols-3">
           {t.vendors.map((v, i) => {
             const Icon = VENDOR_ICONS[i] ?? Activity;
             return (
               <li key={v.name} className="reveal lift bg-slate-deep/90 p-6 sm:p-7">
                 <Icon aria-hidden="true" className="h-5 w-5 text-[#D5F43B]" />
-                <p className="mt-5 text-lg font-semibold">{v.name}</p>
-                <p className="text-sm text-white/50">{v.role}</p>
-                <ul role="list" className="mt-5 space-y-2 text-sm text-white/75">
+                <p className="lp-h3 mt-5">{v.name}</p>
+                <p className="lp-text text-white/65">{v.role}</p>
+                <ul role="list" className="mt-5 space-y-2 text-[15px] leading-6 text-white/80">
                   {v.points.map((p) => (
-                    <li key={p} className="flex items-center gap-2.5">
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#D5F43B]" />
+                    <li key={p} className="flex items-start gap-2.5">
+                      <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#D5F43B]" />
                       {p}
                     </li>
                   ))}
@@ -73,10 +75,9 @@ export function AutopilotSection({ dict }: { dict: Dictionary }) {
     <section aria-label={t.aria} className="border-b border-line bg-paper py-20 sm:py-28">
       <div className="mx-auto grid max-w-6xl gap-12 px-5 sm:px-8 lg:grid-cols-[1fr_1.1fr] lg:items-center">
         <div>
-          <p className="font-mono text-xs uppercase tracking-[0.3em] text-brand-deep">{t.eyebrow}</p>
-          <h2 className="mt-4 text-balance text-3xl font-semibold tracking-tight text-ink sm:text-5xl">{t.title}</h2>
-          <div className="relative mt-10 aspect-[16/9] overflow-hidden rounded-2xl bg-slate-deep">
-            <Image src="/landing/control-room/ports.webp" alt="" fill sizes="(min-width: 1024px) 40vw, 100vw" className="object-cover" />
+          <h2 className="reveal mots lp-h2 text-ink"><Words text={t.title} /></h2>
+          <div className="relative mt-10 aspect-[4/5] overflow-hidden rounded-2xl bg-slate-deep sm:aspect-[4/3]">
+            <Hologram model="baie" tone="nuit" interactive className="absolute inset-0 h-full w-full" />
           </div>
         </div>
         <ul role="list" className="stagger grid gap-4 sm:grid-cols-2">
@@ -87,8 +88,8 @@ export function AutopilotSection({ dict }: { dict: Dictionary }) {
                 <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-deep text-brand">
                   <Icon className="h-5 w-5" />
                 </span>
-                <h3 className="mt-5 text-lg font-semibold text-ink">{item.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-ink-soft">{item.text}</p>
+                <h3 className="lp-h3 mt-5 text-ink">{item.title}</h3>
+                <p className="lp-text mt-2 text-ink-soft">{item.text}</p>
               </li>
             );
           })}
@@ -102,12 +103,14 @@ export function SitesSection({ dict }: { dict: Dictionary }) {
   const t = dict.controlRoom.sites;
   const c = dict.hero; // la console illustrée garde ses libellés d'origine
   return (
-    <section aria-label={t.aria} className="border-b border-line bg-clay py-20 sm:py-28">
-      <div className="mx-auto grid max-w-6xl gap-12 px-5 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
+    <section aria-label={t.aria} className="relative overflow-clip border-b border-line bg-clay pb-20 pt-64 sm:pt-80 lg:py-28">
+      <Hologram model="villages" tone="jour" className="absolute inset-x-0 top-0 h-72 w-full opacity-70 sm:h-96 lg:-left-[14%] lg:top-auto lg:-bottom-32 lg:h-[34rem] lg:w-[80%] lg:opacity-35" />
+      <div className="relative mx-auto grid max-w-6xl gap-12 px-5 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
         <div>
-          <p className="font-mono text-xs uppercase tracking-[0.3em] text-brand-deep">{t.eyebrow}</p>
-          <h2 className="mt-4 text-balance text-3xl font-semibold tracking-tight text-ink sm:text-5xl">{t.title}</h2>
-          <p className="mt-5 text-lg leading-relaxed text-ink-soft">{t.lead}</p>
+          <div className="reveal mots">
+            <h2 className="lp-h2 text-ink"><Words text={t.title} /></h2>
+            <p className="suite lp-lead mt-5 text-ink-soft">{t.lead}</p>
+          </div>
           <ul role="list" className="mt-8 flex flex-wrap gap-2">
             {t.metrics.map((m, i) => {
               const Icon = METRIC_ICONS[i] ?? Activity;
@@ -129,7 +132,7 @@ export function SitesSection({ dict }: { dict: Dictionary }) {
             <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
             <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
             <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
-            <span className="ml-3 truncate rounded-md bg-paper px-3 py-0.5 font-mono text-[11px] text-ink-soft">
+            <span className="ml-3 truncate rounded-md bg-paper px-3 py-0.5 font-mono text-xs text-ink-soft">
               safelinkhub.io/admin/router
             </span>
           </div>
@@ -140,13 +143,15 @@ export function SitesSection({ dict }: { dict: Dictionary }) {
 
             <div className="min-w-0 p-4 text-left sm:p-6">
               <div className="flex items-center justify-between gap-3">
-                <p className="font-display text-lg font-bold text-ink">{c.console.title}</p>
-                <span className="inline-flex h-8 items-center rounded-full bg-slate-deep px-3.5 text-xs font-semibold text-white">
+                <p className="font-display text-base font-semibold text-ink sm:text-lg">{c.console.title}</p>
+                <span className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full bg-slate-deep px-3.5 text-xs font-semibold text-white">
                   {c.console.action}
                 </span>
               </div>
 
-              <ul className="mt-5 divide-y divide-line-soft rounded-xl border border-line">
+              <p className="mt-1 text-sm text-ink-soft">{c.console.now}</p>
+
+              <ul className="mt-4 divide-y divide-line-soft rounded-xl border border-line">
                 {APERCU.map((r) => {
                   const online = r.status === "online";
                   return (

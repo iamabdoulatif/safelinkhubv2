@@ -54,20 +54,27 @@ export const en: Dictionary = {
     eyebrow: "SafeLinkHub / Control layer",
     titleA: "Your network. ",
     titleMark: "Under control.",
-    lead: "Monitor your equipment, automate access and collect payments for your plans from a single cockpit.",
+    lead: "Set up your MikroTik routers, sell your Wi-Fi vouchers and get paid by mobile money, all from one console.",
     emailLabel: "Work email address",
     emailPlaceholder: "you@your-network.ci",
-    submit: "See your network",
+    submit: "Create my account",
     microcopy: (days: number) =>
       `Free plan · ${days} days of remote access included · nothing to pay at sign-up`,
     watch: "See the dashboard in 60 seconds",
     routerAlt: "MikroTik hAP ax³ router monitored by SafeLinkHub",
     film: [
-      { title: "Every port. Every customer.", text: "Your routers' activity, read live." },
-      { title: "Every site. One network.", text: "Hotspots, zones and access points in the same control layer." },
-      { title: "Under control.", text: "Uptime, access and payments: nothing slips through." },
+      { title: "Your equipment", text: "SafeLinkHub runs your MikroTik routers. The rest of your hardware keeps its place." },
+      { title: "Inside the rack", text: "Switch, gateway, UPS: every part in its place, every cable in its port." },
+      { title: "Every office connected", text: "One link per desk, and the hotspot on its own branch." },
+      { title: "From the first site to the last village", text: "Mast to mast, the link carries the network to the last courtyard." },
     ],
     scroll: "Scroll",
+    filmUi: {
+      skip: "Skip the animation",
+      play: "Play the film",
+      pause: "Pause the film",
+      steps: "Film steps",
+    },
     cards: {
       routers: "Routers monitored",
       routersSub: "total fleet on the platform",
@@ -79,11 +86,12 @@ export const en: Dictionary = {
       mobileMoney: "Payment methods",
     },
     console: {
-      title: "Router fleet",
+      title: "My SafeLinkHub fleet",
+      now: "3 zones live, 142 clients connected",
       action: "Add a router",
       online: "Online",
       setup: "Setting up",
-      caption: "Interface preview — zone names are fictional.",
+      caption: "Console preview, sample data.",
     },
     compatible: "Works with",
   },
@@ -104,8 +112,8 @@ export const en: Dictionary = {
       eyebrow: "Operations that run themselves",
       title: "What you used to do by hand now runs on its own.",
       items: [
-        { title: "Provisioning", text: "Hotspot, PPPoE, plan profiles and captive portal set up in one pass, without writing a line of RouterOS." },
-        { title: "Wi-Fi vouchers", text: "Batches of codes generated, printed and pushed to every zone, or sold straight from the portal." },
+        { title: "Guided setup", text: "Hotspot, PPPoE, plans and captive portal set up in one pass, from a computer or a phone." },
+        { title: "Wi-Fi vouchers", text: "Batches of codes generated and printed, sold by your agents or straight from the portal." },
         { title: "Mobile money", text: "Wave, Orange Money, MTN MoMo and Moov: the customer pays, the code arrives, the sale is recorded." },
         { title: "Automatic expiry", text: "Every voucher cuts off on time. No accounts to close, no access left lingering." },
       ],
@@ -115,7 +123,48 @@ export const en: Dictionary = {
       eyebrow: "Every site answers",
       title: "Every router, every zone, at a glance.",
       lead: "Uptime, load, connected clients: your fleet reads at a glance, and a site going down shows up before your customers call.",
-      metrics: ["Uptime", "CPU", "Memory", "Active users", "Secure remote access"],
+      metrics: ["Uptime", "CPU", "Memory", "Active users", "Backups", "Secure remote access"],
+    },
+    console: {
+      aria: "What the console contains",
+      title: "It all happens in the same console.",
+      marker: "same console",
+      lead: "These are the menus you find when you sign in, arranged the way they are in SafeLinkHub.",
+      groups: [
+        { name: "Network", items: [
+          { name: "Routers", text: "Status, load and connected clients for every MikroTik." },
+          { name: "Workshop", text: "An eight-step assistant compares before and after, then waits for your approval." },
+          { name: "Backups", text: "Copy a router and put it back on another one." },
+          { name: "Remote access", text: "WinBox, WebFig, SSH and MikHmon, without travelling." },
+          { name: "Monitoring", text: "Connected clients and usage, zone by zone." },
+        ] },
+        { name: "Sales", items: [
+          { name: "Plans", text: "Duration, data, speed and price of what you sell." },
+          { name: "Tickets", text: "Generate, print and track access codes." },
+          { name: "Agents", text: "They sell for cash, and the sale records itself." },
+          { name: "Roaming", text: "One voucher that works in several zones." },
+          { name: "MikHmon Online", text: "Your MikHmon online, linked through the tunnel." },
+        ] },
+        { name: "Finance", items: [
+          { name: "Sales", text: "Each zone's total, online and MikHmon together." },
+          { name: "Transactions", text: "Every payment, its method and its status." },
+          { name: "My earnings", text: "Your balances and withdrawals to mobile money." },
+          { name: "Expenses", text: "What the network costs, next to what it earns." },
+        ] },
+        { name: "Organisation", items: [
+          { name: "Sites & branches", text: "Every router filed under its branch." },
+          { name: "Members", text: "Four roles, with access limited to the right sites." },
+        ] },
+      ],
+    },
+    noura: {
+      aria: "Noura, the SafeLinkHub assistant",
+      title: "Noura answers your customers. And you.",
+      lead: "The SafeLinkHub assistant writes, speaks and looks at photos. She is on the Wi-Fi portal and in your console.",
+      sides: [
+        { name: "On the Wi-Fi portal", points: ["Finds a lost voucher and says whether it is still valid", "Reads a photo of a voucher or an error message", "Passes on what she cannot solve", "Never gives internet without a code"] },
+        { name: "In your console", points: ["Troubleshoots with you, in writing or by voice", "Reads your photos and documents", "Suggests the fix and only acts with your approval"] },
+      ],
     },
   },
   trust: {
@@ -156,9 +205,9 @@ export const en: Dictionary = {
     marker: "their way",
     lead: "On the Wi-Fi portal, customers pick how to pay: their operator's app opens, they confirm, and their voucher activates on its own.",
     collectTitle: "Collected at the portal",
-    collectNote: "Mobile money, Djamo or Visa / Mastercard bank card (secure 3-D Secure page).",
+    collectNote: "Mobile money, Djamo or Visa / Mastercard bank card (secure 3‑D Secure page).",
     payoutTitle: "Withdrawals for operators",
-    payoutNote: "Withdraw your earnings whenever you like, to your mobile money or your Djamo card (Visa).",
+    payoutNote: "Request a withdrawal from the console, to your mobile money or your Djamo card. Fees are shown before you confirm.",
     card: "Bank card",
   },
   process: {
@@ -356,7 +405,7 @@ export const en: Dictionary = {
       {
         title: "Payment collected",
         description:
-          "Mobile money, card or transfer: every plan sold is billed and reconciled in real time.",
+          "Mobile money or bank card: every plan sold is collected and recorded in your sales.",
       },
       {
         title: "Real-time tracking",
@@ -368,7 +417,7 @@ export const en: Dictionary = {
       {
         title: "Complete automated billing",
         description:
-          "From Mobile Money (MTN, Airtel) to card payments and bank transfers, automate your entire revenue cycle.",
+          "Wave, Orange Money, MTN MoMo, Moov, Djamo or bank card: the customer pays at the portal and the voucher activates on its own.",
       },
       {
         title: "Advanced PPPoE and Hotspot management",
@@ -424,7 +473,7 @@ export const en: Dictionary = {
       },
       {
         q: "How does SafeLinkHub billing work?",
-        a: "SafeLinkHub automates your revenue cycle: customers pay by mobile money, card or bank transfer, and plans are provisioned and expired automatically.",
+        a: "You set your plans and prices. The customer pays on the Wi-Fi portal by mobile money, Djamo or bank card, the voucher activates, then cuts off on time. Cash sales by your agents land in the same table.",
       },
       {
         q: "Can I integrate SafeLinkHub with my existing network?",
@@ -432,7 +481,7 @@ export const en: Dictionary = {
       },
       {
         q: "What is included in the free plan?",
-        a: "The free plan includes basic hotspot billing, voucher generation and basic router monitoring, so you can try SafeLinkHub before moving to a paid plan.",
+        a: "The account is free, with nothing to pay at sign-up: plans, vouchers, payment portal and router monitoring. Automatic setup and remote access are paid, with a first router set up for free and a free remote access period.",
       },
       {
         q: "What is Safecoin?",
@@ -440,11 +489,19 @@ export const en: Dictionary = {
       },
       {
         q: "How does network monitoring work?",
-        a: "SafeLinkHub continuously polls your routers for uptime, active users, CPU load and memory usage, and displays everything in real time.",
+        a: "SafeLinkHub regularly reads every router: uptime, connected clients, CPU and memory. When a router goes offline you get an email; SMS and WhatsApp can be turned on in the settings.",
       },
       {
         q: "Is my network data secure?",
-        a: "All remote access runs through an encrypted management tunnel, and your data is isolated per organisation.",
+        a: "All remote access runs through an encrypted management tunnel, and your data is isolated per organisation. Each team member has a role, limited to the sites you choose.",
+      },
+      {
+        q: "A customer lost their voucher. What now?",
+        a: "They tap Noura's face on the Wi-Fi sign-in page. She finds the voucher already used on their phone and says whether it is still valid. If not, she passes the request on to you. She never gives internet without a code.",
+      },
+      {
+        q: "How do I withdraw the money from my sales?",
+        a: "From “My earnings” in the console: you choose the amount and the receiving account, the fees are shown, then the request is checked before it is sent. You follow every step until the money arrives.",
       },
     ],
   },

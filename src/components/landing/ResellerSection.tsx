@@ -10,6 +10,7 @@ import { VPN_TRIAL_DAYS } from "@/lib/billing/auto-setup-pricing";
 import type { AutoSetupPrices } from "@/lib/billing/auto-setup-gate-config";
 import type { Dictionary } from "@/lib/i18n/fr";
 import { type Locale, localeHref } from "@/lib/i18n/config";
+import Hologram from "./Hologram";
 
 /* Comptes utilisateur et revendeur, présentés côte à côte.
  *
@@ -64,11 +65,11 @@ export default function ResellerSection({
     <section
       id="revendeurs"
       aria-label={dict.reseller.aria}
-      className="border-b border-line bg-paper py-16 sm:py-24"
+      className="relative overflow-clip border-b border-line bg-paper pb-16 pt-60 sm:py-24"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <Hologram model="cellulaire" tone="jour" className="absolute inset-x-0 top-0 h-64 w-full opacity-70 sm:left-auto sm:-right-[16%] sm:h-[34rem] sm:w-[58%] lg:-right-[9%] lg:w-[34%]" />
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
         <SectionIntro
-          eyebrow={dict.reseller.eyebrow}
           title={dict.reseller.title}
           marker={dict.reseller.mark}
           lead={dict.reseller.lead}
@@ -83,19 +84,19 @@ export default function ResellerSection({
               }`}
             >
               <div className="flex items-baseline justify-between gap-3">
-                <h3 className="font-display text-xl font-bold text-ink">{plan.name}</h3>
+                <h3 className="lp-h3 text-ink">{plan.name}</h3>
                 {plan.featured && (
-                  <span className="shrink-0 rounded-full bg-slate-deep px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white">
+                  <span className="shrink-0 rounded-full bg-slate-deep px-3 py-1 text-xs font-semibold text-white">
                     {dict.reseller.pro.discount(Math.round((1 - RESELLER_SETUP_FEE_CENTS / prices.simpleFcfa) * 100))}
                   </span>
                 )}
               </div>
               <p className="mt-1 text-sm text-ink-soft">{plan.tagline}</p>
 
-              <p className="mt-6 font-display text-3xl font-bold tracking-tight text-ink">
+              <p className="mt-6 text-4xl font-semibold tracking-[-0.03em] tabular-nums text-ink">
                 {plan.price}
               </p>
-              <p className="mt-1 text-xs leading-5 text-ink-soft">{plan.priceNote}</p>
+              <p className="mt-1 text-[13px] leading-5 text-ink-soft">{plan.priceNote}</p>
 
               <ul role="list" className="mt-6 flex-1 space-y-3">
                 {plan.points.map((point) => (
@@ -106,7 +107,7 @@ export default function ResellerSection({
                     >
                       <Check className="h-3 w-3" strokeWidth={3} />
                     </span>
-                    <span className="text-sm leading-6 text-ink">{point}</span>
+                    <span className="lp-text text-ink">{point}</span>
                   </li>
                 ))}
               </ul>

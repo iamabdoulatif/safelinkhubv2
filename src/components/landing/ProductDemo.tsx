@@ -6,6 +6,7 @@ import { VPN_TRIAL_DAYS } from "@/lib/billing/auto-setup-pricing";
 import type { AutoSetupPrices } from "@/lib/billing/auto-setup-gate-config";
 import { DEFAULT_SC_RATE_FCFA } from "@/lib/safecoin/constants";
 import { fcfaToScCents, formatSc } from "@/lib/safecoin/pricing";
+import SectionIntro from "./SectionIntro";
 
 const safecoin = (n: number) => formatSc(fcfaToScCents(n, DEFAULT_SC_RATE_FCFA));
 
@@ -43,16 +44,7 @@ export default function ProductDemo({ dict, locale, prices }: { dict: Dictionary
   return (
     <section id="demo" aria-label={dict.demo.aria} className="border-b border-line bg-clay py-16 sm:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="mx-auto max-w-2xl text-center">
-          <span className="slate-eyebrow">{dict.demo.eyebrow}</span>
-          <h2 className="mt-5 font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl md:text-[2.75rem]">
-            {dict.demo.titleA}
-            <span className="text-brand-deep">{dict.demo.titleMark}</span>.
-          </h2>
-          <p className="mt-4 text-base leading-7 text-ink-soft">
-            {dict.demo.lead}
-          </p>
-        </div>
+        <SectionIntro title={`${dict.demo.titleA}${dict.demo.titleMark}.`} marker={dict.demo.titleMark} lead={dict.demo.lead} />
 
         <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Aperçu du tableau de bord */}
@@ -72,13 +64,13 @@ export default function ProductDemo({ dict, locale, prices }: { dict: Dictionary
                   key={s.label}
                   className={`p-5 ${i > 0 ? "border-t border-line sm:border-l sm:border-t-0" : ""}`}
                 >
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
+                  <p className="text-[13px] font-medium text-ink-soft">
                     {s.label}
                   </p>
                   {/* Pas de nowrap : une valeur longue (fourchette de prix) se
                       replie dans SA carte au lieu de déborder sur la voisine ;
                       les nombres fr-FR restent insécables. */}
-                  <p className="mt-2 font-mono text-lg font-bold tabular-nums text-ink">
+                  <p className="mt-2 text-xl font-semibold tracking-[-0.015em] tabular-nums text-ink">
                     {s.value}
                   </p>
                   <p className="mt-1 text-xs text-ink-soft">{s.sub}</p>

@@ -24,7 +24,7 @@ export default function TestimonialForm({
     return (
       <div className="slate-card mx-auto max-w-xl bg-paper p-6 text-center">
         <CheckCircle2 aria-hidden="true" className="mx-auto h-8 w-8 text-ok" />
-        <p className="mt-3 font-display text-lg font-semibold text-ink">{t.thanksTitle}</p>
+        <p className="mt-3 text-lg font-semibold text-ink">{t.thanksTitle}</p>
         <p className="mt-1 text-sm text-ink-soft">{t.thanksText}</p>
       </div>
     );
@@ -32,7 +32,7 @@ export default function TestimonialForm({
 
   return (
     <form action={formAction} className="slate-card mx-auto max-w-xl bg-paper p-6 sm:p-7">
-      <h3 className="font-display text-xl font-bold text-ink">{t.title}</h3>
+      <h3 className="lp-h3 text-ink">{t.title}</h3>
       <p className="mt-1 text-sm text-ink-soft">{t.lead}</p>
 
       {state?.error && (

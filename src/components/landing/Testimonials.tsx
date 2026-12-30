@@ -4,6 +4,7 @@ import TestimonialForm from "./TestimonialForm";
 import { getApprovedTestimonials } from "@/lib/testimonials/queries";
 import type { Dictionary } from "@/lib/i18n/fr";
 import type { Locale } from "@/lib/i18n/config";
+import Hologram from "./Hologram";
 
 function Initials({ name }: { name: string }) {
   const initials = name
@@ -14,7 +15,7 @@ function Initials({ name }: { name: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand font-display text-sm font-bold text-slate-deep"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-bold text-slate-deep"
     >
       {initials}
     </span>
@@ -49,10 +50,12 @@ export default async function Testimonials({
     <section
       id="temoignages"
       aria-label={t.aria}
-      className="border-b border-line bg-paper py-16 sm:py-24"
+      className="relative overflow-clip border-b border-line bg-paper pb-16 pt-56 sm:py-24"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <SectionIntro eyebrow={t.eyebrow} title={t.title} marker={t.marker} lead={t.lead} />
+      <Hologram model="antennes" tone="jour" className="absolute inset-x-0 top-0 h-60 w-full opacity-70 sm:hidden" />
+      <Hologram model="antennes" tone="jour" view={{ zoom: 1.95, yaw: 0.12, shift: [0, 0.2] }} className="absolute inset-x-0 top-0 hidden h-[40rem] w-full opacity-60 sm:block" />
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
+        <SectionIntro title={t.title} marker={t.marker} lead={t.lead} />
 
         {items.length > 0 ? (
           <div className="stagger mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -63,7 +66,7 @@ export default async function Testimonials({
               >
                 <div>
                   {item.rating ? <Stars rating={item.rating} label={t.ratingLabel(item.rating)} /> : null}
-                  <blockquote className="mt-3 font-display text-lg font-semibold leading-snug text-ink">
+                  <blockquote className="mt-3 text-lg font-semibold leading-snug text-ink">
                     «&nbsp;{item.quote}&nbsp;»
                   </blockquote>
                 </div>
@@ -81,7 +84,7 @@ export default async function Testimonials({
           </div>
         ) : (
           <div className="mt-12 rounded-2xl border border-dashed border-line bg-paper p-8 text-center">
-            <p className="font-display text-lg font-semibold text-ink">{t.empty.title}</p>
+            <p className="text-lg font-semibold text-ink">{t.empty.title}</p>
             <p className="mx-auto mt-2 max-w-md text-sm text-ink-soft">{t.empty.text}</p>
           </div>
         )}

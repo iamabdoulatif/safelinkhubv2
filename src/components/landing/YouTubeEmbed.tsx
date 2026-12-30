@@ -67,7 +67,7 @@ export default function YouTubeEmbed({
           {hint}
         </span>
       </span>
-      <span className="absolute bottom-3 right-4 text-[11px] font-medium uppercase tracking-wider text-slate-deep-soft">
+      <span className="absolute bottom-3 right-4 hidden text-xs font-medium sm:block text-slate-deep-soft">
         YouTube
       </span>
     </button>

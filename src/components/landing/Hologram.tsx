@@ -1,0 +1,73 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import type { HologramTone, HologramView } from "./hologram-engine";
+
+/** Un modèle par fichier de public/landing/hologrammes-v1, avec son meilleur angle. */
+const VIEWS = {
+  routeur: { yaw: 0.6, pitch: 0.42, spin: 0.14, explode: 1, zoom: 1.12 },
+  cellulaire: { yaw: -0.5, pitch: 0.36, spin: 0.12, explode: 1, zoom: 1.12 },
+  baie: { yaw: 0.45, pitch: 0.2, spin: 0, explode: 0.9, zoom: 1.02 },
+  villages: { yaw: 0.25, pitch: 0.55, spin: 0.05, explode: 0, zoom: 1.12 },
+  antennes: { yaw: 0.3, pitch: 0.2, spin: 0, explode: 0, zoom: 1.15 },
+} satisfies Record<string, HologramView>;
+
+export type HologramModel = keyof typeof VIEWS;
+
+/**
+ * Hologramme 3D d'un équipement ou d'un village, tiré des modèles du film.
+ *
+ * Décor : invisible pour les lecteurs d'écran, et posé DERRIÈRE le contenu hors
+ * du hero (`tone="jour"` à l'encre sur fond clair, `"nuit"` en lumière sur fond
+ * sombre). Le moteur et le modèle ne sont chargés qu'à l'approche. Économie de
+ * données : rien n'est chargé. Mouvement réduit : une image fixe.
+ */
+export default function Hologram({
+  model,
+  tone,
+  className = "",
+  interactive = false,
+  view,
+}: {
+  model: HologramModel;
+  tone: HologramTone;
+  className?: string;
+  /** Se tourne au doigt ou à la souris ; le défilement vertical reste libre. */
+  interactive?: boolean;
+  view?: Partial<HologramView>;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const custom = JSON.stringify(view ?? {});
+
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let stop: (() => void) | undefined;
+    let gone = false;
+    const near = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        near.disconnect();
+        void import("./hologram-engine").then(({ startHologram }) => {
+          if (!gone) stop = startHologram(canvas, `/landing/hologrammes-v1/${model}.bin`, tone, { ...VIEWS[model], ...JSON.parse(custom) }, still, interactive);
+        });
+      },
+      { rootMargin: "400px 0px" },
+    );
+    near.observe(canvas);
+    return () => {
+      gone = true;
+      near.disconnect();
+      stop?.();
+    };
+  }, [model, tone, interactive, custom]);
+
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden="true"
+      className={`${interactive ? "cursor-grab touch-pan-y active:cursor-grabbing" : "pointer-events-none"} ${className}`}
+    />
+  );
+}
