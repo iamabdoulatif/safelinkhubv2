@@ -2,7 +2,7 @@ import { Wallet, TriangleAlert, ArrowDownToLine, Clock, ArrowUpFromLine } from "
 import { getGeniusPayBalance } from "@/lib/payment-gateways/actions";
 import ScrollToPayout from "./ScrollToPayout";
 import BalanceSync from "./BalanceSync";
-import GeniusWithdrawChoices from "./GeniusWithdrawChoices";
+import PayoutAccountsRow from "./PayoutAccountsRow";
 import { getSession } from "@/lib/auth/session";
 
 /** « 1 325 000 XOF » — montants GeniusPay en XOF entier (pas de centimes). */
@@ -71,13 +71,7 @@ export default async function GeniusBalanceCard() {
             )}
             <Tile icon={<Wallet aria-hidden="true" className={icon} />} label="Solde total" value={fcfa(res.balance.total)} hint={res.source === "v4" && res.balance.reserved > 0 ? `Dont ${fcfa(res.balance.reserved)} réservés.` : "Tous wallets confondus."} />
           </div>
-          {res.source === "v4" && session ? (
-            <GeniusWithdrawChoices
-              orgId={session.orgId}
-              collected={res.balance.collectedWallet}
-              available={res.balance.availableWallet}
-            />
-          ) : null}
+          {res.source === "v4" && session ? <PayoutAccountsRow orgId={session.orgId} /> : null}
           <BalanceSync syncedAt={res.syncedAt} />
         </>
       )}
