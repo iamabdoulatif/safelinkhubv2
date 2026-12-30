@@ -26,9 +26,10 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers },
       // Film du hero : dossier versionné (-v1, -v2…), donc jamais modifié sur
-      // place. Sans cela, chaque visite revérifie une à une ses 240 images.
+      // place, comme les hologrammes. Sans cela, chaque visite revérifie une à une
+      // les 240 images.
       {
-        source: "/landing/port-village-v1/:path*",
+        source: "/landing/:dossier(port-village-v1|hologrammes-v1)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
     ];

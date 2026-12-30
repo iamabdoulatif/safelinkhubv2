@@ -83,28 +83,25 @@ export default function ScrollFilm({
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
     const nextMode: Mode = reduced || saveData ? "poster" : wide ? "scrub" : "video";
 
-    // Le menu mobile doit pouvoir s'afficher avant que le navigateur ne
-    // commence à télécharger le film. Sur iOS et les Android d'entrée de
-    // gamme, le téléchargement vidéo monopolise assez longtemps le réseau
-    // pour rendre le premier tap visiblement lent. L'affiche est déjà rendue
-    // côté serveur ; on démarre la vidéo au premier moment creux.
     if (nextMode !== "video") {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- dépend de l'appareil, inconnu au rendu serveur
       setMode(nextMode);
       return;
     }
 
-    const idleWindow = window as Window & {
-      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
-      cancelIdleCallback?: (handle: number) => void;
+    // La vidéo attend que la page soit chargée : sur un petit réseau, elle
+    // prendrait la bande passante du texte, du menu et des polices. L'affiche,
+    // rendue côté serveur, tient la place.
+    let timer = 0;
+    const activateVideo = () => {
+      timer = window.setTimeout(() => setMode("video"), 200);
     };
-    const activateVideo = () => setMode("video");
-    if (idleWindow.requestIdleCallback) {
-      const handle = idleWindow.requestIdleCallback(activateVideo, { timeout: 1200 });
-      return () => idleWindow.cancelIdleCallback?.(handle);
-    }
-    const handle = window.setTimeout(activateVideo, 300);
-    return () => window.clearTimeout(handle);
+    if (document.readyState === "complete") activateVideo();
+    else window.addEventListener("load", activateVideo, { once: true });
+    return () => {
+      window.removeEventListener("load", activateVideo);
+      window.clearTimeout(timer);
+    };
   }, []);
 
   // ---------------------------------------------------------------- ordinateur
@@ -143,7 +140,10 @@ export default function ScrollFilm({
       return load();
     };
     let loaders = 0;
+    // Rien du film avant la fin du chargement de la page, sauf si l'on défile déjà.
+    let ready = document.readyState === "complete";
     const fill = () => {
+      if (!ready && wanted === 0) return;
       while (loaders < 5) {
         loaders++;
         void load().finally(() => loaders--);
@@ -237,11 +237,18 @@ export default function ScrollFilm({
       schedule();
     };
 
+    const onReady = () => {
+      ready = true;
+      fill();
+    };
+
     onScroll();
+    if (!ready) window.addEventListener("load", onReady, { once: true });
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
     return () => {
       abort.abort();
+      window.removeEventListener("load", onReady);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       if (raf) cancelAnimationFrame(raf);
@@ -338,7 +345,7 @@ export default function ScrollFilm({
           {/* Empilé : le film se fond dans la page en haut et en bas. */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,#102F20_0%,rgba(16,47,32,0)_9%,rgba(16,47,32,0)_91%,#102F20_100%)] film:hidden"
+            className="pointer-events-none absolute inset-x-0 -inset-y-px bg-[linear-gradient(180deg,#102F20_0%,rgba(16,47,32,0)_9%,rgba(16,47,32,0)_91%,#102F20_100%)] film:hidden"
           />
         </div>
 

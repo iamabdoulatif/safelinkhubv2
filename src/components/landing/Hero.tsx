@@ -68,6 +68,9 @@ export default function Hero({
 
   return (
     <div className="bg-slate-deep">
+      {/* L'affiche part avec le HTML : c'est la plus grande image du premier écran. */}
+      <link rel="preload" as="image" href={FILM.poster} fetchPriority="high" media="not all and (min-width: 1024px) and (orientation: landscape) and (pointer: fine)" />
+      <link rel="preload" as="image" href={FILM.framePath.replace("{i}", "001")} fetchPriority="high" media="(min-width: 1024px) and (orientation: landscape) and (pointer: fine)" />
       <ScrollFilm
         {...FILM}
         stages={[...t.film]}
