@@ -20,13 +20,16 @@ export type Fee = {
   max: number | null;
   /** Payés en plus par le client (encaissement). */
   byCustomer: boolean;
+  /** Montants auxquels ce tarif s'applique ; null = sans limite connue. */
+  from: number | null;
+  upTo: number | null;
 };
 export type FeeRow = { method: string; payin: Fee[]; payout: Fee[] };
 export type CountryFees = { iso2: string; name: string; currency: string; rows: FeeRow[] };
 export type FeeProvider = "genius_pay" | "saspay";
 export type ProviderFees = { provider: FeeProvider; countries: CountryFees[]; payoutUnknown: boolean };
 
-const flat = (...percent: number[]): Fee[] => [{ percent, fixed: 100, min: null, max: null, byCustomer: false }];
+const flat = (...percent: number[]): Fee[] => [{ percent, fixed: 100, min: null, max: null, byCustomer: false, from: null, upTo: null }];
 
 export const GENIUS_PRICING = { url: "https://geniuspay.ci/pricing", readOn: "2026-12-30" };
 /**
@@ -51,8 +54,8 @@ function saspayFees(side: unknown, payin: boolean): Fee[] {
   return list(s.tiers).flatMap((t) => {
     const percent = n(t.percent);
     if (percent === null) return [];
-    return { percent: [percent], fixed: n(t.fixed) ?? 0, min: n(t.floor_amount), max: n(t.cap_amount), byCustomer: payin && t.fee_charge_mode === "ADD_ON" };
-  });
+    return { percent: [percent], fixed: n(t.fixed) ?? 0, min: n(t.floor_amount), max: n(t.cap_amount), byCustomer: payin && t.fee_charge_mode === "ADD_ON", from: n(t.min_amount), upTo: n(t.max_amount) };
+  }).sort((a, b) => (a.from ?? 0) - (b.from ?? 0));
 }
 
 const known = (c: CountryFees) => ({ ...c, rows: c.rows.filter((r) => r.payin.length || r.payout.length) });
@@ -85,7 +88,7 @@ export function parseGeniusFees(rails: Json[]): CountryFees[] {
             method: m.label,
             payin: c.iso2 === "CI" ? (GENIUS_PAYIN[m.id] ?? []) : [],
             // 0.025 → 2.5, sans traîne de virgule flottante.
-            payout: rate === null ? [] : [{ percent: [Math.round(rate * 1e5) / 1e3], fixed: n(r?.fee_fixed) ?? 0, min: null, max: null, byCustomer: false }],
+            payout: rate === null ? [] : [{ percent: [Math.round(rate * 1e5) / 1e3], fixed: n(r?.fee_fixed) ?? 0, min: null, max: null, byCustomer: false, from: null, upTo: null }],
           };
         }),
       }),
@@ -103,7 +106,7 @@ const readFees = unstable_cache(
     if (!rows.length) throw new Error("Tarifs illisibles.");
     return provider === "saspay" ? parseSaspayFees(rows) : parseGeniusFees(rows);
   },
-  ["gateway-fees"],
+  ["gateway-fees-2"],
   { revalidate: 3600 },
 );
 
@@ -122,10 +125,25 @@ export async function getOrgFees(orgId: string): Promise<ProviderFees[]> {
   );
 }
 
+const unitOf = (currency: string) => (currency === "XOF" || currency === "XAF" ? "F" : currency);
+
+/** « jusqu'à 500 F », « de 501 à 1 000 000 F », « dès 501 F » ; vide sans limite. */
+export function formatRange(fee: Fee, currency: string, locale: string, t: { upTo: string; between: string; above: string }): string {
+  const unit = unitOf(currency);
+  // Le franc CFA n'a pas de centimes : une tranche « 500,01 » commence à 501.
+  const whole = unit === "F";
+  const from = whole ? Math.ceil(fee.from ?? 0) : (fee.from ?? 0);
+  const upTo = fee.upTo === null || !whole ? fee.upTo : Math.floor(fee.upTo);
+  const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const text = upTo === null ? (from > 0 ? t.above : "") : from > 0 ? t.between : t.upTo;
+  // Le montant garde son unité, mais la phrase peut passer à la ligne : la colonne reste étroite sur téléphone.
+  return text.replace("{min}", nf.format(from)).replace("{max}", nf.format(upTo ?? 0)).replace(" {unit}", `\u00a0${unit}`);
+}
+
 /** « 1,8 % + 100 F (max 5 000 F) ». Une fourchette : « 4,5 à 6 % + 100 F ». */
 export function formatFee(fee: Fee, currency: string, locale: string, to: string): string {
   const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
-  const unit = currency === "XOF" || currency === "XAF" ? "F" : currency;
+  const unit = unitOf(currency);
   const limits = [fee.min ? `min ${nf.format(fee.min)} ${unit}` : "", fee.max ? `max ${nf.format(fee.max)} ${unit}` : ""].filter(Boolean);
   // Espaces insécables dans chaque partie : la ligne ne se coupe qu'entre elles.
   return [
