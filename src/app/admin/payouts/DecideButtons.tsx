@@ -1,7 +1,30 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { decidePayout } from "@/lib/payment-gateways/payout-actions";
+import { decidePayout, resolveUnknownPayout } from "@/lib/payment-gateways/payout-actions";
+
+/** Retrait au sort inconnu : le superadmin a regardé chez le fournisseur et tranche. */
+export function ResolveButtons({ id }: { id: string }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const run = (paid: boolean) => {
+    const question = paid
+      ? "Confirmez-vous avoir vu ce retrait VERSÉ dans le tableau de bord du fournisseur ?"
+      : "Confirmez-vous que RIEN n'a été versé ? L'organisateur pourra refaire une demande.";
+    if (!confirm(question)) return;
+    start(async () => {
+      const res = await resolveUnknownPayout(id, paid);
+      setError(res.ok ? null : (res.error ?? "Échec."));
+    });
+  };
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button type="button" disabled={pending} onClick={() => run(true)} className="btn btn-sm btn-primary">Versé</button>
+      <button type="button" disabled={pending} onClick={() => run(false)} className="btn btn-sm btn-ghost text-err">Non versé</button>
+      {error && <span role="alert" className="w-full text-xs text-err">{error}</span>}
+    </div>
+  );
+}
 
 export default function DecideButtons({ id }: { id: string }) {
   const [pending, start] = useTransition();

@@ -199,3 +199,16 @@ test("FeexPay : retrait Bénin (réseau partagé), refus net, coupure, solde par
     ],
   });
 });
+
+test("SasPay / FeexPay : un refus après une coupure reste ambigu", async () => {
+  for (const [provider, key] of [["saspay", "sk_live_x"], ["feexpay", "shop:key"]] as const) {
+    const dest = findPayoutDestination(provider, "CI", "mtn_money") ?? findPayoutDestination(provider, "BJ", "mtn_money")!;
+    let n = 0;
+    const f = (async () => {
+      if (n++ === 0) throw new Error("coupure");
+      return new Response(JSON.stringify({ message: "duplicate", code: "X" }), { status: 409 });
+    }) as unknown as typeof fetch;
+    const r = await sendPayout(provider, key, { reference: "r", amount: 500, country: dest.country, method: dest.method, phone: `+${dest.country.dial}0700000000` }, f);
+    assert.ok(!r.ok && r.ambiguous, provider);
+  }
+});

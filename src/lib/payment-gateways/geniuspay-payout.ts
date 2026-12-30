@@ -37,6 +37,12 @@ function unwrap(json: Record<string, unknown>): Record<string, unknown> {
   return (json.data && typeof json.data === "object" ? json.data : json) as Record<string, unknown>;
 }
 
+/** Statut inattendu → « processing », pour que le cron continue de le suivre. */
+function normalizeStatus(raw: string): string {
+  if (raw === "completed" || raw === "success") return "succeeded";
+  return raw === "pending" || FINAL_PAYOUT_STATUSES.has(raw) ? raw : "processing";
+}
+
 /** Réponse payout (création ou lecture) → enregistrement. Pure (testée). */
 export function parsePayout(json: Record<string, unknown>): PayoutRecord | null {
   const d = unwrap(json);
@@ -44,7 +50,7 @@ export function parsePayout(json: Record<string, unknown>): PayoutRecord | null 
   if (!id) return null;
   return {
     id,
-    status: (str(d.status) ?? "pending").toLowerCase(),
+    status: normalizeStatus((str(d.status) ?? "pending").toLowerCase()),
     fee: num(d.fee),
     failureReason: str(d.failure_reason),
   };
@@ -157,16 +163,41 @@ export async function createPayout(
     metadata: { source: "safelinkhub" },
   };
   let last: CallResult | null = null;
+  // Après une coupure, plus aucun refus n'est net : le premier envoi a pu être
+  // pris, et c'est lui qui rend le second « doublon » (409) ou à découvert (402).
+  let doubt = false;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 800 * attempt));
     last = await call(key, "/payouts", { method: "POST", body, idempotencyKey: input.reference }, fetchImpl);
     if (last.ok || !last.network) break; // réponse nette : pas de reprise
+    doubt = true;
   }
   if (last!.ok) {
     const payout = parsePayout(last!.json);
     return payout ? { ok: true, payout } : { ok: false, error: "Réponse GeniusPay incomplète.", ambiguous: true };
   }
-  return { ok: false, error: last!.error, ambiguous: last!.network };
+  // 423 : retenu par GeniusPay, qui peut encore le libérer.
+  return { ok: false, error: last!.error, ambiguous: doubt || last!.status === 423 };
+}
+
+/**
+ * Retrouve un payout par NOTRE référence dans GET /v2/payouts, quand la réponse
+ * à la création s'est perdue. `payout: null` = absent de cette liste, ce qui ne
+ * prouve PAS qu'il n'existe pas (pagination non documentée).
+ */
+export async function findPayoutByReference(
+  key: string,
+  reference: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true; payout: PayoutRecord | null } | { ok: false; error: string }> {
+  const r = await call(key, "/payouts", { method: "GET" }, fetchImpl);
+  if (!r.ok) return { ok: false, error: r.error };
+  // Enveloppe non documentée : tableau à la racine, sous `data`, ou un cran plus bas.
+  const d = unwrap(r.json);
+  const list = [d, d.payouts, d.items, d.results, d.data].find(Array.isArray) as Record<string, unknown>[] | undefined;
+  if (!list) return { ok: false, error: "Liste des retraits GeniusPay illisible." };
+  const hit = list.find((p) => p?.reference === reference);
+  return { ok: true, payout: hit ? parsePayout(hit) : null };
 }
 
 export async function getPayout(

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   createPayout,
+  findPayoutByReference,
   parsePayout,
   parseWalletBalance,
   payoutErrorMessage,
@@ -91,4 +92,46 @@ test("createPayout : carte Djamo → type djamo, sans opérateur", async () => {
     f,
   );
   assert.deepEqual(body.beneficiary, { type: "djamo", country_code: "CI", phone_number: "+2250700000000" });
+});
+
+const INPUT = { reference: "r", amount: 100, currency: "XOF", countryCode: "CI", kind: "mobile_money" as const, phone: "+2250700000000", operator: "wave" };
+/** Répond dans l'ordre ; `null` = coupure réseau. */
+const scripted = (steps: (null | [number, unknown])[]) => {
+  let i = 0;
+  return (async () => {
+    const step = steps[Math.min(i++, steps.length - 1)];
+    if (!step) throw new Error("coupure");
+    return new Response(JSON.stringify(step[1]), { status: step[0] });
+  }) as unknown as typeof fetch;
+};
+
+test("createPayout : un refus APRÈS une coupure reste ambigu (le 1er envoi a pu débiter)", async () => {
+  for (const status of [402, 409, 422]) {
+    const r = await createPayout("k", INPUT, scripted([null, [status, { error: "non" }]]));
+    assert.ok(!r.ok && r.ambiguous, `HTTP ${status}`);
+  }
+  const net = await createPayout("k", INPUT, scripted([[409, { error: "wallet non configuré" }]]));
+  assert.ok(!net.ok && !net.ambiguous);
+});
+
+test("createPayout : 423 (retenu par GeniusPay) = ambigu, il peut encore partir", async () => {
+  const r = await createPayout("k", INPUT, scripted([[423, { error: "held" }]]));
+  assert.ok(!r.ok && r.ambiguous);
+});
+
+test("statut GeniusPay inattendu : jamais bloqué hors du suivi", () => {
+  assert.equal(parsePayout({ id: "a", status: "completed" })?.status, "succeeded");
+  assert.equal(parsePayout({ id: "a", status: "queued" })?.status, "processing");
+  assert.equal(parsePayout({ id: "a", status: "reversed" })?.status, "reversed");
+});
+
+test("findPayoutByReference : référence exacte, sinon null ; erreur ≠ absent", async () => {
+  const rows = [{ id: "po_1", reference: "autre", status: "succeeded" }, { id: "po_2", reference: "r", status: "failed", fee: 0 }];
+  for (const body of [rows, { data: rows }, { payouts: rows }, { data: { items: rows } }]) {
+    const r = await findPayoutByReference("k", "r", scripted([[200, body]]));
+    assert.ok(r.ok && r.payout?.id === "po_2" && r.payout.status === "failed");
+  }
+  assert.deepEqual(await findPayoutByReference("k", "x", scripted([[200, { data: rows }]])), { ok: true, payout: null });
+  assert.equal((await findPayoutByReference("k", "r", scripted([[200, { bizarre: 1 }]]))).ok, false);
+  assert.equal((await findPayoutByReference("k", "r", scripted([null]))).ok, false);
 });
