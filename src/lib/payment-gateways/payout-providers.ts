@@ -21,8 +21,8 @@ import { formatPayoutAmount, PAYOUT_CATALOG, type PayoutCountry, type PayoutMeth
 export type ProviderPayout = { id: string; status: string; fee: number | null; failureReason: string | null };
 export type SendResult = { ok: true; payout: ProviderPayout } | { ok: false; error: string; ambiguous: boolean };
 export type ReadResult = { ok: true; payout: ProviderPayout } | { ok: false; error: string };
-/** `label` : solde d'un seul opérateur (FeexPay les sépare). */
-export type Balance = { currency: string; amount: number; label?: string };
+/** `label` : solde d'un seul opérateur (FeexPay les sépare). `pending` : pas encore retirable (SasPay). */
+export type Balance = { currency: string; amount: number; label?: string; pending?: number };
 export type BalancesResult = { ok: true; balances: Balance[] } | { ok: false; error: string };
 
 export type PayoutTarget = {
@@ -348,8 +348,12 @@ async function saspayBalances(key: string, f: typeof fetch): Promise<BalancesRes
   // Forme relevée le 08/12/2026 : data.results[] { country, currency,
   // available_amount: "500.00", pending_amount, … } ; anciens noms en repli.
   const list = (Array.isArray(r.json.data) ? r.json.data : obj(r.json.data).results ?? r.json.results ?? []) as unknown[];
+  const pending = new Map(sumBalances(list, "pending_amount").map((p) => [p.currency, p.amount]));
   for (const field of ["available_amount", "available_balance", "balance", "amount"]) {
-    const b = sumBalances(list, field);
+    const b = sumBalances(list, field).map((x): Balance => {
+      const waiting = pending.get(x.currency);
+      return waiting ? { ...x, pending: waiting } : x;
+    });
     // Devises vides masquées (27 portefeuilles à 0) ; tout à 0 → 0 XOF.
     if (b.length) return { ok: true, balances: nonZeroBalances(b) };
   }
@@ -358,7 +362,7 @@ async function saspayBalances(key: string, f: typeof fetch): Promise<BalancesRes
 
 /** Soldes non nuls ; s'ils sont tous nuls, le XOF (ou le 1er) à 0. Pure (testée). */
 export function nonZeroBalances(b: Balance[]): Balance[] {
-  const kept = b.filter((x) => x.amount !== 0);
+  const kept = b.filter((x) => x.amount !== 0 || x.pending);
   return kept.length ? kept : [b.find((x) => x.currency === "XOF") ?? b[0]];
 }
 

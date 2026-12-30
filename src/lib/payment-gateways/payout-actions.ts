@@ -6,9 +6,9 @@
 // Côté org : capacité « billing » (administrateurs). Côté approbation : superadmin.
 
 import { revalidatePath } from "next/cache";
-import { and, avg, count, desc, eq, gte, inArray, notInArray, sum } from "drizzle-orm";
+import { and, avg, count, desc, eq, gte, inArray, ne, notInArray, sum } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { organizations, orgPayouts, users } from "@/lib/db/schema";
+import { organizations, orgPayouts, payoutSettings, users } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { verifyTotpCode } from "@/lib/auth/mfa";
 import { decideKycGate, getKycStatus, KYC_THRESHOLD_FCFA } from "@/lib/kyc/gate";
@@ -24,12 +24,13 @@ import {
 } from "./payout-catalog";
 import { getOrgPayoutCreds, listOrgPayoutProviders, readBalances, saspayShortfall, type Balance } from "./payout-providers";
 import { holdHoursFor, scorePayout } from "./payout-risk";
+import { getOrgFees, type Fee } from "./fees";
+import { BLOCKING_PAYOUTS, commissionPossible, feeKey, parseCommissionPercent, payoutCommission, savedAccounts, type PayoutAccount } from "./payout-view";
+import { getPayoutCommissionBps } from "./payout-commission";
 import { finalizePayout, logPayoutEvent, notifyAwaitingApproval, notifyRejected, notifyScheduled } from "./payout-flow";
 
 const MIN_PAYOUT = 100;
 const PAGE = "/admin/float";
-/** Demandes annulables, en vol ou au sort inconnu : une seule à la fois par organisation. */
-const OPEN = ["awaiting_approval", "scheduled", "submitting", "unknown"];
 /** Ne comptent ni dans le cumul KYC ni dans les rafales. */
 const VOID = ["rejected", "cancelled", "failed", "reversed"];
 
@@ -37,6 +38,7 @@ export type PayoutRow = {
   id: string;
   amountFcfa: number;
   feeFcfa: number | null;
+  commissionFcfa: number;
   currency: string;
   provider: string;
   countryCode: string;
@@ -46,6 +48,7 @@ export type PayoutRow = {
   purpose: string;
   failureReason: string | null;
   releaseAt: Date | null;
+  decidedAt: Date | null;
   createdAt: Date;
 };
 
@@ -59,6 +62,14 @@ export type PayoutPanel =
       providers: ProviderBalance[];
       /** Fournisseurs qui peuvent recharger le portefeuille SafeLinkHub (vide = option masquée). */
       topupProviders: PayoutProviderId[];
+      /** Pays et moyen du numéro de réception SafeLinkHub, pour annoncer les frais d'une recharge. */
+      topupTo: { iso2: string; methodId: string } | null;
+      /** Commission de la plateforme, en centièmes de pour cent. 0 : retraits gratuits. */
+      commissionBps: number;
+      /** Frais de retrait connus, par `feeKey`. */
+      fees: Record<string, Fee[]>;
+      /** Comptes ayant déjà reçu un retrait. */
+      accounts: PayoutAccount[];
       payouts: PayoutRow[];
     };
 
@@ -73,8 +84,8 @@ export async function getPayoutPanel(): Promise<PayoutPanel | null> {
     return { configured: false, mfaEnabled: Boolean(me?.mfa) };
   }
 
-  const [rows, [me], providers] = await Promise.all([
-    db.select().from(orgPayouts).where(eq(orgPayouts.orgId, session.orgId)).orderBy(desc(orgPayouts.createdAt)).limit(20),
+  const [rows, [me], providers, fees, paid, commissionBps] = await Promise.all([
+    db.select().from(orgPayouts).where(and(eq(orgPayouts.orgId, session.orgId), ne(orgPayouts.purpose, "commission"))).orderBy(desc(orgPayouts.createdAt)).limit(20),
     db.select({ mfa: users.mfaEnabled }).from(users).where(eq(users.id, session.userId)).limit(1),
     Promise.all(
       ids.map(async (provider): Promise<ProviderBalance> => {
@@ -83,17 +94,33 @@ export async function getPayoutPanel(): Promise<PayoutPanel | null> {
         return { provider, balances: r.ok ? r.balances : [], error: r.ok ? null : r.error };
       }),
     ),
+    getOrgFees(session.orgId),
+    db
+      .select()
+      .from(orgPayouts)
+      .where(and(eq(orgPayouts.orgId, session.orgId), eq(orgPayouts.status, "succeeded"), eq(orgPayouts.purpose, "withdrawal")))
+      .orderBy(desc(orgPayouts.createdAt))
+      .limit(100),
+    commissionBpsFor(session.role),
   ]);
+  const topup = parseTopupTarget(process.env.WALLET_TOPUP_PAYOUT_TO);
   return {
     configured: true,
     mfaEnabled: Boolean(me?.mfa),
     providers,
-    topupProviders: topupProvidersFor(parseTopupTarget(process.env.WALLET_TOPUP_PAYOUT_TO), ids),
+    topupProviders: topupProvidersFor(topup, ids),
+    topupTo: topup && { iso2: topup.iso2, methodId: topup.methodId },
+    commissionBps,
+    fees: Object.fromEntries(
+      fees.flatMap((f) => f.countries.flatMap((c) => c.rows.filter((r) => r.payout.length).map((r) => [feeKey(f.provider, c.iso2, r.method), r.payout]))),
+    ),
+    accounts: savedAccounts(paid),
     // Le score et ses motifs restent côté superadmin : les montrer aiderait à les contourner.
     payouts: rows.map((r) => ({
       id: r.id,
       amountFcfa: r.amountFcfa,
       feeFcfa: r.feeFcfa,
+      commissionFcfa: r.commissionFcfa,
       currency: r.currency,
       provider: r.provider,
       countryCode: r.countryCode,
@@ -103,9 +130,15 @@ export async function getPayoutPanel(): Promise<PayoutPanel | null> {
       purpose: r.purpose,
       failureReason: r.failureReason,
       releaseAt: r.releaseAt,
+      decidedAt: r.decidedAt,
       createdAt: r.createdAt,
     })),
   };
+}
+
+/** Le super-admin ne se verse pas de commission à lui-même. */
+async function commissionBpsFor(role: string): Promise<number> {
+  return isSuperAdmin(role) ? 0 : getPayoutCommissionBps();
 }
 
 export type PayoutState = { ok: true; message: string } | { ok: false; error: string } | undefined;
@@ -160,24 +193,32 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
   const [open] = await db
     .select({ status: orgPayouts.status })
     .from(orgPayouts)
-    .where(and(eq(orgPayouts.orgId, session.orgId), inArray(orgPayouts.status, OPEN)))
+    .where(and(eq(orgPayouts.orgId, session.orgId), ne(orgPayouts.purpose, "commission"), inArray(orgPayouts.status, BLOCKING_PAYOUTS)))
     .limit(1);
   if (open?.status === "unknown") {
     return { ok: false, error: "Un retrait précédent n'est pas encore confirmé par le fournisseur. Nous le vérifions : attendez le résultat pour ne pas être débité deux fois." };
   }
   if (open) return { ok: false, error: "Un retrait est déjà en attente. Attendez son exécution ou annulez-le." };
 
+  // Commission recalculée ici : le navigateur ne renvoie que ce qu'il a AFFICHÉ.
+  const bps = purpose === "withdrawal" ? await commissionBpsFor(session.role) : 0;
+  const commission = commissionPossible(provider, countryCode, operator, parseTopupTarget(process.env.WALLET_TOPUP_PAYOUT_TO)) ? payoutCommission(amount, bps) : 0;
+  if (Number(formData.get("commission") ?? 0) !== commission) {
+    revalidatePath(PAGE);
+    return { ok: false, error: "La commission sur les retraits vient de changer. Vérifiez le récapitulatif, puis validez de nouveau." };
+  }
+
   // Solde insuffisant : le dire maintenant, pas après la validation et la réserve.
   // Solde illisible → on laisse passer, le fournisseur tranchera.
   if (provider === "genius_pay" && currency === "XOF") {
     const wallet = await readBalances(provider, creds);
     const available = wallet.ok ? wallet.balances[0]?.amount : undefined;
-    if (available !== undefined && amount > available) {
+    if (available !== undefined && amount + commission > available) {
       return { ok: false, error: `Solde du wallet de retrait insuffisant : ${formatPayoutAmount(Math.floor(available), currency)} disponibles. Alimentez-le depuis votre tableau de bord Genius Pay.` };
     }
   }
   if (provider === "saspay") {
-    const shortfall = await saspayShortfall(creds, { ...dest, amount });
+    const shortfall = await saspayShortfall(creds, { ...dest, amount: amount + commission });
     if (shortfall) return { ok: false, error: shortfall };
   }
 
@@ -185,20 +226,22 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
   const since = new Date(Date.now() - 24 * 3600_000);
   // Cumuls et moyennes en XOF seulement : additionner des GHS à des XOF n'a pas de sens.
   const inFcfa = inArray(orgPayouts.currency, [...FCFA_CURRENCIES]);
+  // Une commission n'est pas un retrait de l'organisateur.
+  const notCommission = ne(orgPayouts.purpose, "commission");
   const [[org], [cumulRow], [day], [past], [paidBefore], kycStatus] = await Promise.all([
     db.select({ createdAt: organizations.createdAt }).from(organizations).where(eq(organizations.id, session.orgId)).limit(1),
     db
       .select({ total: sum(orgPayouts.amountFcfa).mapWith(Number) })
       .from(orgPayouts)
-      .where(and(eq(orgPayouts.orgId, session.orgId), inFcfa, notInArray(orgPayouts.status, VOID))),
+      .where(and(eq(orgPayouts.orgId, session.orgId), notCommission, inFcfa, notInArray(orgPayouts.status, VOID))),
     db
       .select({ n: count(), total: sum(orgPayouts.amountFcfa).mapWith(Number) })
       .from(orgPayouts)
-      .where(and(eq(orgPayouts.orgId, session.orgId), inFcfa, notInArray(orgPayouts.status, VOID), gte(orgPayouts.createdAt, since))),
+      .where(and(eq(orgPayouts.orgId, session.orgId), notCommission, inFcfa, notInArray(orgPayouts.status, VOID), gte(orgPayouts.createdAt, since))),
     db
       .select({ avg: avg(orgPayouts.amountFcfa).mapWith(Number) })
       .from(orgPayouts)
-      .where(and(eq(orgPayouts.orgId, session.orgId), inFcfa, eq(orgPayouts.status, "succeeded"))),
+      .where(and(eq(orgPayouts.orgId, session.orgId), notCommission, inFcfa, eq(orgPayouts.status, "succeeded"))),
     db
       .select({ id: orgPayouts.id })
       .from(orgPayouts)
@@ -235,6 +278,7 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
     .values({
       orgId: session.orgId,
       amountFcfa: amount,
+      commissionFcfa: commission,
       phone,
       operator,
       provider,
@@ -252,7 +296,7 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
     })
     .returning();
 
-  await logPayoutEvent(row, "requested", session.userId, { amount, currency, provider, country: countryCode, operator, phone, score: risk.score, reasons: risk.reasons });
+  await logPayoutEvent(row, "requested", session.userId, { amount, commission, currency, provider, country: countryCode, operator, phone, score: risk.score, reasons: risk.reasons });
   await logPayoutEvent(row, "mfa_verified", session.userId);
   await logPayoutEvent(row, "awaiting_approval", null, { score: risk.score });
   await notifyAwaitingApproval(row);
@@ -276,6 +320,7 @@ export async function cancelPayout(payoutId: string): Promise<{ ok: boolean; err
       and(
         eq(orgPayouts.id, payoutId),
         eq(orgPayouts.orgId, session.orgId),
+        ne(orgPayouts.purpose, "commission"),
         inArray(orgPayouts.status, ["awaiting_approval", "scheduled"]),
       ),
     )
@@ -293,10 +338,25 @@ async function requireSuperadmin() {
   return session && isSuperAdmin(session.role) ? session : null;
 }
 
+/** Commission sur les retraits, en pour cent (« 1,5 »). S'applique aux prochaines demandes. */
+export async function setPayoutCommission(percent: string): Promise<{ ok: true; bps: number } | { ok: false; error: string }> {
+  const session = await requireSuperadmin();
+  if (!session) return { ok: false, error: "Réservé au superadmin." };
+  const bps = parseCommissionPercent(String(percent ?? ""));
+  if (bps === null) return { ok: false, error: "Indiquez un pourcentage entre 0 et 20, avec deux décimales au plus." };
+  const row = { commissionBps: bps, updatedBy: session.userId, updatedAt: new Date() };
+  await getDb().insert(payoutSettings).values({ id: 1, ...row }).onConflictDoUpdate({ target: payoutSettings.id, set: row });
+  console.info("[payout] commission", { bps, by: session.userId });
+  revalidatePath(PAGE);
+  revalidatePath("/admin/payouts");
+  return { ok: true, bps };
+}
+
 export type ReviewRow = {
   id: string;
   orgName: string;
   amountFcfa: number;
+  commissionFcfa: number;
   currency: string;
   provider: string;
   countryCode: string;
@@ -318,6 +378,7 @@ export async function listPayoutsForReview(): Promise<{ awaiting: ReviewRow[]; u
     id: orgPayouts.id,
     orgName: organizations.name,
     amountFcfa: orgPayouts.amountFcfa,
+    commissionFcfa: orgPayouts.commissionFcfa,
     currency: orgPayouts.currency,
     provider: orgPayouts.provider,
     countryCode: orgPayouts.countryCode,

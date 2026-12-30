@@ -47,7 +47,7 @@ export default async function AgentPage() {
           </div>
           <p className="mt-1 text-sm text-ink-soft">
             Vendez des forfaits internet en espèces via votre équipe — chaque vente
-            crée un ticket sur le routeur de la zone et crédite automatiquement le solde flottant.
+            crée un ticket sur le routeur de la zone et s&apos;inscrit dans Transactions.
           </p>
         </div>
         <AddAgentModal />

@@ -101,14 +101,19 @@ export default function PayoutHistoryView({
                     </Td>
                   ) : null}
                   <Td>
-                    {p.purpose === "wallet_topup"
+                    {p.purpose === "commission"
+                      ? "Commission SafeLinkHub"
+                      : p.purpose === "wallet_topup"
                       ? "Recharge portefeuille SafeLinkHub"
                       : `${payoutMethodLabel(p.provider, p.countryCode, p.operator)} · ${p.phone}`}
                     <span className="block text-xs text-ink-soft">
                       via {PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider} · {p.countryCode}
                     </span>
                   </Td>
-                  <Td numeric>{formatPayoutAmount(p.amountFcfa, p.currency)}</Td>
+                  <Td numeric>
+                    {formatPayoutAmount(p.amountFcfa, p.currency)}
+                    {p.commissionFcfa > 0 && <span className="block text-xs text-ink-soft">commission {formatPayoutAmount(p.commissionFcfa, p.currency)}</span>}
+                  </Td>
                   <Td numeric>{p.feeFcfa !== null ? formatPayoutAmount(p.feeFcfa, p.currency) : "—"}</Td>
                   {superadmin ? <Td numeric>{p.riskScore ?? "—"}</Td> : null}
                   <Td>

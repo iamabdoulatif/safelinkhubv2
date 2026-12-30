@@ -1,34 +1,36 @@
-import { ArrowUpFromLine, TriangleAlert } from "lucide-react";
-import { getPayoutPanel } from "@/lib/payment-gateways/payout-actions";
-import {
-  formatPayoutAmount,
-  PAYOUT_PROVIDER_LABELS,
-  payoutMethodLabel,
-  type PayoutProviderId,
-} from "@/lib/payment-gateways/payout-catalog";
-import { Table, Th, Tr, Td } from "@/components/ui/Table";
+import { ArrowUpFromLine } from "lucide-react";
+import { getPayoutPanel, type PayoutPanel, type PayoutRow } from "@/lib/payment-gateways/payout-actions";
+import { formatPayoutAmount, PAYOUT_PROVIDER_LABELS, payoutMethodLabel } from "@/lib/payment-gateways/payout-catalog";
 import { PAYOUT_STATUS as STATUS } from "@/lib/payment-gateways/payout-history";
+import { BLOCKING_PAYOUTS, TRACKED_PAYOUTS } from "@/lib/payment-gateways/payout-view";
+import OperatorLogo from "./OperatorLogo";
 import PayoutForm from "./PayoutForm";
-import CancelPayoutButton from "./CancelPayoutButton";
+import PayoutTracker from "./PayoutTracker";
 
-const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" });
+const day = (d: Date) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "Africa/Abidjan" });
 
-
-/** Section « Retrait des gains » (GeniusPay, PawaPay, SasPay, Paystack, FeexPay). Admins seulement. */
+/**
+ * Section « Retirer mes gains » (GeniusPay, PawaPay, SasPay, Paystack, FeexPay).
+ * Un retrait en cours prend la place du formulaire : le serveur n'en accepte
+ * qu'un à la fois. Admins seulement.
+ */
 export default async function PayoutSection() {
   const panel = await getPayoutPanel();
   if (!panel) return null; // pas la capacité « billing »
+  const payouts = panel.configured ? panel.payouts : [];
+  const tracked = payouts.filter((p) => TRACKED_PAYOUTS.has(p.status));
+  const blocked = payouts.some((p) => BLOCKING_PAYOUTS.includes(p.status));
+  const past = payouts.filter((p) => !TRACKED_PAYOUTS.has(p.status)).slice(0, 5);
 
   return (
     <section id="retrait" className="mt-8 scroll-mt-24">
       <div className="flex items-center gap-2">
         <ArrowUpFromLine aria-hidden="true" className="h-5 w-5 text-ink" />
-        <h2 className="font-display text-lg font-bold text-ink">Retrait des gains</h2>
+        <h2 className="font-display text-lg font-bold text-ink">Retirer mes gains</h2>
       </div>
-      <p className="mt-1 text-sm text-ink-soft">
-        Envoyez l&apos;argent de votre compte de paiement vers un mobile money ou une carte Djamo,
-        dans les pays couverts par le fournisseur choisi. Les fonds partent de VOTRE compte chez le
-        fournisseur : SafeLinkHub ne fait que transmettre la demande.
+      <p className="mt-1 max-w-[65ch] text-sm text-ink-soft">
+        L&apos;argent part de VOTRE compte chez le fournisseur de paiement et arrive sur votre mobile
+        money ou votre carte Djamo. SafeLinkHub ne fait que transmettre la demande.
       </p>
 
       {!panel.configured ? (
@@ -68,102 +70,102 @@ export default async function PayoutSection() {
         </div>
       ) : (
         <>
-          <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_2fr]">
-            <div className="space-y-3">
-              {panel.providers.map((p) => (
-                <div key={p.provider} className="border border-ok bg-ok/5 p-4 rounded-xl">
-                  <p className="font-mono text-xs font-bold uppercase tracking-widest text-ok">
-                    Solde {PAYOUT_PROVIDER_LABELS[p.provider]}
+          {tracked.length > 0 && (
+            <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+              <div className="space-y-4">
+                {tracked.map((p) => (
+                  <PayoutTracker key={p.id} payout={p} />
+                ))}
+                {blocked && (
+                  <p className="text-sm text-ink-soft">
+                    Un seul retrait à la fois : le prochain sera possible quand celui-ci sera parti ou annulé.
                   </p>
-                  {p.balances.length ? (
-                    p.balances.map((b) => (
-                      <p key={b.label ?? b.currency} className="mt-1 font-display text-xl font-extrabold text-ink">
-                        {b.label ? <span className="mr-2 text-xs font-bold text-ink-soft">{b.label}</span> : null}
-                        {formatPayoutAmount(Math.round(b.amount), b.currency)}
-                      </p>
-                    ))
-                  ) : (
-                    <p className="mt-1 font-display text-xl font-extrabold text-ink">—</p>
-                  )}
-                  {p.error ? (
-                    <p className="mt-1 flex items-center gap-1.5 text-xs text-warn">
-                      <TriangleAlert aria-hidden="true" className="h-3.5 w-3.5" /> {p.error}
-                    </p>
-                  ) : (
-                    p.provider === "feexpay" ? (
-                      <p className="mt-1 text-xs text-ink-soft">
-                        Un solde par opérateur : un retrait Wave ne puise que dans vos ventes Wave, frais compris.
-                      </p>
-                    ) : p.provider === "genius_pay" && (
-                      <p className="mt-1 text-xs text-ink-soft">
-                        Wallet payout : alimenté depuis votre tableau de bord GeniusPay, ou par vos ventes si
-                        l&apos;option « Verser mes ventes… » est cochée ci-dessus.
-                      </p>
-                    )
-                  )}
-                </div>
-              ))}
-            </div>
-            {panel.mfaEnabled ? (
-              <PayoutForm providers={panel.providers.map((p) => p.provider)} topupProviders={panel.topupProviders} />
-            ) : (
-              <div className="border border-warn bg-warn/10 p-4 text-sm text-ink rounded-xl">
-                <p className="font-semibold">Double authentification requise</p>
-                <p className="mt-1">
-                  Pour protéger vos gains, chaque retrait se confirme avec un code de votre application
-                  d&apos;authentification. Activez-la dans{" "}
-                  <a href="/admin/profile" className="underline">Profil → Sécurité</a>, puis revenez ici.
-                </p>
+                )}
               </div>
-            )}
-          </div>
-
-          {panel.payouts.length > 0 && (
-            <Table className="mt-4" caption="Derniers retraits">
-              <thead>
-                <tr>
-                  <Th>Date</Th>
-                  <Th>Vers</Th>
-                  <Th numeric>Montant</Th>
-                  <Th numeric>Frais</Th>
-                  <Th>Statut</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {panel.payouts.map((p) => {
-                  const st = STATUS[p.status] ?? { label: p.status, cls: "text-ink-soft" };
-                  return (
-                    <Tr key={p.id}>
-                      <Td>{at(p.createdAt)}</Td>
-                      <Td>
-                        {p.purpose === "wallet_topup"
-                          ? "Recharge portefeuille SafeLinkHub"
-                          : `${payoutMethodLabel(p.provider, p.countryCode, p.operator)} · ${p.phone}`}
-                        <span className="block text-xs text-ink-soft">
-                          via {PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider}
-                        </span>
-                      </Td>
-                      <Td numeric>{formatPayoutAmount(p.amountFcfa, p.currency)}</Td>
-                      <Td numeric>{p.feeFcfa !== null ? formatPayoutAmount(p.feeFcfa, p.currency) : "—"}</Td>
-                      <Td>
-                        <span className={st.cls}>{st.label}</span>
-                        {p.status === "scheduled" && p.releaseAt && (
-                          <span className="block text-xs text-ink-soft">à partir du {at(p.releaseAt)}</span>
-                        )}
-                        {p.failureReason && <span className="block text-xs text-ink-soft">{p.failureReason}</span>}
-                        {(p.status === "scheduled" || p.status === "awaiting_approval") && <CancelPayoutButton id={p.id} />}
-                      </Td>
-                    </Tr>
-                  );
-                })}
-              </tbody>
-            </Table>
+              <PastPayouts rows={past} />
+            </div>
           )}
-          <a href="/admin/float/retraits" className="mt-3 inline-block text-sm font-semibold text-ink underline">
-            Voir tout l&apos;historique des retraits →
-          </a>
+
+          {!panel.mfaEnabled ? (
+            <div className="mt-4 rounded-2xl border border-warn bg-warn/10 p-4 text-sm text-ink sm:p-6">
+              <p className="font-semibold">Double authentification requise</p>
+              <p className="mt-1">
+                Pour protéger vos gains, chaque retrait se confirme avec un code de votre application
+                d&apos;authentification. Activez-la dans{" "}
+                <a href="/admin/profile" className="underline">Profil → Sécurité</a>, puis revenez ici.
+              </p>
+              <Balances providers={panel.providers} />
+            </div>
+          ) : blocked ? (
+            <Balances providers={panel.providers} />
+          ) : (
+            <PayoutForm
+              providers={panel.providers}
+              topupProviders={panel.topupProviders}
+              topupTo={panel.topupTo}
+              commissionBps={panel.commissionBps}
+              fees={panel.fees}
+              accounts={panel.accounts}
+            />
+          )}
+
+          {tracked.length === 0 && past.length > 0 && (
+            <div className="mt-4">
+              <PastPayouts rows={past} />
+            </div>
+          )}
         </>
       )}
     </section>
+  );
+}
+
+/** Soldes en une ligne, quand le formulaire (qui les porte) n'est pas affiché. */
+function Balances({ providers }: { providers: Extract<PayoutPanel, { configured: true }>["providers"] }) {
+  return (
+    <p className="mt-3 text-sm text-ink">
+      Soldes de retrait :{" "}
+      {providers
+        .map((p) => `${PAYOUT_PROVIDER_LABELS[p.provider]} ${p.balances.length ? p.balances.map((b) => `${b.label ? `${b.label} ` : ""}${formatPayoutAmount(Math.floor(b.amount), b.currency)}`).join(", ") : "non lu"}`)
+        .join(" · ")}
+    </p>
+  );
+}
+
+function PastPayouts({ rows }: { rows: PayoutRow[] }) {
+  return (
+    <div className="rounded-2xl border border-line bg-paper p-4 sm:px-6 sm:py-5">
+      <h3 className="text-lg font-semibold text-ink">Derniers retraits</h3>
+      {rows.length === 0 ? (
+        <p className="mt-1 text-sm text-ink-soft">Aucun retrait terminé pour l&apos;instant.</p>
+      ) : (
+        <ul className="mt-2">
+          {rows.map((p) => {
+            const st = STATUS[p.status] ?? { label: p.status, cls: "text-ink-soft" };
+            const topup = p.purpose === "wallet_topup";
+            return (
+              <li key={p.id} className="flex items-center gap-3 border-t border-line py-3">
+                <OperatorLogo method={topup ? "wallet" : p.operator} size={36} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between gap-3 text-sm font-semibold tabular-nums text-ink">
+                    <span>{formatPayoutAmount(p.amountFcfa, p.currency)}</span>
+                    <span className={st.cls}>{st.label}</span>
+                  </div>
+                  <p className="text-xs text-ink-soft">
+                    {day(p.createdAt)} · {topup ? "Portefeuille SafeLinkHub" : payoutMethodLabel(p.provider, p.countryCode, p.operator)}
+                    {p.feeFcfa !== null && ` · frais ${formatPayoutAmount(p.feeFcfa, p.currency)}`}
+                    {p.commissionFcfa > 0 && ` · commission ${formatPayoutAmount(p.commissionFcfa, p.currency)}`}
+                  </p>
+                  {p.failureReason && <p className="text-xs text-ink-soft">{p.failureReason}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <a href="/admin/float/retraits" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-ink underline">
+        Voir tout l&apos;historique
+      </a>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
-import { formatFee, GENIUS_PRICING, getOrgFees, type CountryFees, type Fee, type ProviderFees } from "@/lib/payment-gateways/fees";
+import { formatFee, formatRange, GENIUS_PRICING, getOrgFees, type CountryFees, type Fee, type ProviderFees } from "@/lib/payment-gateways/fees";
 import { PROVIDER_LABELS } from "@/lib/payment-gateways/providers";
 import { HTML_LANG, type Locale } from "@/lib/i18n/config";
 import type { AdminDictionary } from "@/lib/i18n/admin";
@@ -8,12 +8,19 @@ type T = AdminDictionary["dashboard"]["fees"];
 
 function Fees({ fees, currency, t, locale }: { fees: Fee[]; currency: string; t: T; locale: Locale }) {
   if (!fees.length) return <span className="text-ink-soft">—</span>;
-  return fees.map((f, i) => (
-    <span key={i} className="block">
-      {formatFee(f, currency, HTML_LANG[locale], t.to)}
-      {f.byCustomer && <span className="block text-xs text-ink-soft">{t.byCustomer}</span>}
-    </span>
-  ));
+  const allByCustomer = fees.every((f) => f.byCustomer);
+  return (
+    <>
+      {fees.map((f, i) => (
+        <span key={i} className="mt-1.5 block first:mt-0">
+          {formatFee(f, currency, HTML_LANG[locale], t.to)}
+          <span className="block text-xs text-ink-soft">{formatRange(f, currency, HTML_LANG[locale], t)}</span>
+          {f.byCustomer && !allByCustomer && <span className="block text-xs text-ink-soft">{t.byCustomer}</span>}
+        </span>
+      ))}
+      {allByCustomer && <span className="mt-1.5 block text-xs text-ink-soft">{t.byCustomer}</span>}
+    </>
+  );
 }
 
 function CountryTable({ provider, country, t, locale }: { provider: string; country: CountryFees; t: T; locale: Locale }) {

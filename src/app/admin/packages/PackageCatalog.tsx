@@ -66,7 +66,7 @@ export default function PackageCatalog({ zones }: { zones: ZoneCatalogue[] }) {
   return (
     <div className={avecIndex ? "lg:grid lg:grid-cols-[16rem_1fr] lg:items-start lg:gap-6" : ""}>
       {avecIndex && (
-        <aside className="lg:sticky lg:top-8">
+        <aside className="lg:sticky lg:top-20">
           {/* Le champ n'apparaît que quand la liste dépasse ce qu'on lit d'un
               coup d'œil. Sur cinq zones, chercher est plus lent que regarder. */}
           {zones.length > 6 && (

@@ -213,7 +213,7 @@ export default function BlogPostForm({
       </div>
 
       {/* Colonne d'analyse — collante, pour rester lisible pendant qu'on écrit. */}
-      <div className="lg:sticky lg:top-6 lg:self-start">
+      <div className="lg:sticky lg:top-20 lg:self-start">
         <SeoPanel
           keywordName="focusKeyword"
           keyword={keyword}

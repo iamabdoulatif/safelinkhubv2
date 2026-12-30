@@ -670,8 +670,12 @@ export const orgPayouts = pgTable(
     countryCode: text("country_code").notNull().default("CI"),
     currency: text("currency").notNull().default("XOF"),
     // "withdrawal" = vers le mobile money de l'org ; "wallet_topup" = vers le
-    // numéro de réception SafeLinkHub, crédité au portefeuille XOF au succès.
+    // numéro de réception SafeLinkHub, crédité au portefeuille XOF au succès ;
+    // "commission" = part de la plateforme sur `parentId`, vers ce même numéro.
     purpose: text("purpose").notNull().default("withdrawal"),
+    // Commission annoncée et figée à la demande (0 = retrait gratuit).
+    commissionFcfa: integer("commission_fcfa").notNull().default(0),
+    parentId: uuid("parent_id").references((): AnyPgColumn => orgPayouts.id, { onDelete: "set null" }),
     beneficiaryName: text("beneficiary_name"),
     status: text("status").notNull().default("submitting"),
     providerPayoutId: text("provider_payout_id"),
@@ -690,8 +694,18 @@ export const orgPayouts = pgTable(
   (t) => [
     index("org_payouts_org_created_idx").on(t.orgId, t.createdAt),
     index("org_payouts_status_release_idx").on(t.status, t.releaseAt),
+    uniqueIndex("org_payouts_parent_idx").on(t.parentId),
   ],
 );
+
+/** Réglages des retraits, posés par le super-admin. Une seule ligne (id = 1). */
+export const payoutSettings = pgTable("payout_settings", {
+  id: integer("id").primaryKey().default(1),
+  // Centièmes de pour cent : 150 = 1,5 %. 0 = retraits gratuits.
+  commissionBps: integer("commission_bps").notNull().default(0),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
 
 // Journal append-only du flux de retrait : qui a fait quoi, quand.
 export const payoutEvents = pgTable(
@@ -1315,6 +1329,8 @@ export const personalVpnAccess = pgTable("personal_vpn_access", {
   revokedAt: timestamp("revoked_at"),
 });
 
+// Ventes en espèces des agents (provision.ts), lues par Transactions. La caisse
+// tenue à la main a été retirée le 30/12/2026 ; ses anciennes lignes restent.
 export const floatTransactions = pgTable("float_transactions", {
   id: uuid("id").primaryKey().defaultRandom(),
   orgId: uuid("org_id")

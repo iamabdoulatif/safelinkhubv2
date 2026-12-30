@@ -718,9 +718,22 @@ create table if not exists ticket_protections (
 create unique index if not exists ticket_protections_router_code_idx on ticket_protections (router_id, code);
 create index if not exists ticket_protections_org_phone_idx on ticket_protections (org_id, phone);
 `.trim() },
+  // Commission de la plateforme sur les retraits. Miroir : scripts/add-payout-commission.sql.
+  { id: "0065_payout_commission", sql: `
+create table if not exists payout_settings (
+  id integer primary key default 1 check (id = 1),
+  commission_bps integer not null default 0 check (commission_bps between 0 and 2000),
+  updated_by uuid references users(id) on delete set null,
+  updated_at timestamp not null default now()
+);
+insert into payout_settings (id) values (1) on conflict (id) do nothing;
+alter table org_payouts add column if not exists commission_fcfa integer not null default 0;
+alter table org_payouts add column if not exists parent_id uuid references org_payouts(id) on delete set null;
+create unique index if not exists org_payouts_parent_idx on org_payouts (parent_id);
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0065_portal_customers", sql: `
+  { id: "0066_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

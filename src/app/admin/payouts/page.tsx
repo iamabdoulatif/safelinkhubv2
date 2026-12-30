@@ -1,15 +1,17 @@
 import { listPayoutsForReview } from "@/lib/payment-gateways/payout-actions";
 import { getAllPayoutHistory } from "@/lib/payment-gateways/payout-history";
 import PayoutHistoryView from "@/components/admin/PayoutHistoryView";
-import { formatPayoutAmount, PAYOUT_PROVIDER_LABELS, payoutMethodLabel, type PayoutProviderId } from "@/lib/payment-gateways/payout-catalog";
+import { formatPayoutAmount, parseTopupTarget, PAYOUT_PROVIDER_LABELS, payoutMethodLabel, type PayoutProviderId } from "@/lib/payment-gateways/payout-catalog";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
+import { getPayoutCommissionBps } from "@/lib/payment-gateways/payout-commission";
+import CommissionForm from "./CommissionForm";
 import DecideButtons, { ResolveButtons } from "./DecideButtons";
 
 export const dynamic = "force-dynamic";
 
 const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" });
 const dest = (p: { provider: string; countryCode: string; operator: string; phone: string; purpose: string }) =>
-  `${p.purpose === "wallet_topup" ? "↻ Recharge portefeuille — " : ""}${payoutMethodLabel(p.provider, p.countryCode, p.operator)} ${p.countryCode} · ${p.phone} (${PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider})`;
+  `${p.purpose === "wallet_topup" ? "↻ Recharge portefeuille — " : p.purpose === "commission" ? "Commission — " : ""}${payoutMethodLabel(p.provider, p.countryCode, p.operator)} ${p.countryCode} · ${p.phone} (${PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider})`;
 
 /** Sur téléphone, chaque ligne s'empile : les boutons restent visibles sans faire glisser le tableau. */
 const STACKED =
@@ -22,9 +24,10 @@ export default async function PayoutsReviewPage({
   searchParams: Promise<{ statut?: string; org?: string; page?: string }>;
 }) {
   const sp = await searchParams;
-  const [data, history] = await Promise.all([
+  const [data, history, commissionBps] = await Promise.all([
     listPayoutsForReview(),
     getAllPayoutHistory({ group: sp.statut, orgId: sp.org, page: sp.page }),
+    getPayoutCommissionBps(),
   ]);
   if (!data || !history) return <p className="text-sm text-ink-soft">Accès réservé au superadmin.</p>;
 
@@ -38,6 +41,8 @@ export default async function PayoutsReviewPage({
           par l&apos;organisateur) avant d&apos;être exécutées.
         </p>
       </div>
+
+      <CommissionForm key={commissionBps} bps={commissionBps} receivable={parseTopupTarget(process.env.WALLET_TOPUP_PAYOUT_TO) !== null} />
 
       <section>
         <h2 className="font-display text-lg font-bold text-ink">À approuver ({data.awaiting.length})</h2>
@@ -61,7 +66,10 @@ export default async function PayoutsReviewPage({
                   <Td>{at(p.createdAt)}</Td>
                   <Td>{p.orgName}</Td>
                   <Td>{dest(p)}</Td>
-                  <Td numeric>{formatPayoutAmount(p.amountFcfa, p.currency)}</Td>
+                  <Td numeric>
+                    {formatPayoutAmount(p.amountFcfa, p.currency)}
+                    {p.commissionFcfa > 0 && <span className="block text-xs text-ink-soft">commission {formatPayoutAmount(p.commissionFcfa, p.currency)}</span>}
+                  </Td>
                   <Td>
                     <span className="font-semibold text-err">{p.riskScore}/100</span>
                     <ul className="mt-1 text-xs text-ink-soft">

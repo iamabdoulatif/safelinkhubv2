@@ -18,7 +18,7 @@ export default async function OrgPayoutHistoryPage({
     <div className="mx-auto max-w-5xl space-y-6">
       <div>
         <Link href="/admin/float#retrait" className="text-sm text-ink-soft underline">
-          ← Solde flottant
+          ← Mes gains
         </Link>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">Historique des retraits</h1>
         <p className="mt-1 text-sm text-ink-soft">Tous les retraits demandés par votre organisation, du plus récent au plus ancien.</p>
