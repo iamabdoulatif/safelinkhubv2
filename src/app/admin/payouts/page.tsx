@@ -3,7 +3,7 @@ import { getAllPayoutHistory } from "@/lib/payment-gateways/payout-history";
 import PayoutHistoryView from "@/components/admin/PayoutHistoryView";
 import { formatPayoutAmount, PAYOUT_PROVIDER_LABELS, payoutMethodLabel, type PayoutProviderId } from "@/lib/payment-gateways/payout-catalog";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
-import DecideButtons from "./DecideButtons";
+import DecideButtons, { ResolveButtons } from "./DecideButtons";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +71,44 @@ export default async function PayoutsReviewPage({
           </Table>
         )}
       </section>
+
+      {data.unknown.length > 0 && (
+        <section>
+          <h2 className="font-display text-lg font-bold text-ink">À vérifier chez le fournisseur ({data.unknown.length})</h2>
+          <p className="mt-1 text-sm text-ink-soft">
+            Le fournisseur n&apos;a pas confirmé ces envois : l&apos;argent est peut-être parti. Cherchez la
+            référence dans son tableau de bord, puis tranchez. L&apos;organisateur ne peut pas refaire de
+            demande d&apos;ici là.
+          </p>
+          <Table className="mt-3" caption="Retraits à vérifier">
+            <thead>
+              <tr>
+                <Th>Demandé</Th>
+                <Th>Organisation</Th>
+                <Th>Vers</Th>
+                <Th numeric>Montant</Th>
+                <Th>Référence et motif</Th>
+                <Th>Résultat</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.unknown.map((p) => (
+                <Tr key={p.id}>
+                  <Td>{at(p.createdAt)}</Td>
+                  <Td>{p.orgName}</Td>
+                  <Td>{dest(p)}</Td>
+                  <Td numeric>{formatPayoutAmount(p.amountFcfa, p.currency)}</Td>
+                  <Td>
+                    <code className="text-xs">{p.id}</code>
+                    {p.failureReason && <span className="block text-xs text-ink-soft">{p.failureReason}</span>}
+                  </Td>
+                  <Td><ResolveButtons id={p.id} /></Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        </section>
+      )}
 
       <section id="historique">
         <h2 className="font-display text-lg font-bold text-ink">Historique des retraits</h2>

@@ -13,7 +13,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { paymentGateways } from "@/lib/db/schema";
 import { decryptSecret } from "@/lib/mikrotik/crypto";
-import { createPayout, getPayout, getPayoutWalletBalance } from "./geniuspay-payout";
+import { createPayout, findPayoutByReference, getPayout, getPayoutWalletBalance } from "./geniuspay-payout";
 import { baseUrl as saspayBase } from "./saspay";
 import { feexpayAmbiguous, feexpayBase, feexpayMessage, feexpayStatus } from "./feexpay";
 import { PAYOUT_CATALOG, type PayoutCountry, type PayoutMethod, type PayoutProviderId } from "./payout-catalog";
@@ -109,14 +109,20 @@ async function http(
   return { status: res.status, json, network: res.status >= 500 || res.status === 0 || !json };
 }
 
-/** POST rejouable sans risque (idempotent chez le fournisseur) : 3 essais sur coupure/5xx. */
+/**
+ * POST rejouable sans risque (idempotent chez le fournisseur) : 3 essais sur
+ * coupure/5xx. `network` reste vrai si UN essai a été coupé : un refus qui suit
+ * (doublon, solde insuffisant) peut venir du premier envoi, déjà pris.
+ */
 async function retrying(run: () => Promise<Http>): Promise<Http> {
   let last = await run();
+  let doubt = last.network;
   for (let i = 1; i < 3 && last.network; i++) {
     await new Promise((r) => setTimeout(r, 800 * i));
     last = await run();
+    doubt ||= last.network;
   }
-  return last;
+  return { ...last, network: doubt };
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -242,7 +248,7 @@ async function saspaySend(key: string, t: PayoutTarget, f: typeof fetch): Promis
   }
   const msg = apiMessage(r.json);
   if (r.status === 403 && /ip/i.test(msg ?? "")) {
-    return { ok: false, error: "SasPay refuse l'IP du serveur : ajoutez-la à la liste blanche (app.saspay.me).", ambiguous: false };
+    return { ok: false, error: "SasPay refuse l'IP du serveur : ajoutez-la à la liste blanche (app.saspay.me).", ambiguous: r.network };
   }
   return { ok: false, error: msg ?? `SasPay (${r.status}).`, ambiguous: r.network };
 }
@@ -407,10 +413,10 @@ async function feexpaySend(creds: string, t: PayoutTarget, f: typeof fetch): Pro
   }
   const msg = feexpayMessage(r.json);
   if (r.status === 403 && /IP/.test(`${r.json?.code} ${msg}`)) {
-    return { ok: false, error: "FeexPay refuse l'IP du serveur : ajoutez-la dans « IP List » (app-v2.feexpay.me).", ambiguous: false };
+    return { ok: false, error: "FeexPay refuse l'IP du serveur : ajoutez-la dans « IP List » (app-v2.feexpay.me).", ambiguous: r.network };
   }
   if (/low balance/i.test(msg ?? "")) {
-    return { ok: false, error: `Solde ${t.method.label} insuffisant chez FeexPay (un solde par opérateur, frais compris).`, ambiguous: false };
+    return { ok: false, error: `Solde ${t.method.label} insuffisant chez FeexPay (un solde par opérateur, frais compris).`, ambiguous: r.network };
   }
   return { ok: false, error: msg ?? `FeexPay (${r.status}).`, ambiguous: r.network };
 }
@@ -467,6 +473,16 @@ export async function sendPayout(provider: string, key: string, t: PayoutTarget,
     default:
       return { ok: false, error: `Fournisseur inconnu : ${provider}.`, ambiguous: false };
   }
+}
+
+/**
+ * Retrouve un retrait dont la réponse s'est perdue ; null = pas trouvé, on ne
+ * conclut rien. GeniusPay seulement : ailleurs, le superadmin tranche.
+ */
+export async function findLostPayout(provider: string, key: string, reference: string, f: typeof fetch = fetch): Promise<ProviderPayout | null> {
+  if (provider !== "genius_pay") return null;
+  const r = await findPayoutByReference(key, reference, f);
+  return r.ok ? r.payout : null;
 }
 
 export async function readPayout(provider: string, key: string, id: string, f: typeof fetch = fetch): Promise<ReadResult> {

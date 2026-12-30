@@ -24,12 +24,12 @@ import {
 } from "./payout-catalog";
 import { getOrgPayoutCreds, listOrgPayoutProviders, readBalances, type Balance } from "./payout-providers";
 import { holdHoursFor, scorePayout } from "./payout-risk";
-import { logPayoutEvent, notifyAwaitingApproval, notifyRejected, notifyScheduled } from "./payout-flow";
+import { finalizePayout, logPayoutEvent, notifyAwaitingApproval, notifyRejected, notifyScheduled } from "./payout-flow";
 
 const MIN_PAYOUT = 100;
 const PAGE = "/admin/float";
-/** Demandes encore annulables / en vol : une seule à la fois par organisation. */
-const OPEN = ["awaiting_approval", "scheduled", "submitting"];
+/** Demandes annulables, en vol ou au sort inconnu : une seule à la fois par organisation. */
+const OPEN = ["awaiting_approval", "scheduled", "submitting", "unknown"];
 /** Ne comptent ni dans le cumul KYC ni dans les rafales. */
 const VOID = ["rejected", "cancelled", "failed", "reversed"];
 
@@ -152,16 +152,30 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
     return { ok: false, error: "Code de double authentification incorrect." };
   }
 
-  if (!(await getOrgPayoutCreds(session.orgId, provider))) {
+  const creds = await getOrgPayoutCreds(session.orgId, provider);
+  if (!creds) {
     return { ok: false, error: `Renseignez d'abord la clé payout dans la carte ${PAYOUT_PROVIDER_LABELS[provider as PayoutProviderId]}.` };
   }
 
   const [open] = await db
-    .select({ id: orgPayouts.id })
+    .select({ status: orgPayouts.status })
     .from(orgPayouts)
     .where(and(eq(orgPayouts.orgId, session.orgId), inArray(orgPayouts.status, OPEN)))
     .limit(1);
+  if (open?.status === "unknown") {
+    return { ok: false, error: "Un retrait précédent n'est pas encore confirmé par le fournisseur. Nous le vérifions : attendez le résultat pour ne pas être débité deux fois." };
+  }
   if (open) return { ok: false, error: "Un retrait est déjà en attente. Attendez son exécution ou annulez-le." };
+
+  // Solde insuffisant : le dire maintenant, pas après la validation et la réserve.
+  // Solde illisible → on laisse passer, GeniusPay tranchera (402).
+  if (provider === "genius_pay" && currency === "XOF") {
+    const wallet = await readBalances(provider, creds);
+    const available = wallet.ok ? wallet.balances[0]?.amount : undefined;
+    if (available !== undefined && amount > available) {
+      return { ok: false, error: `Solde du wallet de retrait insuffisant : ${formatPayoutAmount(Math.floor(available), currency)} disponibles. Alimentez-le depuis votre tableau de bord Genius Pay.` };
+    }
+  }
 
   // ── Faits pour le KYC et le score ─────────────────────────────────────────
   const since = new Date(Date.now() - 24 * 3600_000);
@@ -293,7 +307,7 @@ export type ReviewRow = {
   createdAt: Date;
 };
 
-export async function listPayoutsForReview(): Promise<{ awaiting: ReviewRow[] } | null> {
+export async function listPayoutsForReview(): Promise<{ awaiting: ReviewRow[]; unknown: ReviewRow[] } | null> {
   if (!(await requireSuperadmin())) return null;
   const db = getDb();
   const cols = {
@@ -314,8 +328,33 @@ export async function listPayoutsForReview(): Promise<{ awaiting: ReviewRow[] } 
     createdAt: orgPayouts.createdAt,
   };
   // L'historique complet (paginé, filtrable) vit dans payout-history.ts.
-  const awaiting = await db.select(cols).from(orgPayouts).innerJoin(organizations, eq(organizations.id, orgPayouts.orgId)).where(eq(orgPayouts.status, "awaiting_approval")).orderBy(orgPayouts.createdAt);
-  return { awaiting: awaiting.map((r): ReviewRow => ({ ...r, riskReasons: r.riskReasons ?? [] })) };
+  const found = await db.select(cols).from(orgPayouts).innerJoin(organizations, eq(organizations.id, orgPayouts.orgId)).where(inArray(orgPayouts.status, ["awaiting_approval", "unknown"])).orderBy(orgPayouts.createdAt);
+  const rows = found.map((r): ReviewRow => ({ ...r, riskReasons: r.riskReasons ?? [] }));
+  return { awaiting: rows.filter((r) => r.status === "awaiting_approval"), unknown: rows.filter((r) => r.status === "unknown") };
+}
+
+/** Tranche un retrait au sort inconnu, après vérification dans le tableau de bord du fournisseur. */
+export async function resolveUnknownPayout(payoutId: string, paid: boolean): Promise<{ ok: boolean; error?: string }> {
+  const session = await requireSuperadmin();
+  if (!session) return { ok: false, error: "Réservé au superadmin." };
+  const now = new Date();
+  const [row] = await getDb()
+    .update(orgPayouts)
+    .set({
+      status: paid ? "succeeded" : "failed",
+      failureReason: paid ? null : "Vérifié chez le fournisseur : rien n'a été versé.",
+      decidedBy: session.userId,
+      decidedAt: now,
+      updatedAt: now,
+      completedAt: now,
+    })
+    .where(and(eq(orgPayouts.id, payoutId), eq(orgPayouts.status, "unknown")))
+    .returning();
+  if (!row) return { ok: false, error: "Déjà traité." };
+  await logPayoutEvent(row, "resolved_by_admin", session.userId, { paid });
+  await finalizePayout(row);
+  revalidatePath("/admin/payouts");
+  return { ok: true };
 }
 
 export async function decidePayout(

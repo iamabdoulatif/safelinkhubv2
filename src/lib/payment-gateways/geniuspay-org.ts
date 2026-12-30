@@ -23,6 +23,9 @@ import { formatGeniusPayCustomer, type GeniusPayCustomer } from "./phone";
 // Surchargeable par GENIUSPAY_BASE_URL. Mêmes clés X-API-Key/X-API-Secret.
 const DEFAULT_BASE_URL = "https://geniuspay.ci/api/v1/merchant";
 
+/** Sans limite, un GeniusPay muet bloquait la page du client. */
+const TIMEOUT_MS = 20_000;
+
 function baseUrl(): string {
   return (process.env.GENIUSPAY_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
 }
@@ -242,6 +245,7 @@ export async function createOrgPayment(
         headers: headers(creds),
         body,
         cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (e) {
       lastError = e instanceof Error ? e.message : "Échec de contact GeniusPay.";
@@ -405,6 +409,7 @@ export async function getOrgPaymentStatus(
         method: "GET",
         headers: headers(creds),
         cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (e) {
       lastError = e instanceof Error ? e.message : "Échec de contact GeniusPay.";
@@ -470,6 +475,7 @@ export async function getOrgGeniusBalance(
         method: "GET",
         headers: headers(creds),
         cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (e) {
       lastError = e instanceof Error ? e.message : "Échec de contact GeniusPay.";

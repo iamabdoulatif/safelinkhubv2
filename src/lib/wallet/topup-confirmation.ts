@@ -97,3 +97,11 @@ export async function creditWalletFromPayout(p: {
   revalidatePath("/admin/billing");
   return true;
 }
+
+/** Versement repris APRÈS avoir crédité le portefeuille : le crédit sort du solde. */
+export async function revokeWalletFromPayout(payoutId: string): Promise<void> {
+  await getDb()
+    .update(walletTransactions)
+    .set({ status: "failed", note: "Recharge annulée : versement repris chez le fournisseur" })
+    .where(eq(walletTransactions.paymentReference, `payout:${payoutId}`));
+}
