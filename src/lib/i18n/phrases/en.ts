@@ -1717,6 +1717,8 @@ export const phrasesEn: Record<string, string> = {
   "Clé publique invalide : elle commence par pk_live_.": "Invalid public key: it starts with pk_live_.",
   "Clé secrète invalide : elle commence par sk_live_.": "Invalid secret key: it starts with sk_live_.",
   "Clé de test FeexPay refusée : utilisez la clé de production (fp_…).": "FeexPay test key refused: use the live key (fp_…).",
+  "Clé privée invalide : elle commence par live_private_ (clé de production PayDunya).": "Invalid private key: it starts with live_private_ (PayDunya live key).",
+  "Clé principale ou token PayDunya invalide : vous avez collé une clé privée ou publique.": "Invalid PayDunya master key or token: you pasted a private or public key.",
   "Clé v4 invalide : elle commence par sk_live_ (ou sk_sandbox_).": "Invalid v4 key: it starts with sk_live_ (or sk_sandbox_).",
   "Secret webhook invalide : il commence par fxp_whsec_.": "Invalid webhook secret: it starts with fxp_whsec_.",
   "Secret webhook v4 invalide : il commence par whsec_.": "Invalid v4 webhook secret: it starts with whsec_.",

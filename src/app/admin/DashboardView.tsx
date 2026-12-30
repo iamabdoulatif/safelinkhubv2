@@ -479,7 +479,7 @@ export default function DashboardView({ kpis, network, now, monthly, daily, rece
               {t.gateways.manage}
             </Link>
           </div>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" role="list">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7" role="list">
             {gateways.map(({ provider, enabled }) => {
               const logo = PROVIDER_LOGOS[provider];
               return (

@@ -73,9 +73,9 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
     hosts: ["saspay.me", "*.saspay.me"],
   },
   {
-    group: "PayDunya (via SasPay)",
+    group: "PayDunya (agrégateur)",
     description:
-      "SasPay encaisse Wave via PayDunya : après le paiement, le client passe par payment.paydunya.com (page de statut) avant de revenir au code. Derrière Cloudflare : autorisé par nom, jamais par adresse épinglée.",
+      "Page de paiement PayDunya (app.paydunya.com). SasPay encaisse aussi Wave via PayDunya : après le paiement, le client passe par payment.paydunya.com (page de statut) avant de revenir au code. Derrière Cloudflare : autorisé par nom, jamais par adresse épinglée.",
     hosts: ["paydunya.com", "payment.paydunya.com", "*.paydunya.com"],
   },
   {

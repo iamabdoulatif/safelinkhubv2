@@ -7,6 +7,7 @@ import { getCinetpayStatus, getOrgCinetpayCreds } from "@/lib/payment-gateways/c
 import { getOrgSaspayCreds, getSaspayStatus } from "@/lib/payment-gateways/saspay";
 import { getOrgSebpayCreds, getSebpayStatus } from "@/lib/payment-gateways/sebpay";
 import { getFeexpayStatus, getOrgFeexpayCreds } from "@/lib/payment-gateways/feexpay";
+import { getOrgPaydunyaCreds, getPaydunyaStatus } from "@/lib/payment-gateways/paydunya";
 import { getOrgGeniusV4Key, getV4PaymentStatus } from "@/lib/payment-gateways/geniuspay-v4";
 
 export type PortalPaymentStatus = "pending" | "completed" | "failed" | "unknown";
@@ -54,6 +55,13 @@ export async function checkPortalPaymentStatus(
     if (!creds) return { ok: false, error: "Passerelle FeexPay indisponible.", reason: "no_gateway" };
     const st = await getFeexpayStatus(creds, reference);
     if (!st.ok) return { ok: false, error: `Confirmation FeexPay indisponible : ${st.error}`, reason: "check_failed" };
+    return { ok: true, status: st.status, failureReason: st.failureReason };
+  }
+  if (provider === "paydunya") {
+    const creds = await getOrgPaydunyaCreds(orgId);
+    if (!creds) return { ok: false, error: "Passerelle PayDunya indisponible.", reason: "no_gateway" };
+    const st = await getPaydunyaStatus(creds, reference);
+    if (!st.ok) return { ok: false, error: `Confirmation PayDunya indisponible : ${st.error}`, reason: "check_failed" };
     return { ok: true, status: st.status, failureReason: st.failureReason };
   }
   const creds = await getOrgGeniusCreds(orgId);
