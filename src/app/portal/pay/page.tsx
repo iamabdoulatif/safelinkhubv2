@@ -143,13 +143,15 @@ export default async function PortalPayPage({
         // sauf Djamo qui reste chez Genius Pay. FeexPay : Orange seulement (page
         // mpayment, rien envoyé au téléphone).
         prefetch={
-          gateway === "sebpay"
+          gateway === "paydunya"
+            ? [] // une facture par ouverture de page : créée seulement au tap
+            : gateway === "sebpay"
             ? prefetch.filter((m) => m === "djamo")
             : gateway === "feexpay"
               ? prefetch.filter((m) => m === "orange_money")
               : prefetch
         }
-        djamo={hasV4 || gateway === "feexpay"}
+        djamo={hasV4 || gateway === "feexpay" || gateway === "paydunya"}
         menuOpen={params.menu === "1"}
         card={(gateway !== "saspay" && gateway !== "sebpay" && gateway !== "feexpay") || available.has("genius_pay")}
         operatorsV4={Boolean(
@@ -159,7 +161,8 @@ export default async function PortalPayPage({
               // tap, jamais d'avance (sinon push pour un opérateur non choisi).
               gateway === "saspay" ||
               gateway === "sebpay" ||
-              gateway === "feexpay"),
+              gateway === "feexpay" ||
+              gateway === "paydunya"),
         )}
       />
     </Shell>
