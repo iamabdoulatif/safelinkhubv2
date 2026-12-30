@@ -1293,6 +1293,8 @@ export const personalVpnAccess = pgTable("personal_vpn_access", {
   revokedAt: timestamp("revoked_at"),
 });
 
+// Ventes en espèces des agents (provision.ts), lues par Transactions. La caisse
+// tenue à la main a été retirée le 30/12/2026 ; ses anciennes lignes restent.
 export const floatTransactions = pgTable("float_transactions", {
   id: uuid("id").primaryKey().defaultRandom(),
   orgId: uuid("org_id")
