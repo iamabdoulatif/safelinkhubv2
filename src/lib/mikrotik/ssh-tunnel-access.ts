@@ -4,6 +4,7 @@ import {
   MIKHMON_TUNNEL_INTERFACES,
   tunnelInterfacesFromAddresses,
 } from "./port-forward-rules";
+import { keepSingleRule } from "./single-rule";
 
 type Sentence = Record<string, string>;
 
@@ -42,11 +43,6 @@ async function ensureSshUserPolicy(client: RouterOSClient, username?: string, lo
 }
 
 async function ensureSshTunnelFirewall(client: RouterOSClient, log?: string[]) {
-  const inputRules = await client
-    .talk(["/ip/firewall/filter/print", "?chain=input"])
-    .catch(() => [] as Sentence[]);
-  const placeBefore = inputRules.find((rule) => rule[".id"])?.[".id"];
-
   // Même règle que pour MikHmon : on retrouve l'interface tunnel d'après
   // l'adresse qu'elle porte, pas d'après son nom. Un client OpenVPN RouterOS
   // s'appelle « ovpn-out1 » par défaut et n'était donc jamais reconnu.
@@ -64,10 +60,14 @@ async function ensureSshTunnelFirewall(client: RouterOSClient, log?: string[]) {
       continue;
     }
 
-    const commands = getSshTunnelFirewallCommands(tunnelInterface, placeBefore);
-    const existing = await client.talk(commands.findExisting).catch(() => [] as Sentence[]);
-    if (existing.length > 0) continue;
-    await client.talk(commands.add);
+    const { findExisting } = getSshTunnelFirewallCommands(tunnelInterface);
+    if (await keepSingleRule(client, findExisting, log)) continue;
+    // Lu APRÈS le ménage : la première règle a pu être une copie retirée.
+    const inputRules = await client
+      .talk(["/ip/firewall/filter/print", "?chain=input"])
+      .catch(() => [] as Sentence[]);
+    const placeBefore = inputRules.find((rule) => rule[".id"])?.[".id"];
+    await client.talk(getSshTunnelFirewallCommands(tunnelInterface, placeBefore).add);
     log?.push(`OK: allowed SSH/SFTP via ${tunnelInterface}`);
   }
 }

@@ -888,24 +888,6 @@ async function provisionDockerStack(
     // used for WinBox/WebFig/SSH direct access, which works even when the
     // router's WAN sits behind a carrier CGNAT that makes ACCES DISTANT
     // (port 8088, WAN-only) unreachable from the public internet.
-    const existingTunnelNat = await client
-      .talk(["/ip/firewall/nat/print", "?chain=dstnat", "?action=dst-nat", "?comment=MikHmon via tunnel"])
-      .catch(() => []);
-    if (existingTunnelNat.length === 0) {
-      await run(
-        [
-          "/ip/firewall/nat/add",
-          "=chain=dstnat",
-          `=dst-port=${TUNNEL_ACCESS_PORT}`,
-          "=protocol=tcp",
-          "=action=dst-nat",
-          `=to-addresses=${VETH_ADDRESS.split("/")[0]}`,
-          "=to-ports=80",
-          "=comment=MikHmon via tunnel",
-        ],
-        "MikHmon tunnel dst-nat port forward",
-      );
-    }
     await ensureMikhmonTunnelAccess(client, log);
     return containerResult;
   } else if (!opts.supportsContainers) {

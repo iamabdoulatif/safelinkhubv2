@@ -9,6 +9,7 @@ import {
   MIKHMON_TUNNEL_INTERFACES,
   tunnelInterfacesFromAddresses,
 } from "./port-forward-rules";
+import { keepSingleRule } from "./single-rule";
 
 type Sentence = Record<string, string>;
 
@@ -204,9 +205,9 @@ export async function resolveMikhmonContainerAddress(
 
 async function ensureMikhmonTunnelNat(client: RouterOSClient, containerIp: string, log?: string[]) {
   const commands = getMikhmonTunnelNatCommands(containerIp);
-  const existing = await client.talk(commands.findExisting).catch(() => [] as Sentence[]);
-  const rule = existing[0];
-  if (rule?.[".id"]) {
+  const rule = await keepSingleRule(client, commands.findExisting, log);
+  if (rule === "unreadable") return;
+  if (rule) {
     // Une règle qui existe mais vise la mauvaise adresse est PIRE que pas de
     // règle : elle donne l'illusion d'un accès configuré. On la redresse.
     if (String(rule["to-addresses"] ?? "") !== containerIp) {
@@ -224,11 +225,6 @@ async function ensureMikhmonTunnelFirewall(
   containerIp: string,
   log?: string[],
 ) {
-  const forwardRules = await client
-    .talk(["/ip/firewall/filter/print", "?chain=forward"])
-    .catch(() => [] as Sentence[]);
-  const placeBefore = forwardRules.find((rule) => rule[".id"])?.[".id"];
-
   // L'interface tunnel est retrouvée D'APRÈS L'ADRESSE qu'elle porte, et non
   // d'après une liste de noms.
   //
@@ -253,17 +249,22 @@ async function ensureMikhmonTunnelFirewall(
       continue;
     }
 
-    const commands = getMikhmonTunnelFirewallCommands(tunnelInterface, placeBefore, containerIp);
-    const existing = await client.talk(commands.findExisting).catch(() => [] as Sentence[]);
-    const rule = existing[0];
-    if (rule?.[".id"]) {
+    const commands = getMikhmonTunnelFirewallCommands(tunnelInterface, undefined, containerIp);
+    const rule = await keepSingleRule(client, commands.findExisting, log);
+    if (rule === "unreadable") continue;
+    if (rule) {
       if (String(rule["dst-address"] ?? "") !== containerIp) {
         await client.talk(commands.retarget(rule[".id"])).catch(() => {});
         log?.push(`OK: filtre MikHmon (${tunnelInterface}) redirigé vers ${containerIp}`);
       }
       continue;
     }
-    await client.talk(commands.add);
+    // Lu APRÈS le ménage : la première règle a pu être une copie retirée.
+    const forwardRules = await client
+      .talk(["/ip/firewall/filter/print", "?chain=forward"])
+      .catch(() => [] as Sentence[]);
+    const placeBefore = forwardRules.find((rule) => rule[".id"])?.[".id"];
+    await client.talk(getMikhmonTunnelFirewallCommands(tunnelInterface, placeBefore, containerIp).add);
     log?.push(`OK: allowed MikHmon via ${tunnelInterface}`);
   }
 }
