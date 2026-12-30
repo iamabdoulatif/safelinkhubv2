@@ -259,7 +259,7 @@ export default function PayoutForm({ providers, topupProviders, topupTo, commiss
         </fieldset>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-paper p-4 sm:p-6 lg:sticky lg:top-6">
+      <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-paper p-4 sm:p-6 lg:sticky lg:top-20">
         <div>
           <h3 className="text-lg font-semibold text-ink">Récapitulatif</h3>
           <p className="mt-1 text-sm text-ink">Vers <strong className="font-semibold">{to}</strong></p>

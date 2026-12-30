@@ -88,10 +88,12 @@ export default async function AdminLayout({
       />
       {/* La top bar mobile fixe (h-14, visible < lg) impose un pt de
           dégagement jusqu'au breakpoint lg inclus — md:p-6 seul l'écrasait
-          et le contenu passait sous la barre entre 768 et 1023px. */}
+          et le contenu passait sous la barre entre 768 et 1023px.
+          lg:overflow-visible : c'est la page qui défile, sinon aucun `sticky`
+          ne tient. Sous la top bar de bureau (h-14) : lg:top-20. */}
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminTopbar orgName={org?.name ?? "Organisation"} superadmin={superadmin} nav={nav} />
-        <main className="flex-1 w-full overflow-y-auto p-4 pt-[4.5rem] md:p-6 md:pt-[4.5rem] lg:p-8 lg:pt-8">
+        <main className="flex-1 w-full overflow-y-auto p-4 pt-[4.5rem] md:p-6 md:pt-[4.5rem] lg:overflow-visible lg:p-8 lg:pt-8">
           {children}
           {/* Un seul observateur pour toutes les vues d'administration. */}
           <Reveal />
