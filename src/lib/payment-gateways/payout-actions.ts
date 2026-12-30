@@ -24,12 +24,12 @@ import {
 } from "./payout-catalog";
 import { getOrgPayoutCreds, listOrgPayoutProviders, readBalances, saspayShortfall, type Balance } from "./payout-providers";
 import { holdHoursFor, scorePayout } from "./payout-risk";
+import { getOrgFees, type Fee } from "./fees";
+import { BLOCKING_PAYOUTS, feeKey, savedAccounts, type PayoutAccount } from "./payout-view";
 import { finalizePayout, logPayoutEvent, notifyAwaitingApproval, notifyRejected, notifyScheduled } from "./payout-flow";
 
 const MIN_PAYOUT = 100;
 const PAGE = "/admin/float";
-/** Demandes annulables, en vol ou au sort inconnu : une seule à la fois par organisation. */
-const OPEN = ["awaiting_approval", "scheduled", "submitting", "unknown"];
 /** Ne comptent ni dans le cumul KYC ni dans les rafales. */
 const VOID = ["rejected", "cancelled", "failed", "reversed"];
 
@@ -46,6 +46,7 @@ export type PayoutRow = {
   purpose: string;
   failureReason: string | null;
   releaseAt: Date | null;
+  decidedAt: Date | null;
   createdAt: Date;
 };
 
@@ -59,6 +60,12 @@ export type PayoutPanel =
       providers: ProviderBalance[];
       /** Fournisseurs qui peuvent recharger le portefeuille SafeLinkHub (vide = option masquée). */
       topupProviders: PayoutProviderId[];
+      /** Pays et moyen du numéro de réception SafeLinkHub, pour annoncer les frais d'une recharge. */
+      topupTo: { iso2: string; methodId: string } | null;
+      /** Frais de retrait connus, par `feeKey`. */
+      fees: Record<string, Fee[]>;
+      /** Comptes ayant déjà reçu un retrait. */
+      accounts: PayoutAccount[];
       payouts: PayoutRow[];
     };
 
@@ -73,7 +80,7 @@ export async function getPayoutPanel(): Promise<PayoutPanel | null> {
     return { configured: false, mfaEnabled: Boolean(me?.mfa) };
   }
 
-  const [rows, [me], providers] = await Promise.all([
+  const [rows, [me], providers, fees, paid] = await Promise.all([
     db.select().from(orgPayouts).where(eq(orgPayouts.orgId, session.orgId)).orderBy(desc(orgPayouts.createdAt)).limit(20),
     db.select({ mfa: users.mfaEnabled }).from(users).where(eq(users.id, session.userId)).limit(1),
     Promise.all(
@@ -83,12 +90,25 @@ export async function getPayoutPanel(): Promise<PayoutPanel | null> {
         return { provider, balances: r.ok ? r.balances : [], error: r.ok ? null : r.error };
       }),
     ),
+    getOrgFees(session.orgId),
+    db
+      .select()
+      .from(orgPayouts)
+      .where(and(eq(orgPayouts.orgId, session.orgId), eq(orgPayouts.status, "succeeded"), eq(orgPayouts.purpose, "withdrawal")))
+      .orderBy(desc(orgPayouts.createdAt))
+      .limit(100),
   ]);
+  const topup = parseTopupTarget(process.env.WALLET_TOPUP_PAYOUT_TO);
   return {
     configured: true,
     mfaEnabled: Boolean(me?.mfa),
     providers,
-    topupProviders: topupProvidersFor(parseTopupTarget(process.env.WALLET_TOPUP_PAYOUT_TO), ids),
+    topupProviders: topupProvidersFor(topup, ids),
+    topupTo: topup && { iso2: topup.iso2, methodId: topup.methodId },
+    fees: Object.fromEntries(
+      fees.flatMap((f) => f.countries.flatMap((c) => c.rows.filter((r) => r.payout.length).map((r) => [feeKey(f.provider, c.iso2, r.method), r.payout]))),
+    ),
+    accounts: savedAccounts(paid),
     // Le score et ses motifs restent côté superadmin : les montrer aiderait à les contourner.
     payouts: rows.map((r) => ({
       id: r.id,
@@ -103,6 +123,7 @@ export async function getPayoutPanel(): Promise<PayoutPanel | null> {
       purpose: r.purpose,
       failureReason: r.failureReason,
       releaseAt: r.releaseAt,
+      decidedAt: r.decidedAt,
       createdAt: r.createdAt,
     })),
   };
@@ -160,7 +181,7 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
   const [open] = await db
     .select({ status: orgPayouts.status })
     .from(orgPayouts)
-    .where(and(eq(orgPayouts.orgId, session.orgId), inArray(orgPayouts.status, OPEN)))
+    .where(and(eq(orgPayouts.orgId, session.orgId), inArray(orgPayouts.status, BLOCKING_PAYOUTS)))
     .limit(1);
   if (open?.status === "unknown") {
     return { ok: false, error: "Un retrait précédent n'est pas encore confirmé par le fournisseur. Nous le vérifions : attendez le résultat pour ne pas être débité deux fois." };

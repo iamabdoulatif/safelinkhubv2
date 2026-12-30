@@ -11,7 +11,7 @@ export default function CancelPayoutButton({ id }: { id: string }) {
       <button
         type="button"
         disabled={pending}
-        className="btn btn-sm btn-ghost text-err"
+        className="btn btn-md btn-outline"
         onClick={() => {
           if (!confirm("Annuler ce retrait ? Rien ne sera débité.")) return;
           start(async () => {
@@ -20,9 +20,9 @@ export default function CancelPayoutButton({ id }: { id: string }) {
           });
         }}
       >
-        {pending ? "Annulation…" : "Annuler"}
+        {pending ? "Annulation…" : "Annuler ce retrait"}
       </button>
-      {error && <span role="alert" className="block text-xs text-err">{error}</span>}
+      {error && <span role="alert" className="block w-full text-sm text-err">{error}</span>}
     </>
   );
 }
