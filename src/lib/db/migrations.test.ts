@@ -35,6 +35,7 @@ describe("registre des migrations", () => {
   // l'autre reposerait un piège de dérive de schéma.
   const MIRRORS: Record<string, string> = {
     "0065_payout_commission": "add-payout-commission.sql",
+    "0066_payout_commission_period": "add-payout-commission-period.sql",
     "0064_ticket_protections": "create-ticket-protections.sql",
     "0063_ticket_devices": "create-ticket-devices.sql",
     "0062_ticket_requests_followup": "add-ticket-requests-followup.sql",

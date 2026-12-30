@@ -65,6 +65,26 @@ export function parseCommissionPercent(raw: string): number | null {
   return bps <= MAX_COMMISSION_BPS ? bps : null;
 }
 
+export type CommissionPeriod = { bps: number; from: string; to: string };
+export type CommissionSettings = { bps: number; period: CommissionPeriod | null };
+
+/** Jour courant à Abidjan (UTC toute l'année), « AAAA-MM-JJ ». */
+export const commissionToday = () => new Date().toISOString().slice(0, 10);
+
+/** Taux en vigueur un jour donné : celui de la période, bornes incluses, sinon le taux permanent. */
+export function commissionBpsOn({ bps, period }: CommissionSettings, day: string): number {
+  return period && day >= period.from && day <= period.to ? period.bps : bps;
+}
+
+/** Ce qui cloche dans les dates d'une période, ou null. */
+export function periodProblem(from: string, to: string, today: string): string | null {
+  const real = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
+  if (!real(from) || !real(to)) return "Indiquez la date de début et la date de fin.";
+  if (to < from) return "La date de fin est avant la date de début.";
+  if (to < today) return "Cette période est déjà passée.";
+  return null;
+}
+
 /** Commission de la plateforme, au franc inférieur. Sous 100 F elle ne peut pas être versée : offerte. */
 export function payoutCommission(amount: number, bps: number): number {
   const c = Math.floor((amount * bps) / 10_000);

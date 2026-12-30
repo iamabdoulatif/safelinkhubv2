@@ -703,6 +703,10 @@ export const payoutSettings = pgTable("payout_settings", {
   id: integer("id").primaryKey().default(1),
   // Centièmes de pour cent : 150 = 1,5 %. 0 = retraits gratuits.
   commissionBps: integer("commission_bps").notNull().default(0),
+  // Taux qui remplace le précédent du jour `from` au jour `to` inclus. Les trois ou aucun.
+  periodBps: integer("period_bps"),
+  periodFrom: date("period_from"),
+  periodTo: date("period_to"),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
