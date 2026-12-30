@@ -22,7 +22,7 @@ export default async function FloatPage() {
   const sources = MERCHANT_ORDER.filter((p) => gateways.some((g) => g.provider === p)).map((p) => PROVIDER_LABELS[p]);
 
   return (
-    <div className="mx-auto max-w-4xl animate-fade-in-up">
+    <div className="mx-auto max-w-5xl animate-fade-in-up">
       <div className="flex items-center gap-2">
         <Droplet className="h-5 w-5 text-ink" />
         <h1 className="text-ink text-2xl font-semibold tracking-tight">Solde flottant</h1>
