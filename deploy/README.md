@@ -103,6 +103,18 @@ garde l'EC2 allumé en secours jusqu'à la fin de la Phase 3.
    `WG_RELAY_PUBLIC_HOST=relay.safelinkhub.io`, `WG_RELAY_SSH_USER=relay`,
    puis `docker compose up -d`.
 6. Ouvre le firewall Hostinger : UDP 51820 (WireGuard) et 1194 (OpenVPN), 80/443.
+7. **Fais attendre les tunnels à nginx.** Il écoute sur `10.66.0.1` (`wg0`) et
+   `10.67.0.1` (`tun0`). S'il démarre avant eux, il s'arrête en erreur et tous
+   les liens WebFig/MikHmon tombent (vu au redémarrage du VPS le 29/12/2026).
+   ```bash
+   sudo install -D -m 0644 deploy/nginx.service.d/slh-tunnels.conf \
+     /etc/systemd/system/nginx.service.d/slh-tunnels.conf
+   # Adapte openvpn@server.service si ton unité OpenVPN porte un autre nom
+   # (`systemctl list-units 'openvpn*'`).
+   sudo systemctl daemon-reload
+   systemctl show nginx -p After -p Restart   # doit citer wg-quick@wg0 et on-failure
+   sudo systemctl start nginx                 # sans effet s'il tourne déjà
+   ```
 
 ---
 
