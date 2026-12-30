@@ -29,7 +29,7 @@ export const adminEn: AdminDictionary = {
       sales: "Sales",
       conversion: "Conversion funnel",
       transactions: "Transactions",
-      float: "Float balance",
+      float: "My earnings",
       expenses: "Expenses",
       users: "Users",
       sites: "Sites & branches",

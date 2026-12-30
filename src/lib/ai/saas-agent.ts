@@ -146,7 +146,7 @@ const PAGES = `/admin — tableau de bord
 /admin/vouchers — tickets : création par lots, impression
 /admin/agent — agents de vente : ventes en espèces, commissions
 /admin/sales — ventes ; /admin/conversion — commandes du portail captif
-/admin/transactions — transactions ; /admin/float — solde flottant ; /admin/float/retraits — suivi des retraits ; /admin/expenses — dépenses
+/admin/transactions — transactions ; /admin/float — « Mes gains » (soldes chez les passerelles et retraits) ; /admin/float/retraits — suivi des retraits ; /admin/expenses — dépenses
 /admin/users — personnes qui ont un accès au compte (pas les clients Wi-Fi) ; /admin/sites — sites ; /admin/members — équipe et rôles
 /admin/atelier — tous les outils, et l'assistant de configuration ; /admin/profile — profil, mot de passe, double authentification
 /admin/router-transfers — transfert d'un routeur ; /admin/verification — vérification du compte

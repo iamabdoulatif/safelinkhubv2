@@ -101,7 +101,7 @@ export default async function PaymentGatewaysPage() {
 
       <p className="mt-8 text-sm text-ink-soft">
         Soldes GeniusPay et retraits des gains :{" "}
-        <Link href="/admin/float#retrait" className="underline">Finances → Solde flottant</Link>.
+        <Link href="/admin/float#retrait" className="underline">Finances → Mes gains</Link>.
       </p>
 
       <p className="mt-6 border border-line bg-clay px-4 py-3 text-xs leading-5 text-ink rounded-xl">

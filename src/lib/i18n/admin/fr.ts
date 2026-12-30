@@ -34,7 +34,7 @@ export const adminFr = {
       sales: "Ventes",
       conversion: "Tunnel de conversion",
       transactions: "Transactions",
-      float: "Solde flottant",
+      float: "Mes gains",
       expenses: "Dépenses",
       users: "Utilisateurs",
       sites: "Sites & agences",

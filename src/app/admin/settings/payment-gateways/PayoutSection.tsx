@@ -103,6 +103,7 @@ export default async function PayoutSection() {
               providers={panel.providers}
               topupProviders={panel.topupProviders}
               topupTo={panel.topupTo}
+              commissionBps={panel.commissionBps}
               fees={panel.fees}
               accounts={panel.accounts}
             />
@@ -153,6 +154,7 @@ function PastPayouts({ rows }: { rows: PayoutRow[] }) {
                   <p className="text-xs text-ink-soft">
                     {day(p.createdAt)} · {topup ? "Portefeuille SafeLinkHub" : payoutMethodLabel(p.provider, p.countryCode, p.operator)}
                     {p.feeFcfa !== null && ` · frais ${formatPayoutAmount(p.feeFcfa, p.currency)}`}
+                    {p.commissionFcfa > 0 && ` · commission ${formatPayoutAmount(p.commissionFcfa, p.currency)}`}
                   </p>
                   {p.failureReason && <p className="text-xs text-ink-soft">{p.failureReason}</p>}
                 </div>

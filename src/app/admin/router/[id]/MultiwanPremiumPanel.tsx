@@ -386,7 +386,7 @@ export default function MultiwanPremiumPanel({
                 </div>
               </section>
             </fieldset>
-            <div className="min-w-0 space-y-4 xl:sticky xl:top-5">
+            <div className="min-w-0 space-y-4 xl:sticky xl:top-20">
               <section className="overflow-hidden rounded-xl border border-line bg-paper">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4">
                   <h3 className="text-sm font-bold text-ink">

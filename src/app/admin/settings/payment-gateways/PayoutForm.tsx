@@ -11,7 +11,7 @@ import {
   PAYOUT_PROVIDER_LABELS,
   type PayoutProviderId,
 } from "@/lib/payment-gateways/payout-catalog";
-import { availableFor, feeKey, formatPayoutPhone, maxPayout, payoutFee } from "@/lib/payment-gateways/payout-view";
+import { availableFor, commissionPossible, feeKey, formatPayoutPhone, maxPayout, payoutCommission, payoutFee } from "@/lib/payment-gateways/payout-view";
 import { Field, Input, Select } from "@/components/ui/Field";
 import OperatorLogo from "./OperatorLogo";
 import { announceTracker } from "./TrackerFocus";
@@ -21,7 +21,13 @@ const PRESETS = [10_000, 25_000, 50_000];
 const nf = new Intl.NumberFormat("fr-FR");
 const day = (d: Date) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "Africa/Abidjan" }).replace(" ", "\u00a0");
 
-type Props = Pick<Extract<PayoutPanel, { configured: true }>, "providers" | "topupProviders" | "topupTo" | "fees" | "accounts">;
+/** Le solde FCFA le mieux rempli d'abord : ouvrir sur un solde vide fait croire qu'il n'y a rien à retirer. */
+const fullest = (providers: Props["providers"]) => {
+  const fcfa = (p: Props["providers"][number]) => p.balances.reduce((n, b) => (FCFA_CURRENCIES.has(b.currency) ? n + b.amount : n), 0);
+  return providers.reduce((best, p) => (fcfa(p) > fcfa(best) ? p : best)).provider;
+};
+
+type Props = Pick<Extract<PayoutPanel, { configured: true }>, "providers" | "topupProviders" | "topupTo" | "commissionBps" | "fees" | "accounts">;
 
 /** Option à choix unique : radio natif (flèches, lecteur d'écran) habillé en ligne ou en pilule. */
 function Option({ name, on, onPick, required, pill, children }: { name: string; on: boolean; onPick: () => void; required?: boolean; pill?: boolean; children: ReactNode }) {
@@ -52,10 +58,10 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
  * portefeuille SafeLinkHub est une destination comme une autre ; son numéro est
  * fixé par le serveur.
  */
-export default function PayoutForm({ providers, topupProviders, topupTo, fees, accounts }: Props) {
+export default function PayoutForm({ providers, topupProviders, topupTo, commissionBps, fees, accounts }: Props) {
   const [state, action, pending] = useActionState<PayoutState, FormData>(requestPayout, undefined);
   const [amount, setAmount] = useState(0);
-  const [provider, setProvider] = useState<PayoutProviderId>(providers[0].provider);
+  const [provider, setProvider] = useState<PayoutProviderId>(() => fullest(providers));
   const usable = accounts.filter((a) => findPayoutDestination(provider, a.countryCode, a.operator));
   const topup = topupTo && topupProviders.includes(provider) ? topupTo : null;
 
@@ -85,8 +91,10 @@ export default function PayoutForm({ providers, topupProviders, topupTo, fees, a
   const available = availableFor(source.balances, currency, destIso2, label);
   const rates = label ? fees[feeKey(provider, destIso2, label)] : undefined;
   const fee = payoutFee(amount, rates);
-  const total = amount + (fee ?? 0);
-  const max = available === null ? null : maxPayout(available, rates);
+  const bps = target !== "wallet" && commissionPossible(provider, destIso2, dest?.method?.id ?? "", topupTo) ? commissionBps : 0;
+  const commission = payoutCommission(amount, bps);
+  const total = amount + (fee ?? 0) + commission;
+  const max = available === null ? null : maxPayout(available, rates, bps);
   const money = (n: number) => formatPayoutAmount(n, currency);
 
   const problem =
@@ -95,7 +103,7 @@ export default function PayoutForm({ providers, topupProviders, topupTo, fees, a
       : max !== null && amount > 0 && amount > max
         ? max < MIN
           ? `Solde ${via} insuffisant : ${money(Math.floor(available!))} disponibles.`
-          : `${rates ? "Avec les frais, vous" : "Vous"} pouvez recevoir au plus ${money(max)} depuis ${via}.`
+          : `${rates || bps ? "Avec les frais, vous" : "Vous"} pouvez recevoir au plus ${money(max)} depuis ${via}.`
         : null;
 
   const to = target === "wallet" ? "Portefeuille SafeLinkHub" : `${label ?? "opérateur à choisir"}${account ? ` · ${formatPayoutPhone(account.phone, dial)}` : phone ? ` · ${phone}` : ""}`;
@@ -119,6 +127,7 @@ export default function PayoutForm({ providers, topupProviders, topupTo, fees, a
     <form onSubmit={submit} className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
       <input type="hidden" name="provider" value={provider} />
       <input type="hidden" name="amount" value={amount} />
+      <input type="hidden" name="commission" value={commission} />
       {target === "wallet" ? (
         <input type="hidden" name="purpose" value="wallet_topup" />
       ) : (
@@ -250,7 +259,7 @@ export default function PayoutForm({ providers, topupProviders, topupTo, fees, a
         </fieldset>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-paper p-4 sm:p-6 lg:sticky lg:top-6">
+      <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-paper p-4 sm:p-6 lg:sticky lg:top-20">
         <div>
           <h3 className="text-lg font-semibold text-ink">Récapitulatif</h3>
           <p className="mt-1 text-sm text-ink">Vers <strong className="font-semibold">{to}</strong></p>
@@ -258,6 +267,7 @@ export default function PayoutForm({ providers, topupProviders, topupTo, fees, a
         <dl>
           <Line label={target === "wallet" ? "Vous ajoutez" : "Vous recevez"} value={amount ? money(amount) : "—"} />
           <Line label={`Frais ${via}`} value={!amount || !label ? "—" : fee === null ? "Non communiqués" : money(fee)} />
+          {commission > 0 && <Line label={`Commission SafeLinkHub (${(bps / 100).toLocaleString("fr-FR")} %)`} value={money(commission)} />}
           {fee !== null && amount > 0 && <Line strong label="Débité de votre solde" value={money(total)} />}
           {fee !== null && amount > 0 && available !== null && total <= available && <Line label="Il restera" value={money(Math.floor(available - total))} />}
         </dl>

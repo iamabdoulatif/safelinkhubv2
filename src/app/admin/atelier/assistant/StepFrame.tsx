@@ -20,7 +20,7 @@ export function StepRail({ step, locked, onGo }: { step: number; locked: boolean
         </span>
       </div>
       <nav aria-label={tr("Étapes de la configuration")} className="hidden lg:block">
-        <ol className="sticky top-4 space-y-1">
+        <ol className="sticky top-20 space-y-1">
           {STEPS.map((name, i) => {
             const done = i < step;
             return (
