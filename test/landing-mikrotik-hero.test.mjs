@@ -117,3 +117,8 @@ test("la landing ne promet pas un paiement qui n'existe pas au portail", async (
     assert.doesNotMatch(await read(f), /virements? bancaires?|carte ou virement|bank transfers?|card or transfer/i, f);
   }
 });
+
+test("un hologramme sorti de l'écran rend son contexte WebGL (Chrome Android en accepte 8)", async () => {
+  assert.match(await read("src/components/landing/hologram-engine.ts"), /WEBGL_lose_context"\)\?\.loseContext\(\)/);
+  assert.match(await read("src/components/landing/Hologram.tsx"), /near && !entry\.isIntersecting\) return setLife/);
+});

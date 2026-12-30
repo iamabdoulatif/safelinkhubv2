@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { HologramTone, HologramView } from "./hologram-engine";
 
 /** Un modèle par fichier de public/landing/hologrammes-v1, avec son meilleur angle. */
@@ -22,8 +22,10 @@ export type HologramModel = keyof typeof VIEWS;
  *
  * Décor : invisible pour les lecteurs d'écran, et posé DERRIÈRE le contenu hors
  * du hero (`tone="jour"` à l'encre sur fond clair, `"nuit"` en lumière sur fond
- * sombre). Le moteur et le modèle ne sont chargés qu'à l'approche. Économie de
- * données : rien n'est chargé. Mouvement réduit : une image fixe.
+ * sombre). Le moteur et le modèle ne sont chargés qu'à l'approche, et rendus dès
+ * qu'on s'éloigne : Chrome Android n'accepte que 8 contextes WebGL par page et
+ * coupe le plus ancien au-delà (un voile gris à la place de l'hologramme).
+ * Économie de données : rien n'est chargé. Mouvement réduit : une image fixe.
  */
 export default function Hologram({
   model,
@@ -40,6 +42,8 @@ export default function Hologram({
   view?: Partial<HologramView>;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  // Un canvas dont on a rendu le contexte ne peut plus servir : chaque retour à l'écran en monte un neuf.
+  const [life, setLife] = useState(0);
   const custom = JSON.stringify(view ?? {});
 
   useEffect(() => {
@@ -48,26 +52,29 @@ export default function Hologram({
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let stop: (() => void) | undefined;
     let gone = false;
-    const near = new IntersectionObserver(
+    let near = false;
+    const seen = new IntersectionObserver(
       ([entry]) => {
-        if (!entry.isIntersecting) return;
-        near.disconnect();
+        if (near && !entry.isIntersecting) return setLife((n) => n + 1);
+        if (near || !entry.isIntersecting) return;
+        near = true;
         void import("./hologram-engine").then(({ startHologram }) => {
           if (!gone) stop = startHologram(canvas, `/landing/hologrammes-v1/${model}.bin`, tone, { ...VIEWS[model], ...JSON.parse(custom) }, still, interactive);
         });
       },
-      { rootMargin: "400px 0px" },
+      { rootMargin: "300px 0px" },
     );
-    near.observe(canvas);
+    seen.observe(canvas);
     return () => {
       gone = true;
-      near.disconnect();
+      seen.disconnect();
       stop?.();
     };
-  }, [model, tone, interactive, custom]);
+  }, [model, tone, interactive, custom, life]);
 
   return (
     <canvas
+      key={life}
       ref={ref}
       aria-hidden="true"
       className={`${interactive ? "cursor-grab touch-pan-y active:cursor-grabbing" : "pointer-events-none"} ${className}`}

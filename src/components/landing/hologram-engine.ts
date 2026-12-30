@@ -154,6 +154,8 @@ export function startHologram(canvas: HTMLCanvasElement, url: string, tone: Holo
   let visible = false;
   let start = 0;
   let last = 0;
+  let slow = 0; // images d'affilée trop lentes
+  let quality = 1; // baisse sur un téléphone modeste : moins de pixels, même dessin
   const pointer = { x: 0, y: 0, tx: 0, ty: 0, yaw: 0, speed: 0 };
   const coarse = window.matchMedia("(pointer: coarse)").matches;
   const u: Record<string, WebGLUniformLocation | null> = {};
@@ -208,9 +210,15 @@ export function startHologram(canvas: HTMLCanvasElement, url: string, tone: Holo
     if (!still) schedule();
     // Au doigt, 30 images par seconde suffisent à un décor et ménagent la batterie.
     if (coarse && !still && now - last < 30) return;
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const gap = now - last;
+    const dt = Math.min(0.1, gap / 1000);
     last = now;
-    const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2);
+    slow = gap > 45 && gap < 500 ? slow + 1 : 0; // au-delà : retour d'arrière-plan
+    if (slow > 12 && quality > 0.6) {
+      quality -= 0.2;
+      slow = 0;
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1.75 : 2) * quality;
     const w = Math.round(canvas.clientWidth * dpr);
     const h = Math.round(canvas.clientHeight * dpr);
     if (!w || !h) return;
@@ -226,19 +234,23 @@ export function startHologram(canvas: HTMLCanvasElement, url: string, tone: Holo
     pointer.y += (pointer.ty - pointer.y) * 0.06;
     pointer.yaw += pointer.speed * dt;
     pointer.speed *= 0.95;
+    // Téléphone tenu droit : le modèle tient entier dans la largeur, vu d'un peu plus haut pour
+    // occuper la hauteur ; sans souris, c'est le défilement qui le tourne et l'ouvre.
+    const portrait = canvas.clientWidth < 640 && h > w;
+    const zoom = portrait ? Math.min(view.zoom, 1.1) : view.zoom;
     const turn = view.spin ? t * view.spin : Math.sin(t * 0.22) * 0.16;
-    const yaw = view.yaw + (still ? 0 : turn + off * 0.7) + pointer.x * 0.22 + pointer.yaw;
-    const pitch = view.pitch + (still ? 0 : off * 0.12) + pointer.y * 0.1;
+    const yaw = view.yaw + (still ? 0 : turn + off * (coarse ? 1.3 : 0.7)) + pointer.x * 0.22 + pointer.yaw;
+    const pitch = view.pitch + (portrait ? 0.12 : 0) + (still ? 0 : off * 0.12) + pointer.y * 0.1;
     const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
     const f = 1 / Math.tan(FOV / 2);
     const aspect = w / h;
     // Assemblé au milieu de l'écran, il s'ouvre en vue éclatée à l'arrivée et au départ.
-    const open = Math.min(1, Math.max(0, (Math.abs(off) - 0.12) / 0.6));
+    const open = Math.min(1, Math.max(0, (Math.abs(off) - (coarse ? 0.06 : 0.12)) / (coarse ? 0.45 : 0.6)));
     gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniformMatrix3fv(u.rot, false, [cy, sy * sp, -sy * cp, 0, cp, sp, sy, -cy * sp, cy * cp]);
-    gl.uniform4f(u.cam, (f / Math.min(1, aspect) / view.zoom) * 1.08, f / aspect, f, 6 * dpr);
+    gl.uniform4f(u.cam, (f / Math.min(1, aspect) / zoom) * 1.08, f / aspect, f, 6 * dpr);
     gl.uniform2f(u.res, w, h);
     gl.uniform2f(u.shift, view.shift?.[0] ?? 0, view.shift?.[1] ?? 0);
     gl.uniform1f(u.time, t);
@@ -258,6 +270,8 @@ export function startHologram(canvas: HTMLCanvasElement, url: string, tone: Holo
   });
   seen.observe(canvas);
   document.addEventListener("visibilitychange", schedule, { signal });
+  // Contexte repris par le navigateur : rien plutôt qu'un rectangle gris.
+  canvas.addEventListener("webglcontextlost", () => { canvas.style.visibility = "hidden"; }, { signal });
   if (still) window.addEventListener("resize", schedule, { signal });
   if (!still && !coarse) {
     window.addEventListener("pointermove", (e) => {
@@ -292,5 +306,6 @@ export function startHologram(canvas: HTMLCanvasElement, url: string, tone: Holo
     abort.abort();
     seen.disconnect();
     if (raf) cancelAnimationFrame(raf);
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
   };
 }
