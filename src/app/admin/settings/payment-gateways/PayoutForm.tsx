@@ -21,6 +21,12 @@ const PRESETS = [10_000, 25_000, 50_000];
 const nf = new Intl.NumberFormat("fr-FR");
 const day = (d: Date) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "Africa/Abidjan" }).replace(" ", "\u00a0");
 
+/** Le solde FCFA le mieux rempli d'abord : ouvrir sur un solde vide fait croire qu'il n'y a rien à retirer. */
+const fullest = (providers: Props["providers"]) => {
+  const fcfa = (p: Props["providers"][number]) => p.balances.reduce((n, b) => (FCFA_CURRENCIES.has(b.currency) ? n + b.amount : n), 0);
+  return providers.reduce((best, p) => (fcfa(p) > fcfa(best) ? p : best)).provider;
+};
+
 type Props = Pick<Extract<PayoutPanel, { configured: true }>, "providers" | "topupProviders" | "topupTo" | "commissionBps" | "fees" | "accounts">;
 
 /** Option à choix unique : radio natif (flèches, lecteur d'écran) habillé en ligne ou en pilule. */
@@ -55,7 +61,7 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
 export default function PayoutForm({ providers, topupProviders, topupTo, commissionBps, fees, accounts }: Props) {
   const [state, action, pending] = useActionState<PayoutState, FormData>(requestPayout, undefined);
   const [amount, setAmount] = useState(0);
-  const [provider, setProvider] = useState<PayoutProviderId>(providers[0].provider);
+  const [provider, setProvider] = useState<PayoutProviderId>(() => fullest(providers));
   const usable = accounts.filter((a) => findPayoutDestination(provider, a.countryCode, a.operator));
   const topup = topupTo && topupProviders.includes(provider) ? topupTo : null;
 
