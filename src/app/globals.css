@@ -1818,4 +1818,6 @@ html {
 .sur-holo.bg-clay { --fond: var(--clay); }
 .sur-holo.bg-slate-deep { --fond: var(--slate-deep); }
 .sur-holo :is(h2, h3, p, li, summary, label, dt, dd) { text-shadow: 0 0 2px var(--fond), 0 0 5px var(--fond), 0 0 9px var(--fond), 0 0 9px var(--fond); }
+/* Même liseré pour les textes posés sur le film du haut de page. */
+.lisere :is(h1, p) { text-shadow: 0 0 2px #102F20, 0 0 6px #102F20, 0 0 14px rgb(16 47 32 / 0.8); }
 .sur-holo :is(.slate-btn, .surligne, [class*="bg-slate-deep"], [class*="-soft"][class*="bg-"]) { text-shadow: none; }

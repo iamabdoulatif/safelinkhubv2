@@ -67,7 +67,7 @@ export default function Hero({
   ].filter((c) => c.value !== undefined);
 
   return (
-    <div className="bg-[#080A0E]">
+    <div className="bg-slate-deep">
       <ScrollFilm
         {...FILM}
         stages={[...t.film]}
@@ -76,11 +76,11 @@ export default function Hero({
       >
         <h1 className="lp-h1 mots-direct">
           <Words text={t.titleA} />
-          <span className="block text-white/60">
+          <span className="block text-brand">
             <Words text={t.titleMark} from={2} />
           </span>
         </h1>
-        <p className="lp-lead mt-6 max-w-[34ch] text-white/75 sm:max-w-md">{t.lead}</p>
+        <p className="lp-lead mt-6 max-w-[34ch] text-white sm:max-w-md">{t.lead}</p>
 
         {/* Capture e-mail — l'inscription se termine sur /auth/register, qui
             pré-remplit le champ à partir du paramètre d'URL. */}
@@ -98,17 +98,17 @@ export default function Hero({
             type="email"
             autoComplete="email"
             placeholder={t.emailPlaceholder}
-            className="min-h-12 min-w-0 flex-1 rounded-full border border-white/15 bg-white/5 px-5 text-base text-white placeholder:text-white/60 focus:border-[#D5F43B] focus:outline-none"
+            className="min-h-12 min-w-0 flex-1 rounded-full border border-white/45 bg-white/10 px-5 text-base text-white placeholder:text-white/75 focus:border-brand focus:outline-none"
           />
           <button
             type="submit"
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-[#080A0E] transition-colors hover:bg-[#D5F43B]"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-slate-deep transition-colors hover:bg-brand"
           >
             {t.submit}
             <ArrowRight aria-hidden="true" className="h-4 w-4" />
           </button>
         </form>
-        <p className="mt-3 text-[13px] leading-5 text-white/65">
+        <p className="mt-3 text-[13px] leading-5 text-white/85">
           {/* Un SEUL nœud texte : ce Next avale l'espace entre {expr} et le
               texte adjacent au rendu serveur. */}
           {t.microcopy(VPN_TRIAL_DAYS)}
@@ -117,13 +117,13 @@ export default function Hero({
 
       {/* Chiffres réels — aucun montant. Flex et non grille : un volume
           masqué ne laisse pas de case vide. */}
-      <div id={AFTER_FILM} tabIndex={-1} className="scroll-mt-16 border-t border-white/10 outline-none">
-        <dl className="stagger mx-auto flex max-w-6xl flex-wrap gap-px bg-white/10">
+      <div id={AFTER_FILM} tabIndex={-1} className="scroll-mt-16 border-t border-white/20 outline-none">
+        <dl className="stagger mx-auto flex max-w-6xl flex-wrap gap-px bg-white/20">
           {chiffres.map((c) => (
-            <div key={c.label} className="reveal min-w-0 flex-1 basis-[9rem] bg-[#080A0E] px-6 py-6">
-              <dt className="text-[13px] text-white/65">{c.label}</dt>
+            <div key={c.label} className="reveal min-w-0 flex-1 basis-[9rem] bg-slate-deep px-6 py-6">
+              <dt className="text-[13px] text-white/85">{c.label}</dt>
               <dd className="mt-1 text-[1.75rem] font-semibold leading-tight tracking-[-0.02em] tabular-nums text-white sm:text-4xl">{c.value}</dd>
-              <dd className="mt-1 text-[13px] leading-5 text-white/65">{c.sub}</dd>
+              <dd className="mt-1 text-[13px] leading-5 text-white/85">{c.sub}</dd>
             </div>
           ))}
         </dl>

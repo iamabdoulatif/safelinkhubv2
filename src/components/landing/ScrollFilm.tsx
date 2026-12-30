@@ -29,7 +29,8 @@ type Mode = "poster" | "video" | "scrub";
 
 /** Images décodées gardées en mémoire (≈ 7 Mo chacune) ; les autres restent compressées. */
 const DECODED_MAX = 24;
-const BACKGROUND = "#080A0E";
+/** Vert forêt (--slate-deep) : le film est exporté sur ce même fond. */
+const BACKGROUND = "#102F20";
 /** Où poser la légende pour ne pas couvrir le sujet : la vue plongeante laisse le bas libre, la maquette le haut. */
 const CAPTION_PLACE = ["top-1/2 -translate-y-1/2", "top-1/2 -translate-y-1/2", "bottom-24", "top-28"];
 
@@ -205,7 +206,7 @@ export default function ScrollFilm({
       const fade = (x0: number, y0: number, x1: number, y1: number) => {
         const g = ctx.createLinearGradient(x0, y0, x1, y1);
         g.addColorStop(0, BACKGROUND);
-        g.addColorStop(1, "rgba(8,10,14,0)");
+        g.addColorStop(1, "rgba(16,47,32,0)");
         ctx.fillStyle = g;
         ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) || w, Math.abs(y1 - y0) || h);
       };
@@ -289,7 +290,7 @@ export default function ScrollFilm({
     <section
       ref={sectionRef}
       aria-label={stages[stages.length - 1]?.title}
-      className={`relative bg-[#080A0E] text-white ${scrub ? "h-[1000vh]" : ""}`}
+      className={`relative bg-slate-deep text-white ${scrub ? "h-[1000vh]" : ""}`}
     >
       <div
         className={`${scrub ? "sticky top-0" : "relative"} flex flex-col overflow-hidden film:block film:h-[100svh] film:min-h-[560px]`}
@@ -327,7 +328,7 @@ export default function ScrollFilm({
                 type="button"
                 onClick={toggle}
                 aria-label={playing ? labels.pause : labels.play}
-                className="absolute bottom-3 left-3 z-10 grid h-11 w-11 place-items-center rounded-full bg-[#080A0E]/75 text-white transition-colors hover:text-[#A5F32E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A5F32E]"
+                className="absolute bottom-3 left-3 z-10 grid h-11 w-11 place-items-center rounded-full bg-slate-deep/80 text-white transition-colors hover:text-[#D5F43B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D5F43B]"
               >
                 {playing ? <Pause aria-hidden="true" className="h-4 w-4" /> : <Play aria-hidden="true" className="h-4 w-4" />}
               </button>
@@ -337,14 +338,14 @@ export default function ScrollFilm({
           {/* Empilé : le film se fond dans la page en haut et en bas. */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,#080A0E_0%,rgba(8,10,14,0)_9%,rgba(8,10,14,0)_91%,#080A0E_100%)] film:hidden"
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,#102F20_0%,rgba(16,47,32,0)_9%,rgba(16,47,32,0)_91%,#102F20_100%)] film:hidden"
           />
         </div>
 
         {/* Voile de lisibilité côté texte ; il s'allège quand le sujet se recentre. */}
         <div
           aria-hidden="true"
-          className={`absolute inset-y-0 left-0 hidden w-full bg-[linear-gradient(90deg,rgba(8,10,14,.9)_0%,rgba(8,10,14,.6)_30%,rgba(8,10,14,0)_54%)] transition-opacity duration-700 film:block ${stage === 3 ? "opacity-60" : "opacity-100"}`}
+          className={`absolute inset-y-0 left-0 hidden w-full bg-[linear-gradient(90deg,rgba(16,47,32,.94)_0%,rgba(16,47,32,.78)_28%,rgba(16,47,32,0)_58%)] transition-opacity duration-700 film:block ${stage === 3 ? "opacity-75" : "opacity-100"}`}
         />
 
         <div className="relative order-1 mx-auto w-full max-w-6xl px-5 pb-8 pt-12 sm:px-8 sm:pt-16 film:flex film:h-full film:items-center film:py-0">
@@ -353,7 +354,7 @@ export default function ScrollFilm({
               inert={!opening}
               onFocus={() => setFormFocused(true)}
               onBlur={() => setFormFocused(false)}
-              className={`transition-[opacity,translate] duration-500 ${opening ? "opacity-100" : "-translate-y-3 opacity-0"}`}
+              className={`lisere transition-[opacity,translate] duration-500 ${opening ? "opacity-100" : "-translate-y-3 opacity-0"}`}
             >
               {children}
             </div>
@@ -366,10 +367,10 @@ export default function ScrollFilm({
                     key={s.title}
                     aria-hidden="true"
                     data-on={on}
-                    className={`mots pointer-events-none absolute max-w-[min(25rem,29vw)] transition-opacity duration-500 ${CAPTION_PLACE[i]} ${on ? "opacity-100" : "opacity-0"}`}
+                    className={`lisere mots pointer-events-none absolute max-w-[min(25rem,29vw)] transition-opacity duration-500 ${CAPTION_PLACE[i]} ${on ? "opacity-100" : "opacity-0"}`}
                   >
                     <p className="lp-h2"><Words text={s.title} /></p>
-                    <p className="suite lp-lead mt-4 max-w-sm text-white/80">{s.text}</p>
+                    <p className="suite lp-lead mt-4 max-w-sm text-white">{s.text}</p>
                   </div>
                 );
               })}
@@ -379,11 +380,11 @@ export default function ScrollFilm({
         {scrub && (
           <>
             {stage === -1 && (
-              <p className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 text-sm text-white/60">{labels.scroll}</p>
+              <p className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 text-sm font-medium text-white/90">{labels.scroll}</p>
             )}
             <a
               href={`#${afterId}`}
-              className="absolute bottom-3 right-6 inline-flex min-h-11 items-center rounded-full px-3 text-sm text-white/70 underline-offset-4 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-[#A5F32E]"
+              className="absolute bottom-3 right-6 inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-white/90 underline-offset-4 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-[#D5F43B]"
             >
               {labels.skip}
             </a>
@@ -402,8 +403,8 @@ export default function ScrollFilm({
             const current = mode === "video" && stage === i;
             const body = (
               <>
-                <span className={`block font-semibold transition-colors ${current ? "text-[#A5F32E]" : "text-white"}`}>{s.title}</span>
-                <span className="mt-0.5 block text-sm leading-relaxed text-white/70">{s.text}</span>
+                <span className={`block font-semibold transition-colors ${current ? "text-[#D5F43B]" : "text-white"}`}>{s.title}</span>
+                <span className="mt-0.5 block text-[15px] leading-6 text-white/90">{s.text}</span>
               </>
             );
             return (
@@ -413,7 +414,7 @@ export default function ScrollFilm({
                     type="button"
                     onClick={() => goTo(i)}
                     aria-current={current ? "step" : undefined}
-                    className={`h-full w-full rounded-xl px-3 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#A5F32E] ${current ? "bg-white/[.07]" : "active:bg-white/5"}`}
+                    className={`h-full w-full rounded-xl px-3 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#D5F43B] ${current ? "bg-white/[.07]" : "active:bg-white/5"}`}
                   >
                     {body}
                   </button>
