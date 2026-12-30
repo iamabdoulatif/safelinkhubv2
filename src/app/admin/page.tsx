@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getSession, isSuperAdmin } from "@/lib/auth/session";
 import { can } from "@/lib/auth/roles";
 import { getDashboardData } from "@/lib/dashboard/queries";
@@ -13,6 +14,7 @@ import { organizations } from "@/lib/db/schema";
 import { listPaymentGateways } from "@/lib/payment-gateways/actions";
 import { MERCHANT_ORDER } from "@/lib/payment-gateways/providers";
 import { resellerState } from "@/lib/billing/reseller";
+import GatewayFees from "./GatewayFees";
 import DashboardView, { type QuickAction } from "./DashboardView";
 import { getAdminDict } from "@/lib/i18n/admin";
 import { getLocale } from "@/lib/i18n/server";
@@ -119,6 +121,13 @@ export default async function DashboardPage({
       picker={{ from: fromParam, to: toParamStr, activePreset }}
       quickActions={quickActions}
       gateways={gateways}
+      fees={
+        active && session ? (
+          <Suspense fallback={null}>
+            <GatewayFees orgId={session.orgId} t={adminDict.dashboard.fees} locale={locale} />
+          </Suspense>
+        ) : null
+      }
       t={adminDict.dashboard}
       locale={locale}
     />
