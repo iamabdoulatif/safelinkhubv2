@@ -22,7 +22,7 @@ import {
   parseTopupTarget,
   topupProvidersFor,
 } from "./payout-catalog";
-import { getOrgPayoutCreds, listOrgPayoutProviders, readBalances, type Balance } from "./payout-providers";
+import { getOrgPayoutCreds, listOrgPayoutProviders, readBalances, saspayShortfall, type Balance } from "./payout-providers";
 import { holdHoursFor, scorePayout } from "./payout-risk";
 import { finalizePayout, logPayoutEvent, notifyAwaitingApproval, notifyRejected, notifyScheduled } from "./payout-flow";
 
@@ -168,13 +168,17 @@ export async function requestPayout(_prev: PayoutState, formData: FormData): Pro
   if (open) return { ok: false, error: "Un retrait est déjà en attente. Attendez son exécution ou annulez-le." };
 
   // Solde insuffisant : le dire maintenant, pas après la validation et la réserve.
-  // Solde illisible → on laisse passer, GeniusPay tranchera (402).
+  // Solde illisible → on laisse passer, le fournisseur tranchera.
   if (provider === "genius_pay" && currency === "XOF") {
     const wallet = await readBalances(provider, creds);
     const available = wallet.ok ? wallet.balances[0]?.amount : undefined;
     if (available !== undefined && amount > available) {
       return { ok: false, error: `Solde du wallet de retrait insuffisant : ${formatPayoutAmount(Math.floor(available), currency)} disponibles. Alimentez-le depuis votre tableau de bord Genius Pay.` };
     }
+  }
+  if (provider === "saspay") {
+    const shortfall = await saspayShortfall(creds, { ...dest, amount });
+    if (shortfall) return { ok: false, error: shortfall };
   }
 
   // ── Faits pour le KYC et le score ─────────────────────────────────────────

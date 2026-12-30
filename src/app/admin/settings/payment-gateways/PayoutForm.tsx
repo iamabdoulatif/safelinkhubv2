@@ -83,7 +83,7 @@ export default function PayoutForm({ providers, topupProviders }: { providers: P
         </Field>
           </>
         )}
-        <Field id="payout-amount" label={`Montant (${unit})`} required>
+        <Field id="payout-amount" label={`Montant (${unit})`} hint={provider === "saspay" ? "Les frais SasPay sont débités en plus." : undefined} required>
           <Input name="amount" type="number" inputMode="numeric" min={100} step={1} required />
         </Field>
         {!toWallet && (

@@ -213,6 +213,17 @@ export const adminFr = {
       active: "Active",
       inactive: "À activer",
     },
+    fees: {
+      title: "Frais des passerelles",
+      payin: "Encaissement",
+      payout: "Retrait",
+      to: "à",
+      byCustomer: "payés par le client",
+      others: "Autres pays",
+      unknown: "Tarifs illisibles pour le moment. Vérifiez la clé SasPay, ou revenez plus tard.",
+      geniusUnknown: "Frais de retrait illisibles : ils demandent une clé de retrait (payout) Genius Pay.",
+      geniusSource: "Encaissement : tarif public de Genius Pay, relevé le {date}. « — » : tarif non publié.",
+    },
     quick: {
       title: "Actions rapides",
       router: "Lier un MikroTik",

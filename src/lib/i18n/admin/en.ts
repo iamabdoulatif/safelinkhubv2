@@ -204,6 +204,17 @@ export const adminEn: AdminDictionary = {
       active: "Active",
       inactive: "Not active",
     },
+    fees: {
+      title: "Gateway fees",
+      payin: "Pay-in",
+      payout: "Payout",
+      to: "to",
+      byCustomer: "paid by the customer",
+      others: "Other countries",
+      unknown: "Rates can't be read right now. Check the SasPay key, or come back later.",
+      geniusUnknown: "Payout fees can't be read: they need a Genius Pay payout key.",
+      geniusSource: "Pay-in: Genius Pay public rates, read on {date}. “—”: rate not published.",
+    },
     quick: {
       title: "Quick actions",
       router: "Link a MikroTik",
