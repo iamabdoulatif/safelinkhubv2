@@ -3,7 +3,8 @@ import { getAllPayoutHistory } from "@/lib/payment-gateways/payout-history";
 import PayoutHistoryView from "@/components/admin/PayoutHistoryView";
 import { formatPayoutAmount, parseTopupTarget, PAYOUT_PROVIDER_LABELS, payoutMethodLabel, type PayoutProviderId } from "@/lib/payment-gateways/payout-catalog";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
-import { getPayoutCommissionBps } from "@/lib/payment-gateways/payout-commission";
+import { getCommissionSettings } from "@/lib/payment-gateways/payout-commission";
+import { commissionToday } from "@/lib/payment-gateways/payout-view";
 import CommissionForm from "./CommissionForm";
 import DecideButtons, { ResolveButtons } from "./DecideButtons";
 
@@ -24,10 +25,10 @@ export default async function PayoutsReviewPage({
   searchParams: Promise<{ statut?: string; org?: string; page?: string }>;
 }) {
   const sp = await searchParams;
-  const [data, history, commissionBps] = await Promise.all([
+  const [data, history, commission] = await Promise.all([
     listPayoutsForReview(),
     getAllPayoutHistory({ group: sp.statut, orgId: sp.org, page: sp.page }),
-    getPayoutCommissionBps(),
+    getCommissionSettings(),
   ]);
   if (!data || !history) return <p className="text-sm text-ink-soft">Accès réservé au superadmin.</p>;
 
@@ -42,7 +43,7 @@ export default async function PayoutsReviewPage({
         </p>
       </div>
 
-      <CommissionForm key={commissionBps} bps={commissionBps} receivable={parseTopupTarget(process.env.WALLET_TOPUP_PAYOUT_TO) !== null} />
+      <CommissionForm key={JSON.stringify(commission)} settings={commission} today={commissionToday()} receivable={parseTopupTarget(process.env.WALLET_TOPUP_PAYOUT_TO) !== null} />
 
       <section>
         <h2 className="font-display text-lg font-bold text-ink">À approuver ({data.awaiting.length})</h2>

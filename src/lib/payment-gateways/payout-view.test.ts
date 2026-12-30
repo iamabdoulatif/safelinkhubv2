@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Fee } from "./fees";
-import { availableFor, commissionPossible, formatPayoutPhone, maxPayout, parseCommissionPercent, payoutCommission, payoutFee, payoutSteps, savedAccounts, type PayoutProgress } from "./payout-view";
+import { availableFor, commissionBpsOn, commissionPossible, formatPayoutPhone, maxPayout, parseCommissionPercent, payoutCommission, payoutFee, payoutSteps, periodProblem, savedAccounts, type PayoutProgress } from "./payout-view";
 
 const fee = (percent: number, o: Partial<Fee> = {}): Fee => ({ percent: [percent], fixed: 0, min: null, max: null, byCustomer: false, from: null, upTo: null, ...o });
 
@@ -68,4 +68,15 @@ test("commission : taux, seuil, et pays du numéro de réception", () => {
   assert.equal(commissionPossible("saspay", "SN", "wave", to), false); // un solde par pays
   assert.equal(commissionPossible("feexpay", "CI", "wave", to), false); // un solde par opérateur
   assert.equal(commissionPossible("genius_pay", "CI", "wave", null), false);
+});
+
+test("commission sur une période : bornes incluses, puis retour au taux permanent", () => {
+  const s = { bps: 0, period: { bps: 300, from: "2027-01-05", to: "2027-01-15" } };
+  assert.deepEqual(["2027-01-04", "2027-01-05", "2027-01-15", "2027-01-16"].map((d) => commissionBpsOn(s, d)), [0, 300, 300, 0]);
+  assert.equal(commissionBpsOn({ bps: 200, period: { ...s.period, bps: 0 } }, "2027-01-10"), 0); // période gratuite
+  assert.equal(commissionBpsOn({ bps: 200, period: null }, "2027-01-10"), 200);
+  assert.equal(periodProblem("2027-01-05", "2027-01-05", "2027-01-05"), null); // un seul jour
+  assert.match(periodProblem("2027-01-06", "2027-01-05", "2027-01-01")!, /avant/);
+  assert.match(periodProblem("2027-01-01", "2027-01-05", "2027-01-06")!, /passée/);
+  for (const d of ["", "2027-02-30", "demain", "2027-1-5"]) assert.match(periodProblem(d, "2027-03-05", "2027-01-01")!, /Indiquez/);
 });
