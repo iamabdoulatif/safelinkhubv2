@@ -3,6 +3,9 @@ import BackToTop from "@/components/BackToTop";
 import Reveal from "@/components/motion/Reveal";
 import AnnounceBar from "./AnnounceBar";
 import LandingNav from "./LandingNav";
+import CamerasSection from "./CamerasSection";
+import ConsoleSection from "./ConsoleSection";
+import NouraSection from "./NouraSection";
 import Hero from "./Hero";
 import { AutopilotSection, CockpitSection, SitesSection } from "./ControlRoomSections";
 import ProductDemo from "./ProductDemo";
@@ -43,7 +46,7 @@ export default async function LandingPage({
        lecteurs d'écran pour tout ce qu'il contient — sans quoi la page
        anglaise serait lue avec la prononciation française. Le correctif
        complet (<html lang>) suppose de déplacer les routes sous app/[lang]. */
-    <div lang={locale} className="theme-slate flex flex-1 flex-col">
+    <div lang={locale} className="theme-slate landing flex flex-1 flex-col">
       <AnnounceBar dict={dict} locale={locale} />
       <LandingNav nav={dict.nav} locale={locale} />
       <main>
@@ -51,8 +54,11 @@ export default async function LandingPage({
         <CockpitSection dict={dict} />
         <AutopilotSection dict={dict} />
         <SitesSection dict={dict} />
+        <ConsoleSection dict={dict} />
+        <NouraSection dict={dict} />
         <ProductDemo dict={dict} locale={locale} prices={prices} />
         <PaymentsSection dict={dict} />
+        <CamerasSection dict={dict} locale={locale} />
         <ResellerSection dict={dict} locale={locale} prices={prices} />
         <SafecoinSection dict={dict} locale={locale} prices={prices} />
         <Testimonials dict={dict} locale={locale} />

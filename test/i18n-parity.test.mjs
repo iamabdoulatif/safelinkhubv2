@@ -81,12 +81,13 @@ test("le contenu traduit s'aligne sur la structure de content.ts", async () => {
     ["processSteps", c.processSteps],
     ["platformFeatures", c.platformFeatures],
     ["hardware", c.hardware],
-    ["faqs", c.faqs],
   ];
   for (const [nom, structure] of paires) {
     assert.equal(fr.content[nom].length, structure.length, `fr.content.${nom}`);
     assert.equal(en.content[nom].length, structure.length, `en.content.${nom}`);
   }
+  // Les questions n'ont pas de structure à part : le dictionnaire suffit.
+  assert.equal(fr.content.faqs.length, en.content.faqs.length, "content.faqs");
 });
 
 test("les noms de marque ne sont pas traduits", async () => {

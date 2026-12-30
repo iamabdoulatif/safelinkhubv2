@@ -115,6 +115,11 @@
 }
 
 /* La fenêtre de Noura manque de hauteur : volet flottant, ou petit téléphone. */
+/* Hero de la landing : film plein cadre piloté au scroll, réservé à un écran
+   paysage AVEC pointeur précis. Au doigt (iPad en paysage compris), la page
+   empile le texte puis la vidéo. Même condition dans ScrollFilm.tsx. */
+@custom-variant film (@media (min-width: 1024px) and (orientation: landscape) and (pointer: fine));
+
 @custom-variant compact {
   &:where([data-volet] *) { @slot; }
   @media (max-height: 43rem) { @slot; }
@@ -1743,3 +1748,76 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .live-dot, .live-dot::after { animation: none; }
 }
+
+/* ════════════════════════════════════════════════════════════
+   LANDING — une seule échelle de textes, en Onest (DESIGN.md).
+   Avant : police système, quatre tailles de titres de section et des
+   étiquettes en chasse fixe de 10 px. Le rôle règle maintenant la taille, et
+   clamp() la fait grandir sans palier du téléphone à l'écran large.
+   ════════════════════════════════════════════════════════════ */
+.landing {
+  --font-instrument-sans: "Onest", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-syne: var(--font-instrument-sans);
+  font-family: var(--font-instrument-sans);
+  font-kerning: normal;
+}
+.lp-h1, .lp-h2, .lp-h3 { font-family: var(--font-instrument-sans); font-weight: 600; text-wrap: balance; }
+.lp-h1 { font-size: clamp(2.875rem, 1.9rem + 4.1vw, 5rem); line-height: 1; letter-spacing: -0.038em; }
+.lp-h2 { font-size: clamp(2.125rem, 1.6rem + 2.2vw, 3.375rem); line-height: 1.06; letter-spacing: -0.032em; }
+.lp-h3 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.014em; }
+.lp-lead { font-size: clamp(1.0625rem, 1rem + 0.28vw, 1.25rem); line-height: 1.6; text-wrap: pretty; }
+.lp-text { font-size: 0.9375rem; line-height: 1.6; text-wrap: pretty; }
+
+/* Surligneur : aplat citron tracé SOUS un texte sombre, jamais en couleur de
+   texte. background-size suit les retours à la ligne, un pseudo-élément non. */
+.surligne {
+  background: linear-gradient(var(--brand), var(--brand)) 0 92% / 100% 0.36em no-repeat;
+  -webkit-box-decoration-break: slice;
+  box-decoration-break: slice;
+}
+
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  /* Le bloc de titre ne fond plus d'un coup : ce sont ses mots qui arrivent. */
+  .reveal.mots { opacity: 1; }
+  .reveal.mots[data-shown="true"] { animation: none; }
+  .mots .mot { display: inline-block; opacity: 0; translate: 0 0.5em; filter: blur(8px); }
+  .mots[data-shown="true"] .mot, .mots-direct .mot, .mots[data-on="true"] .mot {
+    opacity: 1; translate: 0 0; filter: blur(0);
+    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), translate 0.8s cubic-bezier(0.16, 1, 0.3, 1), filter 0.6s ease-out;
+    transition-delay: calc(var(--m, 0) * 55ms);
+  }
+  .mots .surligne { background-size: 0% 0.36em; }
+  .mots[data-shown="true"] .surligne {
+    background-size: 100% 0.36em;
+    transition: background-size 0.7s cubic-bezier(0.65, 0, 0.35, 1) calc(var(--m, 0) * 55ms + 260ms);
+  }
+  /* Le chapeau suit le titre, d'un seul tenant : on le lit, on ne le regarde pas arriver. */
+  .mots .suite { opacity: 0; translate: 0 14px; }
+  .mots[data-shown="true"] .suite, .mots[data-on="true"] .suite {
+    opacity: 1; translate: 0 0;
+    transition: opacity 0.8s ease-out 0.42s, translate 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.42s;
+  }
+  /* Titre d'ouverture : joué au chargement, sans attendre le script. */
+  .mots-direct .mot { animation: mot-arrive 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--m, 0) * 90ms); }
+  @keyframes mot-arrive { from { opacity: 0; translate: 0 0.42em; filter: blur(10px); } }
+}
+
+/* Section posée sur un hologramme : ses blocs n'ont aucun fond, l'hologramme se
+   voit au travers. Le texte secondaire et les filets foncent d'autant, pour
+   rester nets par-dessus les traits. */
+.sur-holo {
+  --ink-soft: #37423B;
+  --line: rgb(16 47 32 / 0.26);
+  --line-soft: rgb(16 47 32 / 0.18);
+}
+.sur-holo .slate-card, .sur-holo .bloc { background: transparent; }
+/* Liseré de la couleur du fond autour des lettres : le trait de l'hologramme
+   s'interrompt juste derrière le mot. Rien sur les pastilles et boutons pleins,
+   ni sur le surligneur, qui ont leur propre fond. */
+.sur-holo { --fond: var(--paper); }
+.sur-holo.bg-clay { --fond: var(--clay); }
+.sur-holo.bg-slate-deep { --fond: var(--slate-deep); }
+.sur-holo :is(h2, h3, p, li, summary, label, dt, dd) { text-shadow: 0 0 2px var(--fond), 0 0 5px var(--fond), 0 0 9px var(--fond), 0 0 9px var(--fond); }
+/* Même liseré pour les textes posés sur le film du haut de page. */
+.lisere :is(h1, p) { text-shadow: 0 0 2px #102F20, 0 0 6px #102F20, 0 0 14px rgb(16 47 32 / 0.8); }
+.sur-holo :is(.slate-btn, .surligne, [class*="bg-slate-deep"], [class*="-soft"][class*="bg-"]) { text-shadow: none; }

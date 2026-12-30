@@ -109,7 +109,7 @@ export const processSteps: {
   {
     title: "Paiement encaissé",
     description:
-      "Mobile money, carte ou virement : chaque forfait vendu est facturé et réconcilié en temps réel.",
+      "Mobile money ou carte bancaire : chaque forfait vendu est encaissé et inscrit dans vos ventes.",
   },
   {
     title: "Suivi en temps réel",
@@ -126,7 +126,7 @@ export const platformFeatures: {
   {
     title: "Facturation automatisée complète",
     description:
-      "Du Mobile Money (MTN, Airtel) aux paiements par carte et virements bancaires, automatisez tout votre cycle de revenus.",
+      "Wave, Orange Money, MTN MoMo, Moov, Djamo ou carte bancaire : le client paie au portail et son ticket s'active tout seul.",
     icon: "billing",
   },
   {
@@ -195,34 +195,3 @@ export const hardware: {
 // Les témoignages sont désormais de VRAIS avis soumis par les utilisateurs du
 // site (table `testimonials`, modérés) — voir src/lib/testimonials/ et le
 // composant Testimonials.tsx. Plus de faux témoignages en dur ici.
-
-export const faqs = [
-  {
-    q: "Qu'est-ce que SafeLinkHub et à qui s'adresse-t-il ?",
-    a: "SafeLinkHub est une plateforme de gestion FAI et de facturation hotspot conçue pour les opérateurs réseau, les propriétaires de hotspots et les FAI de toute taille.",
-  },
-  {
-    q: "Comment fonctionne le système de facturation de SafeLinkHub ?",
-    a: "SafeLinkHub automatise votre cycle de revenus : les clients paient par mobile money, carte ou virement bancaire, et les forfaits sont provisionnés et expirés automatiquement.",
-  },
-  {
-    q: "Puis-je intégrer SafeLinkHub à mon réseau existant ?",
-    a: "Oui, dès que votre réseau passe par un routeur MikroTik : SafeLinkHub le pilote directement (hotspot, PPPoE, tickets, accès distant). Vos points d'accès et switches d'autres marques (Ruijie, TP-Link, Ubiquiti, Cambium…) restent en place derrière lui et profitent du même portail, des mêmes forfaits et de la même supervision. Le pilotage direct des routeurs d'autres marques n'est pas encore disponible.",
-  },
-  {
-    q: "Qu'est-ce qui est inclus dans le plan gratuit ?",
-    a: "Le plan gratuit inclut la facturation hotspot de base, la génération de vouchers et la surveillance basique des routeurs pour tester SafeLinkHub avant de passer à un plan supérieur.",
-  },
-  {
-    q: "Qu'est-ce que le Safecoin ?",
-    a: "Safecoin (SC) est le crédit interne de SafeLinkHub : 1 SC vaut actuellement 100 XOF. Vous rechargez votre solde une fois, puis il sert à activer vos accès VPN et vos Auto-Setup. Les quotas offerts et promotions ne débitent pas de Safecoin.",
-  },
-  {
-    q: "Comment fonctionne la surveillance réseau ?",
-    a: "SafeLinkHub interroge continuellement vos routeurs pour le temps de fonctionnement, les utilisateurs actifs, la charge CPU et l'utilisation mémoire, et affiche tout en temps réel.",
-  },
-  {
-    q: "Mes données réseau sont-elles sécurisées ?",
-    a: "Tous les accès distants passent par un tunnel de gestion chiffré, et vos données sont isolées par organisation.",
-  },
-] as const;
