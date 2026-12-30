@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createPaydunyaCharge, getPaydunyaStatus, paydunyaChannel } from "./paydunya";
+import { createPaydunyaCharge, getPaydunyaBalances, getPaydunyaStatus, paydunyaChannel } from "./paydunya";
 
 const ORDER = "0f3c1a52-7b1e-4c7a-9d3e-2a6b8c4d5e6f";
 const creds = { masterKey: "m", privateKey: "live_private_x", token: "t" };
@@ -69,4 +69,13 @@ test("statut relu chez PayDunya ; une facture de test ne vaut pas paiement", asy
   const cancelled = await getPaydunyaStatus(creds, "abc", fake({ ...paid, status: "cancelled", fail_reason: "Annulé" }).f);
   assert.ok(cancelled.ok);
   assert.deepEqual([cancelled.status, cancelled.failureReason], ["failed", "Annulé"]);
+});
+
+test("solde PayDunya : par pays, zéros masqués, refus et réponse illisible jamais montrés comme 0", async () => {
+  const { f, calls } = fake({ success: true, description: "approximation", "Balance SN": "0.00 XOF", "Balance CI": "202.50 XOF" });
+  assert.deepEqual(await getPaydunyaBalances(creds, f), { ok: true, balances: [{ currency: "XOF", amount: 202.5, label: "Côte d’Ivoire" }] });
+  assert.equal(calls[0].url, "https://app.paydunya.com/api/v2/disburse/check-balance");
+  assert.deepEqual(await getPaydunyaBalances(creds, fake({ success: true, "Balance CI": "0.00 XOF" }).f), { ok: true, balances: [{ currency: "XOF", amount: 0 }] });
+  assert.deepEqual(await getPaydunyaBalances(creds, fake({ success: false, message: "User not found" }).f), { ok: false, error: "User not found" });
+  assert.equal((await getPaydunyaBalances(creds, fake({ success: true }).f)).ok, false);
 });

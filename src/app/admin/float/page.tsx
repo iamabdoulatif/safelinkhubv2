@@ -1,11 +1,14 @@
 import { Suspense } from "react";
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc, ne } from "drizzle-orm";
 import { Droplet } from "lucide-react";
 import { getDb } from "@/lib/db";
-import { floatTransactions } from "@/lib/db/schema";
+import { floatTransactions, paymentGateways } from "@/lib/db/schema";
 import { getSession } from "@/lib/auth/session";
 import FloatTransactionModal from "./FloatTransactionModal";
+import { MERCHANT_ORDER, PROVIDER_LABELS } from "@/lib/payment-gateways/providers";
+import BalanceSync from "../settings/payment-gateways/BalanceSync";
 import GeniusBalanceCard from "../settings/payment-gateways/GeniusBalanceCard";
+import PaydunyaBalanceCard from "../settings/payment-gateways/PaydunyaBalanceCard";
 import PayoutSection from "../settings/payment-gateways/PayoutSection";
 
 function formatFcfa(cents: number) {
@@ -31,6 +34,15 @@ export default async function FloatPage() {
         .orderBy(desc(floatTransactions.createdAt))
     : [];
 
+  // SebPay n'a pas de solde lisible par API.
+  const gateways = session
+    ? await db
+        .select({ provider: paymentGateways.provider })
+        .from(paymentGateways)
+        .where(and(eq(paymentGateways.orgId, session.orgId), eq(paymentGateways.enabled, true), ne(paymentGateways.provider, "sebpay")))
+    : [];
+  const sources = MERCHANT_ORDER.filter((p) => gateways.some((g) => g.provider === p)).map((p) => PROVIDER_LABELS[p]);
+
   const balanceCents = transactions.reduce(
     (sum, t) => sum + (t.type === "deposit" ? t.amountCents : -t.amountCents),
     0,
@@ -46,9 +58,13 @@ export default async function FloatPage() {
         Votre wallet chez l&apos;agrégateur, le retrait de vos gains et la caisse
         des opérations courantes.
       </p>
+      {sources.length > 0 && <BalanceSync syncedAt={new Date().toISOString()} sources={sources} />}
 
       <Suspense fallback={<p className="mt-8 text-sm text-ink-soft">Lecture du solde GeniusPay…</p>}>
         <GeniusBalanceCard />
+      </Suspense>
+      <Suspense fallback={null}>
+        <PaydunyaBalanceCard />
       </Suspense>
       <Suspense fallback={<p className="mt-8 text-sm text-ink-soft">Lecture du wallet payout…</p>}>
         <PayoutSection />

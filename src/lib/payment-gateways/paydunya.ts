@@ -16,6 +16,7 @@ import { getDb } from "@/lib/db";
 import { paymentGateways } from "@/lib/db/schema";
 import { decryptSecret } from "@/lib/mikrotik/crypto";
 import { countryForIntlPhone } from "@/lib/intl/countries";
+import type { Balance, BalancesResult } from "./payout-providers";
 
 export type OrgPaydunyaCreds = { masterKey: string; privateKey: string; token: string };
 
@@ -71,9 +72,9 @@ export function paydunyaChannel(method: string, phone: string): string | null {
 
 type Reply = { httpStatus: number; json: Record<string, unknown> | null };
 
-async function call(creds: OrgPaydunyaCreds, path: string, init: RequestInit, f: typeof fetch): Promise<Reply> {
+async function call(creds: OrgPaydunyaCreds, path: string, init: RequestInit, f: typeof fetch, base = paydunyaBase()): Promise<Reply> {
   try {
-    const res = await f(`${paydunyaBase()}${path}`, {
+    const res = await f(`${base}${path}`, {
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -187,4 +188,28 @@ export async function getPaydunyaStatus(
   if (r.json?.mode === "test") return { ok: true, status: "failed", ...common, failureReason: "Paiement de test PayDunya." };
   const reason = String(r.json?.fail_reason ?? "").trim().slice(0, 120);
   return { ok: true, status, ...common, ...(status === "failed" && reason ? { failureReason: reason } : {}) };
+}
+
+/**
+ * Soldes par pays (GET /v2/disburse/check-balance) : { success, "Balance CI":
+ * "202.00 XOF", … }. PayDunya prévient que ce chiffre est approximatif : seul
+ * son tableau de bord fait foi. Pays à 0 masqués ; tout à 0 → 0 XOF.
+ */
+export async function getPaydunyaBalances(creds: OrgPaydunyaCreds, f: typeof fetch = fetch): Promise<BalancesResult> {
+  const r = await call(creds, "/disburse/check-balance", { method: "GET" }, f, paydunyaBase().replace(/\/v1$/, "/v2"));
+  if (r.httpStatus === 0) return { ok: false, error: "PayDunya injoignable." };
+  if (r.json?.success !== true) {
+    const text = typeof r.json?.message === "string" ? r.json.message.trim().slice(0, 200) : "";
+    return { ok: false, error: text || `PayDunya a refusé la lecture du solde (${r.httpStatus}).` };
+  }
+  const country = new Intl.DisplayNames("fr", { type: "region" });
+  const all: Balance[] = [];
+  for (const [key, value] of Object.entries(r.json)) {
+    const iso2 = /^Balance ([A-Z]{2})$/.exec(key)?.[1];
+    const m = /^(-?\d+(?:\.\d+)?)\s*([A-Z]{3})$/.exec(String(value).trim());
+    if (iso2 && m) all.push({ currency: m[2], amount: Number(m[1]), label: country.of(iso2) ?? iso2 });
+  }
+  if (!all.length) return { ok: false, error: "Solde PayDunya illisible." };
+  const kept = all.filter((b) => b.amount !== 0);
+  return { ok: true, balances: kept.length ? kept : [{ currency: "XOF", amount: 0 }] };
 }
