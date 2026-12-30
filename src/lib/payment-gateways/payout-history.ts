@@ -18,7 +18,7 @@ export const PAYOUT_STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: "En cours", cls: "text-ink-soft" },
   processing: { label: "En cours", cls: "text-ink-soft" },
   succeeded: { label: "Versé", cls: "text-ok" },
-  failed: { label: "Échoué (recrédité)", cls: "text-err" },
+  failed: { label: "Échoué", cls: "text-err" },
   cancelled: { label: "Annulé", cls: "text-err" },
   reversed: { label: "Annulé (reversé)", cls: "text-err" },
   unknown: { label: "À vérifier chez le fournisseur", cls: "text-warn" },

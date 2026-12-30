@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RouterOSClient } from "./client";
-import { expiredTickets, previewExpiredTickets, removeExpiredTickets } from "./expired-tickets";
+import { expiredTickets, previewExpiredTickets, removeExpiredTickets, ticketsParProfil } from "./expired-tickets";
 
 const now = new Date("2026-12-24T14:00:00Z");
 const users: Record<string, string>[] = [
@@ -18,6 +18,22 @@ test("seuls les tickets dont la date est passée, dans les deux formats de date"
   for (const clock of [{ date: "2026-12-24", time: "14:00:00" }, { date: "dec/24/2026", time: "14:00:00" }]) {
     assert.deepEqual(expiredTickets(users, clock, now)?.map((u) => u.name), ["perime", "perime-iso"]);
   }
+});
+
+test("comptés par profil : chaque ticket une seule fois", () => {
+  const clock = { date: "2026-12-24", time: "14:00:00" };
+  const lot: Record<string, string>[] = [
+    ...users.map((u) => ({ ...u, profile: "01-JOUR" })),
+    { profile: "05-JOURS", comment: "vc-1-12.01.26-x", uptime: "0s", disabled: "true" },
+    { profile: "05-JOURS", comment: "note", uptime: "3h" },
+    { profile: "05-JOURS", comment: "", dynamic: "true" },
+  ];
+  assert.deepEqual(ticketsParProfil(lot, clock, now), [
+    { profil: "01-JOUR", total: 6, jamais_utilises: 3, en_cours: 1, expires: 2, utilises_sans_date: 0, desactives: 0 },
+    { profil: "05-JOURS", total: 2, jamais_utilises: 1, en_cours: 0, expires: 0, utilises_sans_date: 1, desactives: 1 },
+  ]);
+  const [faux] = ticketsParProfil(lot, undefined, now);
+  assert.deepEqual([faux.expires, faux.en_cours, faux.total], [null, 3, 6]);
 });
 
 test("horloge du routeur fausse ou illisible : rien n'est supprimé", () => {

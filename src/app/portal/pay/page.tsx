@@ -125,7 +125,12 @@ export default async function PortalPayPage({
   // Zone SasPay : MTN/Moov y restent (push direct) → préparés au tap, jamais
   // d'avance (sinon push pour un opérateur non choisi).
   const operatorsV4 = Boolean(
-    order.orgId && (hasV4 || gateway === "saspay" || gateway === "sebpay" || gateway === "feexpay"),
+    order.orgId &&
+      (hasV4 ||
+        gateway === "saspay" ||
+        gateway === "sebpay" ||
+        gateway === "feexpay" ||
+        gateway === "paydunya"),
   );
   const card =
     (gateway !== "saspay" && gateway !== "sebpay" && gateway !== "feexpay") || available.has("genius_pay");
@@ -144,12 +149,16 @@ export default async function PortalPayPage({
   // SebPay : rien d'avance (ses collectes peuvent solliciter le téléphone),
   // sauf Djamo qui reste chez Genius Pay. FeexPay : Orange seulement (page
   // mpayment, rien envoyé au téléphone).
+  // PayDunya : une facture par ouverture de page → créée seulement au tap,
+  // rien préparé d'avance.
   const prefetch =
-    gateway === "sebpay"
-      ? prefetchBase.filter((m) => m === "djamo")
-      : gateway === "feexpay"
-        ? prefetchBase.filter((m) => m === "orange_money")
-        : prefetchBase;
+    gateway === "paydunya"
+      ? []
+      : gateway === "sebpay"
+        ? prefetchBase.filter((m) => m === "djamo")
+        : gateway === "feexpay"
+          ? prefetchBase.filter((m) => m === "orange_money")
+          : prefetchBase;
 
   return (
     <Shell>
@@ -169,7 +178,7 @@ export default async function PortalPayPage({
         theme={theme}
         operatorsV4={operatorsV4}
         prefetch={prefetch}
-        djamo={hasV4 || gateway === "feexpay"}
+        djamo={hasV4 || gateway === "feexpay" || gateway === "paydunya"}
         card={card}
         menuOpen={params.menu === "1"}
       />

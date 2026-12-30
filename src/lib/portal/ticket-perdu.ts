@@ -74,3 +74,7 @@ export function lireDemande(texte: string): Demande | null {
   if (/valable|valide|expir|encore bon|est bon|fini|termine|jusqu|reste/.test(t)) return "valable";
   return null;
 }
+
+/** Ni un compte d'itinérance (nommé d'après une MAC), ni un accès de paiement. */
+export const estUnTicket = (nom: string | undefined): nom is string =>
+  /^[A-Za-z0-9._-]{3,32}$/.test(nom ?? "") && !/^pay-[0-9a-f]{12}$/i.test(nom ?? "");

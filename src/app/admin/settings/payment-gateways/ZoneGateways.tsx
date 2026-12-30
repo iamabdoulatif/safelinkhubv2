@@ -6,8 +6,8 @@ import Button from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { setRoutersPortalGateway } from "@/lib/portal/router-gateway-actions";
 
-type Gateway = "genius_pay" | "saspay" | "sebpay" | "feexpay";
-const LABEL: Record<Gateway, string> = { genius_pay: "Genius Pay", saspay: "SasPay", sebpay: "SebPay", feexpay: "FeexPay" };
+type Gateway = "genius_pay" | "saspay" | "sebpay" | "feexpay" | "paydunya";
+const LABEL: Record<Gateway, string> = { genius_pay: "Genius Pay", saspay: "SasPay", sebpay: "SebPay", feexpay: "FeexPay", paydunya: "PayDunya" };
 
 export type Zone = {
   id: string;
@@ -20,7 +20,7 @@ export type Zone = {
 
 type Filter = "all" | Gateway | "none";
 
-/** Interrupteur à 5 positions Auto / SasPay / Genius / SebPay / FeexPay : les choix restent
+/** Interrupteur à 6 positions Auto / SasPay / Genius / SebPay / FeexPay / PayDunya : les choix restent
  *  visibles, un toucher suffit. Une passerelle non activée est grisée. */
 function GatewaySwitch({
   label,
@@ -48,12 +48,13 @@ function GatewaySwitch({
     { v: "genius_pay", text: "Genius", title: "Genius Pay", ok: available.includes("genius_pay") },
     { v: "sebpay", text: "SebPay", title: "SebPay", ok: available.includes("sebpay") },
     { v: "feexpay", text: "FeexPay", title: "FeexPay", ok: available.includes("feexpay") },
+    { v: "paydunya", text: "PayDunya", title: "PayDunya", ok: available.includes("paydunya") },
   ];
   return (
     <div
       role="radiogroup"
       aria-label={label}
-      className={`grid w-full grid-cols-5 overflow-hidden rounded-lg border sm:w-96 ${dark ? "border-white/30" : "border-line"}`}
+      className={`grid w-full grid-cols-3 overflow-hidden rounded-lg border sm:w-[30rem] sm:grid-cols-6 ${dark ? "border-white/30" : "border-line"}`}
     >
       {opts.map((o) => {
         const on = value === o.v;
@@ -106,7 +107,7 @@ export default function ZoneGateways({
   const [rowSaving, setRowSaving] = useState<string | null>(null);
 
   const counts = useMemo(() => {
-    const c = { all: zones.length, genius_pay: 0, saspay: 0, sebpay: 0, feexpay: 0, none: 0 };
+    const c = { all: zones.length, genius_pay: 0, saspay: 0, sebpay: 0, feexpay: 0, paydunya: 0, none: 0 };
     for (const z of zones) c[z.effective ?? "none"]++;
     return c;
   }, [zones]);
@@ -180,6 +181,7 @@ export default function ZoneGateways({
     { key: "genius_pay", label: "Genius Pay" },
     { key: "sebpay", label: "SebPay" },
     { key: "feexpay", label: "FeexPay" },
+    { key: "paydunya", label: "PayDunya" },
     ...(counts.none > 0 ? [{ key: "none" as const, label: "Sans passerelle" }] : []),
   ];
 

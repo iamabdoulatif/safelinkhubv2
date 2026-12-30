@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findPayoutDestination, normalizePayoutPhone, PAYOUT_CATALOG } from "./payout-catalog";
 import {
+  findLostPayout,
   mapPawapayStatus,
   mapPaystackStatus,
   mapSaspayStatus,
@@ -10,6 +11,8 @@ import {
   sumBalances,
   nonZeroBalances,
   readBalances,
+  readPayout,
+  saspayShortfall,
   type PayoutTarget,
 } from "./payout-providers";
 
@@ -198,4 +201,73 @@ test("FeexPay : retrait Bénin (réseau partagé), refus net, coupure, solde par
       { label: "MTN CG", amount: 30, currency: "XAF" },
     ],
   });
+});
+
+test("SasPay / FeexPay : un refus après une coupure reste ambigu", async () => {
+  for (const [provider, key] of [["saspay", "sk_live_x"], ["feexpay", "shop:key"]] as const) {
+    const dest = findPayoutDestination(provider, "CI", "mtn_money") ?? findPayoutDestination(provider, "BJ", "mtn_money")!;
+    let n = 0;
+    const f = (async () => {
+      if (n++ === 0) throw new Error("coupure");
+      return new Response(JSON.stringify({ message: "duplicate", code: "X" }), { status: 409 });
+    }) as unknown as typeof fetch;
+    const r = await sendPayout(provider, key, { reference: "r", amount: 500, country: dest.country, method: dest.method, phone: `+${dest.country.dial}0700000000` }, f);
+    assert.ok(!r.ok && r.ambiguous, provider);
+  }
+});
+
+/** Faux SasPay : une réponse JSON par morceau d'URL. */
+const saspayApi = (routes: Record<string, unknown>) =>
+  (async (u: string) => {
+    const hit = Object.entries(routes).find(([k]) => String(u).includes(k));
+    return new Response(JSON.stringify(hit ? { success: true, data: hit[1] } : { success: false }), { status: hit ? 200 : 503 });
+  }) as unknown as typeof fetch;
+
+test("SasPay : référence visible dans la description, frais en plus du montant", async () => {
+  let body: Record<string, unknown> = {};
+  const f = (async (_u: string, init: RequestInit) => {
+    body = JSON.parse(String(init.body));
+    return new Response(JSON.stringify({ id: "sp-1" }), { status: 201 });
+  }) as unknown as typeof fetch;
+  const t = target("saspay", "CI", "wave", "+2250700000000");
+  await sendPayout("saspay", "sk_live_x", t, f);
+  assert.ok(String(body.description).includes(t.reference));
+  assert.equal(body.fee_charge_mode, "ADD_ON");
+});
+
+test("SasPay : retrait perdu retrouvé par la référence de sa description, sinon null", async () => {
+  const f = saspayApi({
+    "/transactions/": { next: null, results: [
+      { id: "a", description: "Retrait SafeLinkHub autre", status: "SUCCESS" },
+      { id: "b", description: "Retrait SafeLinkHub ref-1", status: "SUCCESS", client_fee: "9.00", fee_charge_mode: "ADD_ON" },
+    ] },
+  });
+  assert.deepEqual(await findLostPayout("saspay", "sk_live_x", "ref-1", f), { id: "b", status: "succeeded", fee: 9, failureReason: null });
+  assert.equal(await findLostPayout("saspay", "sk_live_x", "ref-2", f), null);
+  assert.equal(await findLostPayout("saspay", "sk_live_x", "ref-1", saspayApi({})), null);
+});
+
+test("SasPay : réglage « frais déduits » du compte signalé, pas ignoré en silence", async () => {
+  const read = (extra: object) => readPayout("saspay", "sk_live_x", "b", saspayApi({ "/verify/": { id: "b", ...extra } }));
+  const deducted = await read({ status: "SUCCESS", fee_charge_mode: "DEDUCTED", client_fee: "9.00" });
+  assert.ok(deducted.ok && deducted.payout.status === "succeeded" && /déduits/.test(deducted.payout.failureReason ?? ""));
+  const failed = await read({ status: "FAILED", fee_charge_mode: "DEDUCTED" });
+  assert.ok(failed.ok && failed.payout.failureReason === null);
+});
+
+test("SasPay : solde du wallet du pays, frais compris ; illisible = on laisse passer", async () => {
+  const wallet = (country: string, available_amount: string, is_frozen = false) => ({ country, currency: "XOF", available_amount, is_frozen });
+  const rates = [{ country_code: "CI", network_code: "wave_ci", payout: { available: true, tiers: [
+    { min_amount: "0.00", max_amount: "500000.00", percent: "1.800", fixed: "0.00", floor_amount: null, cap_amount: "5000.00" },
+  ] } }];
+  const ask = (amount: number, results: unknown[], extra: Record<string, unknown> = { "/my-rates/": rates }) =>
+    saspayShortfall("sk_live_x", { ...target("saspay", "CI", "wave", "+2250700000000"), amount }, saspayApi({ "/merchant-balances/": { results }, ...extra }));
+
+  assert.equal(await ask(1000, [wallet("CI", "1018.00")]), null); // 1000 + 1,8 % tout juste
+  assert.match((await ask(1000, [wallet("CI", "1017.00")])) ?? "", /Côte d'Ivoire.*1.018/);
+  assert.match((await ask(1000, [wallet("SN", "90000.00")])) ?? "", /insuffisant/); // même devise, autre pays
+  assert.match((await ask(1000, [wallet("CI", "90000.00", true)])) ?? "", /gelé/);
+  assert.equal(await ask(1000, [wallet("CI", "1000.00")], {}), null); // tarif illisible : frais inconnus
+  assert.equal(await ask(1000, [wallet("6d1a3f2e-8b4c", "0")]), null); // pays non reconnu
+  assert.equal(await saspayShortfall("sk_live_x", target("saspay", "CI", "wave", "+2250700000000"), saspayApi({})), null);
 });

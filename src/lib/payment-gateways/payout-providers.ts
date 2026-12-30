@@ -13,10 +13,10 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { paymentGateways } from "@/lib/db/schema";
 import { decryptSecret } from "@/lib/mikrotik/crypto";
-import { createPayout, getPayout, getPayoutWalletBalance } from "./geniuspay-payout";
+import { createPayout, findPayoutByReference, getPayout, getPayoutWalletBalance } from "./geniuspay-payout";
 import { baseUrl as saspayBase } from "./saspay";
 import { feexpayAmbiguous, feexpayBase, feexpayMessage, feexpayStatus } from "./feexpay";
-import { PAYOUT_CATALOG, type PayoutCountry, type PayoutMethod, type PayoutProviderId } from "./payout-catalog";
+import { formatPayoutAmount, PAYOUT_CATALOG, type PayoutCountry, type PayoutMethod, type PayoutProviderId } from "./payout-catalog";
 
 export type ProviderPayout = { id: string; status: string; fee: number | null; failureReason: string | null };
 export type SendResult = { ok: true; payout: ProviderPayout } | { ok: false; error: string; ambiguous: boolean };
@@ -109,14 +109,20 @@ async function http(
   return { status: res.status, json, network: res.status >= 500 || res.status === 0 || !json };
 }
 
-/** POST rejouable sans risque (idempotent chez le fournisseur) : 3 essais sur coupure/5xx. */
+/**
+ * POST rejouable sans risque (idempotent chez le fournisseur) : 3 essais sur
+ * coupure/5xx. `network` reste vrai si UN essai a été coupé : un refus qui suit
+ * (doublon, solde insuffisant) peut venir du premier envoi, déjà pris.
+ */
 async function retrying(run: () => Promise<Http>): Promise<Http> {
   let last = await run();
+  let doubt = last.network;
   for (let i = 1; i < 3 && last.network; i++) {
     await new Promise((r) => setTimeout(r, 800 * i));
     last = await run();
+    doubt ||= last.network;
   }
-  return last;
+  return { ...last, network: doubt };
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -229,8 +235,13 @@ async function saspaySend(key: string, t: PayoutTarget, f: typeof fetch): Promis
       phone: t.phone,
       email: "wifi@safelinkhub.io",
     },
-    description: "Retrait SafeLinkHub",
+    // La référence dans la description : seul champ visible à la fois dans le
+    // tableau de bord SasPay et dans GET /transactions/ (metadata n'y est pas).
+    description: `Retrait SafeLinkHub ${t.reference}`,
     metadata: { reference: t.reference },
+    // Le bénéficiaire reçoit le montant exact, les frais sont débités en plus.
+    // SasPay l'ignore en silence si le compte interdit ce choix : voir saspayPayout.
+    fee_charge_mode: "ADD_ON",
   };
   const r = await retrying(() =>
     http(`${saspayBase(key)}/payouts/initialize/`, { method: "POST", key, body, headers: { "Idempotency-Key": t.reference } }, f),
@@ -242,16 +253,90 @@ async function saspaySend(key: string, t: PayoutTarget, f: typeof fetch): Promis
   }
   const msg = apiMessage(r.json);
   if (r.status === 403 && /ip/i.test(msg ?? "")) {
-    return { ok: false, error: "SasPay refuse l'IP du serveur : ajoutez-la à la liste blanche (app.saspay.me).", ambiguous: false };
+    return { ok: false, error: "SasPay refuse l'IP du serveur : ajoutez-la à la liste blanche (app.saspay.me).", ambiguous: r.network };
   }
   return { ok: false, error: msg ?? `SasPay (${r.status}).`, ambiguous: r.network };
+}
+
+/** Transaction SasPay (retrait) → retrait normalisé. */
+function saspayPayout(d: Record<string, unknown>, id: string): ProviderPayout {
+  const status = mapSaspayStatus(str(d.status));
+  const deducted = d.fee_charge_mode === "DEDUCTED" && status !== "failed" && status !== "cancelled";
+  return {
+    id,
+    status,
+    fee: num(d.client_fee),
+    failureReason: deducted
+      ? "Frais SasPay déduits du montant reçu. Pour les payer en plus, activez « Autoriser le choix du mode de frais par l'API » dans SasPay (Paramètres → Frais)."
+      : null,
+  };
+}
+
+/**
+ * Retrait dont la réponse s'est perdue, retrouvé par sa référence.
+ * ponytail: les 200 derniers retraits, suivre `next` si un compte en fait plus entre deux passages.
+ */
+async function saspayFind(key: string, reference: string, f: typeof fetch): Promise<ProviderPayout | null> {
+  const r = await http(`${saspayBase(key)}/transactions/?flow_direction=OUTBOUND&page_size=200`, { method: "GET", key }, f);
+  const hit = saspayResults(r).find((t) => (str(t.description) ?? "").includes(reference));
+  const id = str(hit?.id);
+  return hit && id ? saspayPayout(hit, id) : null;
+}
+
+function saspayResults(r: Http): Record<string, unknown>[] {
+  if (!r.json || r.status >= 400) return [];
+  const list = Array.isArray(r.json.data) ? r.json.data : (obj(r.json.data).results ?? r.json.results);
+  return Array.isArray(list) ? list.map(obj) : [];
+}
+
+/** Tarifs du compte par pays et réseau ; vide si illisibles. */
+export async function saspayRates(key: string, f: typeof fetch = fetch): Promise<Record<string, unknown>[]> {
+  return saspayResults(await http(`${saspayBase(key)}/pricing/my-rates/`, { method: "GET", key }, f));
+}
+
+/** Routes de retrait Genius Pay et leurs frais (clé pk_payout_) ; vide si illisibles. */
+export async function geniusPayoutRails(key: string, f: typeof fetch = fetch): Promise<Record<string, unknown>[]> {
+  const r = await http("https://api.geniuspay.ci/v2/payouts/rails", { method: "GET", key }, f);
+  return r.status === 200 && Array.isArray(r.json?.rails) ? r.json.rails.map(obj) : [];
+}
+
+/**
+ * Message si le wallet SasPay du PAYS du bénéficiaire ne couvre pas le montant
+ * et ses frais (un wallet par pays, même à devise égale). null = suffisant, ou
+ * illisible : SasPay tranchera à l'envoi.
+ */
+export async function saspayShortfall(
+  key: string,
+  t: Pick<PayoutTarget, "amount" | "country" | "method">,
+  f: typeof fetch = fetch,
+): Promise<string | null> {
+  const [balances, rates] = await Promise.all([
+    http(`${saspayBase(key)}/merchant-balances/?page_size=100`, { method: "GET", key }, f).then(saspayResults),
+    saspayRates(key, f),
+  ]);
+  // Pays non rendu en code ISO : on ne sait pas quel wallet lire.
+  if (!balances.some((b) => /^[A-Z]{2}$/.test(str(b.country) ?? ""))) return null;
+  const { iso2, name, currency } = t.country;
+  const wallet = balances.find((b) => b.country === iso2 && b.currency === currency);
+  if (wallet?.is_frozen === true) return `Votre wallet SasPay ${name} est gelé : contactez SasPay.`;
+  const available = wallet ? num(wallet.available_amount) : 0;
+  if (available === null) return null;
+
+  const tiers = obj(rates.find((r) => r.country_code === iso2 && r.network_code === t.method.code)?.payout).tiers;
+  const tier = (Array.isArray(tiers) ? tiers.map(obj) : []).find(
+    (x) => t.amount >= (num(x.min_amount) ?? 0) && t.amount <= (num(x.max_amount) ?? Infinity),
+  );
+  const raw = tier ? (t.amount * (num(tier.percent) ?? 0)) / 100 + (num(tier.fixed) ?? 0) : 0;
+  const fee = Math.ceil(Math.min(Math.max(raw, num(tier?.floor_amount) ?? 0), num(tier?.cap_amount) ?? Infinity));
+  if (t.amount + fee <= available) return null;
+  return `Solde SasPay ${name} insuffisant : ${formatPayoutAmount(Math.floor(available), currency)} disponibles, ${formatPayoutAmount(t.amount + fee, currency)} nécessaires${fee ? " frais compris" : ""}.`;
 }
 
 async function saspayRead(key: string, id: string, f: typeof fetch): Promise<ReadResult> {
   const r = await http(`${saspayBase(key)}/payouts/${encodeURIComponent(id)}/verify/`, { method: "GET", key }, f);
   if (!r.json || r.status >= 400) return { ok: false, error: apiMessage(r.json) ?? `SasPay (${r.status}).` };
   const d = obj(r.json.data ?? r.json);
-  return { ok: true, payout: { id, status: mapSaspayStatus(str(d.status)), fee: num(d.client_fee), failureReason: null } };
+  return { ok: true, payout: saspayPayout(d, id) };
 }
 
 async function saspayBalances(key: string, f: typeof fetch): Promise<BalancesResult> {
@@ -407,10 +492,10 @@ async function feexpaySend(creds: string, t: PayoutTarget, f: typeof fetch): Pro
   }
   const msg = feexpayMessage(r.json);
   if (r.status === 403 && /IP/.test(`${r.json?.code} ${msg}`)) {
-    return { ok: false, error: "FeexPay refuse l'IP du serveur : ajoutez-la dans « IP List » (app-v2.feexpay.me).", ambiguous: false };
+    return { ok: false, error: "FeexPay refuse l'IP du serveur : ajoutez-la dans « IP List » (app-v2.feexpay.me).", ambiguous: r.network };
   }
   if (/low balance/i.test(msg ?? "")) {
-    return { ok: false, error: `Solde ${t.method.label} insuffisant chez FeexPay (un solde par opérateur, frais compris).`, ambiguous: false };
+    return { ok: false, error: `Solde ${t.method.label} insuffisant chez FeexPay (un solde par opérateur, frais compris).`, ambiguous: r.network };
   }
   return { ok: false, error: msg ?? `FeexPay (${r.status}).`, ambiguous: r.network };
 }
@@ -467,6 +552,17 @@ export async function sendPayout(provider: string, key: string, t: PayoutTarget,
     default:
       return { ok: false, error: `Fournisseur inconnu : ${provider}.`, ambiguous: false };
   }
+}
+
+/**
+ * Retrouve un retrait dont la réponse s'est perdue ; null = pas trouvé, on ne
+ * conclut rien. GeniusPay et SasPay : ailleurs, le superadmin tranche.
+ */
+export async function findLostPayout(provider: string, key: string, reference: string, f: typeof fetch = fetch): Promise<ProviderPayout | null> {
+  if (provider === "saspay") return saspayFind(key, reference, f);
+  if (provider !== "genius_pay") return null;
+  const r = await findPayoutByReference(key, reference, f);
+  return r.ok ? r.payout : null;
 }
 
 export async function readPayout(provider: string, key: string, id: string, f: typeof fetch = fetch): Promise<ReadResult> {

@@ -9,7 +9,10 @@
  */
 import { isRandomizedMac } from "@/lib/mikrotik/router-audit-fixes";
 import { isoToMikhmonComment } from "@/lib/mikrotik/ticket-expiry-format";
+import { estUnTicket } from "./ticket-perdu";
 import { parseExpiryComment, wallKey, type Wall } from "@/lib/vouchers/reconcile";
+
+export { estUnTicket };
 
 type Ligne = Record<string, string | undefined>;
 
@@ -193,10 +196,6 @@ export function ticketsOrphelins({ journal, users, actifs, hotes, horloge }: { j
       return { code, forfait, depuis: m ? `${p2(m.d)}/${p2(m.mon + 1)}/${m.y} ${p2(m.h)}:${p2(m.mi)}` : depuis };
     });
 }
-
-/** Ni un compte d'itinérance (nommé d'après une MAC), ni un accès de paiement. */
-export const estUnTicket = (nom: string | undefined): nom is string =>
-  /^[A-Za-z0-9._-]{3,32}$/.test(nom ?? "") && !/^pay-[0-9a-f]{12}$/i.test(nom ?? "");
 
 /** Les dates des `n` derniers jours, dans les deux écritures de RouterOS. */
 export function derniersJours(aujourdhui: Date, n: number): string[] {

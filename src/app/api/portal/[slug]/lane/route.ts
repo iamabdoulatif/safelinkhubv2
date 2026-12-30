@@ -9,11 +9,11 @@ import { openPaymentLaneForOrder } from "@/lib/portal/payment-lane-open";
 import { waveQrHref } from "@/lib/portal/browser-href";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 
-/** Page de paiement SasPay ou SebPay (domaines de ces passerelles seulement). */
+/** Page de paiement SasPay, SebPay ou PayDunya (domaines de ces passerelles seulement). */
 function isGatewayCheckout(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.protocol === "https:" && /(^|\.)(saspay\.me|sebpay\.africa|sebpay\.bj)$/.test(u.hostname);
+    return u.protocol === "https:" && /(^|\.)(saspay\.me|sebpay\.africa|sebpay\.bj|paydunya\.com)$/.test(u.hostname);
   } catch {
     return false;
   }
@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const orderId = String(body.orderId ?? "").trim();
   const checkoutUrl = String(body.checkoutUrl ?? "").trim();
   // Le lien part par SMS au client : on n'accepte qu'un checkout Wave
-  // (GeniusPay) ou une page SasPay / SebPay (qui fournissent leur propre URL).
+  // (GeniusPay) ou une page SasPay / SebPay / PayDunya (qui fournissent leur propre URL).
   if (!orderId || !(waveQrHref(checkoutUrl) || isGatewayCheckout(checkoutUrl))) {
     return corsJson({ error: "Requête invalide." }, { status: 400 });
   }

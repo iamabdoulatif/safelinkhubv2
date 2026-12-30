@@ -68,6 +68,7 @@ export async function POST(request: Request) {
   const formulaire = parseFormulaire(body);
   const ecran = parseEcran(body);
   const vocal = (body as { vocal?: unknown }).vocal === true;
+  const vue = image !== null && (body as { vue?: unknown }).vue === true;
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -88,9 +89,9 @@ export async function POST(request: Request) {
         const posees = verdict.messages.filter((m) => m.role === "user").map((m) => m.content);
         const memoire = [rappelAcquis(acquis), rappel(passes.reverse(), posees)].filter(Boolean).join("\n\n");
         const fin = await runAgentTurn(
-          buildAgentInstructions(dict.content.faqs, new Date(), { formulaire, ecran, vocal, createur: estCreateur(session), memoire }),
+          buildAgentInstructions(dict.content.faqs, new Date(), { formulaire, ecran, vocal, vue, createur: estCreateur(session), memoire }),
           questions,
-          agentTools(session, ecran),
+          agentTools(session, ecran, image?.url ?? null),
           (fonction, args) => envoyer({ etape: fonction, routeur: readText(args.nom, 60) }),
           formulaire,
         );

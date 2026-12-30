@@ -5,23 +5,24 @@
 //   scheduled ─ réserve (1 h ou 24 h selon le score, release_at, annulable) ─ cron → submitting → fournisseur
 //   (GeniusPay, PawaPay, SasPay, Paystack ou FeexPay — payout-providers.ts)
 //   → pending | processing ─ cron (relecture) → succeeded | failed | …
+//   réponse perdue → unknown ─ cron (recherche par référence) ou superadmin → succeeded | failed
 //
 // Chaque transition écrit une ligne dans payout_events et, quand quelqu'un
 // doit le savoir, envoie un e-mail. Les transitions passent par des UPDATE
 // conditionnés au statut courant : deux exécutions concurrentes (cron qui se
 // chevauche, double clic d'approbation) ne peuvent pas sortir l'argent deux fois.
 
-import { and, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { creditWalletFromPayout } from "@/lib/wallet/topup-confirmation";
+import { creditWalletFromPayout, revokeWalletFromPayout } from "@/lib/wallet/topup-confirmation";
 import { orgPayouts, payoutEvents, users } from "@/lib/db/schema";
 import { sendNoticeEmail } from "@/lib/auth/email";
 import { sendAlertExtras } from "@/lib/notifications/notification-delivery";
 import { FINAL_PAYOUT_STATUSES } from "./geniuspay-payout";
 import { findPayoutDestination, formatPayoutAmount, PAYOUT_PROVIDER_LABELS, type PayoutProviderId } from "./payout-catalog";
-import { getOrgPayoutCreds, readPayout, sendPayout } from "./payout-providers";
+import { findLostPayout, getOrgPayoutCreds, readPayout, sendPayout } from "./payout-providers";
 
-const PAGE = "/admin/settings/payment-gateways";
+const PAGE = "/admin/float#retrait";
 const money = (p: { amountFcfa: number; currency: string }) => formatPayoutAmount(p.amountFcfa, p.currency);
 const providerName = (p: { provider: string }) => PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider;
 const when = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Abidjan" });
@@ -105,10 +106,37 @@ export async function notifyAwaitingApproval(p: Payout): Promise<void> {
   ]);
 }
 
-/** Statut final atteint : crédite une recharge réussie, puis prévient l'org. */
-async function finalize(p: Payout): Promise<void> {
-  if (p.status === "succeeded" && p.purpose === "wallet_topup") await creditWalletFromPayout(p);
+/** Statut final atteint : crédite (ou reprend) une recharge, puis prévient l'org. */
+export async function finalizePayout(p: Payout): Promise<void> {
+  if (p.purpose === "wallet_topup") {
+    if (p.status === "succeeded") await creditWalletFromPayout(p);
+    if (p.status === "reversed") await revokeWalletFromPayout(p.id);
+  }
   await notifyFinal(p);
+}
+
+/** Réponse perdue : l'argent est PEUT-ÊTRE parti. Surtout ne pas écrire « non versé ». */
+async function notifyUnknown(p: Payout): Promise<void> {
+  await Promise.all([
+    orgMail(p.orgId,
+      `retrait de ${money(p)} en cours de vérification`,
+      "Retrait en cours de vérification",
+      [
+        `${providerName(p)} n'a pas confirmé votre retrait de ${money(p)} vers ${p.phone}. Il a peut-être été versé.`,
+        "Nous vérifions auprès du fournisseur. Vous serez prévenu dès que ce sera tranché ; aucun autre retrait n'est possible d'ici là.",
+      ],
+      "Voir mes retraits",
+      PAGE,
+    ),
+    mail(
+      await superadminEmails(),
+      `retrait à vérifier (${money(p)})`,
+      "Retrait à vérifier chez le fournisseur",
+      [`${money(p)} vers ${p.phone} via ${providerName(p)}. Référence : ${p.id}.`, ...(p.failureReason ? [`Motif : ${p.failureReason}`] : [])],
+      "Trancher",
+      "/admin/payouts",
+    ),
+  ]);
 }
 
 async function notifyFinal(p: Payout): Promise<void> {
@@ -140,13 +168,14 @@ export async function notifyRejected(p: Payout, reason: string): Promise<void> {
 }
 
 /** Met à jour un retrait d'après le fournisseur ; journalise et notifie s'il devient final. */
-async function applyProviderState(p: Payout, next: { status: string; fee: number | null; failureReason: string | null }) {
+async function applyProviderState(p: Payout, next: { id: string; status: string; fee: number | null; failureReason: string | null }) {
   if (next.status === p.status) return;
   const final = FINAL_PAYOUT_STATUSES.has(next.status);
   const [updated] = await getDb()
     .update(orgPayouts)
     .set({
       status: next.status,
+      providerPayoutId: p.providerPayoutId ?? next.id,
       feeFcfa: next.fee ?? p.feeFcfa,
       failureReason: next.failureReason,
       updatedAt: new Date(),
@@ -156,7 +185,7 @@ async function applyProviderState(p: Payout, next: { status: string; fee: number
     .returning();
   if (!updated) return; // un autre passage l'a déjà fait avancer
   await logPayoutEvent(p, `provider_${next.status}`, null, { failureReason: next.failureReason, fee: next.fee });
-  if (final) await finalize(updated);
+  if (final) await finalizePayout(updated);
 }
 
 /** Exécute UN retrait dont la réserve est échue (déjà réclamé en « submitting »). */
@@ -167,7 +196,7 @@ async function executeClaimed(p: Payout): Promise<void> {
     const reason = !key ? `Clé ${providerName(p)} absente ou passerelle désactivée.` : "Destination de retrait inconnue.";
     await getDb().update(orgPayouts).set({ status: "failed", failureReason: reason, updatedAt: new Date(), completedAt: new Date() }).where(eq(orgPayouts.id, p.id));
     await logPayoutEvent(p, "execution_failed", null, { error: !key ? "no_payout_key" : "unknown_destination" });
-    await finalize({ ...p, status: "failed", failureReason: reason });
+    await finalizePayout({ ...p, status: "failed", failureReason: reason });
     return;
   }
   await logPayoutEvent(p, "executing", null, { provider: p.provider });
@@ -194,7 +223,7 @@ async function executeClaimed(p: Payout): Promise<void> {
       .where(eq(orgPayouts.id, p.id))
       .returning();
     await logPayoutEvent(p, "submitted", null, { providerPayoutId: res.payout.id, status: res.payout.status, fee: res.payout.fee });
-    if (final) await finalize(updated);
+    if (final) await finalizePayout(updated);
     return;
   }
   // Erreur nette : rien n'est parti. Réponse perdue : « unknown », à vérifier
@@ -206,7 +235,18 @@ async function executeClaimed(p: Payout): Promise<void> {
     .where(eq(orgPayouts.id, p.id))
     .returning();
   await logPayoutEvent(p, status === "unknown" ? "execution_unknown" : "execution_failed", null, { error: res.error });
-  await finalize(updated);
+  await (status === "unknown" ? notifyUnknown(updated) : finalizePayout(updated));
+}
+
+/** Un retrait en erreur ne doit pas priver les suivants de leur passage. */
+async function each(rows: Payout[], run: (p: Payout) => Promise<void>): Promise<void> {
+  for (const p of rows) {
+    try {
+      await run(p);
+    } catch (e) {
+      console.error("[payout] passage en erreur", { payoutId: p.id, error: String(e) });
+    }
+  }
 }
 
 /**
@@ -228,7 +268,7 @@ export async function runPayoutCron(limit = 20): Promise<{ executed: number; ref
       ),
     )
     .returning();
-  for (const p of claimed) await executeClaimed(p);
+  await each(claimed, executeClaimed);
 
   // Ligne restée « submitting » (processus tué entre la réclamation et la
   // réponse du fournisseur) : on ne sait pas si l'argent est parti → « unknown »,
@@ -238,25 +278,59 @@ export async function runPayoutCron(limit = 20): Promise<{ executed: number; ref
     .set({ status: "unknown", failureReason: "Exécution interrompue : vérifiez chez le fournisseur.", updatedAt: new Date() })
     .where(and(eq(orgPayouts.status, "submitting"), sql`${orgPayouts.updatedAt} < now() - interval '10 minutes'`))
     .returning();
-  for (const p of stuck) await logPayoutEvent(p, "execution_unknown", null, { error: "stuck_submitting" });
+  await each(stuck, async (p) => {
+    await logPayoutEvent(p, "execution_unknown", null, { error: "stuck_submitting" });
+    await notifyUnknown(p);
+  });
 
+  // Ordre tiré au sort : au-delà de `limit` retraits ouverts, aucun n'est oublié.
   const open = await db
     .select()
     .from(orgPayouts)
-    .where(inArray(orgPayouts.status, ["pending", "processing"]))
+    .where(inArray(orgPayouts.status, ["pending", "processing", "unknown"]))
+    .orderBy(sql`random()`)
+    .limit(limit);
+  // Une recharge versée peut encore être annulée chez GeniusPay pendant 72 h par
+  // l'organisation elle-même : la suivre jusque-là, sinon elle garderait le
+  // crédit ET l'argent. `completedAt` de plus de 5 min : laisse finir le passage
+  // qui vient de la conclure (et rattrape son crédit s'il a été interrompu).
+  const topups = await db
+    .select()
+    .from(orgPayouts)
+    .where(
+      and(
+        eq(orgPayouts.purpose, "wallet_topup"),
+        eq(orgPayouts.status, "succeeded"),
+        gte(orgPayouts.completedAt, sql`now() - interval '73 hours'`),
+        lte(orgPayouts.completedAt, sql`now() - interval '5 minutes'`),
+      ),
+    )
+    .orderBy(sql`random()`)
     .limit(limit);
   let refreshed = 0;
   const keys = new Map<string, string | null>();
-  for (const p of open) {
-    if (!p.providerPayoutId) continue;
+  const refresh = async (p: Payout) => {
     const k = `${p.orgId}:${p.provider}`;
     if (!keys.has(k)) keys.set(k, await getOrgPayoutCreds(p.orgId, p.provider));
     const key = keys.get(k);
-    if (!key) continue;
-    const res = await readPayout(p.provider, key, p.providerPayoutId);
-    if (!res.ok) continue;
-    await applyProviderState(p, res.payout);
+    if (!key) return;
+    if (!p.providerPayoutId) {
+      const found = await findLostPayout(p.provider, key, p.id);
+      if (!found) return;
+      await applyProviderState(p, found);
+    } else {
+      const res = await readPayout(p.provider, key, p.providerPayoutId);
+      if (!res.ok) return;
+      // Déjà versé : seule une reprise des fonds compte encore.
+      if (p.status === "succeeded" && res.payout.status !== "reversed") return;
+      await applyProviderState(p, res.payout);
+    }
     refreshed++;
-  }
+  };
+  await each(open, refresh);
+  await each(topups, async (p) => {
+    await creditWalletFromPayout(p); // sans effet si déjà crédité
+    await refresh(p);
+  });
   return { executed: claimed.length, refreshed };
 }

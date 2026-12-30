@@ -429,8 +429,8 @@ export const routers = pgTable("routers", {
     updatedAt: string;
   }>(),
   // Passerelle de paiement du portail de CETTE zone : "genius_pay" | "saspay" |
-  // "sebpay" | "feexpay", null = automatique (SasPay si activé, sinon GeniusPay,
-  // sinon SebPay, sinon FeexPay). Voir
+  // "sebpay" | "feexpay" | "paydunya", null = automatique (SasPay si activé, sinon GeniusPay,
+  // sinon SebPay, FeexPay, PayDunya). Voir
   // lib/portal/router-gateway.ts.
   portalGateway: text("portal_gateway"),
   // « Appareils par code » propre à CE routeur : profil hotspot → nombre, « * » =

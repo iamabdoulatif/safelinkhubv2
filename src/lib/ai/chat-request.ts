@@ -86,6 +86,9 @@ export function parseEcran(body: unknown): Ecran | null {
   return { page: brut.page, boutons: [...new Set(boutons)] };
 }
 
+export const imageAcceptee = (image: unknown): image is string =>
+  typeof image === "string" && image.length <= MAX_IMAGE_CHARS && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image);
+
 /**
  * La photo jointe à la DERNIÈRE question, ou à défaut la dernière envoyée : une
  * seule part au modèle, les précédentes ont déjà été décrites dans le fil.
@@ -97,8 +100,7 @@ export function parseChatImage(body: unknown): { index: number; url: string } | 
   const index = raw.findLastIndex((m) => (m as { image?: unknown })?.image !== undefined);
   if (index < 0) return null;
   const { image, role } = raw[index] as { image: unknown; role: unknown };
-  if (role !== "user" || typeof image !== "string" || image.length > MAX_IMAGE_CHARS) return false;
-  return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) ? { index, url: image } : false;
+  return role === "user" && imageAcceptee(image) ? { index, url: image } : false;
 }
 
 /** Le document joint le plus récent, déjà lu par /api/admin/agent/document. Mêmes règles que la photo. */

@@ -246,3 +246,8 @@ test("montrer : un bouton de la page doit exister ; ailleurs, la page est donné
   assert.ok(PAGES_CONNUES.has("/admin/router/backups") && PAGES_CONNUES.has("/admin") && !PAGES_CONNUES.has("/admin/"));
   assert.match(buildAgentInstructions([], new Date(), { ecran: page }), /Page ouverte : \/admin\/packages\. .*« Nouveau forfait »/);
 });
+
+test("caméra ouverte : consigne ajoutée seulement quand l'image vient d'elle", () => {
+  assert.match(buildAgentInstructions([], new Date(), { vue: true }), /Sa caméra est ouverte[\s\S]*Un mot de passe ou un code visible ne se recopie pas/);
+  assert.doesNotMatch(buildAgentInstructions([], new Date()), /Sa caméra est ouverte/);
+});

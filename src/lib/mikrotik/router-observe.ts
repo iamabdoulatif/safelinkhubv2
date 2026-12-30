@@ -1,5 +1,6 @@
 import type { RouterOSClient } from "./client";
-import { expiredTickets } from "./expired-tickets";
+import { expiredTickets, ticketsParProfil } from "./expired-tickets";
+import { parseHotspotProfilePlan } from "./hotspot-profile-import";
 import { detectUplinkInterface } from "./router-lock";
 
 /**
@@ -13,6 +14,7 @@ export const SUJETS = {
   interfaces: "ports et liaisons : actifs, coupés, volumes, nombre de coupures",
   internet: "arrivée internet, passerelle, DNS, test de ping",
   hotspot: "serveur hotspot, portail, clients connectés, forfaits et leurs limites",
+  tickets: "nombre de tickets par profil (forfait) : total, jamais utilisés, en cours, expirés, avec prix et durée",
   wifi: "réseaux Wi-Fi, canaux, appareils associés",
   dhcp: "serveurs DHCP, baux, réserves d'adresses",
   mikhmon: "conteneur MikHmon, redirections, son journal",
@@ -123,6 +125,26 @@ export async function observerRouteur(client: RouterOSClient, sujets: Sujet[]): 
         serveurs, profils: profils.filter((p) => serveurs.some((s) => s.profile === p.name)),
         clients_connectes: actifs.length, appareils_sans_ticket: hotes.filter((h) => h.authorized !== "true" && h.bypassed !== "true").length,
         forfaits: forfaits.slice(0, 40), rappel: "rate-limit = envoi/réception du client",
+      };
+    },
+    async tickets() {
+      // Les forfaits d'abord : une lecture expirée rend la connexion inutilisable pour la suite.
+      const forfaits = await client.talk(["/ip/hotspot/user/profile/print", "=.proplist=name,on-login,rate-limit,shared-users"], 30_000).catch(() => null);
+      const [h] = await lire("/system/clock", "date,time");
+      // Pas `lire` : une lecture ratée donnerait « 0 ticket », un faux chiffre.
+      const comptes = await client.talk(["/ip/hotspot/user/print", "=.proplist=profile,comment,uptime,disabled,dynamic,default"], 40_000).catch(() => null);
+      if (!comptes) return { erreur: "La liste des tickets n'a pas pu être lue. Ne donne aucun chiffre ; propose de réessayer." };
+      const parProfil = ticketsParProfil(comptes, h);
+      return {
+        total: parProfil.reduce((n, p) => n + p.total, 0),
+        profils: parProfil.map((p) => {
+          const f = forfaits?.find((x) => x.name === p.profil);
+          const plan = f && parseHotspotProfilePlan(p.profil, f["on-login"] ?? "");
+          return { ...p, prix_fcfa: plan?.priceCents, duree: plan ? `${plan.durationValue} ${plan.durationUnit}` : undefined, debit: f?.["rate-limit"], appareils: f?.["shared-users"] };
+        }),
+        profils_sans_ticket: forfaits?.map((f) => f.name).filter((n) => n !== "default" && !parProfil.some((p) => p.profil === n)),
+        prix_et_durees: forfaits ? undefined : "non lus cette fois",
+        rappel: "jamais_utilises = encore en stock ; en_cours = déjà utilisés et encore valables ; expires null = horloge du routeur fausse ; slh-paiement = accès temporaires de paiement, pas des tickets à vendre. Recopie les chiffres, donne chaque profil.",
       };
     },
     async wifi() {

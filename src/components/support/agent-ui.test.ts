@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PAROLE_MAX_CHARS } from "@/lib/ai/parole";
 import { ROUTER_FIXES, type RouterFixKind } from "@/lib/mikrotik/router-fixes";
-import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, langueDe, phraseAccord, verbeDe, sePresenter, phrases, type Verbe, malEntendu, ordreArret, ordreCoupant, ordreRedemarrage } from "./agent-ui";
+import { accord, annonceCorrectif, annoncer, blocs, contient, etapeAgent, guetteur, guetteurGestes, langueDe, phraseAccord, verbeDe, sePresenter, phrases, type Verbe, malEntendu, ordreVue, ordreArret, ordreCoupant, ordreRedemarrage } from "./agent-ui";
+import { AGENT_UI } from "./support-chat-ui";
 
 test("la réponse lue à voix haute ne contient ni Markdown ni adresse, et garde IP et versions entières", () => {
   assert.deepEqual(
@@ -134,6 +135,13 @@ test("ordre de se taire ou de s'arrêter : compris dans toutes ses tournures, ja
   for (const t of ["Arrête le routeur GARE", "Stop le hotspot", "Coupe la connexion", "Arrête la vente", "Pourquoi ça s'arrête là ?", "Merci Noura", "Le Wi-Fi s'arrête ici chaque soir", "oui, applique", "Oui", "Coupe le Wi-Fi ici"]) assert.equal(ordreArret(t), null, t);
   assert.equal(ordreCoupant("Votre routeur est en ligne depuis ce matin. Stop, Noura."), "silence");
   assert.equal(ordreCoupant("Votre routeur est en ligne depuis ce matin."), null);
+});
+
+test("« regarde ça » ouvre la caméra ; une phrase ordinaire reste une question", () => {
+  for (const t of ["Regarde ça", "Noura, regarde ici s'il te plaît.", "Ouvre la caméra", "Ouvre la caméra et regarde", "Regarde avec ma caméra", "Look through my camera", "Look at this"]) assert.equal(ordreVue(t), "ouvrir", t);
+  for (const t of ["Ferme la caméra", "Éteins la caméra, merci", "Turn off the camera"]) assert.equal(ordreVue(t), "fermer", t);
+  for (const t of ["Regarde", "Regarde le routeur GARE", "Tu peux ouvrir la caméra ?", "La caméra de la zone est coupée", "Ferme la vente", "Regarde ça et redémarre GARE"]) assert.equal(ordreVue(t), null, t);
+  for (const { suggestions } of Object.values(AGENT_UI)) assert.equal(ordreVue(suggestions[suggestions.length - 1]), "ouvrir");
 });
 
 test("mal entendu : bruit et hésitation se font répéter, une réponse courte non", () => {

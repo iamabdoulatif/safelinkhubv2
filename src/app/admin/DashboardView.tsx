@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -90,6 +91,8 @@ export type DashboardViewProps = {
   quickActions: QuickAction[];
   /** Passerelles de paiement et leur état ; vide = rôle sans accès aux réglages. */
   gateways: { provider: Provider; enabled: boolean }[];
+  /** Tableau des frais (GatewayFees), lu en différé ; null = rôle sans accès. */
+  fees?: ReactNode;
   t: AdminDictionary["dashboard"];
   locale: Locale;
 };
@@ -228,7 +231,7 @@ function StatTile({
   );
 }
 
-export default function DashboardView({ kpis, network, now, monthly, daily, recentSales, safecoin, countries, reseller, rangeLabel, picker, quickActions, gateways, t, locale }: DashboardViewProps) {
+export default function DashboardView({ kpis, network, now, monthly, daily, recentSales, safecoin, countries, reseller, rangeLabel, picker, quickActions, gateways, fees, t, locale }: DashboardViewProps) {
   const { formatFcfa, formatFcfaCompact, formatNumber, formatDay, formatDateTime } = formatters(locale);
   /* « 2026-08 » → « août ». Le libellé d'axe doit rester court : six barres
      partagent la largeur d'une carte de graphique. */
@@ -479,7 +482,7 @@ export default function DashboardView({ kpis, network, now, monthly, daily, rece
               {t.gateways.manage}
             </Link>
           </div>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" role="list">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7" role="list">
             {gateways.map(({ provider, enabled }) => {
               const logo = PROVIDER_LOGOS[provider];
               return (
@@ -505,6 +508,8 @@ export default function DashboardView({ kpis, network, now, monthly, daily, rece
           </ul>
         </section>
       )}
+
+      {fees}
 
       {superRail && countries.length > 0 && (
         <div className="lg:col-span-3">

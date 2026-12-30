@@ -30,6 +30,11 @@ const ROLE: Record<Provider, { portal: boolean; payouts: boolean; text: string }
     payouts: true,
     text: "Encaisse au portail : Wave, Orange Money et Djamo (page de l'opérateur), MTN et Moov (PIN sur le téléphone). Montant minimum : 100 XOF. Wave s'active d'abord dans app-v2.feexpay.me → Configuration. Sert aussi aux retraits (CI, BJ, SN, TG, BF, Congo).",
   },
+  paydunya: {
+    portal: true,
+    payouts: false,
+    text: "Encaisse au portail : Wave, Orange Money, MTN, Moov, Djamo et carte, sur la page de paiement PayDunya. Vos gains se retirent depuis votre compte PayDunya.",
+  },
   paystack: {
     portal: false,
     payouts: true,
@@ -56,7 +61,7 @@ type FieldCopy = {
   keyHint: string;
 };
 
-const PAYOUT_KEY_COPY: Record<Exclude<Provider, "sebpay">, { placeholder: string; hint: string }> = {
+const PAYOUT_KEY_COPY: Record<Exclude<Provider, "sebpay" | "paydunya">, { placeholder: string; hint: string }> = {
   genius_pay: {
     placeholder: "pk_payout_… (facultatif)",
     hint: "dash.geniuspay.ci → Payout. Secrète malgré son préfixe pk_. Retraits mobile money et carte Djamo dans 13 pays (CI, SN, BJ, ML, BF, TG, CM, GA, CG, GN, RDC, GH, GM).",
@@ -124,6 +129,15 @@ const FIELDS: Record<Provider, FieldCopy> = {
     keyLabel: "Clé API",
     keyPlaceholder: "fp_…",
     keyHint: "La clé API de production de app-v2.feexpay.me → Développeur. Gardée chiffrée.",
+  },
+  paydunya: {
+    idLabel: "Libellé (optionnel)",
+    idPlaceholder: "PayDunya CI",
+    idIsKey: false,
+    idHint: "Repère interne, non utilisé pour l'authentification.",
+    keyLabel: "Clé privée",
+    keyPlaceholder: "live_private_…",
+    keyHint: "paydunya.com → Intégrez notre API → votre application, en mode production. Gardée chiffrée.",
   },
   genius_pay: {
     idLabel: "API Key",
@@ -260,6 +274,8 @@ export default function GatewayCard({
       ? [Boolean(merchantId), hasApiKey]
       : provider === "feexpay"
         ? [Boolean(merchantId), hasApiKey, hasWebhookSecretV4]
+        : provider === "paydunya"
+        ? [hasApiKey, hasApiKeyV4, hasWebhookSecretV4]
         : [hasApiKey, hasPayoutKey];
   const keysSet = keys.filter(Boolean).length;
 
@@ -414,7 +430,18 @@ export default function GatewayCard({
               </>
             ) : null}
 
-            {provider === "sebpay" ? null : (
+            {provider === "paydunya" ? (
+              <>
+                <Field label="Clé principale" saved={hasApiKeyV4} hint={`« Master Key » de votre application PayDunya. ${KEEP}`}>
+                  <SecretInput name="apiKeyV4" label="Clé principale" placeholder={hasApiKeyV4 ? MASK : "Master Key"} />
+                </Field>
+                <Field label="Token" saved={hasWebhookSecretV4} hint={`« Token » de la même application PayDunya. ${KEEP}`}>
+                  <SecretInput name="webhookSecretV4" label="Token" placeholder={hasWebhookSecretV4 ? MASK : "Token"} />
+                </Field>
+              </>
+            ) : null}
+
+            {provider === "sebpay" || provider === "paydunya" ? null : (
               <Field
                 label="Clé de retrait (payout)"
                 saved={hasPayoutKey}

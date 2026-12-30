@@ -154,6 +154,7 @@ textarea.champ { min-height: 88px; resize: vertical; }
   cursor: pointer;
 }
 .bouton:disabled { opacity: 0.45; }
+.page .avant { width: 18px; height: 18px; margin-right: 8px; }
 .principal { border-color: #b2cc3b; background: var(--brand); color: #10160f; }
 .page .bulle .bouton { margin-top: 10px; }
 

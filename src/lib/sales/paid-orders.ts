@@ -21,6 +21,8 @@ export function gatewayLabel(provider: string | null | undefined): string {
       return "SebPay";
     case "feexpay":
       return "FeexPay";
+    case "paydunya":
+      return "PayDunya";
     case "cinetpay":
       return "CinetPay";
     case "geniuspay_v4":

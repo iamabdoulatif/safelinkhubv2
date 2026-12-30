@@ -58,6 +58,12 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
     return { error: "Clé de test FeexPay refusée : utilisez la clé de production (fp_…)." };
   }
 
+  // PayDunya : clé privée (apiKey), clé principale (apiKeyV4), token (webhookSecretV4).
+  const paydunya = provider === "paydunya";
+  if (paydunya && apiKey && !/^live_private_\S+$/.test(apiKey)) {
+    return { error: "Clé privée invalide : elle commence par live_private_ (clé de production PayDunya)." };
+  }
+
   const db = getDb();
   const [existing] = await db
     .select()
@@ -73,14 +79,17 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
   const apiKeyEncrypted = apiKey ? encryptSecret(apiKey) : existing?.apiKeyEncrypted ?? null;
   // Clé GeniusPay v4 (facultative) : vide = conserver ; « - » = effacer (retour
   // au parcours v1 pour Orange/MTN/Moov).
-  const apiKeyV4 = provider === "genius_pay" ? String(formData.get("apiKeyV4") ?? "").trim() : "";
-  if (apiKeyV4 && apiKeyV4 !== "-" && !/^sk_(live|sandbox|test)_\S+$/.test(apiKeyV4)) {
+  const apiKeyV4 = provider === "genius_pay" || paydunya ? String(formData.get("apiKeyV4") ?? "").trim() : "";
+  if (provider === "genius_pay" && apiKeyV4 && apiKeyV4 !== "-" && !/^sk_(live|sandbox|test)_\S+$/.test(apiKeyV4)) {
     return { error: "Clé v4 invalide : elle commence par sk_live_ (ou sk_sandbox_)." };
   }
   const apiKeyV4Encrypted =
     apiKeyV4 === "-" ? null : apiKeyV4 ? encryptSecret(apiKeyV4) : existing?.apiKeyV4Encrypted ?? null;
   // Secret du webhook v4 (whsec_…), même convention.
-  const webhookV4 = provider === "genius_pay" || provider === "feexpay" ? String(formData.get("webhookSecretV4") ?? "").trim() : "";
+  const webhookV4 = provider === "genius_pay" || provider === "feexpay" || paydunya ? String(formData.get("webhookSecretV4") ?? "").trim() : "";
+  if (paydunya && [apiKeyV4, webhookV4].some((k) => /^(live|test)_/.test(k))) {
+    return { error: "Clé principale ou token PayDunya invalide : vous avez collé une clé privée ou publique." };
+  }
   if (provider === "feexpay" && webhookV4 && webhookV4 !== "-" && !/^fxp_whsec_\S+$/.test(webhookV4)) {
     return { error: "Secret webhook invalide : il commence par fxp_whsec_." };
   }

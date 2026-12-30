@@ -172,7 +172,13 @@ if (foreign.length) {
 //    hotspot=auth (seuls les clients connectés sont répartis, le walled-garden
 //    passe par main) et le DNS soustrait au PCC en tête de chaîne.
 const hotspot = has('NAT', /(^|\s)chain=hotspot(\s|$)/);
-const pccAuth = hotspot ? ' hotspot=auth' : '';
+// 3. (28/12/2026) Un client de la voie de paiement EST « auth » : son retour
+//    HTTP, redirigé par dstnat vers le VPS par le tunnel (payment-lane.ts),
+//    portait déjà la marque et partait au WAN → aucun paiement Wave depuis
+//    Android. Sa liste d'adresses est donc soustraite au PCC. Liste absente ou
+//    vide (routeur sans voie) : la négation laisse passer tout le monde.
+const LANE = 'slh-paiement';
+const pccAuth = hotspot ? ` hotspot=auth src-address-list=!${LANE}` : '';
 const dnsBypass = (proto) => `/ip firewall mangle add chain=prerouting ${lanMatch} protocol=${proto} dst-port=53 action=accept comment="PCC DNS local ${proto}"`;
 const firstPcc = sections.MANGLE.some((l) => byComment(pccComments[0]).test(l));
 for (const proto of ['udp', 'tcp']) {
@@ -182,8 +188,8 @@ for (const proto of ['udp', 'tcp']) {
 }
 assign.forEach((x, i) => {
   const l = sections.MANGLE.find((x) => byComment(pccComments[i]).test(x));
-  if (l && hotspot && !kv('hotspot', 'auth').test(l)) {
-    return emit(`/ip firewall mangle set [find comment="${pccComments[i]}"] hotspot=auth`);
+  if (l && hotspot && !(kv('hotspot', 'auth').test(l) && kv('src-address-list', `!${LANE}`).test(l))) {
+    return emit(`/ip firewall mangle set [find comment="${pccComments[i]}"]${pccAuth}`);
   }
   emit(`/ip firewall mangle add chain=prerouting connection-mark=no-mark dst-address-list=!${LIST} ${lanMatch}${pccAuth} per-connection-classifier=both-addresses-and-ports:${buckets}/${i} action=mark-connection new-connection-mark=WAN${x} passthrough=yes comment="${pccComments[i]}"`, !!l);
 });

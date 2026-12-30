@@ -15,6 +15,7 @@ import { getOrgGeniusCreds, createOrgPayment } from "@/lib/payment-gateways/geni
 import { getOrgSaspayCreds, createSaspayCharge, saspayNetwork, saspayOtpRequirement } from "@/lib/payment-gateways/saspay";
 import { SEBPAY_OTP, createSebpayCharge, getOrgSebpayCreds, sebpayOperator } from "@/lib/payment-gateways/sebpay";
 import { type FeexpayChargeResult, createFeexpayCharge, getOrgFeexpayCreds } from "@/lib/payment-gateways/feexpay";
+import { createPaydunyaCharge, getOrgPaydunyaCreds } from "@/lib/payment-gateways/paydunya";
 import { preselectPaiementPro } from "@/lib/payment-gateways/paiementpro";
 import { availablePortalGateways, operatorGoesToGenius, resolvePortalGateway } from "@/lib/portal/router-gateway";
 import {
@@ -86,7 +87,7 @@ export async function POST(
 
   const db = getDb();
   const [org] = await db
-    .select({ id: organizations.id })
+    .select({ id: organizations.id, name: organizations.name })
     .from(organizations)
     .where(eq(organizations.slug, slug))
     .limit(1);
@@ -246,12 +247,13 @@ export async function POST(
     });
   }
 
-  // ── Chemin SebPay / FeexPay ────────────────────────────────────────────────
-  // Zone SebPay ou FeexPay seulement. Wave/Orange = lien de l'opérateur ; MTN/Moov = push ;
+  // ── Chemin SebPay / FeexPay / PayDunya ─────────────────────────────────────
+  // Zone SebPay, FeexPay ou PayDunya (toujours sa page de paiement) seulement. Wave/Orange = lien de l'opérateur ; MTN/Moov = push ;
   // compte sans « API directe » = page de paiement SebPay (sebpay.ts).
   const sebpayCreds = gateway === "sebpay" && !viaSaspay && !operatorViaGenius ? await getOrgSebpayCreds(org.id) : null;
   const feexpayCreds = gateway === "feexpay" && !viaSaspay && !operatorViaGenius ? await getOrgFeexpayCreds(org.id) : null;
-  if (sebpayCreds || feexpayCreds) {
+  const paydunyaCreds = gateway === "paydunya" && !viaSaspay && !operatorViaGenius ? await getOrgPaydunyaCreds(org.id) : null;
+  if (sebpayCreds || feexpayCreds || paydunyaCreds) {
     if (sebpayCreds && !sebpayOperator(methodRaw)) {
       return corsJson({ error: "Opérateur non pris en charge." }, { status: 400 });
     }
@@ -290,6 +292,12 @@ export async function POST(
     };
     const charge: FeexpayChargeResult = feexpayCreds
       ? await createFeexpayCharge(feexpayCreds, chargeInput)
+      : paydunyaCreds
+        ? await createPaydunyaCharge(paydunyaCreds, {
+            ...chargeInput,
+            storeName: org.name,
+            callbackUrl: `${appUrl()}/api/payments/paydunya/webhook?org=${org.id}`,
+          })
       : await createSebpayCharge(sebpayCreds!, {
           ...chargeInput,
           callbackUrl: `${appUrl()}/api/payments/sebpay/webhook?org=${org.id}`,
@@ -325,7 +333,7 @@ export async function POST(
     const [updated] = await db
       .update(portalOrders)
       .set({
-        provider: feexpayCreds ? "feexpay" : "sebpay",
+        provider: feexpayCreds ? "feexpay" : paydunyaCreds ? "paydunya" : "sebpay",
         paymentReference: charge.reference,
         status: "pending",
         claimedAt: null,

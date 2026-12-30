@@ -3,13 +3,17 @@ import { getAllPayoutHistory } from "@/lib/payment-gateways/payout-history";
 import PayoutHistoryView from "@/components/admin/PayoutHistoryView";
 import { formatPayoutAmount, PAYOUT_PROVIDER_LABELS, payoutMethodLabel, type PayoutProviderId } from "@/lib/payment-gateways/payout-catalog";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
-import DecideButtons from "./DecideButtons";
+import DecideButtons, { ResolveButtons } from "./DecideButtons";
 
 export const dynamic = "force-dynamic";
 
 const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Abidjan" });
 const dest = (p: { provider: string; countryCode: string; operator: string; phone: string; purpose: string }) =>
   `${p.purpose === "wallet_topup" ? "↻ Recharge portefeuille — " : ""}${payoutMethodLabel(p.provider, p.countryCode, p.operator)} ${p.countryCode} · ${p.phone} (${PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider})`;
+
+/** Sur téléphone, chaque ligne s'empile : les boutons restent visibles sans faire glisser le tableau. */
+const STACKED =
+  "mt-3 max-md:[&_table]:block max-md:[&_tbody]:block max-md:[&_thead]:hidden max-md:[&_tr]:block max-md:[&_tr]:py-3 max-md:[&_td]:block max-md:[&_td]:h-auto max-md:[&_td]:px-4 max-md:[&_td:first-child]:pl-4 max-md:[&_td]:py-1 max-md:[&_td]:text-left";
 
 /** File d'approbation de TOUS les retraits + historique complet du parc. Superadmin. */
 export default async function PayoutsReviewPage({
@@ -40,7 +44,7 @@ export default async function PayoutsReviewPage({
         {data.awaiting.length === 0 ? (
           <p className="mt-2 text-sm text-ink-soft">Aucune demande en attente.</p>
         ) : (
-          <Table className="mt-3" caption="Retraits à approuver">
+          <Table className={STACKED} caption="Retraits à approuver">
             <thead>
               <tr>
                 <Th>Demandé</Th>
@@ -71,6 +75,44 @@ export default async function PayoutsReviewPage({
           </Table>
         )}
       </section>
+
+      {data.unknown.length > 0 && (
+        <section>
+          <h2 className="font-display text-lg font-bold text-ink">À vérifier chez le fournisseur ({data.unknown.length})</h2>
+          <p className="mt-1 text-sm text-ink-soft">
+            Le fournisseur n&apos;a pas confirmé ces envois : l&apos;argent est peut-être parti. Cherchez la
+            référence dans son tableau de bord, puis tranchez. L&apos;organisateur ne peut pas refaire de
+            demande d&apos;ici là.
+          </p>
+          <Table className={STACKED} caption="Retraits à vérifier">
+            <thead>
+              <tr>
+                <Th>Demandé</Th>
+                <Th>Organisation</Th>
+                <Th>Vers</Th>
+                <Th numeric>Montant</Th>
+                <Th>Référence et motif</Th>
+                <Th>Résultat</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.unknown.map((p) => (
+                <Tr key={p.id}>
+                  <Td>{at(p.createdAt)}</Td>
+                  <Td>{p.orgName}</Td>
+                  <Td>{dest(p)}</Td>
+                  <Td numeric>{formatPayoutAmount(p.amountFcfa, p.currency)}</Td>
+                  <Td>
+                    <code className="text-xs">{p.id}</code>
+                    {p.failureReason && <span className="block text-xs text-ink-soft">{p.failureReason}</span>}
+                  </Td>
+                  <Td><ResolveButtons id={p.id} /></Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        </section>
+      )}
 
       <section id="historique">
         <h2 className="font-display text-lg font-bold text-ink">Historique des retraits</h2>

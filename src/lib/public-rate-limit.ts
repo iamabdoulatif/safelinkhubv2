@@ -39,6 +39,8 @@ const PUBLIC_SUBMISSION_MAX_ATTEMPTS: Record<PublicSubmissionBucket, number> = {
   portal_ticket: 120,
   portal_voix: 90,
   portal_parole: 200,
+  // Une photo : un appel au modèle avec image.
+  portal_photo: 60,
   // Comptés par NUMÉRO et par TICKET, pas par IP.
   portal_renvoi: 3,
   // Par JOUR (FENETRES) : deux déblocages d'un même ticket, pas plus.
@@ -73,6 +75,7 @@ export type PublicSubmissionBucket =
   | "portal_ticket"
   | "portal_voix"
   | "portal_parole"
+  | "portal_photo"
   | "portal_renvoi"
   | "portal_liberer"
   | "portal_demande"

@@ -9,7 +9,7 @@
 // Module serveur uniquement (crypto Node) : ne jamais l'importer côté client.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { formatGeniusPayCustomer, type GeniusPayCustomer } from "./phone";
+import type { GeniusPayCustomer } from "./phone";
 import { preselectPaiementPro } from "./paiementpro";
 import {
   createOrgPayment,
@@ -62,7 +62,7 @@ export function isGeniusPayCheckoutEnabled(): boolean {
 }
 
 export type CreatePaymentInput = {
-  /** Montant en XOF (entier). Minimum GeniusPay : 100. */
+  /** Montant en XOF (entier). Minimum GeniusPay : 200. */
   amountFcfa: number;
   description: string;
   customer?: GeniusPayCustomer;
@@ -85,60 +85,11 @@ export type CreatePaymentResult =
  * imposé côté serveur par l'appelant — jamais fourni par le client.
  */
 export async function createGeniusPayment(input: CreatePaymentInput): Promise<CreatePaymentResult> {
-  const config = getGeniusPayConfig();
-  if (!config) return { ok: false, error: "GeniusPay non configuré (clés API manquantes)." };
-  if (!Number.isInteger(input.amountFcfa) || input.amountFcfa < 100) {
-    return { ok: false, error: "Montant invalide (minimum 100 XOF)." };
-  }
-
-  try {
-    const res = await fetch(`${config.baseUrl}/payments`, {
-      method: "POST",
-      headers: {
-        "X-API-Key": config.apiKey,
-        "X-API-Secret": config.apiSecret,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        amount: input.amountFcfa,
-        currency: "XOF",
-        description: input.description.slice(0, 500),
-        customer: formatGeniusPayCustomer(input.customer),
-        metadata: input.metadata,
-        ...(input.paymentMethod ? { payment_method: input.paymentMethod } : {}),
-        success_url: input.successUrl,
-        error_url: input.errorUrl,
-      }),
-      cache: "no-store",
-    });
-
-    const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!res.ok) {
-      const msg =
-        (json?.detail as string) ||
-        (json?.error as string) ||
-        (json?.message as string) ||
-        `Erreur GeniusPay (${res.status}).`;
-      return { ok: false, error: String(msg) };
-    }
-
-    // GeniusPay enveloppe la charge utile dans `data` : { success, data: {
-    // reference, checkout_url, payment_url, … } }. Lire `data` en priorité,
-    // repli racine par robustesse (même correctif que geniuspay-org.ts).
-    const data = (json?.data as Record<string, unknown>) ?? json ?? {};
-    const reference = data.reference ?? json?.reference;
-    const paymentUrl =
-      (data.payment_url as string) ||
-      (data.checkout_url as string) ||
-      (json?.payment_url as string) ||
-      (json?.checkout_url as string);
-    if (!reference || !paymentUrl) {
-      return { ok: false, error: "Réponse GeniusPay incomplète (pas de lien de paiement)." };
-    }
-    return { ok: true, reference: String(reference), paymentUrl: String(paymentUrl) };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Échec de contact GeniusPay." };
-  }
+  // Même client que les organisations : il réessaie quand GeniusPay renvoie sa
+  // page d'accueil au lieu du JSON, et n'attend pas indéfiniment.
+  const creds = getPlatformGeniusCreds();
+  if (!creds) return { ok: false, error: "GeniusPay non configuré (clés API manquantes)." };
+  return createOrgPayment(creds, input);
 }
 
 /**
