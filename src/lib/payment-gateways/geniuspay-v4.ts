@@ -324,11 +324,6 @@ export type V4Balance = {
   total: number;
   /** Wallet payout (source des retraits), null si absent de la réponse. */
   payoutWallet: number | null;
-  /** Wallet « collecté » : source du Retrait Express du tableau de bord
-   *  GeniusPay (immédiat, 1 % de frais). Null si absent. */
-  collectedWallet: number | null;
-  /** Wallet « disponible » : source du Retrait Standard (sans frais). */
-  availableWallet: number | null;
   currency: string;
 };
 
@@ -351,8 +346,6 @@ export function parseV4Balance(json: Record<string, unknown>): V4Balance | null 
     reserved: num(total.reserved_balance),
     total: num(total.balance),
     payoutWallet: wallet("payout"),
-    collectedWallet: wallet("collected"),
-    availableWallet: wallet("available"),
     currency: str(total.currency) ?? "XOF",
   };
 }
