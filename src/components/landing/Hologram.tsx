@@ -10,6 +10,9 @@ const VIEWS = {
   baie: { yaw: 0.45, pitch: 0.2, spin: 0, explode: 0.9, zoom: 1.02 },
   villages: { yaw: 0.25, pitch: 0.55, spin: 0.05, explode: 0, zoom: 1.12 },
   antennes: { yaw: 0.3, pitch: 0.2, spin: 0, explode: 0, zoom: 1.15 },
+  nvr: { yaw: 0.32, pitch: 0.3, spin: 0, explode: 1, zoom: 1.3 },
+  dvr: { yaw: -0.3, pitch: 0.3, spin: 0, explode: 1, zoom: 1.3 },
+  camera: { yaw: 0.35, pitch: 0.16, spin: 0, explode: 1, zoom: 1.25 },
 } satisfies Record<string, HologramView>;
 
 export type HologramModel = keyof typeof VIEWS;
@@ -69,5 +72,20 @@ export default function Hologram({
       aria-hidden="true"
       className={`${interactive ? "cursor-grab touch-pan-y active:cursor-grabbing" : "pointer-events-none"} ${className}`}
     />
+  );
+}
+
+/**
+ * Hologramme de fond d'une section : il reste derrière les blocs, à hauteur
+ * d'écran, pendant tout le défilement. La section porte `relative` et, sur fond
+ * clair, `sur-holo` : ses blocs sont transparents et le laissent voir.
+ */
+export function HologramBackdrop({ model, tone, view, className = "" }: { model: HologramModel; tone: HologramTone; view?: Partial<HologramView>; className?: string }) {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+      <div className="sticky top-0 h-full max-h-svh">
+        <Hologram model={model} tone={tone} view={view} className={`absolute inset-0 h-full w-full ${className}`} />
+      </div>
+    </div>
   );
 }

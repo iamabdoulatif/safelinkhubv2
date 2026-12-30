@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { Activity, Banknote, Clock, Cpu, DatabaseBackup, Gauge, KeyRound, Router as RouterIcon, Ticket, Users, Wrench } from "lucide-react";
 import type { Dictionary } from "@/lib/i18n/fr";
-import Hologram from "./Hologram";
+import Hologram, { HologramBackdrop } from "./Hologram";
 import Words from "./Words";
 
 /*
@@ -31,28 +31,23 @@ const METRIC_ICONS = [Gauge, Cpu, Activity, Users, DatabaseBackup, KeyRound];
 export function CockpitSection({ dict }: { dict: Dictionary }) {
   const t = dict.controlRoom.cockpit;
   return (
-    <section aria-label={t.aria} className="relative overflow-clip bg-slate-deep pb-20 pt-72 text-white sm:pt-80 lg:py-28">
-      {/* En arrière-plan : le routeur en hologramme, au-dessus du titre sur
-          téléphone, à sa droite sur ordinateur. */}
-      <Hologram
-        model="routeur"
-        tone="nuit"
-        className="absolute inset-x-0 top-0 h-80 w-full sm:h-96 lg:left-auto lg:-right-6 lg:top-0 lg:h-[30rem] lg:w-[46%]"
-      />
+    <section aria-label={t.aria} className="sur-holo relative overflow-clip bg-slate-deep py-20 text-white sm:py-28">
+      {/* En arrière-plan de toute la section, visible à travers les blocs. */}
+      <HologramBackdrop model="routeur" tone="nuit" view={{ zoom: 1.2 }} className="opacity-60 lg:left-auto lg:w-[62%] lg:opacity-85" />
       <div className="relative mx-auto max-w-6xl px-5 sm:px-8">
         <div className="reveal mots lg:max-w-[54%]">
           <h2 className="lp-h2"><Words text={t.title} /></h2>
-          <p className="suite lp-lead mt-5 text-white/75">{t.lead}</p>
+          <p className="suite lp-lead mt-5 text-white/85">{t.lead}</p>
         </div>
-        <ul role="list" className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 lg:grid-cols-3">
+        <ul role="list" className="mt-12 grid divide-y divide-white/20 overflow-hidden rounded-2xl border border-white/20 lg:grid-cols-3 lg:divide-x lg:divide-y-0">
           {t.vendors.map((v, i) => {
             const Icon = VENDOR_ICONS[i] ?? Activity;
             return (
-              <li key={v.name} className="reveal lift bg-slate-deep/90 p-6 sm:p-7">
+              <li key={v.name} className="reveal p-6 sm:p-7">
                 <Icon aria-hidden="true" className="h-5 w-5 text-[#D5F43B]" />
                 <p className="lp-h3 mt-5">{v.name}</p>
-                <p className="lp-text text-white/65">{v.role}</p>
-                <ul role="list" className="mt-5 space-y-2 text-[15px] leading-6 text-white/80">
+                <p className="lp-text text-white/80">{v.role}</p>
+                <ul role="list" className="mt-5 space-y-2 text-[15px] leading-6 text-white/90">
                   {v.points.map((p) => (
                     <li key={p} className="flex items-start gap-2.5">
                       <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#D5F43B]" />
@@ -103,8 +98,8 @@ export function SitesSection({ dict }: { dict: Dictionary }) {
   const t = dict.controlRoom.sites;
   const c = dict.hero; // la console illustrée garde ses libellés d'origine
   return (
-    <section aria-label={t.aria} className="relative overflow-clip border-b border-line bg-clay pb-20 pt-64 sm:pt-80 lg:py-28">
-      <Hologram model="villages" tone="jour" className="absolute inset-x-0 top-0 h-72 w-full opacity-70 sm:h-96 lg:-left-[14%] lg:top-auto lg:-bottom-32 lg:h-[34rem] lg:w-[80%] lg:opacity-35" />
+    <section aria-label={t.aria} className="sur-holo relative overflow-clip border-b border-line bg-clay py-20 sm:py-28">
+      <HologramBackdrop model="villages" tone="jour" view={{ zoom: 1.45 }} className="opacity-60" />
       <div className="relative mx-auto grid max-w-6xl gap-12 px-5 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
         <div>
           <div className="reveal mots">
@@ -115,7 +110,7 @@ export function SitesSection({ dict }: { dict: Dictionary }) {
             {t.metrics.map((m, i) => {
               const Icon = METRIC_ICONS[i] ?? Activity;
               return (
-                <li key={m} className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-3.5 py-2 text-sm text-ink">
+                <li key={m} className="inline-flex items-center gap-2 rounded-full border border-line px-3.5 py-2 text-sm text-ink">
                   <Icon aria-hidden="true" className="h-4 w-4 text-brand-deep" />
                   {m}
                 </li>
@@ -126,13 +121,13 @@ export function SitesSection({ dict }: { dict: Dictionary }) {
       <figure className="reveal reveal-scale relative min-w-0">
         <div
           aria-hidden="true"
-          className="overflow-hidden rounded-2xl border border-line bg-paper shadow-modal"
+          className="overflow-hidden rounded-2xl border border-line"
         >
-          <div className="flex h-10 items-center gap-2 border-b border-line bg-clay px-4">
+          <div className="flex h-10 items-center gap-2 border-b border-line px-4">
             <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
             <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
             <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
-            <span className="ml-3 truncate rounded-md bg-paper px-3 py-0.5 font-mono text-xs text-ink-soft">
+            <span className="ml-3 truncate rounded-md px-3 py-0.5 font-mono text-xs text-ink-soft">
               safelinkhub.io/admin/router
             </span>
           </div>
@@ -161,7 +156,7 @@ export function SitesSection({ dict }: { dict: Dictionary }) {
                         alt=""
                         width={40}
                         height={40}
-                        className="h-9 w-9 shrink-0 rounded-lg border border-line-soft bg-clay object-contain p-0.5"
+                        className="h-9 w-9 shrink-0 rounded-lg border border-line-soft object-contain p-0.5"
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold text-ink">{r.name}</span>

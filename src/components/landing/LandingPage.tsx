@@ -3,6 +3,7 @@ import BackToTop from "@/components/BackToTop";
 import Reveal from "@/components/motion/Reveal";
 import AnnounceBar from "./AnnounceBar";
 import LandingNav from "./LandingNav";
+import CamerasSection from "./CamerasSection";
 import ConsoleSection from "./ConsoleSection";
 import NouraSection from "./NouraSection";
 import Hero from "./Hero";
@@ -57,6 +58,7 @@ export default async function LandingPage({
         <NouraSection dict={dict} />
         <ProductDemo dict={dict} locale={locale} prices={prices} />
         <PaymentsSection dict={dict} />
+        <CamerasSection dict={dict} locale={locale} />
         <ResellerSection dict={dict} locale={locale} prices={prices} />
         <SafecoinSection dict={dict} locale={locale} prices={prices} />
         <Testimonials dict={dict} locale={locale} />

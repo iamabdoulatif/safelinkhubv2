@@ -366,7 +366,7 @@ export default function ScrollFilm({
                     key={s.title}
                     aria-hidden="true"
                     data-on={on}
-                    className={`mots pointer-events-none absolute max-w-[min(30rem,34vw)] transition-opacity duration-500 ${CAPTION_PLACE[i]} ${on ? "opacity-100" : "opacity-0"}`}
+                    className={`mots pointer-events-none absolute max-w-[min(25rem,29vw)] transition-opacity duration-500 ${CAPTION_PLACE[i]} ${on ? "opacity-100" : "opacity-0"}`}
                   >
                     <p className="lp-h2"><Words text={s.title} /></p>
                     <p className="suite lp-lead mt-4 max-w-sm text-white/80">{s.text}</p>

@@ -19,7 +19,7 @@ export const fr = {
       hotspotTitle: "Hotspot",
       hotspotText: "Portail captif, tickets et encaissement mobile money.",
       cameraTitle: "Caméra de surveillance",
-      cameraText: "Vidéosurveillance raccordée au même réseau.",
+      cameraText: "Installation de NVR, DVR et caméras Wi‑Fi.",
       firewallTitle: "FireWall",
       firewallText: "Filtrage, segmentation et protection du réseau.",
       all: "Voir tous les services",
@@ -54,7 +54,7 @@ export const fr = {
     eyebrow: "SafeLinkHub / Control layer",
     titleA: "Votre réseau. ",
     titleMark: "Sous contrôle.",
-    lead: "Installez vos MikroTik, vendez vos tickets Wi-Fi et encaissez en mobile money, depuis une seule console.",
+    lead: "Installez vos MikroTik, vendez vos tickets Wi‑Fi et encaissez en mobile money, depuis une seule console.",
     emailLabel: "Adresse e-mail professionnelle",
     emailPlaceholder: "vous@votre-reseau.ci",
     submit: "Créer mon compte",
@@ -65,7 +65,7 @@ export const fr = {
     // Phrases qui défilent sur le film du hero, au rythme du scroll.
     film: [
       { title: "Vos équipements", text: "SafeLinkHub pilote vos routeurs MikroTik. Le reste de votre matériel garde sa place." },
-      { title: "Au cœur de la baie", text: "Switch, passerelle, onduleur : chaque pièce à sa place, chaque câble à son port." },
+      { title: "Au cœur de la baie", text: "Switch, passerelle, onduleur : chaque pièce à sa place, chaque câble à son port." },
       { title: "Chaque bureau connecté", text: "Un lien par poste, et le hotspot sur une branche à part." },
       { title: "Du premier site au dernier village", text: "De mât en mât, la liaison porte le réseau jusqu'à la dernière cour." },
     ],
@@ -101,7 +101,7 @@ export const fr = {
       aria: "Un réseau, un cockpit",
       eyebrow: "Un réseau, un cockpit",
       title: "Tout votre matériel derrière une seule couche de contrôle.",
-      lead: "Le MikroTik tient le réseau ; SafeLinkHub le pilote. Les points d'accès branchés derrière lui passent par le même portail, les mêmes forfaits, la même supervision.",
+      lead: "Le MikroTik tient le réseau ; SafeLinkHub le pilote. Les points d'accès branchés derrière lui passent par le même portail, les mêmes forfaits, la même supervision.",
       vendors: [
         { name: "MikroTik RouterOS", role: "Le cœur du réseau", points: ["Provisionnement automatique", "Hotspot, PPPoE et tickets", "Accès distant sécurisé"] },
         { name: "Ruijie Reyee", role: "Points d'accès et switches", points: ["Clients servis par le portail", "Mêmes forfaits, même encaissement", "Sessions suivies depuis le cockpit"] },
@@ -115,7 +115,7 @@ export const fr = {
       items: [
         { title: "Installation guidée", text: "Hotspot, PPPoE, forfaits et portail captif posés en une passe, depuis un ordinateur ou un téléphone." },
         { title: "Tickets Wi-Fi", text: "Des lots de codes générés et imprimés, vendus par vos agents ou directement sur le portail." },
-        { title: "Mobile money", text: "Wave, Orange Money, MTN MoMo et Moov : le client paie, son code arrive, la vente est enregistrée." },
+        { title: "Mobile money", text: "Wave, Orange Money, MTN MoMo et Moov : le client paie, son code arrive, la vente est enregistrée." },
         { title: "Expiration automatique", text: "Chaque ticket se coupe à l'heure prévue. Plus de compte à fermer, plus d'accès qui traîne." },
       ],
     },
@@ -123,7 +123,7 @@ export const fr = {
       aria: "Chaque site vous répond",
       eyebrow: "Chaque site vous répond",
       title: "Chaque routeur, chaque zone, en un coup d'œil.",
-      lead: "Disponibilité, charge, clients connectés : le parc se lit d'un regard, et un site en panne se voit avant que vos clients ne vous appellent.",
+      lead: "Disponibilité, charge, clients connectés : le parc se lit d'un regard, et un site en panne se voit avant que vos clients ne vous appellent.",
       metrics: ["Disponibilité", "Processeur", "Mémoire", "Utilisateurs actifs", "Sauvegardes", "Accès distant sécurisé"],
     },
     console: {
@@ -161,11 +161,24 @@ export const fr = {
     noura: {
       aria: "Noura, l'assistante de SafeLinkHub",
       title: "Noura répond à vos clients. Et à vous.",
-      lead: "L'assistante de SafeLinkHub écrit, parle et regarde les photos. Elle est sur le portail Wi-Fi et dans votre console.",
+      lead: "L'assistante de SafeLinkHub écrit, parle et regarde les photos. Elle est sur le portail Wi‑Fi et dans votre console.",
       sides: [
         { name: "Sur le portail Wi-Fi", points: ["Retrouve un ticket perdu et dit s'il est encore valable", "Lit la photo d'un ticket ou d'un message d'erreur", "Vous transmet ce qu'elle ne peut pas régler", "Ne donne jamais internet sans code"] },
         { name: "Dans votre console", points: ["Cherche la panne avec vous, par écrit ou à la voix", "Lit vos photos et vos documents", "Propose la correction et n'agit qu'avec votre accord"] },
       ],
+    },
+    cameras: {
+      aria: "Installation de caméras de sécurité",
+      title: "Vos caméras, sur le même réseau.",
+      lead: "Nous installons votre vidéosurveillance : choix du matériel, câblage, enregistreur et réglages. Trois montages, selon le lieu.",
+      choose: "Choisir un montage",
+      kinds: [
+        { name: "NVR, caméras IP", text: "Chaque caméra passe par le réseau. Avec un switch PoE, un seul câble porte l'image et le courant.", fit: "Pour un site neuf ou un réseau déjà câblé." },
+        { name: "DVR, caméras analogiques", text: "Chaque caméra arrive à l'enregistreur par son propre câble coaxial.", fit: "Pour garder un câblage coaxial déjà en place." },
+        { name: "Caméra Wi‑Fi", text: "Une caméra seule, sans enregistreur : une prise, le Wi‑Fi, et l'image arrive sur votre téléphone.", fit: "Pour une boutique, une entrée ou une maison." },
+      ],
+      note: "Les images restent sur votre enregistreur ou dans l'application de la caméra : elles ne passent pas par la console SafeLinkHub.",
+      cta: "Demander une installation",
     },
   },
   trust: {
@@ -204,7 +217,7 @@ export const fr = {
     eyebrow: "Paiements",
     title: "Vos clients paient comme ils veulent.",
     marker: "comme ils veulent",
-    lead: "Au portail Wi-Fi, le client choisit son moyen de paiement : l'app de son opérateur s'ouvre, il valide, son ticket s'active tout seul.",
+    lead: "Au portail Wi‑Fi, le client choisit son moyen de paiement : l'app de son opérateur s'ouvre, il valide, son ticket s'active tout seul.",
     collectTitle: "Encaissement au portail",
     collectNote: "Mobile money, Djamo ou carte bancaire Visa / Mastercard (page sécurisée 3‑D Secure).",
     payoutTitle: "Retraits des organisateurs",
@@ -250,14 +263,14 @@ export const fr = {
     eyebrow: "La plateforme",
     title: "Une plateforme complète pour un contrôle total.",
     mark: "contrôle total",
-    lead: "Facturation, portail captif, agents, analytique : les briques d'un FAI, sans en assembler aucune.",
+    lead: "Facturation, portail captif, agents, analytique : les briques d'un FAI, sans en assembler aucune.",
   },
   hardware: {
     aria: "Compatibilité matérielle",
     titleA: "Pilotage natif MikroTik. ",
     titleMark: "Le reste",
     titleB: " de votre réseau suit.",
-    lead: "SafeLinkHub pilote directement vos routeurs MikroTik. Vos points d'accès et switches d'autres marques restent en place derrière eux : leurs clients passent par le hotspot du MikroTik, donc par le même portail, les mêmes forfaits et la même supervision.",
+    lead: "SafeLinkHub pilote directement vos routeurs MikroTik. Vos points d'accès et switches d'autres marques restent en place derrière eux : leurs clients passent par le hotspot du MikroTik, donc par le même portail, les mêmes forfaits et la même supervision.",
     native: "Intégration native",
   },
   reseller: {
@@ -797,12 +810,10 @@ export const fr = {
     camera: {
       eyebrow: "Service",
       heading: "Caméra de surveillance",
-      lead: "Raccorder la vidéosurveillance au réseau que vous exploitez déjà.",
-      /* Aucune promesse de fonctionnalité : cette offre n'est pas encore
-         construite dans le produit. Annoncer des capacités inexistantes se
-         paierait au premier client qui les demanderait. */
-      soon: "Cette offre est en préparation. Le réseau, les tunnels et la supervision existent déjà ; la partie vidéo, elle, reste à bâtir. Si vous avez un site à équiper, décrivez-nous le besoin : cela orientera ce que nous construisons d'abord.",
-      cta: "Décrire mon besoin",
+      lead: "Nous installons votre vidéosurveillance sur le réseau que vous exploitez déjà.",
+      // La console n'affiche ni ne pilote les caméras : le dire, sans promettre.
+      soon: "Décrivez-nous le lieu, le nombre de caméras et le câblage déjà en place : nous revenons vers vous avec un montage et un devis.",
+      cta: "Demander une installation",
     },
     firewall: {
       eyebrow: "Service",

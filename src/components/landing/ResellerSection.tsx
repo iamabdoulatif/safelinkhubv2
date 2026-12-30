@@ -10,7 +10,7 @@ import { VPN_TRIAL_DAYS } from "@/lib/billing/auto-setup-pricing";
 import type { AutoSetupPrices } from "@/lib/billing/auto-setup-gate-config";
 import type { Dictionary } from "@/lib/i18n/fr";
 import { type Locale, localeHref } from "@/lib/i18n/config";
-import Hologram from "./Hologram";
+import { HologramBackdrop } from "./Hologram";
 
 /* Comptes utilisateur et revendeur, présentés côte à côte.
  *
@@ -65,9 +65,9 @@ export default function ResellerSection({
     <section
       id="revendeurs"
       aria-label={dict.reseller.aria}
-      className="relative overflow-clip border-b border-line bg-paper pb-16 pt-60 sm:py-24"
+      className="sur-holo relative overflow-clip border-b border-line bg-paper py-20 sm:py-24"
     >
-      <Hologram model="cellulaire" tone="jour" className="absolute inset-x-0 top-0 h-64 w-full opacity-70 sm:left-auto sm:-right-[16%] sm:h-[34rem] sm:w-[58%] lg:-right-[9%] lg:w-[34%]" />
+      <HologramBackdrop model="cellulaire" tone="jour" view={{ zoom: 1.3 }} className="opacity-65" />
       <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
         <SectionIntro
           title={dict.reseller.title}
@@ -80,7 +80,7 @@ export default function ResellerSection({
             <article
               key={plan.name}
               className={`reveal slate-card flex flex-col p-6 sm:p-8 ${
-                plan.featured ? "border-brand-deep bg-brand/15" : "bg-paper"
+                plan.featured ? "border-2 border-brand-deep" : ""
               }`}
             >
               <div className="flex items-baseline justify-between gap-3">

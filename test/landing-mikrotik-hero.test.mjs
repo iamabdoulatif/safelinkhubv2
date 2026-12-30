@@ -41,6 +41,16 @@ test("les hologrammes ont leur modèle, restent derrière le contenu et respecte
   assert.match(engine, /document\.hidden/); // rien ne tourne hors écran ni onglet caché
 });
 
+test("les blocs posés sur un hologramme sont transparents", async () => {
+  const css = await read("src/app/globals.css");
+  assert.match(css, /\.sur-holo \.slate-card, \.sur-holo \.bloc \{ background: transparent; \}/);
+  for (const f of ["ResellerSection", "Testimonials", "FaqSection"]) {
+    const source = await read(`src/components/landing/${f}.tsx`);
+    assert.match(source, /sur-holo[^"]*"/, f);
+    assert.match(source, /<HologramBackdrop/, f);
+  }
+});
+
 test("la barre cookies ne bloque pas la page", async () => {
   const bar = await read("src/components/consent/CookieConsent.tsx");
   assert.doesNotMatch(bar, /aria-modal|inset-0/);

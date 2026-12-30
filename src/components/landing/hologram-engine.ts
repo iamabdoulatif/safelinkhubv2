@@ -41,6 +41,8 @@ out float side; out float along; out float level; out float depth; flat out int 
 vec3 place(vec3 p, int k) {
   if (k == 4) { float w = time * (.18 + .1 * meta.x) * (mod(meta.x, 2.) < 1. ? 1. : -1.); p.xz = mat2(cos(w), sin(w), -sin(w), cos(w)) * p.xz; }
   if (k == 5) { p.y += (span.y - span.x + .3) * fract(meta.z / 255. + time * (.03 + .05 * meta.w / 255.)); }
+  // Tête de caméra (6) et champ de vision (7) : balayage lent autour du pivot rangé dans la table des pièces.
+  if (k > 5) { vec4 q = pieces[int(meta.x)]; float w = sin(time * .55 + q.w) * .5; vec2 d = p.xz - q.xz; p.xz = q.xz + mat2(cos(w), sin(w), -sin(w), cos(w)) * d; }
   if (k < 4) { vec4 q = pieces[int(meta.x)]; p += q.xyz * smoothstep(q.w * .45, q.w * .45 + .7, explode); }
   return p;
 }
@@ -64,7 +66,7 @@ void main() {
   gl_Position = vec4(s / (res * .5) * c.w, 0., c.w);
   vec3 m = corner.x < .5 ? a : b;
   side = corner.y * w; along = mix(meta.z, meta.w, corner.x) / 255.;
-  level = kind > 3 ? -1. : (m.y - span.x) / (span.y - span.x);
+  level = kind == 4 || kind == 5 ? -1. : (m.y - span.x) / (span.y - span.x);
   depth = clamp((c.w - cam.x + 1.) * .5, 0., 1.);
 }`;
 
@@ -79,10 +81,11 @@ float pulse(float x, float speed, float tail) { float p = fract(time * speed - x
 void main() {
   if (level > scan) discard;
   float d = abs(side), core = 1. - smoothstep(.55 * px, 1.35 * px, d), halo = exp(-d * d / (px * px * 7.));
-  float k = kind == 0 ? .62 : kind == 1 ? .17 : kind == 2 ? .20 : kind == 3 ? .10 : kind == 4 ? .34 : .5;
+  float k = kind == 0 ? .62 : kind == 1 ? .17 : kind == 2 ? .20 : kind == 3 ? .10 : kind == 4 ? .34 : kind == 6 ? .55 : kind == 7 ? .10 : .5;
   vec3 c = ink; float hot = 0.;
   if (kind == 2) { hot = pulse(along, .32, 9.) * 2.4; c = signal; }
   if (kind == 3) { hot = pulse(along * .8, .45, 7.) * 1.1; c = signal; }
+  if (kind == 7) { hot = pulse(along * .9, .5, 6.) * .8; c = signal; }
   float front = exp(-pow((scan - level) * 9., 2.)) * step(scan, 1.25) * step(0., level);
   float sweep = exp(-pow((level - fract(time * .11) * 1.7 + .3) * 7., 2.)) * step(0., level);
   float line = .84 + .16 * sin(gl_FragCoord.y * 1.9 / px + time * 5.);

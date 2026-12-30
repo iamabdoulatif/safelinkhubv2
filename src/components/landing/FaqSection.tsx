@@ -1,14 +1,14 @@
 import { Plus } from "lucide-react";
 import SectionIntro from "./SectionIntro";
 import type { Dictionary } from "@/lib/i18n/fr";
-import Hologram from "./Hologram";
+import { HologramBackdrop } from "./Hologram";
 
 /* FAQ en grille de deux colonnes — le motif Slate. Chaque question est un
  * <details> natif : ouverture au clavier, aucun JavaScript, aucune animation. */
 export default function FaqSection({ dict }: { dict: Dictionary }) {
   return (
-    <section id="faq" aria-label={dict.faq.aria} className="relative overflow-clip border-b border-line bg-paper pb-16 pt-60 sm:py-24">
-      <Hologram model="routeur" tone="jour" className="absolute inset-x-0 top-0 h-64 w-full opacity-70 sm:right-auto sm:-left-[16%] sm:h-[32rem] sm:w-[56%] lg:-left-[6%] lg:w-[40%]" />
+    <section id="faq" aria-label={dict.faq.aria} className="sur-holo relative overflow-clip border-b border-line bg-paper py-20 sm:py-24">
+      <HologramBackdrop model="routeur" tone="jour" view={{ zoom: 1.25 }} className="opacity-65" />
       <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
         <SectionIntro
           title={dict.faq.title}
