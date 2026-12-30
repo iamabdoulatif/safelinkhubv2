@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Fee } from "./fees";
-import { availableFor, formatPayoutPhone, maxPayout, payoutFee, payoutSteps, savedAccounts, type PayoutProgress } from "./payout-view";
+import { availableFor, commissionPossible, formatPayoutPhone, maxPayout, parseCommissionPercent, payoutCommission, payoutFee, payoutSteps, savedAccounts, type PayoutProgress } from "./payout-view";
 
 const fee = (percent: number, o: Partial<Fee> = {}): Fee => ({ percent: [percent], fixed: 0, min: null, max: null, byCustomer: false, from: null, upTo: null, ...o });
 
@@ -53,4 +53,19 @@ test("suivi : chaque statut a son étape en cours", () => {
   const reserve = (releaseAt: string) => payoutSteps({ ...p, status: "scheduled", releaseAt: new Date(releaseAt) }, now)[2].note;
   assert.match(reserve("2026-12-30T11:24:00Z"), /11:24.*annuler/);
   assert.match(reserve("2026-12-30T10:00:00Z"), /quelques minutes/);
+});
+
+test("commission : taux, seuil, et pays du numéro de réception", () => {
+  assert.deepEqual(["0", "1,5", "2.25", "20", "20,01", "-1", "1,555", "", "abc"].map(parseCommissionPercent), [0, 150, 225, 2000, null, null, null, null, null]);
+  assert.equal(payoutCommission(50_000, 0), 0); // gratuit par défaut
+  assert.equal(payoutCommission(50_000, 150), 750);
+  assert.equal(payoutCommission(5_000, 150), 0); // 75 F : trop peu pour être versé
+  const max = maxPayout(148_500, [fee(1)], 200);
+  assert.ok(max + payoutFee(max, [fee(1)])! + payoutCommission(max, 200) <= 148_500);
+  assert.ok(max + 1 + payoutFee(max + 1, [fee(1)])! + payoutCommission(max + 1, 200) > 148_500);
+  const to = { iso2: "CI", methodId: "orange_money" };
+  assert.equal(commissionPossible("saspay", "CI", "wave", to), true);
+  assert.equal(commissionPossible("saspay", "SN", "wave", to), false); // un solde par pays
+  assert.equal(commissionPossible("feexpay", "CI", "wave", to), false); // un solde par opérateur
+  assert.equal(commissionPossible("genius_pay", "CI", "wave", null), false);
 });

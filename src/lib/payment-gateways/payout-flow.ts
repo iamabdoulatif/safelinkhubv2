@@ -12,14 +12,16 @@
 // conditionnés au statut courant : deux exécutions concurrentes (cron qui se
 // chevauche, double clic d'approbation) ne peuvent pas sortir l'argent deux fois.
 
-import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { creditWalletFromPayout, revokeWalletFromPayout } from "@/lib/wallet/topup-confirmation";
 import { orgPayouts, payoutEvents, users } from "@/lib/db/schema";
 import { sendNoticeEmail } from "@/lib/auth/email";
 import { sendAlertExtras } from "@/lib/notifications/notification-delivery";
 import { FINAL_PAYOUT_STATUSES } from "./geniuspay-payout";
-import { findPayoutDestination, formatPayoutAmount, PAYOUT_PROVIDER_LABELS, type PayoutProviderId } from "./payout-catalog";
+import { findPayoutDestination, formatPayoutAmount, normalizePayoutPhone, parseTopupTarget, PAYOUT_PROVIDER_LABELS, type PayoutProviderId } from "./payout-catalog";
+import { getOrgFees } from "./fees";
+import { maxPayout } from "./payout-view";
 import { findLostPayout, getOrgPayoutCreds, readPayout, sendPayout } from "./payout-providers";
 
 const PAGE = "/admin/float#retrait";
@@ -75,6 +77,7 @@ export async function notifyScheduled(p: Payout): Promise<void> {
     "Retrait programmé",
     [
       `Un retrait de ${money(p)} vers ${p.phone} a été demandé sur votre compte SafeLinkHub.`,
+      ...(p.commissionFcfa ? [`Commission SafeLinkHub : ${formatPayoutAmount(p.commissionFcfa, p.currency)}, prélevée en plus une fois le retrait versé.`] : []),
       `Il sera exécuté à partir du ${when(p.releaseAt!)}. Jusque-là, vous pouvez l'annuler.`,
       "Si vous n'êtes pas à l'origine de cette demande, annulez-la tout de suite et changez votre mot de passe.",
     ],
@@ -108,6 +111,7 @@ export async function notifyAwaitingApproval(p: Payout): Promise<void> {
 
 /** Statut final atteint : crédite (ou reprend) une recharge, puis prévient l'org. */
 export async function finalizePayout(p: Payout): Promise<void> {
+  if (p.purpose === "commission") return; // affichée au superadmin, l'org n'attend rien
   if (p.purpose === "wallet_topup") {
     if (p.status === "succeeded") await creditWalletFromPayout(p);
     if (p.status === "reversed") await revokeWalletFromPayout(p.id);
@@ -118,7 +122,7 @@ export async function finalizePayout(p: Payout): Promise<void> {
 /** Réponse perdue : l'argent est PEUT-ÊTRE parti. Surtout ne pas écrire « non versé ». */
 async function notifyUnknown(p: Payout): Promise<void> {
   await Promise.all([
-    orgMail(p.orgId,
+    p.purpose !== "commission" && orgMail(p.orgId,
       `retrait de ${money(p)} en cours de vérification`,
       "Retrait en cours de vérification",
       [
@@ -238,6 +242,62 @@ async function executeClaimed(p: Payout): Promise<void> {
   await (status === "unknown" ? notifyUnknown(updated) : finalizePayout(updated));
 }
 
+/**
+ * Commission des retraits VERSÉS : une seconde ligne, du même solde vers le
+ * numéro de réception de la plateforme, qui suit ensuite le même chemin qu'un
+ * retrait. `parent_id` unique : jamais prélevée deux fois. Les frais de ce
+ * transfert sont pris sur la commission, l'organisateur ne paie que le taux annoncé.
+ * ponytail: un échec (solde vidé entre-temps) reste « non perçu », sans nouvel essai.
+ */
+async function queueCommissions(limit: number): Promise<void> {
+  const target = parseTopupTarget(process.env.WALLET_TOPUP_PAYOUT_TO);
+  if (!target) return;
+  const db = getDb();
+  const due = await db
+    .select()
+    .from(orgPayouts)
+    .where(
+      and(
+        eq(orgPayouts.status, "succeeded"),
+        eq(orgPayouts.purpose, "withdrawal"),
+        gt(orgPayouts.commissionFcfa, 0),
+        gte(orgPayouts.completedAt, sql`now() - interval '7 days'`),
+        sql`not exists (select 1 from org_payouts c where c.parent_id = ${orgPayouts.id})`,
+      ),
+    )
+    .limit(limit);
+  await each(due, async (p) => {
+    const dest = findPayoutDestination(p.provider, target.iso2, target.methodId);
+    const phone = dest && normalizePayoutPhone(target.phone, dest.country);
+    if (!dest || !phone) return;
+    const rates = (await getOrgFees(p.orgId))
+      .find((f) => f.provider === p.provider)
+      ?.countries.find((c) => c.iso2 === target.iso2)
+      ?.rows.find((r) => r.method === dest.method.label)?.payout;
+    const amountFcfa = maxPayout(p.commissionFcfa, rates);
+    if (amountFcfa < 1) return;
+    const [row] = await db
+      .insert(orgPayouts)
+      .values({
+        orgId: p.orgId,
+        parentId: p.id,
+        purpose: "commission",
+        amountFcfa,
+        currency: dest.country.currency,
+        provider: p.provider,
+        countryCode: target.iso2,
+        operator: target.methodId,
+        phone,
+        beneficiaryName: "SafeLinkHub",
+        status: "scheduled",
+        releaseAt: new Date(),
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (row) await logPayoutEvent(row, "commission_queued", null, { parentId: p.id, commission: p.commissionFcfa, sent: amountFcfa });
+  });
+}
+
 /** Un retrait en erreur ne doit pas priver les suivants de leur passage. */
 async function each(rows: Payout[], run: (p: Payout) => Promise<void>): Promise<void> {
   for (const p of rows) {
@@ -255,6 +315,7 @@ async function each(rows: Payout[], run: (p: Payout) => Promise<void>): Promise<
  */
 export async function runPayoutCron(limit = 20): Promise<{ executed: number; refreshed: number }> {
   const db = getDb();
+  await queueCommissions(limit).catch((e) => console.error("[payout] commissions en erreur", String(e)));
   // Réclamation atomique : seul le passage qui fait basculer la ligne de
   // « scheduled » à « submitting » l'exécute.
   const claimed = await db
@@ -299,7 +360,7 @@ export async function runPayoutCron(limit = 20): Promise<{ executed: number; ref
     .from(orgPayouts)
     .where(
       and(
-        eq(orgPayouts.purpose, "wallet_topup"),
+        inArray(orgPayouts.purpose, ["wallet_topup", "commission"]),
         eq(orgPayouts.status, "succeeded"),
         gte(orgPayouts.completedAt, sql`now() - interval '73 hours'`),
         lte(orgPayouts.completedAt, sql`now() - interval '5 minutes'`),
@@ -329,7 +390,7 @@ export async function runPayoutCron(limit = 20): Promise<{ executed: number; ref
   };
   await each(open, refresh);
   await each(topups, async (p) => {
-    await creditWalletFromPayout(p); // sans effet si déjà crédité
+    if (p.purpose === "wallet_topup") await creditWalletFromPayout(p); // sans effet si déjà crédité
     await refresh(p);
   });
   return { executed: claimed.length, refreshed };

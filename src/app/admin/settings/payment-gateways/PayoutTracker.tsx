@@ -31,6 +31,7 @@ export default function PayoutTracker({ payout: p }: { payout: PayoutRow }) {
               {!topup && <span className="whitespace-nowrap">{formatPayoutPhone(p.phone, payoutDial(p.provider, p.countryCode, p.operator))} · </span>}
               via {PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider}
               {p.feeFcfa !== null && `, ${formatPayoutAmount(p.feeFcfa, p.currency)} de frais`}
+              {p.commissionFcfa > 0 && `, ${formatPayoutAmount(p.commissionFcfa, p.currency)} de commission`}
             </p>
           </div>
         </div>

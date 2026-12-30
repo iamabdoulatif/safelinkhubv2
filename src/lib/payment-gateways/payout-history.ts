@@ -2,7 +2,7 @@
 // « billing », sa seule organisation) et côté superadmin (tout le parc, filtre
 // par organisation). Lecture seule, paginé.
 
-import { and, count, desc, eq, inArray, sql, sum, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, inArray, ne, sql, sum, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { organizations, orgPayouts } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
@@ -47,6 +47,7 @@ export type PayoutHistoryRow = {
   orgName: string;
   amountFcfa: number;
   feeFcfa: number | null;
+  commissionFcfa: number;
   currency: string;
   provider: string;
   countryCode: string;
@@ -78,18 +79,20 @@ export function parsePage(v: unknown): number {
   return Number.isFinite(n) && n >= 1 ? n : 1;
 }
 
-async function queryHistory(scopeOrgId: string | null, f: PayoutHistoryFilters): Promise<PayoutHistory> {
+async function queryHistory(scopeOrgId: string | null, f: PayoutHistoryFilters, withCommissions = false): Promise<PayoutHistory> {
   const db = getDb();
   const group = isPayoutStatusGroup(f.group) ? f.group : null;
   const where: SQL[] = [];
   if (scopeOrgId) where.push(eq(orgPayouts.orgId, scopeOrgId));
+  // Côté organisation, la commission se lit sur le retrait qu'elle accompagne.
+  if (!withCommissions) where.push(ne(orgPayouts.purpose, "commission"));
   if (group) where.push(inArray(orgPayouts.status, [...PAYOUT_STATUS_GROUPS[group].statuses]));
   const cond = where.length ? and(...where) : undefined;
 
   const [agg] = await db
     .select({
       n: count(),
-      paid: sum(sql`case when ${orgPayouts.status} = 'succeeded' then ${orgPayouts.amountFcfa} else 0 end`),
+      paid: sum(sql`case when ${orgPayouts.status} = 'succeeded' and ${orgPayouts.purpose} <> 'commission' then ${orgPayouts.amountFcfa} else 0 end`),
     })
     .from(orgPayouts)
     .where(cond);
@@ -104,6 +107,7 @@ async function queryHistory(scopeOrgId: string | null, f: PayoutHistoryFilters):
       orgName: organizations.name,
       amountFcfa: orgPayouts.amountFcfa,
       feeFcfa: orgPayouts.feeFcfa,
+      commissionFcfa: orgPayouts.commissionFcfa,
       currency: orgPayouts.currency,
       provider: orgPayouts.provider,
       countryCode: orgPayouts.countryCode,
@@ -147,5 +151,5 @@ export async function getAllPayoutHistory(
     .innerJoin(organizations, eq(organizations.id, orgPayouts.orgId))
     .orderBy(organizations.name);
   const orgId = orgs.some((o) => o.id === f.orgId) ? (f.orgId as string) : null;
-  return { ...(await queryHistory(orgId, f)), orgs };
+  return { ...(await queryHistory(orgId, f, true)), orgs };
 }

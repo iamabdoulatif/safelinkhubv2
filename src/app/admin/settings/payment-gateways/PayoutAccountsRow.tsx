@@ -16,7 +16,7 @@ export default async function PayoutAccountsRow({ orgId }: { orgId: string }) {
   const [row] = await getDb()
     .select({ n: sql<number>`count(distinct (${orgPayouts.provider}, ${orgPayouts.operator}, ${orgPayouts.phone}))::int` })
     .from(orgPayouts)
-    .where(and(eq(orgPayouts.orgId, orgId), eq(orgPayouts.status, "succeeded")));
+    .where(and(eq(orgPayouts.orgId, orgId), eq(orgPayouts.status, "succeeded"), eq(orgPayouts.purpose, "withdrawal")));
   const accounts = row?.n ?? 0;
 
   return (

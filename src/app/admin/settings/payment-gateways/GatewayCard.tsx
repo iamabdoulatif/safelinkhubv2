@@ -446,7 +446,7 @@ export default function GatewayCard({
                 label="Clé de retrait (payout)"
                 saved={hasPayoutKey}
                 wide={!genius}
-                hint={`${PAYOUT_KEY_COPY[provider].hint} Sert aux retraits (Finances → Solde flottant). ${KEEP}`}
+                hint={`${PAYOUT_KEY_COPY[provider].hint} Sert aux retraits (Finances → Mes gains). ${KEEP}`}
               >
                 <SecretInput name="payoutKey" label="Clé de retrait" placeholder={hasPayoutKey ? MASK : PAYOUT_KEY_COPY[provider].placeholder} />
               </Field>

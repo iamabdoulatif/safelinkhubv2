@@ -56,13 +56,38 @@ export function payoutFee(amount: number, fees: Fee[] | undefined): number | nul
   return Math.ceil(Number(Math.min(Math.max(raw, t.min ?? 0), t.max ?? Infinity).toFixed(6)));
 }
 
-/** Plus grand montant dont le total, frais compris, tient dans le solde. */
-export function maxPayout(available: number, fees: Fee[] | undefined): number {
+export const MAX_COMMISSION_BPS = 2000;
+
+/** « 1,5 » → 150 centièmes de pour cent ; null hors de 0 à 20 %, ou plus de deux décimales. */
+export function parseCommissionPercent(raw: string): number | null {
+  if (!/^\d{1,2}([.,]\d{1,2})?$/.test(raw.trim())) return null;
+  const bps = Math.round(Number(raw.trim().replace(",", ".")) * 100);
+  return bps <= MAX_COMMISSION_BPS ? bps : null;
+}
+
+/** Commission de la plateforme, au franc inférieur. Sous 100 F elle ne peut pas être versée : offerte. */
+export function payoutCommission(amount: number, bps: number): number {
+  const c = Math.floor((amount * bps) / 10_000);
+  return c >= 100 ? c : 0;
+}
+
+/**
+ * La commission part du MÊME solde que le retrait vers le numéro de réception
+ * de la plateforme : même pays que ce numéro (un solde par pays), et même
+ * opérateur chez FeexPay (un solde par opérateur). Ailleurs, retrait gratuit.
+ */
+export function commissionPossible(provider: string, iso2: string, methodId: string, to: { iso2: string; methodId: string } | null): boolean {
+  if (!to || iso2 !== to.iso2 || !findPayoutDestination(provider, to.iso2, to.methodId)) return false;
+  return provider !== "feexpay" || methodId === to.methodId;
+}
+
+/** Plus grand montant dont le total, frais et commission compris, tient dans le solde. */
+export function maxPayout(available: number, fees: Fee[] | undefined, bps = 0): number {
   let lo = 0;
   let hi = Math.max(0, Math.floor(available));
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (mid + (payoutFee(mid, fees) ?? 0) <= available) lo = mid;
+    if (mid + (payoutFee(mid, fees) ?? 0) + payoutCommission(mid, bps) <= available) lo = mid;
     else hi = mid - 1;
   }
   return lo;
