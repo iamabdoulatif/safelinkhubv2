@@ -731,9 +731,20 @@ alter table org_payouts add column if not exists commission_fcfa integer not nul
 alter table org_payouts add column if not exists parent_id uuid references org_payouts(id) on delete set null;
 create unique index if not exists org_payouts_parent_idx on org_payouts (parent_id);
 `.trim() },
+  // Taux de commission sur une période. Miroir : scripts/add-payout-commission-period.sql.
+  { id: "0066_payout_commission_period", sql: `
+alter table payout_settings add column if not exists period_bps integer check (period_bps between 0 and 2000);
+alter table payout_settings add column if not exists period_from date;
+alter table payout_settings add column if not exists period_to date;
+alter table payout_settings drop constraint if exists payout_settings_period_check;
+alter table payout_settings add constraint payout_settings_period_check check (
+  (period_bps is null and period_from is null and period_to is null)
+  or (period_bps is not null and period_from is not null and period_to is not null and period_to >= period_from)
+);
+`.trim() },
   // Fiche client du portail (prénom/nom/email) saisie à la 1re commande d'un
   // numéro, reliée aux commandes par (org_id, phone). Miroir : scripts/add-portal-customers.sql.
-  { id: "0066_portal_customers", sql: `
+  { id: "0067_portal_customers", sql: `
 create table if not exists portal_customers (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references organizations(id) on delete cascade,

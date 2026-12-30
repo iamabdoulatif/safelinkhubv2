@@ -25,7 +25,7 @@ import {
 import { getOrgPayoutCreds, listOrgPayoutProviders, readBalances, saspayShortfall, type Balance } from "./payout-providers";
 import { holdHoursFor, scorePayout } from "./payout-risk";
 import { getOrgFees, type Fee } from "./fees";
-import { BLOCKING_PAYOUTS, commissionPossible, feeKey, parseCommissionPercent, payoutCommission, savedAccounts, type PayoutAccount } from "./payout-view";
+import { BLOCKING_PAYOUTS, commissionPossible, feeKey, commissionToday, parseCommissionPercent, periodProblem, payoutCommission, savedAccounts, type PayoutAccount } from "./payout-view";
 import { getPayoutCommissionBps } from "./payout-commission";
 import { finalizePayout, logPayoutEvent, notifyAwaitingApproval, notifyRejected, notifyScheduled } from "./payout-flow";
 
@@ -339,17 +339,35 @@ async function requireSuperadmin() {
 }
 
 /** Commission sur les retraits, en pour cent (« 1,5 »). S'applique aux prochaines demandes. */
-export async function setPayoutCommission(percent: string): Promise<{ ok: true; bps: number } | { ok: false; error: string }> {
+export async function setPayoutCommission(
+  percent: string,
+  period?: { from: string; to: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const session = await requireSuperadmin();
   if (!session) return { ok: false, error: "Réservé au superadmin." };
   const bps = parseCommissionPercent(String(percent ?? ""));
   if (bps === null) return { ok: false, error: "Indiquez un pourcentage entre 0 et 20, avec deux décimales au plus." };
-  const row = { commissionBps: bps, updatedBy: session.userId, updatedAt: new Date() };
+  if (!period) return saveCommission({ commissionBps: bps }, session.userId);
+  const [from, to] = [String(period.from), String(period.to)];
+  const problem = periodProblem(from, to, commissionToday());
+  if (problem) return { ok: false, error: problem };
+  return saveCommission({ periodBps: bps, periodFrom: from, periodTo: to }, session.userId);
+}
+
+/** Retire la période : le taux permanent s'applique de nouveau aussitôt. */
+export async function clearCommissionPeriod(): Promise<{ ok: true } | { ok: false; error: string }> {
+  const session = await requireSuperadmin();
+  if (!session) return { ok: false, error: "Réservé au superadmin." };
+  return saveCommission({ periodBps: null, periodFrom: null, periodTo: null }, session.userId);
+}
+
+async function saveCommission(change: Partial<typeof payoutSettings.$inferInsert>, by: string): Promise<{ ok: true }> {
+  const row = { ...change, updatedBy: by, updatedAt: new Date() };
   await getDb().insert(payoutSettings).values({ id: 1, ...row }).onConflictDoUpdate({ target: payoutSettings.id, set: row });
-  console.info("[payout] commission", { bps, by: session.userId });
+  console.info("[payout] commission", { ...change, by });
   revalidatePath(PAGE);
   revalidatePath("/admin/payouts");
-  return { ok: true, bps };
+  return { ok: true };
 }
 
 export type ReviewRow = {
