@@ -11,6 +11,10 @@ const at = (d: Date) => d.toLocaleString("fr-FR", { dateStyle: "short", timeStyl
 const dest = (p: { provider: string; countryCode: string; operator: string; phone: string; purpose: string }) =>
   `${p.purpose === "wallet_topup" ? "↻ Recharge portefeuille — " : ""}${payoutMethodLabel(p.provider, p.countryCode, p.operator)} ${p.countryCode} · ${p.phone} (${PAYOUT_PROVIDER_LABELS[p.provider as PayoutProviderId] ?? p.provider})`;
 
+/** Sur téléphone, chaque ligne s'empile : les boutons restent visibles sans faire glisser le tableau. */
+const STACKED =
+  "mt-3 max-md:[&_table]:block max-md:[&_tbody]:block max-md:[&_thead]:hidden max-md:[&_tr]:block max-md:[&_tr]:py-3 max-md:[&_td]:block max-md:[&_td]:h-auto max-md:[&_td]:px-4 max-md:[&_td:first-child]:pl-4 max-md:[&_td]:py-1 max-md:[&_td]:text-left";
+
 /** File d'approbation de TOUS les retraits + historique complet du parc. Superadmin. */
 export default async function PayoutsReviewPage({
   searchParams,
@@ -40,7 +44,7 @@ export default async function PayoutsReviewPage({
         {data.awaiting.length === 0 ? (
           <p className="mt-2 text-sm text-ink-soft">Aucune demande en attente.</p>
         ) : (
-          <Table className="mt-3" caption="Retraits à approuver">
+          <Table className={STACKED} caption="Retraits à approuver">
             <thead>
               <tr>
                 <Th>Demandé</Th>
@@ -80,7 +84,7 @@ export default async function PayoutsReviewPage({
             référence dans son tableau de bord, puis tranchez. L&apos;organisateur ne peut pas refaire de
             demande d&apos;ici là.
           </p>
-          <Table className="mt-3" caption="Retraits à vérifier">
+          <Table className={STACKED} caption="Retraits à vérifier">
             <thead>
               <tr>
                 <Th>Demandé</Th>
