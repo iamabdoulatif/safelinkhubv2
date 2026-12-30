@@ -508,7 +508,7 @@ export const adminFr = {
       salesExport: "Ventes des sites autorisés sur la période",
       salesHint: "Élargissez la période pour rechercher d’autres ventes sur vos sites.",
       title: "Transactions",
-      description: "Journal combiné de tous les mouvements financiers — dépôts/retraits du solde flottant, dépenses et ventes encaissées au portail.",
+      description: "Journal combiné de tous les mouvements financiers — ventes en espèces des agents, dépenses et ventes encaissées au portail.",
       totalIn: "Total entrées",
       totalOut: "Total sorties",
       net: "Net",

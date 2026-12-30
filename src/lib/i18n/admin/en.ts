@@ -491,7 +491,7 @@ export const adminEn: AdminDictionary = {
       salesExport: "Sales for permitted sites over the period",
       salesHint: "Extend the period to find more sales on your sites.",
       title: "Transactions",
-      description: "Combined journal of all financial movements — float deposits and withdrawals, expenses, and sales collected through the portal.",
+      description: "Combined journal of all financial movements — agent cash sales, expenses, and sales collected through the portal.",
       totalIn: "Total income",
       totalOut: "Total outgoings",
       net: "Net",

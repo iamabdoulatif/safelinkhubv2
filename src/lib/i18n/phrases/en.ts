@@ -2325,7 +2325,7 @@ export const phrasesEn: Record<string, string> = {
   "Le tarif vient de changer. Fermez cette fenêtre, vérifiez le nouveau prix puis validez de nouveau.": "The price has just changed. Close this window, check the new price, then confirm again.",
   "Tout est déjà rempli. Choisissez votre offre et votre connexion, nommez le hotspot, puis lancez.": "Everything is already filled in. Choose your offer and your connection, name the hotspot, then start.",
   "Vendre un forfait — {0}": "Sell a plan — {0}",
-  "Le code est créé sur le routeur de la zone. Encaissez les espèces une fois le code affiché : le solde flottant est crédité du prix du forfait.": "The code is created on the zone's router. Take the cash once the code is shown: the float balance is credited with the plan price.",
+  "Le code est créé sur le routeur de la zone. Encaissez les espèces une fois le code affiché : la vente s’inscrit dans Transactions au prix du forfait.": "The code is created on the zone's router. Take the cash once the code is shown: the sale is recorded in Transactions at the plan price.",
   "Vente enregistrée — {0}": "Sale recorded — {0}",
   "Code :": "Code:",
   "Valable sur {0}.": "Valid on {0}.",

@@ -128,7 +128,7 @@ function SellPackageModal({
           </button>
         </div>
         <p className="mt-1 text-sm text-ink-soft">
-          {tr("Le code est créé sur le routeur de la zone. Encaissez les espèces une fois le code affiché : le solde flottant est crédité du prix du forfait.")}
+          {tr("Le code est créé sur le routeur de la zone. Encaissez les espèces une fois le code affiché : la vente s’inscrit dans Transactions au prix du forfait.")}
         </p>
 
         <div aria-live="polite">

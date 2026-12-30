@@ -114,5 +114,5 @@ export const DEPANNAGE = `### Liaison et routeur hors ligne
 - Retirer ses gains : /admin/settings/payment-gateways. Il faut la double authentification et la clé de retrait ; un seul retrait en attente à la fois ; l'équipe le vérifie, puis une courte réserve permet encore de l'annuler. Suivi : /admin/float/retraits.
 - « Vérification d'identité obligatoire » : au-delà d'un certain cumul de recharges ou de retraits ; /admin/verification. Les pièces passent par le canal privé indiqué, jamais par cette conversation.
 - Recharge du portefeuille « en attente » : elle se confirme seule quand l'opérateur valide ; un dépôt manuel attend l'équipe. Débité sans crédit : transmettre l'heure, le montant et l'opérateur.
-- La caisse de /admin/float est tenue à la main, avec les ventes des agents ; ce n'est ni le solde de la passerelle ni celui du portefeuille (/admin/billing). Dépenses : /admin/expenses.
+- /admin/float montre les soldes chez les passerelles et les retraits ; ce n'est pas le portefeuille (/admin/billing). Les ventes en espèces des agents sont dans /admin/transactions. Dépenses : /admin/expenses.
 - Alertes pas reçues : /admin/settings/notifications, vérifier le numéro avec son indicatif, puis « Envoyer un essai ». Les SMS partent par la passerelle SMS du compte (/admin/settings/sms) : activée, clé valide, crédit non épuisé.`;
