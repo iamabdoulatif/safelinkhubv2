@@ -148,17 +148,17 @@ test("recharge portefeuille : numéro SafeLinkHub lu dans l'env, XOF seulement",
 
 test("SasPay : solde lu dans available_amount, une page de 100, devises vides masquées", async () => {
   let url = "";
-  const wallet = (country: string, currency: string, available: string) => ({ country, currency, available_amount: available, pending_amount: "0.00" });
+  const wallet = (country: string, currency: string, available: string, pending = "0.00") => ({ country, currency, available_amount: available, pending_amount: pending });
   const f = (async (u: string) => {
     url = u;
     return new Response(
-      JSON.stringify({ success: true, data: { count: 3, next: null, results: [wallet("ZM", "ZMW", "0.00"), wallet("CI", "XOF", "500.00"), wallet("SN", "XOF", "0.00")] } }),
+      JSON.stringify({ success: true, data: { count: 3, next: null, results: [wallet("ZM", "ZMW", "0.00"), wallet("CI", "XOF", "500.00"), wallet("SN", "XOF", "0.00"), wallet("GN", "GNF", "0.00", "7000.00")] } }),
       { status: 200 },
     );
   }) as unknown as typeof fetch;
   const r = await readBalances("saspay", "sk_live_x", f);
   assert.match(url, /\/merchant-balances\/\?page_size=100$/);
-  assert.deepEqual(r, { ok: true, balances: [{ currency: "XOF", amount: 500 }] });
+  assert.deepEqual(r, { ok: true, balances: [{ currency: "XOF", amount: 500 }, { currency: "GNF", amount: 0, pending: 7000 }] }, "un montant en attente se voit même à 0 disponible");
   assert.deepEqual(nonZeroBalances([{ currency: "USD", amount: 0 }, { currency: "XOF", amount: 0 }]), [{ currency: "XOF", amount: 0 }]);
 });
 

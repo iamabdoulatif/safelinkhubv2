@@ -121,7 +121,7 @@ test("initiate : erreur API remontée lisiblement", async () => {
   assert.deepEqual(r, { ok: false, error: "The provided API key is invalid." });
 });
 
-test("solde v4 : mode live seul, wallet payout repéré par son type", async () => {
+test("solde v4 : mode live seul, wallets jamais additionnés", async () => {
   const { parseV4Balance } = await import("./geniuspay-v4");
   const json = {
     totals: [
@@ -132,9 +132,10 @@ test("solde v4 : mode live seul, wallet payout repéré par son type", async () 
       { type: "payout", mode: "sandbox", balance: 7 },
       { type: "collected", mode: "live", balance: 1200 },
       { type: "payout", mode: "live", balance: 250 },
+      { type: "available", mode: "live", balance: 0 },
     ],
   };
-  assert.deepEqual(parseV4Balance(json), { available: 1000, pending: 300, reserved: 200, total: 1500, payoutWallet: 250, currency: "XOF" });
+  assert.deepEqual(parseV4Balance(json), { available: 0, collected: 1200, pending: 300, payoutWallet: 250, currency: "XOF" }, "un wallet par chiffre, comme sur dash.geniuspay.ci");
   assert.equal(parseV4Balance({ totals: [{ mode: "sandbox", balance: 1 }] }), null, "jamais de chiffres sandbox affichés comme réels");
 });
 

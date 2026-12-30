@@ -80,6 +80,11 @@ export default async function PayoutSection() {
                       <p key={b.label ?? b.currency} className="mt-1 font-display text-xl font-extrabold text-ink">
                         {b.label ? <span className="mr-2 text-xs font-bold text-ink-soft">{b.label}</span> : null}
                         {formatPayoutAmount(Math.round(b.amount), b.currency)}
+                        {b.pending ? (
+                          <span className="block text-xs font-normal text-ink-soft">
+                            En attente : {formatPayoutAmount(Math.round(b.pending), b.currency)}
+                          </span>
+                        ) : null}
                       </p>
                     ))
                   ) : (

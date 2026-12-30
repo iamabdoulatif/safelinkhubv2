@@ -165,8 +165,8 @@ export async function savePaymentGateway(_prevState: unknown, formData: FormData
 }
 
 export type GeniusBalanceView =
-  | { ok: true; source: "v4"; balance: V4Balance; syncedAt: string }
-  | { ok: true; source: "v1"; balance: GeniusBalance; syncedAt: string }
+  | { ok: true; source: "v4"; balance: V4Balance }
+  | { ok: true; source: "v1"; balance: GeniusBalance }
   | { ok: false; error: string };
 
 /**
@@ -178,14 +178,13 @@ export type GeniusBalanceView =
 export async function getGeniusPayBalance(): Promise<GeniusBalanceView | null> {
   const session = await getSession();
   if (!session) return { ok: false, error: "Non authentifié." };
-  const syncedAt = new Date().toISOString();
   const v4Key = await getOrgGeniusV4Key(session.orgId);
   if (v4Key) {
     const r = await getV4Balance(v4Key);
-    return r.ok ? { ok: true, source: "v4", balance: r.balance, syncedAt } : r;
+    return r.ok ? { ok: true, source: "v4", balance: r.balance } : r;
   }
   const creds = await getOrgGeniusCreds(session.orgId);
   if (!creds) return null; // pas de compte GeniusPay actif → pas de carte
   const r = await getOrgGeniusBalance(creds);
-  return r.ok ? { ok: true, source: "v1", balance: r.balance, syncedAt } : r;
+  return r.ok ? { ok: true, source: "v1", balance: r.balance } : r;
 }

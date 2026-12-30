@@ -1,13 +1,12 @@
-import { Wallet, TriangleAlert, ArrowDownToLine, Clock, ArrowUpFromLine } from "lucide-react";
+import { Wallet, TriangleAlert, ArrowDownToLine, Clock, ArrowUpFromLine, Zap } from "lucide-react";
 import { getGeniusPayBalance } from "@/lib/payment-gateways/actions";
 import ScrollToPayout from "./ScrollToPayout";
-import BalanceSync from "./BalanceSync";
 import PayoutAccountsRow from "./PayoutAccountsRow";
 import { getSession } from "@/lib/auth/session";
 
 /** « 1 325 000 XOF » — montants GeniusPay en XOF entier (pas de centimes). */
-function fcfa(n: number): string {
-  return `${new Intl.NumberFormat("fr-FR").format(Math.round(n))} XOF`;
+function fcfa(n: number | null): string {
+  return n === null ? "—" : `${new Intl.NumberFormat("fr-FR").format(Math.round(n))} XOF`;
 }
 
 function Tile({ icon, label, value, hint, accent }: { icon: React.ReactNode; label: string; value: string; hint: string; accent?: boolean }) {
@@ -25,8 +24,8 @@ function Tile({ icon, label, value, hint, accent }: { icon: React.ReactNode; lab
 
 /**
  * Carte « Solde GeniusPay » (lecture seule), lue en direct à chaque affichage
- * et resynchronisée chaque minute (BalanceSync). Avec une clé v4 : solde de
- * l'application dash.geniuspay.ci, wallet payout compris ; sinon compte v1.
+ * et resynchronisée chaque minute (BalanceSync, dans la page). Avec une clé v4 :
+ * wallets de l'application dash.geniuspay.ci ; sinon compte v1.
  * Aucune clé n'atteint le navigateur.
  */
 export default async function GeniusBalanceCard() {
@@ -43,7 +42,7 @@ export default async function GeniusBalanceCard() {
       </div>
       <p className="mt-1 text-sm text-ink-soft">
         {res.ok && res.source === "v4"
-          ? "Soldes de votre application GeniusPay (dash.geniuspay.ci), mode Live — les mêmes que votre tableau de bord GeniusPay."
+          ? "Soldes de votre application GeniusPay (dash.geniuspay.ci), mode Live, wallet par wallet comme sur leurs pages Cashout et Payout."
           : "Solde de votre compte marchand GeniusPay (ancienne API). Renseignez la clé v4 sur la carte Genius Pay pour lire l'application dash.geniuspay.ci."}{" "}
         SafeLinkHub ne touche jamais ces fonds. Seules les ventes marquées « payout » alimentent le wallet de retrait : cochez
         « Verser mes ventes directement dans mon wallet de retrait » sur la carte Genius Pay
@@ -59,20 +58,23 @@ export default async function GeniusBalanceCard() {
       ) : (
         <>
           <div className={`mt-3 grid grid-cols-1 gap-4 ${res.source === "v4" ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
-            <Tile accent icon={<ArrowDownToLine aria-hidden="true" className={icon} />} label="Disponible" value={fcfa(res.balance.available)} hint="Fonds confirmés chez GeniusPay." />
-            <Tile icon={<Clock aria-hidden="true" className={icon} />} label="En attente" value={fcfa(res.balance.pending)} hint="Transactions en cours de confirmation." />
+            <Tile accent icon={<ArrowDownToLine aria-hidden="true" className={icon} />} label="Disponible" value={fcfa(res.balance.available)} hint={res.source === "v4" ? "Page Cashout de GeniusPay." : "Fonds confirmés chez GeniusPay."} />
             {res.source === "v4" && (
+              <Tile icon={<Zap aria-hidden="true" className={icon} />} label="Collecté" value={fcfa(res.balance.collected)} hint="Page Cashout de GeniusPay." />
+            )}
+            <Tile icon={<Clock aria-hidden="true" className={icon} />} label="En attente" value={fcfa(res.balance.pending)} hint="Transactions en cours de confirmation." />
+            {res.source === "v4" ? (
               <Tile
                 icon={<ArrowUpFromLine aria-hidden="true" className={icon} />}
                 label="Wallet de retrait"
-                value={res.balance.payoutWallet === null ? "—" : fcfa(res.balance.payoutWallet)}
-                hint="Source des retraits programmés ci-dessous."
+                value={fcfa(res.balance.payoutWallet)}
+                hint="Page Payout. Source des retraits ci-dessous."
               />
+            ) : (
+              <Tile icon={<Wallet aria-hidden="true" className={icon} />} label="Solde total" value={fcfa(res.balance.total)} hint="Disponible et en attente." />
             )}
-            <Tile icon={<Wallet aria-hidden="true" className={icon} />} label="Solde total" value={fcfa(res.balance.total)} hint={res.source === "v4" && res.balance.reserved > 0 ? `Dont ${fcfa(res.balance.reserved)} réservés.` : "Tous wallets confondus."} />
           </div>
           {res.source === "v4" && session ? <PayoutAccountsRow orgId={session.orgId} /> : null}
-          <BalanceSync syncedAt={res.syncedAt} />
         </>
       )}
     </section>

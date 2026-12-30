@@ -316,13 +316,18 @@ export async function getV4PaymentStatus(
 //   "collected" | "cashout" | "payout", mode, balance, … }] }.
 // C'est le solde de l'APPLICATION dash.geniuspay.ci, pas celui du compte v1
 // (geniuspay.ci/api/v1/merchant/account/balance), qui renvoie d'autres chiffres.
+//
+// `totals` additionne TOUS les wallets : son « disponible » compte aussi le
+// wallet payout, alors que le tableau de bord les sépare (30/12/2026 : 0 F
+// disponible sur leur page Cashout, 2 927 F sur leur page Payout, et 2 927 F
+// « disponible » chez nous). On montre donc les wallets un par un.
 
 export type V4Balance = {
-  available: number;
+  /** Page Cashout : wallets « disponible » et « collecté ». Null si absent. */
+  available: number | null;
+  collected: number | null;
   pending: number;
-  reserved: number;
-  total: number;
-  /** Wallet payout (source des retraits), null si absent de la réponse. */
+  /** Page Payout (source des retraits). Null si absent. */
   payoutWallet: number | null;
   currency: string;
 };
@@ -341,10 +346,9 @@ export function parseV4Balance(json: Record<string, unknown>): V4Balance | null 
     return w ? num(w.balance) : null;
   };
   return {
-    available: num(total.available_balance),
+    available: wallet("available"),
+    collected: wallet("collected"),
     pending: num(total.pending_balance),
-    reserved: num(total.reserved_balance),
-    total: num(total.balance),
     payoutWallet: wallet("payout"),
     currency: str(total.currency) ?? "XOF",
   };
