@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { mikhmonDailySales, packages, portalOrders, routers, vouchers } from "@/lib/db/schema";
 import { dailySales, profileSellingPrice } from "@/lib/mikrotik/mikhmon-sales";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
+import { noterConnexions } from "@/lib/portal/carnet-appareils";
 import { PAID_ORDER_STATUSES } from "./paid-orders";
 
 type RouterRow = typeof routers.$inferSelect;
@@ -20,6 +21,8 @@ export async function readMikhmonSales(router: RouterRow, timeoutMs = 90_000): P
   } finally {
     client.close();
   }
+  // Quel téléphone a ouvert quel ticket : Noura s'en sert au portail (lib/portal/carnet-appareils).
+  await noterConnexions(router.id, rows.map((r) => r.name)).catch((e) => console.warn("[carnet] %s : %s", router.name, e instanceof Error ? e.message : e));
   // Codes payés en ligne, de TOUTE l'organisation : un ticket s'achète dans une zone et sert dans une autre.
   const online = await db
     .select({ code: vouchers.username })

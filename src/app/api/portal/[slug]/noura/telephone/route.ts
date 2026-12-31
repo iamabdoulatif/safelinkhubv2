@@ -14,11 +14,11 @@ const PHRASES: Record<TicketDuTelephone["etat"] | "bloque", string> = {
   trouve: "Je reconnais ce téléphone. Voici le dernier ticket qu'il a utilisé, et il est encore bon :",
   bloque: "Je reconnais ce téléphone. Voici le dernier ticket qu'il a utilisé, il est encore bon, mais un autre appareil le retient. Touchez « Débloquer ».",
   deja_connecte: "Ce téléphone est déjà connecté au Wi-Fi. Ouvrez une page internet pour vérifier.",
-  termine: "Je retrouve les derniers tickets de ce téléphone, mais ils sont terminés. Il faut un nouveau forfait.",
+  termine: "Je retrouve les derniers tickets de ce téléphone, mais ils sont terminés. Il faut un nouveau forfait. Si vous en aviez un autre, encore bon, touchez « Demander au responsable ».",
   aucun:
     "Je ne reconnais pas encore ce téléphone : son adresse Wi-Fi a sans doute changé. Si vous avez toujours le code, touchez « Mon ticket est bloqué ». Si vous avez payé en ligne, cherchez avec votre numéro. Sinon, touchez « Demander au responsable » : il peut vous rendre votre ticket ici même.",
   absent: "Je ne reconnais pas ce téléphone sur ce Wi-Fi. Reconnectez-vous au Wi-Fi, rouvrez le portail, puis touchez mon visage.",
-  injoignable: "Je n'arrive pas à interroger la borne Wi-Fi pour le moment. Réessayez dans quelques minutes.",
+  injoignable: "Je n'arrive pas à interroger la borne Wi-Fi pour le moment. Réessayez dans quelques minutes, ou touchez « Demander au responsable ».",
 };
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
@@ -42,5 +42,5 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   // « Déconnecté » : la raison d'abord. Aucune trace, on ne l'invente pas.
   const texte = [r.motif, phrase].filter(Boolean).join("\n") + contact;
   // `r.probable` ne sort pas d'ici : un même modèle de téléphone n'est pas une preuve.
-  return corsJson({ etat: r.etat, demande: r.etat === "aucun", texte, ...(r.etat === "trouve" && { code: r.code, motDePasse: r.motDePasse, bloque: r.bloque }) });
+  return corsJson({ etat: r.etat, demande: r.etat === "aucun" || r.etat === "termine" || r.etat === "injoignable", texte, ...(r.etat === "trouve" && { code: r.code, motDePasse: r.motDePasse, bloque: r.bloque }) });
 }

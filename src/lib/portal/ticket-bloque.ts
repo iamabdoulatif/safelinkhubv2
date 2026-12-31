@@ -139,30 +139,35 @@ export function phraseValable(etat: Verdict["etat"] | "injoignable", commentaire
 
 const SEP = "-|-";
 
-/**
- * Les codes que CE téléphone a utilisés, du plus récent au plus ancien, lus dans
- * le journal des ventes : `date-|-heure-|-code-|-prix-|-ip-|-mac-|-…`. Il s'écrit
- * à la première connexion de tout ticket, papier compris : c'est le seul lien
- * qui reste entre un ticket de revendeur et un téléphone.
- */
-export function codesDuTelephone(journal: (string | undefined)[], mac: string): string[] {
-  return journal
-    .map((nom) => (nom ?? "").split(SEP))
-    .filter((c) => mac !== "" && (c[5] ?? "").toUpperCase() === mac && estUnTicket(c[2]))
-    .map((c) => ({ code: c[2], quand: instant(`${c[0]} ${c[1]}`) ?? 0 }))
-    .sort((a, b) => b.quand - a.quand)
-    .map((c) => c.code);
-}
+export type Connexion = { code: string; mac: string; quand: Date };
 
-/** Le premier téléphone à avoir connecté ce ticket, d'après le même journal ; "" s'il n'y est pas. */
-export function premierTelephone(journal: (string | undefined)[], code: string): string {
-  return (
-    journal
-      .map((nom) => (nom ?? "").split(SEP))
-      .filter((c) => c[2] === code && /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(c[5] ?? ""))
-      .map((c) => ({ mac: c[5].toUpperCase(), quand: instant(`${c[0]} ${c[1]}`) ?? Infinity }))
-      .sort((a, b) => a.quand - b.quand)[0]?.mac ?? ""
-  );
+/**
+ * Qui a connecté quel ticket, et quand, d'après le journal des ventes MikHmon :
+ * `date-|-heure-|-code-|-prix-|-ip-|-mac-|-…`. Il s'écrit à la première connexion
+ * de tout ticket, papier compris.
+ *
+ * Il grossit à chaque vente : sur une grosse zone le routeur met plus de 14 s à le
+ * lire (31/12/2026 : Noura échouait à chaque essai sur cinq zones). Il se lit donc
+ * EN ARRIÈRE-PLAN, avec le relevé des ventes, et va dans le carnet des appareils :
+ * jamais pendant qu'un client attend.
+ */
+export function connexionsDuJournal(journal: (string | undefined)[], maintenant: Date, jours: number): Connexion[] {
+  const premieres = new Map<string, Connexion>();
+  for (const nom of journal) {
+    const c = (nom ?? "").split(SEP);
+    const mac = (c[5] ?? "").toUpperCase();
+    const m = mur(`${c[0]} ${c[1]}`);
+    if (!m || !estUnTicket(c[2]) || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) continue;
+    // ponytail: heure du routeur prise pour de l'UTC ; vrai en Côte d'Ivoire, au Mali, au Sénégal et au Burkina.
+    const quand = new Date(Date.UTC(m.y, m.mon, m.d, m.h, m.mi, m.s));
+    const age = maintenant.getTime() - quand.getTime();
+    // Une borne déréglée date ses ventes de 1970 ou de demain.
+    if (age > jours * 86_400_000 || age < -86_400_000) continue;
+    const cle = `${c[2]} ${mac}`;
+    const deja = premieres.get(cle);
+    if (!deja || quand < deja.quand) premieres.set(cle, { code: c[2], mac, quand });
+  }
+  return [...premieres.values()];
 }
 
 export type TicketPossible = {
@@ -175,34 +180,25 @@ export type TicketPossible = {
 };
 
 /** Tickets encore bons, déjà utilisés, dont le téléphone a quitté le Wi-Fi. Le plus récent d'abord. */
-export function ticketsOrphelins({ journal, users, actifs, hotes, horloge }: { journal: (string | undefined)[]; users: Ligne[]; actifs: Ligne[]; hotes: Ligne[]; horloge: Ligne | undefined }): TicketPossible[] {
+export function ticketsOrphelins({ connexions, users, actifs, hotes, horloge }: { connexions: Connexion[]; users: Ligne[]; actifs: Ligne[]; hotes: Ligne[]; horloge: Ligne | undefined }): TicketPossible[] {
   const connectes = new Set(actifs.map((a) => a.user));
   const presents = new Set(hotes.map((h) => (h["mac-address"] ?? "").toUpperCase()));
   const parNom = new Map(users.map((u) => [u.name, u]));
-  const vus = new Set<string>();
-  return journal
-    .map((nom) => (nom ?? "").split(SEP))
-    .map((c) => ({ code: c[2], mac: (c[5] ?? "").toUpperCase(), forfait: c[7] ?? "", depuis: `${c[0]} ${c[1]}` }))
-    .sort((a, b) => (instant(b.depuis) ?? 0) - (instant(a.depuis) ?? 0))
-    .filter((t) => {
-      if (!estUnTicket(t.code) || vus.has(t.code) || connectes.has(t.code) || presents.has(t.mac)) return false;
-      vus.add(t.code);
-      return ["valide", "a_liberer"].includes(jugerTicket({ user: parNom.get(t.code), sessions: [], horloge, mac: "" }).etat);
-    })
+  const tickets = new Map<string, { depuis: Date; present: boolean }>();
+  for (const c of connexions) {
+    const t = tickets.get(c.code);
+    tickets.set(c.code, { depuis: t && t.depuis < c.quand ? t.depuis : c.quand, present: presents.has(c.mac) || !!t?.present });
+  }
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  return [...tickets]
+    .filter(([code, t]) => !t.present && !connectes.has(code) && ["valide", "a_liberer"].includes(jugerTicket({ user: parNom.get(code), sessions: [], horloge, mac: "" }).etat))
+    .sort((a, b) => b[1].depuis.getTime() - a[1].depuis.getTime())
     .slice(0, 40)
-    .map(({ code, forfait, depuis }) => {
-      const m = mur(depuis);
-      const p2 = (n: number) => String(n).padStart(2, "0");
-      return { code, forfait, depuis: m ? `${p2(m.d)}/${p2(m.mon + 1)}/${m.y} ${p2(m.h)}:${p2(m.mi)}` : depuis };
-    });
-}
-
-/** Les dates des `n` derniers jours, dans les deux écritures de RouterOS. */
-export function derniersJours(aujourdhui: Date, n: number): string[] {
-  return Array.from({ length: n }, (_, i) => {
-    const iso = new Date(aujourdhui.getTime() - i * 86_400_000).toISOString().slice(0, 10);
-    return [iso, isoToMikhmonComment(`${iso} 00:00:00`)!.slice(0, 11)];
-  }).flat();
+    .map(([code, { depuis: d }]) => ({
+      code,
+      forfait: parNom.get(code)?.profile ?? "",
+      depuis: `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`,
+    }));
 }
 
 /** Refus que seul le responsable peut lever : on propose de lui envoyer une demande. */

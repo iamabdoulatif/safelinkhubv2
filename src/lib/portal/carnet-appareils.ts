@@ -1,13 +1,14 @@
-import { and, desc, eq, gte, ilike, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, lt, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { ticketDevices, ticketRequests } from "@/lib/db/schema";
 import type { RouterOSClient } from "@/lib/mikrotik/client";
 import type { FicheAppareil } from "./appareils";
-import { estUnTicket } from "./ticket-bloque";
+import { connexionsDuJournal, ecritures, estUnTicket, type Connexion } from "./ticket-bloque";
 
 /**
  * Carnet « quel téléphone utilise quel ticket ». Écrit au passage du contrôle de
- * santé, sur sa connexion déjà ouverte : aucun script n'est posé sur le routeur.
+ * santé et du relevé des ventes, sur leur connexion déjà ouverte : aucun script
+ * n'est posé sur le routeur, et Noura n'a plus à lire le journal des ventes.
  * Un nom d'appareil peut contenir un prénom : 45 jours au plus, effacé par n8n.
  */
 const JOURS = 45;
@@ -38,12 +39,48 @@ export async function noterAppareils(client: RouterOSClient, routerId: string, a
   }
 }
 
+/** Le journal des ventes, déjà lu par le relevé : la vraie date de première connexion. */
+export async function noterConnexions(routerId: string, journal: (string | undefined)[]): Promise<void> {
+  const valeurs = connexionsDuJournal(journal, new Date(), JOURS).map((c) => ({ routerId, code: c.code, mac: c.mac, firstSeenAt: c.quand, lastSeenAt: c.quand }));
+  for (let i = 0; i < valeurs.length; i += 500) {
+    await getDb()
+      .insert(ticketDevices)
+      .values(valeurs.slice(i, i + 500))
+      .onConflictDoUpdate({
+        target: [ticketDevices.routerId, ticketDevices.mac, ticketDevices.code],
+        set: { firstSeenAt: sql`excluded.first_seen_at` },
+        // Relu chaque heure : rien n'est réécrit quand rien n'a changé.
+        setWhere: sql`excluded.first_seen_at < ${ticketDevices.firstSeenAt}`,
+      });
+  }
+}
+
 const FICHE = { code: ticketDevices.code, mac: ticketDevices.mac, name: ticketDevices.name, lastSeenAt: ticketDevices.lastSeenAt } as const;
 const recent = () => gte(ticketDevices.lastSeenAt, new Date(Date.now() - JOURS * 86_400_000));
 
 /** Les tickets utilisés par cette adresse, le dernier d'abord. */
 export const fichesDeLAdresse = (routerId: string, mac: string): Promise<FicheAppareil[]> =>
-  getDb().select(FICHE).from(ticketDevices).where(and(eq(ticketDevices.routerId, routerId), eq(ticketDevices.mac, mac), recent())).orderBy(desc(ticketDevices.lastSeenAt)).limit(8);
+  getDb().select(FICHE).from(ticketDevices).where(and(eq(ticketDevices.routerId, routerId), eq(ticketDevices.mac, mac), recent())).orderBy(desc(ticketDevices.lastSeenAt)).limit(20);
+
+/** Le premier téléphone à avoir connecté ce ticket ; "" si personne. */
+export async function premierTelephone(routerId: string, code: string): Promise<string> {
+  const [f] = await getDb().select({ mac: ticketDevices.mac }).from(ticketDevices).where(and(eq(ticketDevices.routerId, routerId), eq(ticketDevices.code, code))).orderBy(asc(ticketDevices.firstSeenAt)).limit(1);
+  return f?.mac ?? "";
+}
+
+/** Le code écrit au milieu d'une phrase, s'il a déjà servi ici : « iphone12 » n'en est pas un. */
+export async function codeDansMessage(routerId: string, message: string): Promise<string | null> {
+  const mots = (message.match(/[A-Za-z0-9._-]{4,32}/g) ?? []).filter((m) => /\d/.test(m) && estUnTicket(m)).slice(0, 4);
+  for (const c of mots.flatMap(ecritures)) if (await premierTelephone(routerId, c)) return c;
+  return null;
+}
+
+/** Toutes les connexions du dernier mois : un ticket de revendeur dure un mois au plus. */
+export const connexionsRecentes = (routerId: string): Promise<Connexion[]> =>
+  getDb()
+    .select({ code: ticketDevices.code, mac: ticketDevices.mac, quand: ticketDevices.firstSeenAt })
+    .from(ticketDevices)
+    .where(and(eq(ticketDevices.routerId, routerId), gte(ticketDevices.lastSeenAt, new Date(Date.now() - 31 * 86_400_000))));
 
 /** Les tickets utilisés par des appareils du même nom. */
 export const fichesDuNom = (routerId: string, name: string): Promise<FicheAppareil[]> =>

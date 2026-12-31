@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     return corsJson({ ...r, ok: r.valable === true });
   }
   const { etat, code: exact, zone } = await debloquerTicket(ligne.router, code, mac);
-  const demande = mac !== "" && POUR_LE_RESPONSABLE.includes(etat);
-  const contact = demande || etat === "injoignable" || etat === "horloge" || etat === "autre_zone" ? ` ${phraseContacts(contactsDuRouteur(ligne.router))}` : "";
+  const demande = mac !== "" && (etat === "injoignable" || POUR_LE_RESPONSABLE.includes(etat));
+  const contact = demande || etat === "horloge" || etat === "autre_zone" ? ` ${phraseContacts(contactsDuRouteur(ligne.router))}` : "";
   return corsJson({ etat, ok: etat === "libere" || etat === "libere_retour" || etat === "valide" || etat === "deja_connecte", code: exact, demande, texte: PHRASES_TICKET[etat] + (zone ? ` Zone : ${zone}.` : "") + contact });
 }

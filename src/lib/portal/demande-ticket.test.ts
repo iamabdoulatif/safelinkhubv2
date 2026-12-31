@@ -35,9 +35,9 @@ const lire = (t) => {
   q.where = (w) => {
     d().wheres.push([nom(t), w]);
     if (nom(t) !== "ticket_devices") return q;
-    // Le carnet se lit par adresse OU par nom : la simulation doit en tenir compte.
+    // Le carnet se lit par adresse, par nom OU par code : la simulation doit en tenir compte.
     const { params } = new PgDialect().sqlToQuery(w);
-    const f = Promise.resolve((d().tables[nom(t)] ?? []).filter((l) => params.includes(l.mac) || params.includes(l.name)));
+    const f = Promise.resolve((d().tables[nom(t)] ?? []).filter((l) => params.includes(l.mac) || params.includes(l.name) || params.includes(l.code)));
     for (const m of ["limit", "orderBy"]) f[m] = () => f;
     return f;
   };
@@ -49,11 +49,11 @@ export const getDb = () => ({
   update: (t) => ({ set: (v) => ({ where: () => { d().ecrits.push(["update", nom(t), v]); const q = Promise.resolve([{ id: "x" }]); q.returning = () => q; return q; } }) }),
 });`,
   "@/lib/mikrotik/router-sync": `
-export const connectToRouter = async () => ({ close() {}, async talk([cmd, ...mots]) {
+export const connectToRouter = async () => ({ close() {}, async talkBatch(l) { return Promise.all(l.map(async (m) => ({ status: "fulfilled", value: await this.talk(m) }))); }, async talk([cmd, ...mots]) {
   const d = globalThis.__d;
   d.envoyes.push([cmd, ...mots]);
   if (!cmd.endsWith("/print")) return [];
-  const filtres = mots.filter((m) => /^\\?[a-z-]+=/.test(m) && !m.startsWith("?source=")).map((m) => m.slice(1).split(/=(.*)/));
+  const filtres = mots.filter((m) => /^\\?[a-z-]+=/.test(m)).map((m) => m.slice(1).split(/=(.*)/));
   return (d.menus[cmd.slice(0, -6)] ?? []).filter((l) => filtres.every(([k, v]) => l[k] === v));
 } });`,
 };
@@ -75,7 +75,7 @@ const actions = charger<typeof import("./demande-actions")>("src/lib/portal/dema
 const NEUVE = "DA:11:22:33:44:55", ANCIENNE = "9A:11:22:33:44:55", USINE = "00:11:22:33:44:55";
 const routeur = { id: "r", orgId: "o", name: "Zone Marché" } as never;
 const maintenant = () => new Date().toISOString().slice(0, 19).split("T");
-const vente = (code: string, mac: string) => ({ name: `${maintenant()[0]}-|-08:00:00-|-${code}-|-500-|-10.0.0.9-|-${mac}-|-7d-|-01-SEMAINE-|-vc-1` });
+const fiche = (code: string, name: string, mac = ANCIENNE) => ({ code, name, mac, lastSeenAt: new Date() });
 function poser(menus: Record<string, Row[]> = {}, tables: Record<string, Row[]> = {}, role = "admin") {
   const [date, time] = maintenant();
   g.__d = {
@@ -87,7 +87,7 @@ const ecritures_ = () => g.__d.envoyes.filter(([c]) => !c.endsWith("/print")).ma
 
 test("ticket papier retrouvé après un changement d'adresse, par la mémoire du téléphone", async () => {
   const { ticketDuTelephone } = await tickets;
-  poser({ "/system/script": [vente("1sab12", ANCIENNE)] });
+  poser({}, { ticket_devices: [fiche("1sab12", "", ANCIENNE)] });
   // Aucune trace pour cette nouvelle adresse : sans la mémoire, rien n'est donné.
   assert.equal((await ticketDuTelephone(routeur, NEUVE)).etat, "aucun");
   assert.deepEqual(await ticketDuTelephone(routeur, NEUVE, ["faux99", "1sab12"]), { etat: "trouve", code: "1sab12", motDePasse: undefined, bloque: false, appareil: null, motif: "" });
@@ -110,7 +110,6 @@ test("ticket rendu par le responsable : remis au téléphone de la demande", asy
 });
 
 const bail = (nom: string) => ({ "/ip/dhcp-server/lease": [{ "mac-address": NEUVE, "host-name": nom }] });
-const fiche = (code: string, name: string, mac = ANCIENNE) => ({ code, name, mac, lastSeenAt: new Date() });
 
 test("adresse changée : le nom propre à l'appareil prouve, le modèle ne prouve pas", async () => {
   const { ticketDuTelephone } = await tickets;
@@ -159,7 +158,7 @@ test("majuscule du clavier, autre zone, ticket effacé, horloge fausse : le vrai
   assert.deepEqual(await debloquerTicket(routeur, "1SAB12", NEUVE), { etat: "valide", code: "1sab12" });
   poser({}, { vouchers: [{ zone: "Zone Gare" }] });
   assert.deepEqual(await debloquerTicket(routeur, "ailleurs1", NEUVE), { code: "ailleurs1", etat: "autre_zone", zone: "Zone Gare" });
-  poser({ "/system/script": [vente("fini77", ANCIENNE)] });
+  poser({}, { ticket_devices: [fiche("fini77", "")] });
   assert.equal((await debloquerTicket(routeur, "fini77", NEUVE)).etat, "termine");
   assert.equal((await debloquerTicket(routeur, "jamais1", NEUVE)).etat, "inconnu");
   poser({ "/system/clock": [{ date: "2024-01-02", time: "00:03:00" }] });
@@ -174,8 +173,7 @@ test("le ticket d'un autre reste à lui : on propose le responsable, sans rien �
   poser({
     "/ip/hotspot/user": [{ ".id": "*1", name: "1sab12", comment: "vc-1", "mac-address": USINE }],
     "/ip/hotspot/host": [{ "mac-address": NEUVE }, { "mac-address": USINE, "idle-time": "3s" }],
-    "/system/script": [vente("1sab12", USINE)],
-  });
+  }, { ticket_devices: [fiche("1sab12", "", USINE)] });
   assert.equal((await debloquerTicket(routeur, "1sab12", NEUVE)).etat, "pas_premier");
   assert.deepEqual(ecritures_(), []);
 });
@@ -208,10 +206,10 @@ test("accord du responsable : l'ancien appareil est détaché, et le code enregi
 });
 
 test("tickets proposés au responsable : encore bons, sans leur téléphone, le plus récent d'abord", () => {
-  const ligne = (jour: string, code: string, mac: string) => `2026-12-${jour}-|-08:00:00-|-${code}-|-500-|-10.0.0.9-|-${mac}-|-7d-|-01-SEMAINE-|-vc`;
+  const vu = (jour: string, code: string, mac: string) => ({ code, mac, quand: new Date(`2026-12-${jour}T08:00:00Z`) });
   const r = ticketsOrphelins({
-    journal: [ligne("20", "vieux1", ANCIENNE), ligne("24", "neuf22", ANCIENNE), ligne("24", "present", USINE), ligne("24", "enligne", ANCIENNE), ligne("10", "fini33", ANCIENNE), ligne("23", "efface", ANCIENNE)],
-    users: ["vieux1", "neuf22", "present", "enligne"].map((name) => ({ ".id": name, name, comment: "dec/31/2026 08:00:00" })).concat([{ ".id": "f", name: "fini33", comment: "dec/17/2026 08:00:00" }]),
+    connexions: [vu("20", "vieux1", ANCIENNE), vu("24", "neuf22", ANCIENNE), vu("24", "present", ANCIENNE), vu("25", "present", USINE), vu("24", "enligne", ANCIENNE), vu("10", "fini33", ANCIENNE), vu("23", "efface", ANCIENNE)],
+    users: ["vieux1", "neuf22", "present", "enligne"].map((name) => ({ ".id": name, name, profile: "01-SEMAINE", comment: "dec/31/2026 08:00:00" })).concat([{ ".id": "f", name: "fini33", profile: "01-SEMAINE", comment: "dec/17/2026 08:00:00" }]),
     actifs: [{ user: "enligne" }],
     hotes: [{ "mac-address": USINE }],
     horloge: { date: "2026-12-25", time: "10:00:00" },
@@ -294,4 +292,41 @@ test("carnet : une ligne par ticket et téléphone, sans compte d'itinérance, e
   await noterAppareils(client as never, "r-carnet", actifs as never, 1000);
   assert.deepEqual(ecrits, [{ routerId: "r-carnet", code: "1sab12", mac: NEUVE, name: "TECNO-POP-10" }]);
   assert.equal(lectures, 1);
+});
+
+test("grosse zone : Noura ne lit jamais le journal des ventes, et une borne lente n'arrête pas la recherche", async () => {
+  const { ticketDuTelephone } = await tickets;
+  poser({}, { ticket_devices: [fiche("1sab12", "", NEUVE)] });
+  assert.equal((await ticketDuTelephone(routeur, NEUVE)).etat, "trouve");
+  assert.ok(!g.__d.envoyes.some(([c]) => c.startsWith("/system/script") || c.includes("cookie")), "le carnet suffit");
+
+  // Le cookie ne répond pas : le nom propre du téléphone rend quand même le ticket.
+  poser(bail("android-1f3a9c0b7d2e4f56"), { ticket_devices: [fiche("1sab12", "android-1f3a9c0b7d2e4f56")] });
+  Object.defineProperty(g.__d.menus, "/ip/hotspot/cookie", { get() { throw new Error("Read timed out"); } });
+  const r = await ticketDuTelephone(routeur, NEUVE);
+  assert.equal(r.etat === "trouve" && r.code, "1sab12");
+});
+
+test("le journal, lu en arrière-plan, remplit le carnet sans jamais retarder une première connexion", async () => {
+  const { noterConnexions } = await charger<typeof import("./carnet-appareils")>("src/lib/portal/carnet-appareils.ts");
+  poser();
+  const [jour] = maintenant();
+  await noterConnexions("r", [`${jour}-|-00:00:01-|-1sab12-|-500-|-10.0.0.9-|-${NEUVE}-|-7d-|-01-SEMAINE-|-vc-1`, "sauvegarde", undefined]);
+  const [, , lignes] = g.__d.ecrits[0] as unknown as [string, string, Row[]];
+  assert.deepEqual(lignes.map((l) => [l.code, l.mac, (l.firstSeenAt as Date).toISOString()]), [["1sab12", NEUVE, `${jour}T00:00:01.000Z`]]);
+  assert.match(await readFile("src/lib/portal/carnet-appareils.ts", "utf8"), /setWhere: sql`excluded\.first_seen_at < /);
+  // Dans src/lib/portal, rien ne lit plus /system/script devant un client.
+  for (const f of ["debloquer-ticket", "ticket-protege", "demande-suivi"]) assert.doesNotMatch(await readFile(`src/lib/portal/${f}.ts`, "utf8"), /\/system\/script/, f);
+});
+
+test("code écrit dans la phrase : reconnu s'il a servi ici, sinon rien", async () => {
+  const { codeDansMessage } = await charger<typeof import("./carnet-appareils")>("src/lib/portal/carnet-appareils.ts");
+  poser({}, { ticket_devices: [fiche("67fd6s", "")] });
+  assert.equal(await codeDansMessage("r", "Mon code est 67FD6S, acheté hier à 500f"), "67fd6s");
+  assert.equal(await codeDansMessage("r", "J'ai un iphone12 et j'ai payé 1000F"), null);
+});
+
+test("aucune impasse : borne muette ou tickets finis, le client peut demander au responsable", async () => {
+  const route = await readFile("src/app/api/portal/[slug]/noura/telephone/route.ts", "utf8");
+  for (const etat of ["aucun", "termine", "injoignable"]) assert.match(route, new RegExp(`demande: .*"${etat}"`));
 });
