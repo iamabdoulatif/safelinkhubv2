@@ -64,16 +64,19 @@ export const fr = {
     routerAlt: "Routeur MikroTik hAP ax³ supervisé par SafeLinkHub",
     // Phrases qui défilent sur le film du hero, au rythme du scroll.
     film: [
-      { title: "Vos équipements", text: "SafeLinkHub pilote vos routeurs MikroTik. Le reste de votre matériel garde sa place." },
-      { title: "Au cœur de la baie", text: "Switch, passerelle, onduleur : chaque pièce à sa place, chaque câble à son port." },
-      { title: "Chaque bureau connecté", text: "Un lien par poste, et le hotspot sur une branche à part." },
-      { title: "Du premier site au dernier village", text: "De mât en mât, la liaison porte le réseau jusqu'à la dernière cour." },
+      { title: "Tout part du MikroTik.", text: "SafeLinkHub l'installe, puis le pilote : portail Wi‑Fi, forfaits et tickets.", parts: ["Capot", "Carte mère", "Boîtier", "Antennes Wi‑Fi", "Ports réseau"] },
+      { title: "Votre passerelle garde sa place.", text: "Le reste de votre matériel ne change pas. SafeLinkHub s'occupe du MikroTik." },
+      { title: "Deux connexions, un seul réseau.", text: "Le partage de charge répartit vos clients entre deux accès Internet." },
+      { title: "Un port pour chaque usage.", text: "Caisse, bureaux, caméras, points d'accès : chaque câble a sa place." },
+      { title: "Toute la baie, pièce par pièce.", text: "Tout ce que vos clients ne voient jamais, et qui les garde en ligne.", parts: ["Routeurs", "Brassage", "Stockage", "Onduleur"] },
+      { title: "Et tout se remonte.", text: "Sauvegardez la configuration du routeur, et restaurez-la en cas de panne." },
+      { title: "Chaque bureau connecté.", text: "Un lien par poste, et le hotspot sur une branche à part." },
+      { title: "Un ticket, et la cour est en ligne.", text: "Le client paie en mobile money, son code arrive sur son téléphone." },
+      { title: "Du premier port au dernier village.", text: "Une seule console pour tout votre parc." },
     ],
     scroll: "Faites défiler",
     filmUi: {
       skip: "Passer l'animation",
-      play: "Lire le film",
-      pause: "Mettre le film en pause",
       steps: "Étapes du film",
     },
     cards: {

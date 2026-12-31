@@ -1,34 +1,30 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Pause, Play } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Words from "./Words";
-import { frameRect, nextFrame, sharpFrame, STAGE_STARTS, stageAt, toFilm, toMontage } from "./film-timeline";
+import { captionAt, FRAME_COUNT, frameAt, frameRect, LENGTH, nextFrame, openingOut, type Place, sceneAt, SCENES, sharpFrame } from "./film-timeline";
 
 /**
- * Film du hero piloté par le scroll.
+ * Film du hero : le défilement est le bouton de lecture.
  *
- * ORDINATEUR (variante CSS `film:` = paysage ET pointeur précis) : la section
- * est « épinglée » sur plusieurs hauteurs d'écran ; chaque position de scroll
- * correspond à UNE image d'une séquence (WebP) dessinée sur un canvas. C'est la
- * seule technique qui reste image par image sur tous les navigateurs : piloter
- * `video.currentTime` au scroll saccade sur Safari/iOS. En remontant, on relit
- * les mêmes images à l'envers.
+ * La scène est « épinglée » pendant une douzaine d'écrans. Chaque position de
+ * défilement donne UNE image d'une séquence WebP, dessinée sur un canvas :
+ * piloter `video.currentTime` saccade sur Safari/iOS. En remontant, on relit
+ * tout à l'envers. Le rythme et le cadrage sont dans film-timeline.ts.
  *
- * TÉLÉPHONE ET TABLETTE, iPad en paysage compris : le texte PUIS le même film,
- * entier, en vidéo 16:9, avec ses quatre étapes à toucher. Rien n'est épinglé.
- *
- * MOUVEMENT RÉDUIT, ÉCONOMIE DE DONNÉES : l'affiche fixe et les étapes en texte.
- *
- * La séquence et la vidéo ne sont jamais téléchargées ensemble.
+ * ORDINATEUR : 330 images en 1920 px, et la 4K à l'arrêt.
+ * TÉLÉPHONE ET TABLETTE : la même histoire, une image sur deux en 1440 px,
+ * cadrée sous le texte.
+ * MOUVEMENT RÉDUIT, ÉCONOMIE DE DONNÉES, RÉSEAU 2G : l'image d'ouverture et les
+ * scènes en texte, sans rien épingler.
  */
-export type FilmStage = { title: string; text: string };
-export type FilmLabels = { scroll: string; skip: string; play: string; pause: string; steps: string };
+export type FilmStage = { title: string; text: string; parts?: readonly string[] };
+export type FilmLabels = { scroll: string; skip: string; steps: string };
+/** Une séquence : nombre d'images et chemin, `{i}` remplacé par le numéro sur 3 chiffres. */
+export type FilmSet = { count: number; path: string };
 
-type Mode = "poster" | "video" | "scrub";
+type Mode = "poster" | "scrub";
 
-/** Images décodées gardées en mémoire (≈ 7 Mo chacune) ; les autres restent compressées. */
-const DECODED_MAX = 24;
 /**
  * Dix images par seconde au plus. Cloudflare coupe une adresse IP au-delà de 300
  * requêtes en 10 s, et tout un Wi-Fi partage la même : le portail captif avec.
@@ -36,83 +32,75 @@ const DECODED_MAX = 24;
 const REQUEST_GAP = 100;
 /** Vert forêt (--slate-deep) : le film est exporté sur ce même fond. */
 const BACKGROUND = "#102F20";
-/** Où poser la légende pour ne pas couvrir le sujet : la vue plongeante laisse le bas libre, la maquette le haut. */
-const CAPTION_PLACE = ["top-1/2 -translate-y-1/2", "top-1/2 -translate-y-1/2", "bottom-24", "top-28"];
+const CLEAR = "rgba(16,47,32,0)";
+/** Souris et grand écran : la séquence complète. */
+const DESKTOP = "(min-width: 1024px) and (orientation: landscape) and (pointer: fine)";
+
+const file = (set: FilmSet, i: number) => set.path.replace("{i}", String(i + 1).padStart(3, "0"));
+
+/** Où vit chaque phrase, là où l'image est vide. Sur téléphone, toujours en haut. */
+const PLACE: Record<Place, string> = {
+  haut: "lg:inset-x-0 lg:top-24 lg:mx-auto lg:max-w-none lg:text-center",
+  gauche: "lg:right-auto lg:left-[5vw] lg:top-1/2 lg:-translate-y-1/2 lg:max-w-[36vw]",
+  droite: "lg:left-auto lg:right-[4vw] lg:top-1/2 lg:-translate-y-1/2 lg:max-w-[34vw]",
+  "haut-gauche": "lg:right-auto lg:left-[5vw] lg:top-28 lg:max-w-[30vw]",
+  "bas-gauche": "lg:right-auto lg:left-[5vw] lg:top-auto lg:bottom-24 lg:max-w-[40vw]",
+  final: "lg:inset-x-0 lg:top-24 lg:mx-auto lg:max-w-none lg:text-center",
+};
+/** Voile du côté du texte, pour qu'il reste net sur n'importe quelle image. */
+const VEIL: Record<Place, string> = {
+  haut: "",
+  gauche: "lg:bg-[linear-gradient(90deg,rgba(16,47,32,.92),rgba(16,47,32,.72)_30%,rgba(16,47,32,0)_56%)]",
+  droite: "lg:bg-[linear-gradient(270deg,rgba(16,47,32,.92),rgba(16,47,32,.72)_28%,rgba(16,47,32,0)_52%)]",
+  "haut-gauche": "lg:bg-[linear-gradient(90deg,rgba(16,47,32,.92),rgba(16,47,32,.72)_30%,rgba(16,47,32,0)_58%)]",
+  "bas-gauche": "lg:bg-[linear-gradient(20deg,rgba(16,47,32,.96)_12%,rgba(16,47,32,.8)_30%,rgba(16,47,32,0)_58%)]",
+  final: "",
+};
 
 export default function ScrollFilm({
-  frameCount,
-  framePath,
-  sharpPath,
-  poster,
-  videoMp4,
-  videoWebm,
-  videoMp4Small,
-  videoWebmSmall,
+  full,
+  sharp: sharpSet,
+  light,
   stages,
   labels,
   afterId,
   children,
+  finale,
 }: {
-  frameCount: number;
-  /** Chemin des images, `{i}` remplacé par le numéro sur 3 chiffres (001…). */
-  framePath: string;
-  /** Mêmes numéros, en 3840 px : une image sur deux, montrée quand le défilement s'arrête. */
-  sharpPath: string;
-  /** Affiche 16:9 des écrans tactiles ; l'ordinateur prend la première image. */
-  poster: string;
-  videoMp4: string;
-  videoWebm: string;
-  /** Même film en 720p, servi aux téléphones. */
-  videoMp4Small: string;
-  videoWebmSmall: string;
-  /** Légendes, dans l'ordre de STAGE_STARTS. */
+  full: FilmSet;
+  /** Mêmes numéros que `full`, en 3840 px : une image sur deux, montrée quand le défilement s'arrête. */
+  sharp: FilmSet;
+  /** La séquence des téléphones et tablettes. */
+  light: FilmSet;
+  /** Un texte par scène, dans l'ordre de SCENES. */
   stages: FilmStage[];
   labels: FilmLabels;
   /** Ancre du contenu qui suit le film, pour « passer l'animation ». */
   afterId: string;
-  /** Bloc d'ouverture : titre, texte, CTA (rendu côté serveur). */
+  /** Bloc d'ouverture : titre, texte, inscription (rendu côté serveur). */
   children: ReactNode;
+  /** Boutons de la dernière scène. */
+  finale: ReactNode;
 }) {
   const [mode, setMode] = useState<Mode | null>(null); // null : rendu serveur, avant de connaître l'appareil
-  const [stage, setStage] = useState(-1); // -1 = bloc d'ouverture
+  const [scene, setScene] = useState(-1); // -1 = ouverture ou trajet
+  const [opened, setOpened] = useState(true);
   const [formFocused, setFormFocused] = useState(false);
-  const [playing, setPlaying] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const pausedByUser = useRef(false);
+  const openingRef = useRef<HTMLDivElement>(null);
+  const captionRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  const src = useCallback((i: number) => framePath.replace("{i}", String(i + 1).padStart(3, "0")), [framePath]);
-
-  // Choix du mode, APRÈS le montage : le serveur rend toujours l'affiche.
+  // Choix du mode, APRÈS le montage : le serveur rend toujours l'image d'ouverture.
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const wide = window.matchMedia("(min-width: 1024px) and (orientation: landscape) and (pointer: fine)").matches;
-    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    const nextMode: Mode = reduced || saveData ? "poster" : wide ? "scrub" : "video";
-
-    if (nextMode !== "video") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- dépend de l'appareil, inconnu au rendu serveur
-      setMode(nextMode);
-      return;
-    }
-
-    // La vidéo attend que la page soit chargée : sur un petit réseau, elle
-    // prendrait la bande passante du texte, du menu et des polices. L'affiche,
-    // rendue côté serveur, tient la place.
-    let timer = 0;
-    const activateVideo = () => {
-      timer = window.setTimeout(() => setMode("video"), 200);
-    };
-    if (document.readyState === "complete") activateVideo();
-    else window.addEventListener("load", activateVideo, { once: true });
-    return () => {
-      window.removeEventListener("load", activateVideo);
-      window.clearTimeout(timer);
-    };
+    const net = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const saveData = !!net?.saveData || /2g/.test(net?.effectiveType ?? "");
+    const nextMode: Mode = reduced || saveData ? "poster" : "scrub";
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- dépend de l'appareil, inconnu au rendu serveur
+    setMode(nextMode);
   }, []);
 
-  // ---------------------------------------------------------------- ordinateur
   useEffect(() => {
     if (mode !== "scrub") return;
     const canvas = canvasRef.current;
@@ -120,31 +108,40 @@ export default function ScrollFilm({
     const ctx = canvas?.getContext("2d");
     if (!canvas || !section || !ctx) return;
 
+    const desktop = window.matchMedia(DESKTOP).matches;
+    const set = desktop ? full : light;
+    const last = set.count - 1;
+    /** Images décodées gardées en mémoire (≈ 7 Mo chacune sur ordinateur, 4 sur téléphone). */
+    const decodedMax = desktop ? 24 : 12;
+    const toSet = (s: number) => (frameAt(s) / (FRAME_COUNT - 1)) * last;
+
     const requested = new Set<number>();
     const blobs = new Map<number, Blob>();
     const decoded = new Map<number, ImageBitmap>();
     const decoding = new Set<number>();
     const abort = new AbortController();
-    let wanted = 0; // position voulue par le défilement
-    let shown = 0; // position affichée, qui la rejoint en douceur
+    let goal = 0; // position voulue par le défilement, en hauteurs d'écran
+    let shown = -1; // position affichée, qui la rejoint en douceur
     let direction: 1 | -1 = 1;
-    let drawnKey = "";
     let raf = 0;
+    let before = 0;
+    let decodedAt = -1;
     let sharp: { i: number; bitmap: ImageBitmap } | undefined; // une seule en mémoire (≈ 27 Mo)
     let sharpAbort: AbortController | undefined;
     let restTimer = 0;
+    const wanted = () => toSet(goal);
 
     /** À l'arrêt : la même image en 4K, si l'écran a de quoi la montrer et le réseau de quoi la porter. */
     const sharpen = async () => {
       const slow = /2g|3g/.test((navigator as Navigator & { connection?: { effectiveType?: string } }).connection?.effectiveType ?? "");
-      const i = sharpFrame(wanted, frameCount);
-      if (slow || !ready || sharp?.i === i || frameRect(0, canvas.width, canvas.height).width < 2100) return;
+      const i = sharpFrame(wanted(), set.count);
+      if (!desktop || slow || !ready || sharp?.i === i || frameRect(goal, canvas.clientWidth, canvas.clientHeight).width * Math.min(window.devicePixelRatio || 1, 2) < 2100) return;
       sharpAbort = new AbortController();
       try {
-        const res = await fetch(sharpPath.replace("{i}", String(i + 1).padStart(3, "0")), { signal: sharpAbort.signal });
+        const res = await fetch(file(sharpSet, i), { signal: sharpAbort.signal });
         if (!res.ok) return;
         const bitmap = await createImageBitmap(await res.blob());
-        if (abort.signal.aborted || sharpFrame(wanted, frameCount) !== i) return bitmap.close();
+        if (abort.signal.aborted || sharpFrame(wanted(), set.count) !== i) return bitmap.close();
         sharp?.bitmap.close();
         sharp = { i, bitmap };
         schedule();
@@ -159,11 +156,11 @@ export default function ScrollFilm({
       const at = Math.max(now, nextAt);
       nextAt = at + REQUEST_GAP;
       if (at > now) await new Promise((r) => window.setTimeout(r, at - now));
-      const i = nextFrame(frameCount, Math.round(wanted), direction, (n) => requested.has(n));
+      const i = nextFrame(set.count, Math.round(wanted()), direction, (n) => requested.has(n));
       if (i === undefined || abort.signal.aborted) return;
       requested.add(i);
       try {
-        const res = await fetch(src(i), { signal: abort.signal });
+        const res = await fetch(file(set, i), { signal: abort.signal });
         if (!res.ok) throw new Error(String(res.status));
         blobs.set(i, await res.blob());
         decodeNear();
@@ -179,25 +176,26 @@ export default function ScrollFilm({
     // Rien du film avant la fin du chargement de la page, sauf si l'on défile déjà.
     let ready = document.readyState === "complete";
     const fill = () => {
-      if (!ready && wanted === 0) return;
+      if (!ready && goal === 0) return;
       while (loaders < 5) {
         loaders++;
         void load().finally(() => loaders--);
-        if (nextFrame(frameCount, Math.round(wanted), direction, (n) => requested.has(n)) === undefined) break;
+        if (nextFrame(set.count, Math.round(wanted()), direction, (n) => requested.has(n)) === undefined) break;
       }
     };
 
     /** Décode l'image la plus proche, puis ses voisines ; oublie les plus lointaines. */
     const decodeNear = () => {
-      const byDistance = [...blobs.keys()].sort((a, b) => Math.abs(a - shown) - Math.abs(b - shown));
-      const keep = new Set(byDistance.slice(0, DECODED_MAX));
+      const here = toSet(Math.max(0, shown));
+      const byDistance = [...blobs.keys()].sort((a, b) => Math.abs(a - here) - Math.abs(b - here));
+      const keep = new Set(byDistance.slice(0, decodedMax));
       for (const [i, bitmap] of decoded) {
         if (!keep.has(i)) {
           bitmap.close();
           decoded.delete(i);
         }
       }
-      for (const i of byDistance.slice(0, 10)) {
+      for (const i of byDistance.slice(0, Math.min(10, decodedMax))) {
         if (decoded.has(i) || decoding.has(i) || decoding.size >= 4) continue;
         decoding.add(i);
         createImageBitmap(blobs.get(i)!)
@@ -214,45 +212,93 @@ export default function ScrollFilm({
       }
     };
 
-    const draw = () => {
-      raf = 0;
-      const gap = wanted - shown;
-      shown = Math.abs(gap) < 0.4 ? wanted : shown + gap * 0.24;
-      if (shown !== wanted) schedule();
+    /** Phrases et légendes : tout suit la même position que l'image. */
+    const setText = () => {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const gone = openingOut(shown);
+      openingRef.current?.style.setProperty("opacity", String(1 - gone));
+      openingRef.current?.style.setProperty("transform", `translateY(${-gone * 60}px)`);
+      SCENES.forEach((sc, i) => {
+        const box = captionRefs.current[i];
+        if (!box) return;
+        const { inn, out } = captionAt(i, shown);
+        const on = inn > 0 && out < 1;
+        box.style.visibility = on ? "visible" : "hidden";
+        if (!on) return;
+        box.style.opacity = String(1 - out);
+        box.style.setProperty("--in", inn.toFixed(3));
+        box.style.setProperty("--out", out.toFixed(3));
+        if (!sc.parts || w < 1024) return;
+        const r = frameRect(shown, w, h);
+        const k = r.width / 2304;
+        box.querySelectorAll<HTMLElement>("[data-part]").forEach((el, p) => {
+          const { anchor, word } = sc.parts![p];
+          el.style.top = `${r.y + anchor[1] * k}px`;
+          el.style.left = `${r.x + Math.min(anchor[0], word) * k}px`;
+          el.style.width = `${Math.abs(word - anchor[0]) * k}px`;
+        });
+      });
+      setScene(sceneAt(shown));
+      setOpened(gone < 0.6);
+    };
 
+    const paint = () => {
+      const position = toSet(shown);
       let best = -1;
-      for (const i of decoded.keys()) if (best < 0 || Math.abs(i - shown) < Math.abs(best - shown)) best = i;
+      for (const i of decoded.keys()) if (best < 0 || Math.abs(i - position) < Math.abs(best - position)) best = i;
       if (best < 0) return;
-      const rested = shown === wanted && sharp?.i === sharpFrame(wanted, frameCount) ? sharp : undefined;
-      if (rested) best = rested.i;
+      const rested = shown === goal && sharp?.i === sharpFrame(position, set.count) ? sharp : undefined;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(canvas.clientWidth * dpr);
       const h = Math.round(canvas.clientHeight * dpr);
-      const key = `${best}/${w}/${h}/${rested ? "4k" : ""}`;
-      if (key === drawnKey || !w || !h) return;
-      drawnKey = key;
+      if (!w || !h) return;
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
       }
-      const r = frameRect(toMontage(best / (frameCount - 1)), w, h);
+      // Cadrage calculé en pixels de page (il dépend de la taille de l'écran), puis agrandi.
+      const box = frameRect(shown, canvas.clientWidth, canvas.clientHeight);
+      const r = { x: box.x * dpr, y: box.y * dpr, width: box.width * dpr, height: box.height * dpr };
       ctx.fillStyle = BACKGROUND;
       ctx.fillRect(0, 0, w, h);
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(rested?.bitmap ?? decoded.get(best)!, r.x, r.y, r.width, r.height);
-      // Écran plus haut ou plus large que l'image : ses bords se fondent dans la page.
-      const fade = (x0: number, y0: number, x1: number, y1: number) => {
+      // Chaque bord d'image visible à l'écran se fond dans la page.
+      const fade = (x: number, y: number, fw: number, fh: number, x0: number, y0: number, x1: number, y1: number) => {
         const g = ctx.createLinearGradient(x0, y0, x1, y1);
         g.addColorStop(0, BACKGROUND);
-        g.addColorStop(1, "rgba(16,47,32,0)");
+        g.addColorStop(1, CLEAR);
         ctx.fillStyle = g;
-        ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) || w, Math.abs(y1 - y0) || h);
+        ctx.fillRect(x, y, fw, fh);
       };
-      if (r.y > 1) {
-        fade(0, r.y - 1, 0, r.y + r.height * 0.16);
-        fade(0, r.y + r.height + 1, 0, r.y + r.height * 0.84);
+      const right = r.x + r.width;
+      const bottom = r.y + r.height;
+      const fx = r.width * 0.12;
+      const fy = r.height * 0.16;
+      if (r.x > 0) fade(r.x - 1, 0, fx, h, r.x, 0, r.x + fx, 0);
+      if (right < w) fade(right - fx, 0, fx + 2, h, right, 0, right - fx, 0);
+      if (r.y > 0) fade(0, r.y - 1, w, fy, 0, r.y, 0, r.y + fy);
+      if (bottom < h) fade(0, bottom - fy, w, fy + 2, 0, bottom, 0, bottom - fy);
+      canvas.dataset.ready = "";
+    };
+
+    const draw = (now: number) => {
+      raf = 0;
+      const dt = Math.min(64, now - before || 16);
+      before = now;
+      if (shown < 0) shown = goal;
+      const gap = goal - shown;
+      shown = Math.abs(gap) < 0.002 ? goal : shown + gap * (1 - Math.exp(-dt / 120));
+      if (shown !== goal) schedule();
+      // La position avance encore après le dernier défilement : les images à décoder aussi.
+      const here = Math.round(toSet(shown));
+      if (here !== decodedAt) {
+        decodedAt = here;
+        decodeNear();
       }
-      if (r.x > 1) fade(r.x - 1, 0, r.x + r.width * 0.2, 0);
+      setText();
+      paint();
     };
     const schedule = () => {
       if (!raf) raf = requestAnimationFrame(draw);
@@ -260,24 +306,18 @@ export default function ScrollFilm({
 
     const onScroll = () => {
       const rect = section.getBoundingClientRect();
-      const span = section.offsetHeight - window.innerHeight;
-      const progress = span > 0 ? Math.min(1, Math.max(0, -rect.top / span)) : 0;
-      const next = progress * (frameCount - 1);
-      if (next !== wanted) direction = next > wanted ? 1 : -1;
-      wanted = next;
-      setStage(stageAt(toMontage(progress)));
+      const span = rect.height - canvas.clientHeight;
+      const next = span > 0 ? Math.min(1, Math.max(0, -rect.top / span)) * LENGTH : 0;
+      if (next !== goal) direction = next > goal ? 1 : -1;
+      goal = next;
       fill();
       decodeNear();
+      if (!raf) before = performance.now();
       schedule();
       sharpAbort?.abort();
       window.clearTimeout(restTimer);
       restTimer = window.setTimeout(sharpen, 280);
     };
-    const onResize = () => {
-      drawnKey = "";
-      schedule();
-    };
-
     const onReady = () => {
       ready = true;
       fill();
@@ -287,197 +327,115 @@ export default function ScrollFilm({
     onScroll();
     if (!ready) window.addEventListener("load", onReady, { once: true });
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onResize);
+    window.addEventListener("resize", onScroll);
     return () => {
       abort.abort();
       window.removeEventListener("load", onReady);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onResize);
+      window.removeEventListener("resize", onScroll);
       if (raf) cancelAnimationFrame(raf);
       sharpAbort?.abort();
       window.clearTimeout(restTimer);
       sharp?.bitmap.close();
       decoded.forEach((bitmap) => bitmap.close());
     };
-  }, [mode, frameCount, src, sharpPath]);
-
-  // --------------------------------------------------------- téléphone, tablette
-  const play = useCallback(() => {
-    // Lecture refusée (économie d'énergie iOS…) : le bouton « Lire » reste affiché.
-    videoRef.current?.play().catch(() => setPlaying(false));
-  }, []);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (mode !== "video" || !video) return;
-    const seen = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) video.pause();
-        else if (!pausedByUser.current) play();
-      },
-      { threshold: 0.25 },
-    );
-    seen.observe(video);
-    return () => seen.disconnect();
-  }, [mode, play]);
-
-  const toggle = () => {
-    pausedByUser.current = playing;
-    if (playing) videoRef.current?.pause();
-    else play();
-  };
-  const goTo = (i: number) => {
-    const video = videoRef.current;
-    if (!video || !Number.isFinite(video.duration)) return play();
-    // Un peu après le raccord, pour tomber sur une image parlante.
-    video.currentTime = video.duration * toFilm(STAGE_STARTS[i] + 0.012);
-    pausedByUser.current = false;
-    play();
-  };
+  }, [mode, full, light, sharpSet]);
 
   const scrub = mode === "scrub";
-  const opening = !scrub || stage === -1 || formFocused;
-  const media = "absolute inset-0 h-full w-full object-cover";
+  const opening = !scrub || opened || formFocused;
   return (
     <section
+      id="film"
       ref={sectionRef}
       aria-label={stages[stages.length - 1]?.title}
-      className={`relative bg-slate-deep text-white ${scrub ? "h-[1400vh]" : ""}`}
+      style={scrub ? { height: `${Math.round((LENGTH + 1) * 100)}svh` } : undefined}
+      className="relative -mt-[69px] bg-slate-deep text-white"
     >
-      <div
-        className={`${scrub ? "sticky top-0" : "relative"} flex flex-col overflow-hidden film:block film:h-[100svh] film:min-h-[560px]`}
-      >
-        {/* Média : affiche (serveur, mouvement réduit), vidéo (tactile) ou canvas
-            (ordinateur). Sous le texte au doigt, plein cadre à la souris, sous la
-            barre de navigation (61 px) qui couvrirait sinon les antennes. */}
-        <div className="relative order-2 aspect-video w-full film:absolute film:inset-x-0 film:bottom-0 film:top-[61px] film:aspect-auto film:w-auto">
-          <picture>
-            <source media="(min-width: 1024px) and (orientation: landscape) and (pointer: fine)" srcSet={src(0)} />
-            <img src={poster} alt="" aria-hidden="true" fetchPriority="high" className={`${media} film:object-[16%_50%]`} />
-          </picture>
-          {mode === "video" && (
-            <>
-              <video
-                ref={videoRef}
-                className={media}
-                muted
-                loop
-                playsInline
-                preload="metadata"
-                poster={poster}
-                aria-hidden="true"
-                onPlay={() => setPlaying(true)}
-                onPause={() => setPlaying(false)}
-                onTimeUpdate={(e) => setStage(stageAt(toMontage(e.currentTarget.currentTime / (e.currentTarget.duration || 1))))}
-              >
-                {/* 720p sur téléphone : le cadre y fait moins de 800 px de large. */}
-                <source src={videoWebmSmall} type="video/webm" media="(max-width: 767px)" />
-                <source src={videoMp4Small} type="video/mp4" media="(max-width: 767px)" />
-                <source src={videoWebm} type="video/webm" />
-                <source src={videoMp4} type="video/mp4" />
-              </video>
-              <button
-                type="button"
-                onClick={toggle}
-                aria-label={playing ? labels.pause : labels.play}
-                className="absolute bottom-3 left-3 z-10 grid h-11 w-11 place-items-center rounded-full bg-slate-deep/80 text-white transition-colors hover:text-[#D5F43B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D5F43B]"
-              >
-                {playing ? <Pause aria-hidden="true" className="h-4 w-4" /> : <Play aria-hidden="true" className="h-4 w-4" />}
-              </button>
-            </>
-          )}
-          {scrub && <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 h-full w-full" />}
-          {/* Empilé : le film se fond dans la page en haut et en bas. */}
-          <div
+      <div className={`${scrub ? "sticky top-0" : "relative"} h-[100svh] overflow-hidden ${scrub ? "" : "min-h-[600px]"}`}>
+        {/* Image d'ouverture : rendue par le serveur, cadrée comme la première image du canvas (OPENING). */}
+        <picture>
+          <source media={DESKTOP} srcSet={file(full, 0)} />
+          <img
+            src={file(light, 0)}
+            alt=""
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 -inset-y-px bg-[linear-gradient(180deg,#102F20_0%,rgba(16,47,32,0)_9%,rgba(16,47,32,0)_91%,#102F20_100%)] film:hidden"
+            fetchPriority="high"
+            className="absolute left-1/2 top-[86%] aspect-[2304/1080] w-[200.35%] max-w-none -translate-x-[58.33%] -translate-y-1/2 landscape:left-[70%] landscape:top-0 landscape:h-full landscape:w-auto landscape:translate-y-0"
           />
-        </div>
+        </picture>
+        {scrub && <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 h-full w-full" />}
 
-        {/* Voile de lisibilité côté texte ; il s'allège quand le sujet se recentre. */}
         <div
-          aria-hidden="true"
-          className={`absolute inset-y-0 left-0 hidden w-full bg-[linear-gradient(90deg,rgba(16,47,32,.94)_0%,rgba(16,47,32,.78)_28%,rgba(16,47,32,0)_58%)] transition-opacity duration-700 film:block ${stage === 3 ? "opacity-75" : "opacity-100"}`}
-        />
-
-        <div className="relative order-1 mx-auto w-full max-w-6xl px-5 pb-8 pt-12 sm:px-8 sm:pt-16 film:flex film:h-full film:items-center film:py-0">
-          <div className="max-w-xl film:max-w-[min(36rem,42vw)]">
-            <div
-              inert={!opening}
-              onFocus={() => setFormFocused(true)}
-              onBlur={() => setFormFocused(false)}
-              className={`lisere transition-[opacity,translate] duration-500 ${opening ? "opacity-100" : "-translate-y-3 opacity-0"}`}
-            >
-              {children}
-            </div>
-            {scrub &&
-              stages.map((s, i) => {
-                const on = stage === i && !opening;
-                return (
-                  // Visuel seulement : la liste des étapes, plus bas, porte le texte pour les lecteurs d'écran.
-                  <div
-                    key={s.title}
-                    aria-hidden="true"
-                    data-on={on}
-                    className={`lisere mots pointer-events-none absolute max-w-[min(25rem,29vw)] transition-opacity duration-500 ${CAPTION_PLACE[i]} ${on ? "opacity-100" : "opacity-0"}`}
-                  >
-                    <p className="lp-h2"><Words text={s.title} /></p>
-                    <p className="suite lp-lead mt-4 max-w-sm text-white">{s.text}</p>
-                  </div>
-                );
-              })}
-          </div>
+          ref={openingRef}
+          inert={!opening}
+          onFocus={() => setFormFocused(true)}
+          onBlur={() => setFormFocused(false)}
+          className="lisere scene-ouverture absolute inset-x-0 top-[96px] px-5 sm:px-8 landscape:lg:top-1/2 landscape:lg:left-[5vw] landscape:lg:max-w-[46vw] landscape:lg:-translate-y-1/2 landscape:lg:px-0"
+        >
+          {children}
         </div>
+
+        {scrub &&
+          stages.map((stage, i) => {
+            const { place, parts } = SCENES[i];
+            const end = place === "final";
+            return (
+              // Visuel seulement : la liste des scènes, plus bas, porte le texte pour les lecteurs d'écran.
+              <div
+                key={stage.title}
+                ref={(el) => {
+                  captionRefs.current[i] = el;
+                }}
+                className="scene pointer-events-none invisible absolute inset-0"
+              >
+                <div className={`absolute inset-0 bg-[linear-gradient(180deg,rgba(16,47,32,.94)_18%,rgba(16,47,32,.7)_34%,rgba(16,47,32,0)_52%)] ${VEIL[place] || "lg:bg-none"}`} />
+                <div className={`lisere scene-texte absolute inset-x-5 top-[92px] sm:inset-x-8 ${PLACE[place]}`}>
+                  <p aria-hidden="true" className="lp-scene scene-mots"><Words text={stage.title} /></p>
+                  <p aria-hidden="true" className={`scene-suite lp-lead mt-4 max-w-[34ch] text-white lg:mt-5 ${place === "haut" || end ? "lg:mx-auto lg:max-w-[52ch]" : ""}`}>{stage.text}</p>
+                  {end && (
+                    <div inert={scene !== i} className="scene-suite pointer-events-auto mt-6 flex flex-wrap gap-3 lg:justify-center">
+                      {finale}
+                    </div>
+                  )}
+                </div>
+                {parts && stage.parts?.map((name, p) => {
+                  const toRight = parts[p].word > parts[p].anchor[0];
+                  return (
+                    <div key={name} data-part aria-hidden="true" style={{ "--p": p } as CSSProperties} className={`piece absolute hidden h-0 lg:block ${toRight ? "" : "piece-gauche"}`}>
+                      <span className="piece-trait" />
+                      <span className="piece-mot lisere">{name}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
 
         {scrub && (
           <>
-            {stage === -1 && (
-              <p className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 text-sm font-medium text-white/90">{labels.scroll}</p>
-            )}
+            <p className={`pointer-events-none absolute bottom-6 left-1/2 hidden -translate-x-1/2 text-sm font-medium text-white/90 transition-opacity duration-500 lg:block ${opened ? "opacity-100" : "opacity-0"}`}>{labels.scroll}</p>
             <a
               href={`#${afterId}`}
-              className="absolute bottom-3 right-6 inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-white/90 underline-offset-4 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-[#D5F43B]"
+              className={`absolute bottom-3 left-3 inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-white/90 underline-offset-4 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-[#D5F43B] lg:left-[calc(5vw-0.75rem)] ${scene === SCENES.length - 1 ? "invisible" : ""}`}
             >
               {labels.skip}
             </a>
           </>
         )}
-
-        {/* Les quatre étapes : à toucher sous la vidéo, en texte simple sans mouvement,
-            et réservées aux lecteurs d'écran quand le défilement les affiche déjà. */}
-        <ol
-          aria-label={labels.steps}
-          className={`relative order-3 mx-auto grid w-full max-w-6xl gap-1 px-3 pb-10 pt-2 sm:grid-cols-2 sm:px-6 ${
-            scrub ? "sr-only" : mode === "poster" ? "film:absolute film:inset-x-0 film:bottom-0 film:grid-cols-4 film:pb-6" : "film:sr-only"
-          }`}
-        >
-          {stages.map((s, i) => {
-            const current = mode === "video" && stage === i;
-            const body = (
-              <>
-                <span className={`block font-semibold transition-colors ${current ? "text-[#D5F43B]" : "text-white"}`}>{s.title}</span>
-                <span className="mt-0.5 block text-[15px] leading-6 text-white/90">{s.text}</span>
-              </>
-            );
-            return (
-              <li key={s.title}>
-                {mode === "video" ? (
-                  <button
-                    type="button"
-                    onClick={() => goTo(i)}
-                    aria-current={current ? "step" : undefined}
-                    className={`h-full w-full rounded-xl px-3 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#D5F43B] ${current ? "bg-white/[.07]" : "active:bg-white/5"}`}
-                  >
-                    {body}
-                  </button>
-                ) : (
-                  <div className="px-3 py-3">{body}</div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
       </div>
+
+      {/* Les scènes en texte : visibles sans mouvement, réservées aux lecteurs d'écran quand le défilement les joue. */}
+      <ol
+        aria-label={labels.steps}
+        className={scrub ? "sr-only" : "mx-auto grid max-w-6xl gap-x-8 gap-y-6 px-5 pb-14 pt-6 sm:grid-cols-2 sm:px-8 lg:grid-cols-3"}
+      >
+        {stages.map((stage) => (
+          <li key={stage.title}>
+            <span className="block text-lg font-semibold">{stage.title}</span>
+            <span className="mt-1 block text-[15px] leading-6 text-white/90">{stage.text}</span>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

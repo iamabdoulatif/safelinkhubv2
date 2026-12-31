@@ -48,7 +48,7 @@ export default async function LandingPage({
        complet (<html lang>) suppose de déplacer les routes sous app/[lang]. */
     <div lang={locale} className="theme-slate landing flex flex-1 flex-col">
       <AnnounceBar dict={dict} locale={locale} />
-      <LandingNav nav={dict.nav} locale={locale} />
+      <LandingNav nav={dict.nav} locale={locale} overFilm />
       <main>
         <Hero dict={dict} locale={locale} stats={stats} />
         <CockpitSection dict={dict} />

@@ -1,59 +1,163 @@
 /**
- * Chronologie du film « Du premier port au dernier village ».
+ * Mise en scène du film « Du premier port au dernier village ».
  *
- * Les seuils sont ceux du montage (production/sources/film.py) : si le film
- * change de découpage, c'est ici qu'on l'aligne. Fonctions pures, testées par
- * film-timeline.test.ts.
+ * Le défilement ne suit pas le film au même rythme partout : il s'arrête sur
+ * chaque scène, le temps de lire, puis accélère jusqu'à la suivante. Tout ce qui
+ * bouge à l'écran (image, cadrage, phrases, légendes) se calcule à partir d'UNE
+ * position, en hauteurs d'écran : remonter rejoue donc tout à l'envers.
+ *
+ * Les images sont numérotées de 0 à 329 (fichiers 001 à 330). Si le film change
+ * de découpage (production/sources/film.py), c'est ici qu'on l'aligne.
+ * Fonctions pures, testées par film-timeline.test.ts.
  */
 
-/**
- * Le démontage dure deux fois plus longtemps que le reste : entre les images 86
- * et 354 du montage, le film compte une image intercalée de plus à chaque pas.
- * D'où deux échelles : le « film » (défilement, vidéo) et le « montage » (film.py),
- * sur laquelle tous les seuils de ce fichier sont écrits.
- */
-const LAST = 719;
-const SLOW = { from: 86, count: 269 };
-const FILM_LAST = LAST + SLOW.count;
+export const FRAME_COUNT = 330;
+const LAST = FRAME_COUNT - 1;
 
-/** Avancement du film (défilement ou vidéo) → avancement du montage. */
-export function toMontage(film: number): number {
-  const n = film * FILM_LAST;
-  return (n - Math.min(SLOW.count, Math.max(0, (n - SLOW.from) / 2))) / LAST;
-}
+/** Un point du film, dans le repère du rendu (2304 × 1080). */
+type Point = readonly [x: number, y: number];
+/** `sx` : point du film à poser en `at` (part de la largeur) ; `min` : largeur du film à garder visible ; `z` : hauteur de l'image, en part de l'écran ; `cy` : son milieu. */
+type Shot = { sx: number; at: number; min: number; z: number; cy?: number };
+export type Place = "haut" | "gauche" | "droite" | "bas-gauche" | "haut-gauche" | "final";
+type Scene = {
+  /** Images montrées pendant l'arrêt. Égales quand des légendes pointent des pièces. */
+  hold: readonly [number, number];
+  /** Hauteurs d'écran pour arriver à la scène, puis pour la lire. */
+  travel: number;
+  stay: number;
+  place: Place;
+  wide: Shot;
+  tall: Shot;
+  /** Une légende par pièce : ce qu'elle désigne, et la position du mot. Même ordre que les textes. */
+  parts?: readonly { anchor: Point; word: number }[];
+};
 
-/** L'inverse : où se trouve dans le film un instant du montage. */
-export function toFilm(montage: number): number {
-  const f = montage * LAST;
-  return (f + Math.min(SLOW.count, Math.max(0, f - SLOW.from))) / FILM_LAST;
-}
+const BENCH = 1344; // axe du socle où tournent les appareils
+const tallDevice: Shot = { sx: BENCH + 60, at: 0.5, min: 1330, z: 1, cy: 0.64 };
 
-/** Avancement du montage (0 à 1) où commence chaque légende : équipements, baie, bureaux, villages. */
-export const STAGE_STARTS = [0.12, 0.44, 0.68, 0.81] as const;
+export const OPENING = {
+  stay: 0.25,
+  wide: { sx: BENCH, at: 0.7, min: 1700, z: 1 } as Shot,
+  tall: { sx: BENCH, at: 0.5, min: 1150, z: 1, cy: 0.86 } as Shot,
+};
 
-/** -1 pendant l'ouverture, puis l'index de la légende. Avancement du montage. */
-export function stageAt(progress: number): number {
-  let stage = -1;
-  STAGE_STARTS.forEach((start, i) => {
-    if (progress >= start) stage = i;
+export const SCENES: readonly Scene[] = [
+  {
+    hold: [44, 44], travel: 1, stay: 0.8, place: "haut",
+    wide: { sx: 1450, at: 0.5, min: 2050, z: 0.84 },
+    tall: { ...tallDevice, sx: 1455 },
+    parts: [
+      { anchor: [930, 345], word: 690 },
+      { anchor: [1000, 665], word: 690 },
+      { anchor: [945, 790], word: 690 },
+      { anchor: [2045, 300], word: 2140 },
+      { anchor: [1410, 588], word: 2140 },
+    ],
+  },
+  { hold: [91, 95], travel: 0.9, stay: 0.6, place: "droite", wide: { sx: BENCH, at: 0.31, min: 1700, z: 0.94 }, tall: tallDevice },
+  { hold: [130, 134], travel: 0.9, stay: 0.6, place: "gauche", wide: { sx: BENCH, at: 0.68, min: 1700, z: 0.94 }, tall: tallDevice },
+  { hold: [163, 167], travel: 0.8, stay: 0.6, place: "droite", wide: { sx: 1290, at: 0.31, min: 1700, z: 0.87 }, tall: { ...tallDevice, sx: 1280 } },
+  {
+    hold: [207, 207], travel: 1, stay: 0.8, place: "gauche",
+    wide: { sx: 1500, at: 0.61, min: 1560, z: 1 },
+    tall: { sx: 1330, at: 0.5, min: 980, z: 1, cy: 0.67 },
+    parts: [
+      { anchor: [1590, 240], word: 1790 },
+      { anchor: [1700, 520], word: 1790 },
+      { anchor: [1490, 720], word: 1790 },
+      { anchor: [1640, 905], word: 1790 },
+    ],
+  },
+  { hold: [243, 249], travel: 1.2, stay: 0.6, place: "haut-gauche", wide: { sx: 1500, at: 0.65, min: 1600, z: 1 }, tall: { sx: 1330, at: 0.5, min: 900, z: 1, cy: 0.67 } },
+  { hold: [270, 276], travel: 0.8, stay: 0.6, place: "bas-gauche", wide: { sx: 1430, at: 0.56, min: 1700, z: 1 }, tall: { sx: 1400, at: 0.5, min: 1150, z: 1, cy: 0.68 } },
+  { hold: [304, 307], travel: 1, stay: 0.6, place: "haut-gauche", wide: { sx: 1290, at: 0.62, min: 1500, z: 1 }, tall: { sx: 1290, at: 0.5, min: 860, z: 1, cy: 0.7 } },
+  { hold: [322, 329], travel: 0.9, stay: 0.7, place: "final", wide: { sx: 1355, at: 0.5, min: 2304, z: 0.74 }, tall: { sx: 1355, at: 0.5, min: 1800, z: 1, cy: 0.77 } },
+];
+
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const smooth = (t: number) => t * t * (3 - 2 * t);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Début et fin de l'arrêt de chaque scène, en hauteurs d'écran. */
+export const STOPS: readonly (readonly [number, number])[] = (() => {
+  let s = OPENING.stay;
+  return SCENES.map((scene) => {
+    const from = s + scene.travel;
+    s = from + scene.stay;
+    return [from, s] as const;
   });
-  return stage;
+})();
+/** Longueur du film, en hauteurs d'écran de défilement. */
+export const LENGTH = STOPS[STOPS.length - 1][1];
+
+const TABLE: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [OPENING.stay, 2],
+  ...SCENES.flatMap((scene, i) => [[STOPS[i][0], scene.hold[0]], [STOPS[i][1], scene.hold[1]]] as const),
+];
+
+/** Position (hauteurs d'écran) → image du film, avec fractions. */
+export function frameAt(s: number): number {
+  const next = TABLE.findIndex(([p]) => p >= s);
+  if (next === 0) return 0;
+  if (next < 0) return LAST;
+  const [s0, f0] = TABLE[next - 1];
+  const [s1, f1] = TABLE[next];
+  const t = (s - s0) / (s1 - s0);
+  return lerp(f0, f1, next % 2 ? t : smooth(t)); // arrêt : dérive lente ; trajet : départ et arrivée en douceur
 }
 
-/** Poses à charger en premier : le film reste lisible, même en défilant d'un trait. */
-const KEY_POSES = [0, 0.06, 0.15, 0.175, 0.2, 0.25, 0.283, 0.306, 0.33, 0.36, 0.4, 0.43, 0.46, 0.5, 0.55, 0.6, 0.655, 0.69, 0.72, 0.775, 0.82, 0.86, 0.893, 0.92, 1];
+/** Visibilité d'une scène : `inn` monte à l'arrivée, `out` au départ. La dernière reste. */
+export function captionAt(i: number, s: number): { inn: number; out: number } {
+  const [from, to] = STOPS[i];
+  return {
+    inn: clamp((s - (from - 0.28)) / 0.36),
+    out: i === SCENES.length - 1 ? 0 : clamp((s - (to - 0.02)) / 0.24),
+  };
+}
+/** Le bloc d'ouverture s'efface dès que le film part. */
+export const openingOut = (s: number) => clamp((s - 0.12) / 0.4);
+/** Scène à l'écran, ou -1. */
+export const sceneAt = (s: number) => SCENES.findIndex((_, i) => captionAt(i, s).inn > 0.5 && captionAt(i, s).out < 0.5);
 
-export function keyFrames(frameCount: number): number[] {
-  return [...new Set(KEY_POSES.map((p) => Math.round(toFilm(p) * (frameCount - 1))))];
+const SOURCE = { width: 2304, height: 1080 };
+
+function place(shot: Shot, width: number, height: number) {
+  const visible = Math.max(shot.min, ((width / height) * SOURCE.height) / shot.z);
+  const scale = width / visible;
+  const h = SOURCE.height * scale;
+  return { x: shot.at * width - shot.sx * scale, y: (shot.cy ? shot.cy * height : height) - (shot.cy ? h / 2 : h), width: SOURCE.width * scale, height: h };
+}
+
+/** Où dessiner l'image, à une position donnée. En hauteur (téléphone), le sujet remplit la largeur sous le texte. */
+export function frameRect(s: number, width: number, height: number) {
+  const key = width > height ? "wide" : "tall";
+  // Téléphone couché : le texte tient la moitié gauche, le sujet la droite.
+  const shotOf = (scene: { wide: Shot; tall: Shot }): Shot =>
+    key === "wide" && height < 520 ? { sx: scene.tall.sx, at: 0.74, min: scene.tall.min * 1.9, z: 1 } : scene[key];
+  const stops = [{ from: 0, to: OPENING.stay, shot: OPENING[key] }, ...SCENES.map((scene, i) => ({ from: STOPS[i][0], to: STOPS[i][1], shot: shotOf(scene) }))];
+  let i = stops.findIndex((stop) => s <= stop.to);
+  if (i < 0) i = stops.length - 1;
+  const here = place(stops[i].shot, width, height);
+  if (s >= stops[i].from || i === 0) return here;
+  const before = place(stops[i - 1].shot, width, height);
+  const t = smooth((s - stops[i - 1].to) / (stops[i].from - stops[i - 1].to));
+  return { x: lerp(before.x, here.x, t), y: lerp(before.y, here.y, t), width: lerp(before.width, here.width, t), height: lerp(before.height, here.height, t) };
+}
+
+/** Poses à charger en premier : les arrêts, puis de quoi suivre chaque trajet, même en défilant d'un trait. */
+export function keyFrames(count: number): number[] {
+  const poses = [0, ...SCENES.flatMap((s) => s.hold), 20, 36, 40, 54, 62, 70, 80, 87, 101, 112, 119, 125, 143, 155, 160, 176, 188, 197, 203, 218, 226, 234, 239, 260, 265, 283, 290, 297, 311, 316];
+  return [...new Set(poses.map((f) => Math.round((f / LAST) * (count - 1))))];
 }
 
 /**
- * Prochaine image à télécharger : les poses clés, puis les voisines, d'abord
- * dans le sens du défilement. `undefined` quand il n'y a plus rien d'utile :
- * un visiteur qui ne descend pas ne télécharge pas le film entier.
+ * Prochaine image à télécharger : les voisines immédiates, les poses clés, puis
+ * le sens du défilement. `undefined` quand il n'y a plus rien d'utile : un
+ * visiteur qui ne descend pas ne télécharge pas le film entier.
  */
 export function nextFrame(
-  frameCount: number,
+  count: number,
   current: number,
   direction: 1 | -1,
   requested: (i: number) => boolean,
@@ -63,47 +167,16 @@ export function nextFrame(
   const near = (from: number, to: number) => {
     for (let d = from; d <= to; d++) {
       const i = current + direction * d;
-      if (i >= 0 && i < frameCount && !requested(i)) return i;
+      if (i >= 0 && i < count && !requested(i)) return i;
       const back = current - direction * d;
-      if (d <= behind && back >= 0 && back < frameCount && !requested(back)) return back;
+      if (d <= behind && back >= 0 && back < count && !requested(back)) return back;
     }
     return undefined;
   };
-  return near(0, 4) ?? keyFrames(frameCount).find((i) => !requested(i)) ?? near(5, ahead);
-}
-
-/** Le rendu fait 2304 × 1080, sujet à 58,3 % de la largeur : il y a de quoi recadrer sans rien couper. */
-const SOURCE = { width: 2304, height: 1080, subject: 1344 };
-/** En dessous de cette largeur visible, la baie ou les villages sortiraient du cadre. */
-const MIN_VISIBLE = 1700;
-/** Place idéale du sujet à l'écran (0 = bord gauche) : à droite du texte, puis recentré pour les plans larges. */
-const FOCUS: Keys = [[0, 0.669], [0.436, 0.669], [0.455, 0.57], [0.69, 0.57], [0.705, 0.5], [0.8, 0.5], [0.82, 0.55], [0.9, 0.55], [0.94, 0.47], [1, 0.47]];
-/** Bord droit à garder dans le cadre : pointe d'antenne, porte de la baie, dernier village. Passe avant FOCUS. */
-const RIGHT_EDGE: Keys = [[0, 1910], [0.12, 1930], [0.14, 2095], [0.17, 2095], [0.19, 1960], [0.436, 1960], [0.455, 2190], [0.69, 2190], [0.705, 2304], [0.8, 2304], [0.82, 1960], [0.9, 1960], [0.94, 2265], [1, 2265]];
-
-type Keys = ReadonlyArray<readonly [number, number]>;
-function at(keys: Keys, progress: number): number {
-  const next = keys.findIndex(([p]) => p >= progress);
-  if (next <= 0) return keys[next === 0 ? 0 : keys.length - 1][1];
-  const [p0, v0] = keys[next - 1];
-  const [p1, v1] = keys[next];
-  const t = (progress - p0) / (p1 - p0);
-  return v0 + (v1 - v0) * t * t * (3 - 2 * t);
+  return near(0, 4) ?? keyFrames(count).find((i) => !requested(i)) ?? near(5, ahead);
 }
 
 /** Une image sur deux existe en 4K : celle à montrer quand le défilement s'arrête. */
-export function sharpFrame(current: number, frameCount: number): number {
-  return Math.min(Math.floor((frameCount - 1) / 2) * 2, Math.round(current / 2) * 2);
-}
-
-/** Où dessiner l'image dans un cadre donné, à un avancement du montage. L'image n'est jamais rognée en hauteur. */
-export function frameRect(progress: number, width: number, height: number) {
-  const visible = Math.max(MIN_VISIBLE, (width / height) * SOURCE.height);
-  const scale = width / visible;
-  const left =
-    visible >= SOURCE.width
-      ? SOURCE.width - visible // plus large que l'image : collée à droite, fondue à gauche sous le texte
-      : Math.min(SOURCE.width - visible, Math.max(0, SOURCE.subject - at(FOCUS, progress) * visible, at(RIGHT_EDGE, progress) - visible));
-  const h = SOURCE.height * scale;
-  return { x: -left * scale, y: (height - h) / 2, width: SOURCE.width * scale, height: h };
+export function sharpFrame(current: number, count: number): number {
+  return Math.min(Math.floor((count - 1) / 2) * 2, Math.round(current / 2) * 2);
 }
