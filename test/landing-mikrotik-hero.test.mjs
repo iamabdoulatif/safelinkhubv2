@@ -124,3 +124,9 @@ test("un hologramme sorti de l'écran rend son contexte WebGL (Chrome Android en
   assert.match(await read("src/components/landing/hologram-engine.ts"), /WEBGL_lose_context"\)\?\.loseContext\(\)/);
   assert.match(await read("src/components/landing/Hologram.tsx"), /near && !entry\.isIntersecting\) return setLife/);
 });
+
+test("le film ne sature pas la limite Cloudflare (300 requêtes en 10 s par adresse IP)", async () => {
+  const film = await read("src/components/landing/ScrollFilm.tsx");
+  assert.ok(Number(film.match(/REQUEST_GAP = (\d+)/)?.[1]) >= 100);
+  assert.match(film, /nextAt = Math\.max\(nextAt, performance\.now\(\) \+ 10_000\)/); // un refus met tout en pause
+});

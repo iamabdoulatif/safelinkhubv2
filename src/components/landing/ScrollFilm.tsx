@@ -29,6 +29,11 @@ type Mode = "poster" | "video" | "scrub";
 
 /** Images décodées gardées en mémoire (≈ 7 Mo chacune) ; les autres restent compressées. */
 const DECODED_MAX = 24;
+/**
+ * Dix images par seconde au plus. Cloudflare coupe une adresse IP au-delà de 300
+ * requêtes en 10 s, et tout un Wi-Fi partage la même : le portail captif avec.
+ */
+const REQUEST_GAP = 100;
 /** Vert forêt (--slate-deep) : le film est exporté sur ce même fond. */
 const BACKGROUND = "#102F20";
 /** Où poser la légende pour ne pas couvrir le sujet : la vue plongeante laisse le bas libre, la maquette le haut. */
@@ -148,7 +153,12 @@ export default function ScrollFilm({
       }
     };
 
+    let nextAt = 0; // heure à partir de laquelle la prochaine image peut partir
     const load = async (): Promise<void> => {
+      const now = performance.now();
+      const at = Math.max(now, nextAt);
+      nextAt = at + REQUEST_GAP;
+      if (at > now) await new Promise((r) => window.setTimeout(r, at - now));
       const i = nextFrame(frameCount, Math.round(wanted), direction, (n) => requested.has(n));
       if (i === undefined || abort.signal.aborted) return;
       requested.add(i);
@@ -159,8 +169,9 @@ export default function ScrollFilm({
         decodeNear();
       } catch {
         if (abort.signal.aborted) return;
-        // Réseau instable : l'image redevient demandable, un peu plus tard.
-        window.setTimeout(() => requested.delete(i), 4000);
+        // Réseau instable ou serveur qui refuse : tout le film souffle avant de redemander.
+        requested.delete(i);
+        nextAt = Math.max(nextAt, performance.now() + 10_000);
       }
       return load();
     };
