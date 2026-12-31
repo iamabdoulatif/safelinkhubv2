@@ -16,7 +16,8 @@ export async function readMikhmonSales(router: RouterRow, timeoutMs = 90_000): P
   let rows: Record<string, string>[];
   let profiles: Record<string, string>[];
   try {
-    profiles = await client.talk(["/ip/hotspot/user/profile/print", "=.proplist=name,on-login"], 15_000);
+    // Les scripts MikHmon des forfaits : jusqu'à 22 s sur une grosse zone (31/12/2026). À 15 s, tout le relevé échouait.
+    profiles = await client.talk(["/ip/hotspot/user/profile/print", "=.proplist=name,on-login"], timeoutMs);
     rows = await client.talk(["/system/script/print", "=.proplist=name", "?comment=mikhmon"], timeoutMs);
   } finally {
     client.close();
