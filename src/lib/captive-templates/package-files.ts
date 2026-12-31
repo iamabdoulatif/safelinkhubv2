@@ -1150,7 +1150,7 @@ function portalPayInjection(vars: PackageBrandingVars): string {
  * joint pas encore l'app. Le script distant qui suit la retire si l'exploitant
  * l'a coupée pour ce routeur ; `async` : rien ne l'attend.
  */
-function nouraInjection(vars: PackageBrandingVars): string {
+export function nouraInjection(vars: Pick<PackageBrandingVars, "slug" | "routerId" | "serial" | "noura" | "appUrl">): string {
   if (!vars.slug) return "";
   const q = new URLSearchParams({ routerId: vars.routerId ?? "", serial: vars.serial ?? "" });
   const gravee = vars.noura === false ? "" : `<script>${scriptBulle(vars.appUrl ?? "", vars.slug, vars.routerId ?? "")}</script>\n`;

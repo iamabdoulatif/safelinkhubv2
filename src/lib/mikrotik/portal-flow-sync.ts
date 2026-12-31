@@ -18,12 +18,15 @@
 
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { captiveTemplates, routers } from "@/lib/db/schema";
+import { captiveTemplates, organizations, routers } from "@/lib/db/schema";
+import { getAppUrl } from "@/lib/net/app-url";
 import { portailAReposer } from "@/lib/captive-templates/portail-a-reposer";
 
 /** À bumper pour re-soigner tout le parc (une passe par routeur). */
 // noura-2 : la bulle Noura est gravée dans login.html, et la page est allégée.
 export const PORTAL_FLOW_VERSION = "noura-2";
+/** Marque des routeurs sans modèle à reposer : seule la bulle y est ajoutée. */
+export const BULLE_SEULE = `${PORTAL_FLOW_VERSION}-bulle`;
 
 /** Déploiement PROGRESSIF : au plus N re-poses par fenêtre de 10 min. Chaque
  * re-pose ouvre une connexion au routeur (installTemplateOnRouter) ; sans
@@ -53,17 +56,18 @@ export async function reconcilePortalFlowOnce(routerId: string): Promise<void> {
       orgId: routers.orgId,
       captiveTemplateId: routers.captiveTemplateId,
       flow: routers.portalFlowVersion,
+      noura: routers.portalNoura,
     })
     .from(routers)
     .where(eq(routers.id, routerId))
     .limit(1);
   // Jamais vu, ou déjà soigné à cette version : rien à faire (idempotent).
-  if (!router || router.flow === PORTAL_FLOW_VERSION) return;
+  if (!router || router.flow === BULLE_SEULE) return;
 
-  const stamp = () =>
+  const stamp = (version = PORTAL_FLOW_VERSION) =>
     db
       .update(routers)
-      .set({ portalFlowVersion: PORTAL_FLOW_VERSION })
+      .set({ portalFlowVersion: version })
       .where(eq(routers.id, routerId))
       .catch(() => {});
 
@@ -79,19 +83,36 @@ export async function reconcilePortalFlowOnce(routerId: string): Promise<void> {
     .where(eq(captiveTemplates.orgId, router.orgId));
 
   const verdict = portailAReposer(router.captiveTemplateId, modeles);
-  // Aucun portail « package » à soigner (routeur sans portail, ou portail d'un
-  // type non ré-installable) : on marque pour ne pas réévaluer à chaque synchro.
-  // Un portail posé PLUS TARD utilisera déjà le nouveau flux (template à jour).
-  if (!verdict.ok) {
-    await stamp();
-    return;
-  }
+  if (verdict.ok && router.flow === PORTAL_FLOW_VERSION) return;
+  if (!verdict.ok && !router.noura) return; // Noura coupée sur cette zone
 
   // Plafond atteint : différé à la fenêtre suivante (NON marqué → sera repris).
   const now = Date.now();
   recentHeals = recentHeals.filter((t) => now - t < HEAL_WINDOW_MS);
   if (recentHeals.length >= MAX_HEALS_PER_WINDOW) return;
   recentHeals.push(now);
+
+  // Aucun modèle à reposer (page propre à la zone, compte sans modèle par
+  // défaut) : on garde sa page et on y ajoute seulement la bulle Noura. Avant,
+  // ces routeurs étaient marqués « à jour » sans que rien n'y soit posé.
+  if (!verdict.ok) {
+    const [org] = await db.select({ slug: organizations.slug }).from(organizations).where(eq(organizations.id, router.orgId)).limit(1);
+    if (!org) return;
+    const { connectToRouter } = await import("./router-sync");
+    const { graverBulle } = await import("./bulle-page");
+    const [complet] = await db.select().from(routers).where(eq(routers.id, routerId)).limit(1);
+    const client = await connectToRouter(complet);
+    try {
+      await graverBulle(client, { appUrl: getAppUrl(), slug: org.slug, routerId });
+    } catch (err) {
+      // RouterOS 6 ne sait pas lire ses fichiers par l'API : inutile d'y revenir.
+      if (!(err instanceof Error && /no such command/i.test(err.message))) throw err;
+    } finally {
+      client.close();
+    }
+    await stamp(BULLE_SEULE);
+    return;
+  }
 
   // Import dynamique : évite le cycle router-sync → portal-flow-sync → actions
   // → router-sync (actions importe connectToRouter de router-sync).
