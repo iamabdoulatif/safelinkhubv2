@@ -5,6 +5,7 @@ import { corsJson } from "@/lib/portal/cors";
 import { creerDemande, suivreDemande } from "@/lib/portal/demande-ticket";
 import { normalizeMac } from "@/lib/portal/fulfill";
 import { contactsDuRouteur, routeurAvecNoura } from "@/lib/portal/noura-portail";
+import { codeDansMessage } from "@/lib/portal/carnet-appareils";
 import { estUnTicket } from "@/lib/portal/ticket-bloque";
 import { phraseContacts } from "@/lib/portal/ticket-perdu";
 
@@ -32,7 +33,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const r = await creerDemande(ligne.router, {
     mac,
     message,
-    code: estUnTicket(code) ? code : null,
+    // Beaucoup écrivent leur code dans la phrase plutôt que dans la case.
+    code: estUnTicket(code) ? code : await codeDansMessage(ligne.router.id, message),
     phone: texte(body?.phone, 24).replace(/[^\d+ ]/g, "") || null,
   });
   if ("error" in r) return corsJson({ error: `${r.error} ${contact}` }, { status: 429 });

@@ -4,9 +4,9 @@ import { connectToRouter } from "@/lib/mikrotik/router-sync";
 import { portalOrders, routers, voucherRouters, vouchers } from "@/lib/db/schema";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { memeAppareil, motifDeconnexion, nomLisible } from "./appareils";
-import { appareilsDesTickets, fichesDeLAdresse, fichesDuNom } from "./carnet-appareils";
+import { appareilsDesTickets, connexionsRecentes, fichesDeLAdresse, fichesDuNom, premierTelephone } from "./carnet-appareils";
 import { codesAccordes } from "./demandes-accordees";
-import { codesDuTelephone, derniersJours, ecritures, estUnTicket, horlogeFausse, jugerTicket, phraseValable, premierTelephone, retourDuClient, secondes, ticketsOrphelins, type EtatTicket, type TicketPossible, type Verdict } from "./ticket-bloque";
+import { ecritures, estUnTicket, horlogeFausse, jugerTicket, phraseValable, retourDuClient, secondes, ticketsOrphelins, type EtatTicket, type TicketPossible, type Verdict } from "./ticket-bloque";
 
 type Client = Awaited<ReturnType<typeof connectToRouter>>;
 
@@ -25,7 +25,8 @@ async function lireTicket(client: Client, saisi: string, mac: string) {
   }
   const sessions = await client.talk(["/ip/hotspot/active/print", `?user=${code}`]);
   const [horloge] = await client.talk(["/system/clock/print"]);
-  const [profil] = user ? await client.talk(["/ip/hotspot/user/profile/print", `?name=${user.profile ?? "default"}`]) : [];
+  // Sans la liste de champs, le script MikHmon du profil suit : plusieurs Ko, jusqu'à 8 s de lecture.
+  const [profil] = user ? await client.talk(["/ip/hotspot/user/profile/print", "=.proplist=shared-users", `?name=${user.profile ?? "default"}`]) : [];
   const limite = profil?.["shared-users"] ?? "1";
   const verdict = jugerTicket({ user, sessions, horloge, mac, partage: limite === "unlimited" ? 0 : Number(limite) || 1 });
   const epingle = (user?.["mac-address"] ?? "").toUpperCase();
@@ -41,28 +42,13 @@ async function lireTicket(client: Client, saisi: string, mac: string) {
   };
 }
 
-/** Un ticket de revendeur dure un mois au plus. */
-const JOURNAL_JOURS = 31;
-
-/** Le journal MikHmon des derniers jours : en entier, il prend jusqu'à 45 s. */
-async function lireJournal(client: Client, jours: number) {
-  const dates = derniersJours(new Date(), jours);
-  const lignes = await client.talk(
-    ["/system/script/print", "=.proplist=name", ...dates.map((d) => `?source=${d}`), `?#${"|".repeat(dates.length - 1)}`],
-    20_000,
-  );
-  return lignes.map((l) => l.name);
-}
-
 /**
- * À qui est ce ticket : le premier téléphone qui l'a connecté (journal MikHmon),
+ * À qui est ce ticket : le premier téléphone qui l'a connecté (carnet),
  * sinon celui de l'achat en ligne, sinon celui auquel le routeur l'a épinglé.
  */
-async function proprietaire(client: Client, routerId: string, code: string, epingle: string): Promise<string> {
-  for (const jours of [2, JOURNAL_JOURS]) {
-    const mac = premierTelephone(await lireJournal(client, jours), code);
-    if (mac) return mac;
-  }
+async function proprietaire(routerId: string, code: string, epingle: string): Promise<string> {
+  const mac = await premierTelephone(routerId, code);
+  if (mac) return mac;
   const [achat] = await getDb()
     .select({ mac: portalOrders.mac })
     .from(portalOrders)
@@ -79,7 +65,7 @@ type Refus = Exclude<Verdict["etat"], "a_liberer" | "occupe">;
  * Le verdict brut n'explique pas tout : une horloge fausse fait croire à un ticket
  * fini, et un ticket « inconnu » est souvent terminé, puis effacé par le routeur.
  */
-async function preciser(client: Client, router: typeof routers.$inferSelect, code: string, etat: Refus, horloge?: Record<string, string>): Promise<{ etat: Refus; zone?: string }> {
+async function preciser(router: typeof routers.$inferSelect, code: string, etat: Refus, horloge?: Record<string, string>): Promise<{ etat: Refus; zone?: string }> {
   if (etat !== "termine" && etat !== "inconnu") return { etat };
   if (horlogeFausse(horloge)) return { etat: "horloge" };
   if (etat === "termine") return { etat };
@@ -91,8 +77,8 @@ async function preciser(client: Client, router: typeof routers.$inferSelect, cod
     .where(and(eq(vouchers.orgId, router.orgId), inArray(vouchers.username, ecritures(code)), ne(routers.id, router.id)))
     .limit(1);
   if (ailleurs) return { etat: "autre_zone", zone: ailleurs.zone };
-  const journal = await lireJournal(client, JOURNAL_JOURS).catch(() => []);
-  return { etat: ecritures(code).some((c) => premierTelephone(journal, c)) ? "termine" : "inconnu" };
+  const connu = await Promise.all(ecritures(code).map((c) => premierTelephone(router.id, c)));
+  return { etat: connu.some(Boolean) ? "termine" : "inconnu" };
 }
 
 /** Lecture seule : ce ticket est-il valable ? Rien n'est changé sur le routeur. */
@@ -107,7 +93,7 @@ export async function verifierTicket(router: typeof routers.$inferSelect, code: 
     const lu = await lireTicket(client, code, mac);
     const { etat } = lu.verdict;
     if (etat === "a_liberer" || etat === "occupe") return { ...phraseValable(etat, lu.commentaire), code: lu.code };
-    return { ...phraseValable((await preciser(client, router, code, etat, lu.horloge)).etat, lu.commentaire), code: lu.code };
+    return { ...phraseValable((await preciser(router, code, etat, lu.horloge)).etat, lu.commentaire), code: lu.code };
   } catch {
     return phraseValable("injoignable");
   } finally {
@@ -135,7 +121,7 @@ export async function libererPourLeClient(router: typeof routers.$inferSelect, s
   const client = await connectToRouter(router, 15_000);
   try {
     const { code, verdict, horloge } = await lireTicket(client, saisi, mac);
-    if (verdict.etat !== "a_liberer" && verdict.etat !== "occupe") return { code, ...(await preciser(client, router, code, verdict.etat, horloge)) };
+    if (verdict.etat !== "a_liberer" && verdict.etat !== "occupe") return { code, ...(await preciser(router, code, verdict.etat, horloge)) };
     await liberer(client, code, verdict);
     return { etat: "libere", code };
   } finally {
@@ -162,8 +148,8 @@ export async function peutProteger(router: typeof routers.$inferSelect, saisi: s
     if (!(await estPresent(client, mac))) return { etat: "absent", code: saisi };
     const { code, verdict, epingle, connectes, horloge } = await lireTicket(client, saisi, mac);
     const bon = ["valide", "deja_connecte", "mot_de_passe", "a_liberer", "occupe"].includes(verdict.etat);
-    if (!bon) return { code, ...(await preciser(client, router, code, verdict.etat as Refus, horloge)) };
-    const premier = await proprietaire(client, router.id, code, epingle);
+    if (!bon) return { code, ...(await preciser(router, code, verdict.etat as Refus, horloge)) };
+    const premier = await proprietaire(router.id, code, epingle);
     const sien =
       verdict.etat === "deja_connecte" ||
       premier === mac ||
@@ -204,7 +190,7 @@ export async function rendreTicketProtege(router: typeof routers.$inferSelect, c
         return { etat: "libere", code, motDePasse };
       }
       if (verdict.etat === "valide" || verdict.etat === "deja_connecte" || verdict.etat === "mot_de_passe") return { etat: verdict.etat, code, motDePasse };
-      if (refus.code === "") refus = { code, ...(await preciser(client, router, code, verdict.etat, horloge)) };
+      if (refus.code === "") refus = { code, ...(await preciser(router, code, verdict.etat, horloge)) };
     }
     return refus;
   } catch (error) {
@@ -222,12 +208,12 @@ export async function rendreTicketProtege(router: typeof routers.$inferSelect, c
 export async function ticketsSansTelephone(router: typeof routers.$inferSelect, appareil: string | null = null): Promise<TicketPossible[]> {
   const client = await connectToRouter(router, 15_000);
   try {
-    const journal = await lireJournal(client, JOURNAL_JOURS);
-    const users = await client.talk(["/ip/hotspot/user/print", "=.proplist=.id,name,comment,disabled,uptime,limit-uptime,bytes-in,bytes-out,limit-bytes-total"], 30_000);
+    const connexions = await connexionsRecentes(router.id);
+    const users = await client.talk(["/ip/hotspot/user/print", "=.proplist=.id,name,profile,comment,disabled,uptime,limit-uptime,bytes-in,bytes-out,limit-bytes-total"], 30_000);
     const actifs = await client.talk(["/ip/hotspot/active/print", "=.proplist=user"]);
     const hotes = await client.talk(["/ip/hotspot/host/print", "=.proplist=mac-address"]);
     const [horloge] = await client.talk(["/system/clock/print"]);
-    const tickets = ticketsOrphelins({ journal, users, actifs, hotes, horloge });
+    const tickets = ticketsOrphelins({ connexions, users, actifs, hotes, horloge });
     const carnet = await appareilsDesTickets(router.id, tickets.map((t) => t.code));
     return tickets
       .map((t) => {
@@ -258,11 +244,11 @@ export async function debloquerTicket(
   }
   try {
     const { code, verdict, epingle, connectes, horloge } = await lireTicket(client, saisi, mac);
-    if (verdict.etat !== "a_liberer" && verdict.etat !== "occupe") return { code, ...(await preciser(client, router, code, verdict.etat, horloge)) };
+    if (verdict.etat !== "a_liberer" && verdict.etat !== "occupe") return { code, ...(await preciser(router, code, verdict.etat, horloge)) };
 
     // Une adresse recopiée depuis internet ne déconnecte personne.
     if (!mac || (await client.talk(["/ip/hotspot/host/print", `?mac-address=${mac}`])).length === 0) return rendre("absent");
-    const premier = await proprietaire(client, router.id, code, epingle);
+    const premier = await proprietaire(router.id, code, epingle);
     let retour = false;
     if (premier !== mac) {
       // Personne ne s'en sert : le client a pu revenir avec une nouvelle adresse.
@@ -344,29 +330,36 @@ export async function ticketDuTelephone(router: typeof routers.$inferSelect, mac
     const vus = new Set<string>();
     const premierBon = async (codes: (string | undefined)[]) => {
       // Un client régulier a des dizaines de tickets finis : les plus récents suffisent.
-      for (const code of codes.filter(estUnTicket).slice(0, 8)) {
-        if (vus.has(code)) continue;
-        vus.add(code);
-        const [user] = await client.talk(["/ip/hotspot/user/print", `?name=${code}`]);
-        const { etat } = jugerTicket({ user, sessions: [], horloge, mac });
-        if (etat === "valide" || etat === "a_liberer" || etat === "mot_de_passe") return code;
-      }
-      return null;
+      const essais = [...new Set(codes.filter(estUnTicket))].filter((c) => !vus.has(c)).slice(0, 20);
+      for (const c of essais) vus.add(c);
+      // D'un seul envoi : un par un, vingt tickets prenaient dix secondes.
+      const lus = await client.talkBatch(essais.map((c) => ["/ip/hotspot/user/print", `?name=${c}`]), 15_000);
+      return (
+        essais.find((_, i) => {
+          const lu = lus[i];
+          const { etat } = jugerTicket({ user: lu.status === "fulfilled" ? lu.value[0] : undefined, sessions: [], horloge, mac });
+          return etat === "valide" || etat === "a_liberer" || etat === "mot_de_passe";
+        }) ?? null
+      );
     };
 
-    // Lectures immédiates d'abord : le cookie du téléphone, puis le ticket épinglé à lui.
-    const cookies = await client.talk(["/ip/hotspot/cookie/print", `?mac-address=${mac}`]);
-    const epingles = await client.talk(["/ip/hotspot/user/print", "=.proplist=name", `?mac-address=${mac}`]);
+    // La base d'abord : tickets rendus par le responsable, puis le carnet, qui tient
+    // aussi le journal des ventes et le 2e téléphone d'un ticket.
     let code =
       (await premierBon(await codesAccordes(router.id, mac))) ??
-      (await premierBon([...cookies.map((c) => c.user), ...epingles.map((u) => u.name)])) ??
-      // Le carnet voit aussi le 2e téléphone d'un ticket, absent du journal des ventes.
       (await premierBon((await fichesDeLAdresse(router.id, mac)).map((f) => f.code))) ??
       (await premierBon(memoire.slice(0, 3)));
-
-    for (const jours of [2, JOURNAL_JOURS]) {
-      if (code) break;
-      code = await premierBon(codesDuTelephone(await lireJournal(client, jours), mac));
+    if (!code) {
+      // Puis la borne : le cookie du téléphone et le ticket épinglé à lui. Une borne
+      // chargée peut ne pas répondre : on continue avec le reste, sur une connexion neuve.
+      try {
+        const cookies = await client.talk(["/ip/hotspot/cookie/print", "=.proplist=user", `?mac-address=${mac}`], 12_000);
+        const epingles = await client.talk(["/ip/hotspot/user/print", "=.proplist=name", `?mac-address=${mac}`], 12_000);
+        code = await premierBon([...cookies.map((c) => c.user), ...epingles.map((u) => u.name)]);
+      } catch {
+        client.close();
+        client = await connectToRouter(router, 8000, 1);
+      }
     }
     // Ce que ce téléphone a utilisé sous CETTE adresse ; ce qui suit vient d'une autre.
     // Un code gardé en mémoire peut être une faute de frappe : il ne prouve pas un ticket fini.
