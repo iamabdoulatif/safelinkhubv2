@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { frameRect, keyFrames, nextFrame, stageAt, STAGE_STARTS } from "./film-timeline.ts";
+import { frameRect, keyFrames, nextFrame, sharpFrame, stageAt, STAGE_STARTS, toFilm, toMontage } from "./film-timeline.ts";
 
 test("les légendes suivent le montage, dans les deux sens", () => {
   assert.equal(stageAt(0), -1);
@@ -41,5 +41,26 @@ test("rien n'est rogné en hauteur, et le sujet reste dans le cadre", () => {
       if (p < 0.12) assert.ok(r.x + (r.width * 1900) / 2304 <= w, `${w}×${h} à ${p} : antenne droite coupée`);
       if (p > 0.95) assert.ok(r.x + (r.width * 2250) / 2304 <= w, `${w}×${h} à ${p} : troisième village coupé`);
     }
+  }
+});
+
+test("le démontage prend plus de place dans le film, sans trou ni retour en arrière", () => {
+  assert.equal(toMontage(0), 0);
+  assert.equal(toMontage(1), 1);
+  let before = -1;
+  for (let q = 0; q <= 1; q += 0.001) {
+    const p = toMontage(q);
+    assert.ok(p > before);
+    assert.ok(Math.abs(toFilm(p) - q) < 1e-9, `${q}`);
+    before = p;
+  }
+  const share = toFilm(STAGE_STARTS[1]) - toFilm(STAGE_STARTS[0]);
+  assert.ok(share > 0.45, `les appareils occupent ${share} du film`);
+});
+
+test("à l'arrêt, l'image 4K la plus proche existe toujours", () => {
+  for (let i = 0; i <= 329; i += 0.3) {
+    const s = sharpFrame(i, 330);
+    assert.ok(s % 2 === 0 && s >= 0 && s < 330 && Math.abs(s - i) <= 1.5, `${i} → ${s}`);
   }
 });

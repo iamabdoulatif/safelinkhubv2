@@ -9,13 +9,14 @@ import { VPN_TRIAL_DAYS } from "@/lib/billing/auto-setup-pricing";
 
 const nf = new Intl.NumberFormat("fr-FR");
 
-const MEDIA = "/landing/port-village-v1";
+const MEDIA = "/landing/port-village-v2";
 
 /** Film du hero : séquence d'images pour le scroll à la souris, vidéo au doigt,
  *  affiche pour le reste. L'ancien film reste dans /landing/control-room. */
 const FILM = {
-  frameCount: 240,
+  frameCount: 330,
   framePath: `${MEDIA}/frames/{i}.webp`,
+  sharpPath: `${MEDIA}/4k/{i}.webp`,
   poster: `${MEDIA}/poster.webp`,
   videoMp4: `${MEDIA}/film.mp4`,
   videoWebm: `${MEDIA}/film.webm`,

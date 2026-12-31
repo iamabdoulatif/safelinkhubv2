@@ -6,10 +6,32 @@
  * film-timeline.test.ts.
  */
 
-/** Avancement (0 à 1) où commence chaque légende : équipements, baie, bureaux, villages. */
+/**
+ * Le démontage dure deux fois plus longtemps que le reste : entre les images 86
+ * et 354 du montage, le film compte une image intercalée de plus à chaque pas.
+ * D'où deux échelles : le « film » (défilement, vidéo) et le « montage » (film.py),
+ * sur laquelle tous les seuils de ce fichier sont écrits.
+ */
+const LAST = 719;
+const SLOW = { from: 86, count: 269 };
+const FILM_LAST = LAST + SLOW.count;
+
+/** Avancement du film (défilement ou vidéo) → avancement du montage. */
+export function toMontage(film: number): number {
+  const n = film * FILM_LAST;
+  return (n - Math.min(SLOW.count, Math.max(0, (n - SLOW.from) / 2))) / LAST;
+}
+
+/** L'inverse : où se trouve dans le film un instant du montage. */
+export function toFilm(montage: number): number {
+  const f = montage * LAST;
+  return (f + Math.min(SLOW.count, Math.max(0, f - SLOW.from))) / FILM_LAST;
+}
+
+/** Avancement du montage (0 à 1) où commence chaque légende : équipements, baie, bureaux, villages. */
 export const STAGE_STARTS = [0.12, 0.44, 0.68, 0.81] as const;
 
-/** -1 pendant l'ouverture, puis l'index de la légende. */
+/** -1 pendant l'ouverture, puis l'index de la légende. Avancement du montage. */
 export function stageAt(progress: number): number {
   let stage = -1;
   STAGE_STARTS.forEach((start, i) => {
@@ -22,7 +44,7 @@ export function stageAt(progress: number): number {
 const KEY_POSES = [0, 0.06, 0.15, 0.175, 0.2, 0.25, 0.283, 0.306, 0.33, 0.36, 0.4, 0.43, 0.46, 0.5, 0.55, 0.6, 0.655, 0.69, 0.72, 0.775, 0.82, 0.86, 0.893, 0.92, 1];
 
 export function keyFrames(frameCount: number): number[] {
-  return [...new Set(KEY_POSES.map((p) => Math.round(p * (frameCount - 1))))];
+  return [...new Set(KEY_POSES.map((p) => Math.round(toFilm(p) * (frameCount - 1))))];
 }
 
 /**
@@ -69,7 +91,12 @@ function at(keys: Keys, progress: number): number {
   return v0 + (v1 - v0) * t * t * (3 - 2 * t);
 }
 
-/** Où dessiner l'image dans un cadre donné. L'image n'est jamais rognée en hauteur. */
+/** Une image sur deux existe en 4K : celle à montrer quand le défilement s'arrête. */
+export function sharpFrame(current: number, frameCount: number): number {
+  return Math.min(Math.floor((frameCount - 1) / 2) * 2, Math.round(current / 2) * 2);
+}
+
+/** Où dessiner l'image dans un cadre donné, à un avancement du montage. L'image n'est jamais rognée en hauteur. */
 export function frameRect(progress: number, width: number, height: number) {
   const visible = Math.max(MIN_VISIBLE, (width / height) * SOURCE.height);
   const scale = width / visible;
