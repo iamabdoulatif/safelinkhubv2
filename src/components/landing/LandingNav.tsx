@@ -51,8 +51,11 @@ export default function LandingNav({
   anchorPrefix = "",
   nav,
   locale,
+  overFilm = false,
 }: {
   anchorPrefix?: string;
+  /** Accueil : barre transparente tant que le film (#film) passe dessous. */
+  overFilm?: boolean;
   nav: Nav;
   locale: Locale;
 }) {
@@ -65,6 +68,16 @@ export default function LandingNav({
   // Cookie-indice (non secret) lu a l initialisation : le bon CTA s affiche
   // des le premier rendu client, sans flash Connexion. /api/session confirme.
   const [authenticated, setAuthenticated] = useState(readAuthHint);
+
+  const [onFilm, setOnFilm] = useState(overFilm);
+  useEffect(() => {
+    const film = overFilm && document.getElementById("film");
+    if (!film) return;
+    // Le film passe sous la barre tant que son bas n'est pas remonté à sa mi-hauteur.
+    const seen = new IntersectionObserver(([entry]) => setOnFilm(entry.isIntersecting), { rootMargin: "-34px 0px 0px 0px" });
+    seen.observe(film);
+    return () => seen.disconnect();
+  }, [overFilm]);
 
   // Échap ferme le menu sans modifier le défilement de la page.
   useEffect(() => {
@@ -106,10 +119,10 @@ export default function LandingNav({
     href.startsWith("#") ? `${anchorPrefix}${href}` : localeHref(href, locale);
 
   return (
-    <header className={`sticky top-0 ${open ? "z-[60]" : "z-30"} border-b border-line bg-paper`}>
+    <header data-film={onFilm && !open ? "" : undefined} className={`sticky top-0 ${open ? "z-[60]" : "z-30"} border-b border-line bg-paper`}>
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:gap-0">
         <Link href={localeHref("/", locale)} aria-label={nav.home} className="xl:mr-10">
-          <Logo />
+          <Logo dark={onFilm && !open} />
         </Link>
 
         {/* lg (1024) et non md (768) : à 768 px la barre complète réclamait

@@ -29,7 +29,7 @@ const nextConfig: NextConfig = {
       // place, comme les hologrammes. Sans cela, chaque visite revérifie une à une
       // les 330 images.
       {
-        source: "/landing/:dossier(port-village-v2|hologrammes-v1)/:path*",
+        source: "/landing/:dossier(port-village-v2|port-village-v2-tel|hologrammes-v1)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
     ];

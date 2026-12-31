@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import Words from "./Words";
 import VendorMarquee from "./VendorMarquee";
@@ -11,23 +12,17 @@ const nf = new Intl.NumberFormat("fr-FR");
 
 const MEDIA = "/landing/port-village-v2";
 
-/** Film du hero : séquence d'images pour le scroll à la souris, vidéo au doigt,
- *  affiche pour le reste. L'ancien film reste dans /landing/control-room. */
-const FILM = {
-  frameCount: 330,
-  framePath: `${MEDIA}/frames/{i}.webp`,
-  sharpPath: `${MEDIA}/4k/{i}.webp`,
-  poster: `${MEDIA}/poster.webp`,
-  videoMp4: `${MEDIA}/film.mp4`,
-  videoWebm: `${MEDIA}/film.webm`,
-  videoMp4Small: `${MEDIA}/film-720.mp4`,
-  videoWebmSmall: `${MEDIA}/film-720.webm`,
-};
+/** Séquences du film. Celle des téléphones est tirée de la grande : une image
+ *  sur deux, en 1440 px (3,5 Mo si l'on va au bout). */
+const FULL = { count: 330, path: `${MEDIA}/frames/{i}.webp` };
+const SHARP = { count: 330, path: `${MEDIA}/4k/{i}.webp` };
+const LIGHT = { count: 165, path: `${MEDIA}-tel/{i}.webp` };
+const DESKTOP = "(min-width: 1024px) and (orientation: landscape) and (pointer: fine)";
 const AFTER_FILM = "apres-le-film";
 
-/* Hero « Du premier port au dernier village » : quatre appareils qui s'ouvrent
- * et se referment, la baie démontée puis remontée, trois bureaux câblés, trois
- * villages reliés par radio — au rythme du scroll.
+/* Hero « Du premier port au dernier village » : dix scènes jouées par le
+ * défilement. Les appareils s'ouvrent, la baie se démonte puis se remonte, les
+ * bureaux et les villages se relient, et la dernière image porte l'inscription.
  *
  * LES CHIFFRES SONT RÉELS. Les cartes du hero ont affiché pendant plusieurs
  * jours des montants de maquette alors que la base comptait presque zéro. La
@@ -70,15 +65,28 @@ export default function Hero({
   return (
     <div className="bg-slate-deep">
       {/* L'affiche part avec le HTML : c'est la plus grande image du premier écran. */}
-      <link rel="preload" as="image" href={FILM.poster} fetchPriority="high" media="not all and (min-width: 1024px) and (orientation: landscape) and (pointer: fine)" />
-      <link rel="preload" as="image" href={FILM.framePath.replace("{i}", "001")} fetchPriority="high" media="(min-width: 1024px) and (orientation: landscape) and (pointer: fine)" />
+      <link rel="preload" as="image" href={LIGHT.path.replace("{i}", "001")} fetchPriority="high" media={`not all and ${DESKTOP}`} />
+      <link rel="preload" as="image" href={FULL.path.replace("{i}", "001")} fetchPriority="high" media={DESKTOP} />
       <ScrollFilm
-        {...FILM}
+        full={FULL}
+        sharp={SHARP}
+        light={LIGHT}
         stages={[...t.film]}
         labels={{ scroll: t.scroll, ...t.filmUi }}
         afterId={AFTER_FILM}
+        finale={
+          <>
+            <Link href={localeHref("/auth/register", locale)} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-brand px-6 text-base font-semibold text-slate-deep transition-colors hover:bg-white">
+              {t.submit}
+              <ArrowRight aria-hidden="true" className="h-4 w-4" />
+            </Link>
+            <Link href={localeHref("/contact", locale)} className="inline-flex min-h-12 items-center rounded-full border border-white/50 bg-slate-deep/70 px-6 text-base font-semibold text-white transition-colors hover:border-white">
+              {dict.finalCta.secondary}
+            </Link>
+          </>
+        }
       >
-        <h1 className="lp-h1 mots-direct">
+        <h1 className="lp-ouverture mots-direct">
           <Words text={t.titleA} />
           <span className="block text-brand">
             <Words text={t.titleMark} from={2} />
