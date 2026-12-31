@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Pause, Play } from "lucide-react";
 import Words from "./Words";
-import { frameRect, nextFrame, STAGE_STARTS, stageAt } from "./film-timeline";
+import { frameRect, nextFrame, sharpFrame, STAGE_STARTS, stageAt, toFilm, toMontage } from "./film-timeline";
 
 /**
  * Film du hero piloté par le scroll.
@@ -37,6 +37,7 @@ const CAPTION_PLACE = ["top-1/2 -translate-y-1/2", "top-1/2 -translate-y-1/2", "
 export default function ScrollFilm({
   frameCount,
   framePath,
+  sharpPath,
   poster,
   videoMp4,
   videoWebm,
@@ -50,6 +51,8 @@ export default function ScrollFilm({
   frameCount: number;
   /** Chemin des images, `{i}` remplacé par le numéro sur 3 chiffres (001…). */
   framePath: string;
+  /** Mêmes numéros, en 3840 px : une image sur deux, montrée quand le défilement s'arrête. */
+  sharpPath: string;
   /** Affiche 16:9 des écrans tactiles ; l'ordinateur prend la première image. */
   poster: string;
   videoMp4: string;
@@ -122,6 +125,28 @@ export default function ScrollFilm({
     let direction: 1 | -1 = 1;
     let drawnKey = "";
     let raf = 0;
+    let sharp: { i: number; bitmap: ImageBitmap } | undefined; // une seule en mémoire (≈ 27 Mo)
+    let sharpAbort: AbortController | undefined;
+    let restTimer = 0;
+
+    /** À l'arrêt : la même image en 4K, si l'écran a de quoi la montrer et le réseau de quoi la porter. */
+    const sharpen = async () => {
+      const slow = /2g|3g/.test((navigator as Navigator & { connection?: { effectiveType?: string } }).connection?.effectiveType ?? "");
+      const i = sharpFrame(wanted, frameCount);
+      if (slow || !ready || sharp?.i === i || frameRect(0, canvas.width, canvas.height).width < 2100) return;
+      sharpAbort = new AbortController();
+      try {
+        const res = await fetch(sharpPath.replace("{i}", String(i + 1).padStart(3, "0")), { signal: sharpAbort.signal });
+        if (!res.ok) return;
+        const bitmap = await createImageBitmap(await res.blob());
+        if (abort.signal.aborted || sharpFrame(wanted, frameCount) !== i) return bitmap.close();
+        sharp?.bitmap.close();
+        sharp = { i, bitmap };
+        schedule();
+      } catch {
+        // Reparti avant la fin, ou réseau coupé : l'image normale reste en place.
+      }
+    };
 
     const load = async (): Promise<void> => {
       const i = nextFrame(frameCount, Math.round(wanted), direction, (n) => requested.has(n));
@@ -187,21 +212,23 @@ export default function ScrollFilm({
       let best = -1;
       for (const i of decoded.keys()) if (best < 0 || Math.abs(i - shown) < Math.abs(best - shown)) best = i;
       if (best < 0) return;
+      const rested = shown === wanted && sharp?.i === sharpFrame(wanted, frameCount) ? sharp : undefined;
+      if (rested) best = rested.i;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(canvas.clientWidth * dpr);
       const h = Math.round(canvas.clientHeight * dpr);
-      const key = `${best}/${w}/${h}`;
+      const key = `${best}/${w}/${h}/${rested ? "4k" : ""}`;
       if (key === drawnKey || !w || !h) return;
       drawnKey = key;
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
       }
-      const r = frameRect(best / (frameCount - 1), w, h);
+      const r = frameRect(toMontage(best / (frameCount - 1)), w, h);
       ctx.fillStyle = BACKGROUND;
       ctx.fillRect(0, 0, w, h);
       ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(decoded.get(best)!, r.x, r.y, r.width, r.height);
+      ctx.drawImage(rested?.bitmap ?? decoded.get(best)!, r.x, r.y, r.width, r.height);
       // Écran plus haut ou plus large que l'image : ses bords se fondent dans la page.
       const fade = (x0: number, y0: number, x1: number, y1: number) => {
         const g = ctx.createLinearGradient(x0, y0, x1, y1);
@@ -227,10 +254,13 @@ export default function ScrollFilm({
       const next = progress * (frameCount - 1);
       if (next !== wanted) direction = next > wanted ? 1 : -1;
       wanted = next;
-      setStage(stageAt(progress));
+      setStage(stageAt(toMontage(progress)));
       fill();
       decodeNear();
       schedule();
+      sharpAbort?.abort();
+      window.clearTimeout(restTimer);
+      restTimer = window.setTimeout(sharpen, 280);
     };
     const onResize = () => {
       drawnKey = "";
@@ -240,6 +270,7 @@ export default function ScrollFilm({
     const onReady = () => {
       ready = true;
       fill();
+      restTimer = window.setTimeout(sharpen, 1200);
     };
 
     onScroll();
@@ -252,9 +283,12 @@ export default function ScrollFilm({
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       if (raf) cancelAnimationFrame(raf);
+      sharpAbort?.abort();
+      window.clearTimeout(restTimer);
+      sharp?.bitmap.close();
       decoded.forEach((bitmap) => bitmap.close());
     };
-  }, [mode, frameCount, src]);
+  }, [mode, frameCount, src, sharpPath]);
 
   // --------------------------------------------------------- téléphone, tablette
   const play = useCallback(() => {
@@ -285,7 +319,7 @@ export default function ScrollFilm({
     const video = videoRef.current;
     if (!video || !Number.isFinite(video.duration)) return play();
     // Un peu après le raccord, pour tomber sur une image parlante.
-    video.currentTime = video.duration * (STAGE_STARTS[i] + 0.012);
+    video.currentTime = video.duration * toFilm(STAGE_STARTS[i] + 0.012);
     pausedByUser.current = false;
     play();
   };
@@ -297,7 +331,7 @@ export default function ScrollFilm({
     <section
       ref={sectionRef}
       aria-label={stages[stages.length - 1]?.title}
-      className={`relative bg-slate-deep text-white ${scrub ? "h-[1000vh]" : ""}`}
+      className={`relative bg-slate-deep text-white ${scrub ? "h-[1400vh]" : ""}`}
     >
       <div
         className={`${scrub ? "sticky top-0" : "relative"} flex flex-col overflow-hidden film:block film:h-[100svh] film:min-h-[560px]`}
@@ -323,7 +357,7 @@ export default function ScrollFilm({
                 aria-hidden="true"
                 onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)}
-                onTimeUpdate={(e) => setStage(stageAt(e.currentTarget.currentTime / (e.currentTarget.duration || 1)))}
+                onTimeUpdate={(e) => setStage(stageAt(toMontage(e.currentTarget.currentTime / (e.currentTarget.duration || 1))))}
               >
                 {/* 720p sur téléphone : le cadre y fait moins de 800 px de large. */}
                 <source src={videoWebmSmall} type="video/webm" media="(max-width: 767px)" />

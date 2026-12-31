@@ -7,7 +7,7 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 /* Hero « Du premier port au dernier village » : film 3D piloté au scroll
  * (séquence d'images à la souris), vidéo au doigt, affiche en mouvement réduit. */
 
-const MEDIA = "public/landing/port-village-v1";
+const MEDIA = "public/landing/port-village-v2";
 
 test("chaque fichier du film annoncé par le hero existe", async () => {
   const hero = await read("src/components/landing/Hero.tsx");
@@ -17,6 +17,8 @@ test("chaque fichier du film annoncé par le hero existe", async () => {
   assert.equal(frames.length, count, "nombre d'images ≠ frameCount");
   assert.equal(frames[0], "001.webp");
   assert.equal(frames.at(-1), `${count}.webp`);
+  const sharp = (await readdir(new URL(`../${MEDIA}/4k/`, import.meta.url))).filter((f) => f.endsWith(".webp")).sort();
+  assert.deepEqual(sharp, frames.filter((_, i) => i % 2 === 0), "une image sur deux en 4K");
   for (const f of ["poster.webp", "film.mp4", "film.webm", "film-720.mp4", "film-720.webm"]) {
     await access(new URL(`../${MEDIA}/${f}`, import.meta.url));
   }
