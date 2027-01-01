@@ -80,3 +80,34 @@ describe("auditRouter — tâche qui recharge une ancienne sauvegarde", () => {
     assert.ok(!(await ids("true")).includes("backup-load-scheduled"));
   });
 });
+
+/** Un routeur sain qui cesse de répondre à la commande `muet`. */
+function quiSeTait(muet: string) {
+  return {
+    perdue: false,
+    async talk(words: string[]) {
+      if (words[0] === muet) this.perdue = true;
+      if (this.perdue) throw new Error("Read timed out");
+      if (words[0] === "/ip/route/print") return [{ active: "true" }];
+      if (words[0] === "/ip/firewall/nat/print") return [{ action: "masquerade" }];
+      if (words[0] === "/ip/firewall/filter/print") return [{ action: "fasttrack-connection" }];
+      return [] as Record<string, string>[];
+    },
+  };
+}
+
+describe("audit — connexion perdue en route", () => {
+  const ids = async (muet: string) => (await auditRouter(quiSeTait(muet) as never)).findings.map((f) => f.id);
+
+  it("scripts trop longs à lire : le reste est vérifié, aucune panne inventée", async () => {
+    const vus = await ids("/system/scheduler/print");
+    for (const ok of ["default-route", "fasttrack", "scripts-non-verifies"]) assert.ok(vus.includes(ok), ok);
+    for (const faux of ["no-default-route", "no-nat", "no-fasttrack", "menage-absent", "analyse-incomplete"]) assert.ok(!vus.includes(faux), faux);
+  });
+
+  it("coupure en plein milieu : le dit, sans rien conclure sur la suite", async () => {
+    const vus = await ids("/ip/hotspot/print");
+    assert.ok(vus.includes("analyse-incomplete"));
+    for (const faux of ["no-default-route", "no-nat", "no-fasttrack", "no-wifi", "scripts-non-verifies"]) assert.ok(!vus.includes(faux), faux);
+  });
+});

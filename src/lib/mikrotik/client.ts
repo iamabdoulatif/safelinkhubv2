@@ -254,6 +254,11 @@ export class RouterOSClient {
   // answers that belong to another command.
   private desynced = false;
 
+  /** Connexion perdue (lecture trop longue ou coupure) : plus aucune réponse à en attendre. */
+  get perdue(): boolean {
+    return this.desynced;
+  }
+
   async connect(
     host: string,
     port: number,

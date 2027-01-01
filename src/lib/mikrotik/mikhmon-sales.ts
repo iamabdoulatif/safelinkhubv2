@@ -96,10 +96,17 @@ export function legacySaleRecord(row: SaleRow): { name: string; owner: string; s
 
 /** Planificateur qui rend leur `owner` aux ventes écrasées en `*sys` (RouterOS 7.24+). */
 export const OWNER_SWEEP_NAME = "slh-mikhmon-owner";
+/**
+ * Une seule copie à la fois. Sur un long journal de ventes, un passage dure plus
+ * que l'intervalle : les copies s'empilaient (6 relevées sur un hAP ax³) et
+ * bloquaient toute lecture de script — diagnostic, tickets, profils. Le passage
+ * en cours se compte lui-même, d'où « < 2 ». Vérifié sur CHR 7.24.4 et 7.25.3.
+ */
 export const OWNER_SWEEP_SCRIPT =
+  `:if ([:len [/system script job find where trace~"${OWNER_SWEEP_NAME}"]] < 2) do={` +
   ':foreach i in=[/system script find where comment="mikhmon" and owner="*sys"] do={' +
   ':local n [/system script get $i name];' +
-  ':if ([:pick $n 3 4] = "/") do={/system script set $i owner=([:pick $n 0 3] . [:pick $n 7 11])}}';
+  ':if ([:pick $n 3 4] = "/") do={/system script set $i owner=([:pick $n 0 3] . [:pick $n 7 11])}}}';
 
 /** RouterOS dont le on-login écrase `owner` (7.24 et suivants). */
 export function overwritesSaleOwner(version: string): boolean {
