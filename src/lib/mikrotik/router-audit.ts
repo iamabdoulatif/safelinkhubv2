@@ -91,6 +91,8 @@ export async function auditRouter(
   client: RouterOSClient,
   opts: {
     timeoutMs?: number;
+    /** Temps total accordé à la lecture des scripts. */
+    scriptsMs?: number;
     mikhmonConfigured?: boolean;
     /** Hôtes que le portail doit pouvoir joindre AVANT connexion. Absent =
      *  contrôle sauté (l'appelant seul connaît l'org et ses hôtes décochés). */
@@ -109,8 +111,9 @@ export async function auditRouter(
   ) => void findings.push({ id, severity, area, title, detail, fix });
   // Connexion perdue = chaque lecture suivante rend « rien ». En conclure « aucune
   // route », « pas de NAT » affichait des pannes critiques sur un routeur sain.
+  let clos = false; // plus rien n'est retenu après le plafond de lecture des scripts
   const add: typeof noter = (...constat) => {
-    if (!client.perdue) noter(...constat);
+    if (!clos && !client.perdue) noter(...constat);
   };
 
   // ── Système / ressources ────────────────────────────────────────────────
@@ -650,76 +653,89 @@ export async function auditRouter(
 
   // EN DERNIER : sur un routeur au long journal de ventes, lire le texte des
   // scripts peut dépasser le délai et perdre la connexion (relevé le 01/01/2027).
-  const tScripts = Math.max(t, 40000);
-  // ── Tickets : le balayage sait-il lire l'horloge ? ──────────────────────
-  // Voir expiry-sweep-script.ts. Un balayage qui ne convertit pas la date ISO
-  // de RouterOS 7.24 calcule un « aujourd'hui » absurde et ne supprime PLUS
-  // RIEN — quel que soit le format des commentaires. C'est le défaut le plus
-  // grave des deux : il neutralise l'expiration entière.
-  const schedulers = await client.talk(["/system/scheduler/print"], tScripts).catch(() => []);
-  const sweeps = inspectSweepSchedulers(schedulers as Record<string, string>[]);
-  if (sweeps.stale.length > 0)
-    add(
-      "error",
-      "Tickets",
-      "expiry-sweep-stale",
-      `${sweeps.stale.length} balayage(s) d'expiration hors service`,
-      `Le script qui supprime les tickets périmés découpe la date à position fixe (« aug/24/2026 ») et RouterOS 7.24 rend « 2026-08-24 » : la date du jour devient illisible, aucune comparaison n'aboutit et PLUS AUCUN ticket n'expire. Profils touchés : ${sweeps.stale.map((s) => s.profile).join(", ")}. Le correctif réécrit le script en gardant le planificateur, son intervalle et ses droits.`,
-      "expiry-sweep",
-    );
-  else if (sweeps.total > 0)
-    add("ok", "Tickets", "expiry-sweep", "Balayage d'expiration à jour", `Les ${sweeps.total} balayage(s) savent lire l'horloge de RouterOS 7.24.`);
+  // Le délai de `talk` vaut par ligne reçue : sans ce plafond, l'ensemble dépassait
+  // les ~100 s de Cloudflare et la page entière tombait en erreur.
+  const delaiScripts = opts.scriptsMs ?? 40000;
+  const lireScripts = async () => {
+    // ── Tickets : le balayage sait-il lire l'horloge ? ──────────────────────
+    // Voir expiry-sweep-script.ts. Un balayage qui ne convertit pas la date ISO
+    // de RouterOS 7.24 calcule un « aujourd'hui » absurde et ne supprime PLUS
+    // RIEN — quel que soit le format des commentaires. C'est le défaut le plus
+    // grave des deux : il neutralise l'expiration entière.
+    const schedulers = await client.talk(["/system/scheduler/print"], delaiScripts).catch(() => []);
+    const sweeps = inspectSweepSchedulers(schedulers as Record<string, string>[]);
+    if (sweeps.stale.length > 0)
+      add(
+        "error",
+        "Tickets",
+        "expiry-sweep-stale",
+        `${sweeps.stale.length} balayage(s) d'expiration hors service`,
+        `Le script qui supprime les tickets périmés découpe la date à position fixe (« aug/24/2026 ») et RouterOS 7.24 rend « 2026-08-24 » : la date du jour devient illisible, aucune comparaison n'aboutit et PLUS AUCUN ticket n'expire. Profils touchés : ${sweeps.stale.map((s) => s.profile).join(", ")}. Le correctif réécrit le script en gardant le planificateur, son intervalle et ses droits.`,
+        "expiry-sweep",
+      );
+    else if (sweeps.total > 0)
+      add("ok", "Tickets", "expiry-sweep", "Balayage d'expiration à jour", `Les ${sweeps.total} balayage(s) savent lire l'horloge de RouterOS 7.24.`);
 
-  if (hotspotUsers.length > 0 && !schedulers.some((s) => s.name === MENAGE_TACHE && s.disabled !== "true"))
-    add(
-      "info",
-      "Tickets",
-      "menage-absent",
-      "Ménage de nuit non installé",
-      "Chaque nuit à 4 h 40, le routeur peut retirer lui-même les tickets périmés oubliés, leurs cookies et les planificateurs vides. Les tickets en stock, en cours ou connectés et l'historique des ventes sont conservés.",
-      "menage",
-    );
+    if (hotspotUsers.length > 0 && !schedulers.some((s) => s.name === MENAGE_TACHE && s.disabled !== "true"))
+      add(
+        "info",
+        "Tickets",
+        "menage-absent",
+        "Ménage de nuit non installé",
+        "Chaque nuit à 4 h 40, le routeur peut retirer lui-même les tickets périmés oubliés, leurs cookies et les planificateurs vides. Les tickets en stock, en cours ou connectés et l'historique des ventes sont conservés.",
+        "menage",
+      );
 
-  // Oublié après une intervention, il ramènerait le routeur des semaines en arrière.
-  const recharges = schedulers.filter((s) => s.disabled !== "true" && /\/?system[ /]+backup[ /]+load/.test(s["on-event"] ?? ""));
-  if (recharges.length > 0)
-    add(
-      "warn",
-      "Système",
-      "backup-load-scheduled",
-      "Une tâche recharge une ancienne sauvegarde",
-      `Planificateur : ${recharges.map((s) => s.name).join(", ")}. S'il aboutit, le routeur redémarre sur une vieille configuration et les tickets créés depuis sont perdus. À désactiver dans System > Scheduler s'il n'est plus voulu.`,
-    );
+    // Oublié après une intervention, il ramènerait le routeur des semaines en arrière.
+    const recharges = schedulers.filter((s) => s.disabled !== "true" && /\/?system[ /]+backup[ /]+load/.test(s["on-event"] ?? ""));
+    if (recharges.length > 0)
+      add(
+        "warn",
+        "Système",
+        "backup-load-scheduled",
+        "Une tâche recharge une ancienne sauvegarde",
+        `Planificateur : ${recharges.map((s) => s.name).join(", ")}. S'il aboutit, le routeur redémarre sur une vieille configuration et les tickets créés depuis sont perdus. À désactiver dans System > Scheduler s'il n'est plus voulu.`,
+      );
 
-  // L'autre moitié : le script qui ÉCRIT la date à la première connexion.
-  const profilsHotspot = await client
-    .talk(["/ip/hotspot/user/profile/print", "=.proplist=.id,name,on-login"], tScripts)
-    .catch(() => []);
-  const onLogin = inspectProfileOnLogin(profilsHotspot as Record<string, string>[]);
-  if (onLogin.stale.length > 0)
-    add(
-      "error",
-      "Tickets",
-      "expiry-onlogin-stale",
-      `${onLogin.stale.length} profil(s) qui datent mal les nouveaux tickets`,
-      `Leur script de connexion recopie telle quelle la date rendue par RouterOS 7.24 (« 2026-08-25 02:15:40 »), que le balayage ne sait pas lire : chaque nouvelle connexion refabrique un ticket qui n'expirera jamais. Profils touchés : ${onLogin.stale.map((s) => s.name).join(", ")}. Le même correctif y insère la conversion manquante.`,
-      "expiry-sweep",
-    );
+    // L'autre moitié : le script qui ÉCRIT la date à la première connexion.
+    const profilsHotspot = await client
+      .talk(["/ip/hotspot/user/profile/print", "=.proplist=.id,name,on-login"], delaiScripts)
+      .catch(() => []);
+    const onLogin = inspectProfileOnLogin(profilsHotspot as Record<string, string>[]);
+    if (onLogin.stale.length > 0)
+      add(
+        "error",
+        "Tickets",
+        "expiry-onlogin-stale",
+        `${onLogin.stale.length} profil(s) qui datent mal les nouveaux tickets`,
+        `Leur script de connexion recopie telle quelle la date rendue par RouterOS 7.24 (« 2026-08-25 02:15:40 »), que le balayage ne sait pas lire : chaque nouvelle connexion refabrique un ticket qui n'expirera jamais. Profils touchés : ${onLogin.stale.map((s) => s.name).join(", ")}. Le même correctif y insère la conversion manquante.`,
+        "expiry-sweep",
+      );
 
-  // Script refusé en entier par RouterOS : ni date, ni vente. Le remède passe
-  // par une simulation (hotspot-accounting-repair.ts), jamais par un simple clic.
-  // Contrôle indisponible (RouterOS trop ancien) : on ne dit rien.
-  const refuses = await inspectBrokenOnLogin(client, profilsHotspot as Record<string, string>[]).catch(() => []);
-  if (refuses.length > 0)
-    add(
-      "error",
-      "Tickets",
-      "onlogin-refused",
-      `${refuses.length} forfait(s) sans expiration ni vente`,
-      `RouterOS refuse leur script de connexion : les tickets ne s'arrêtent jamais et les ventes ne sont pas inscrites. Forfaits touchés : ${refuses.map((p) => p.name).join(", ")}. Dans l'onglet Santé, en bas, à Entretien : « Réparer l’expiration et les ventes ».`,
-    );
+    // Script refusé en entier par RouterOS : ni date, ni vente. Le remède passe
+    // par une simulation (hotspot-accounting-repair.ts), jamais par un simple clic.
+    // Contrôle indisponible (RouterOS trop ancien) : on ne dit rien.
+    const refuses = await inspectBrokenOnLogin(client, profilsHotspot as Record<string, string>[]).catch(() => []);
+    if (refuses.length > 0)
+      add(
+        "error",
+        "Tickets",
+        "onlogin-refused",
+        `${refuses.length} forfait(s) sans expiration ni vente`,
+        `RouterOS refuse leur script de connexion : les tickets ne s'arrêtent jamais et les ventes ne sont pas inscrites. Forfaits touchés : ${refuses.map((p) => p.name).join(", ")}. Dans l'onglet Santé, en bas, à Entretien : « Réparer l’expiration et les ventes ».`,
+      );
+  };
+  let minuterie: ReturnType<typeof setTimeout> | undefined;
+  const scriptsLus = await Promise.race([
+    lireScripts().then(() => true),
+    new Promise<boolean>((fin) => {
+      minuterie = setTimeout(() => fin(false), delaiScripts);
+    }),
+  ]);
+  clearTimeout(minuterie);
+  clos = true;
 
-  if (client.perdue && !interrompue)
+  if (!interrompue && (client.perdue || !scriptsLus))
     noter(
       "warn",
       "Tickets",

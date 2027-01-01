@@ -135,7 +135,7 @@ export async function ensureOwnerSweep(client: RouterOSClient, timeoutMs = 30000
     return canChangeOwner((await read())[0]) ? "repaired" : "present";
   }
   for (const r of rows) if (r[".id"]) await client.talk(["/system/scheduler/remove", `=.id=${r[".id"]}`], timeoutMs);
-  await client.talk(["/system/scheduler/add", `=name=${OWNER_SWEEP_NAME}`, "=interval=2m", `=on-event=${OWNER_SWEEP_SCRIPT}`, "=comment=SafeLinkHub : revenus MikHmon (owner des ventes, RouterOS 7.24+)"], timeoutMs);
+  await client.talk(["/system/scheduler/add", `=name=${OWNER_SWEEP_NAME}`, "=interval=10m", `=on-event=${OWNER_SWEEP_SCRIPT}`, "=comment=SafeLinkHub : revenus MikHmon (owner des ventes, RouterOS 7.24+)"], timeoutMs);
   return "added";
 }
 

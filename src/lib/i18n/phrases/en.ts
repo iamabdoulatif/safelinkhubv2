@@ -1128,6 +1128,7 @@ export const phrasesEn: Record<string, string> = {
   "Walled-garden à nettoyer": "Walled garden to clean up",
   "Walled-garden en place": "Walled garden in place",
   "Un client non connecté peut joindre {0} et les hôtes de paiement, en HTTP comme en HTTPS. Ancrage par adresse en place{1}.": "A customer who is not connected can reach {0} and the payment hosts, over HTTP and HTTPS. Address anchoring in place{1}.",
+  "Réponse perdue. Rechargez la page, puis relancez le diagnostic.": "The answer was lost. Reload the page, then run the check again.",
   "Analyse incomplète": "Incomplete check",
   "Le routeur a cessé de répondre pendant l'analyse : une partie des contrôles n'a pas été faite. Relancez le diagnostic dans quelques minutes.": "The router stopped answering during the check, so some items were not checked. Run the check again in a few minutes.",
   "Scripts des tickets non vérifiés": "Ticket scripts not checked",
