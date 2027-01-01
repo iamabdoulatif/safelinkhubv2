@@ -110,4 +110,20 @@ describe("audit — connexion perdue en route", () => {
     assert.ok(vus.includes("analyse-incomplete"));
     for (const faux of ["no-default-route", "no-nat", "no-fasttrack", "no-wifi", "scripts-non-verifies"]) assert.ok(!vus.includes(faux), faux);
   });
+
+  it("scripts rendus au compte-gouttes : l'analyse s'arrête au plafond et garde le reste", async () => {
+    const lent = quiSeTait("jamais");
+    const talk = lent.talk.bind(lent);
+    let planificateurs = () => {};
+    lent.talk = (words) =>
+      words[0] === "/system/scheduler/print"
+        ? new Promise((fin) => { planificateurs = () => fin([{ name: "x", "on-event": "/system backup load name=vieux" }]); })
+        : talk(words);
+    const audit = await auditRouter(lent as never, { scriptsMs: 20 });
+    planificateurs();
+    await new Promise((fin) => setTimeout(fin, 5));
+    const vus = audit.findings.map((f) => f.id);
+    assert.ok(vus.includes("default-route") && vus.includes("scripts-non-verifies"));
+    assert.ok(!vus.includes("backup-load-scheduled"), "rien n'est ajouté après coup");
+  });
 });

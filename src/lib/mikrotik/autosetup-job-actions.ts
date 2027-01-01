@@ -102,7 +102,6 @@ export async function getRecentAutoSetupJob(routerId: string): Promise<string | 
     .where(
       and(
         eq(routerRestoreJobs.targetRouterId, routerId),
-        eq(routerRestoreJobs.orgId, session.orgId),
         sql`${routerRestoreJobs.progress}->>'phase' = 'autosetup'`,
         gt(routerRestoreJobs.createdAt, new Date(Date.now() - RECENT_JOB_MS)),
       ),

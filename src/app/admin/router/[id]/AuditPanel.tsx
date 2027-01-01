@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { fixRouterApiPort, runRouterAudit } from "@/lib/mikrotik/actions";
 import { ROUTER_FIXES } from "@/lib/mikrotik/router-fixes";
-import { applyRouterFix } from "@/components/mikrotik/apply-router-fix";
+import { applyRouterFix, type RouterFixResult } from "@/components/mikrotik/apply-router-fix";
 import { startRouterUpdateJob } from "@/lib/mikrotik/update-job-actions";
 import { followAutoSetupJob } from "@/app/admin/settings/router-setup/follow-job";
 import RouterAdminForm from "./RouterAdminForm";
@@ -22,6 +22,12 @@ import type { AuditFinding, AuditSeverity, RouterAudit } from "@/lib/mikrotik/ro
 import NetworkGuide from "./NetworkGuide";
 import { useTr } from "@/lib/i18n/phrases/client";
 import type { Tr } from "@/lib/i18n/phrases/translate";
+
+// Une réponse perdue (coupure, délai, mise à jour du site) levée dans une
+// transition remplace TOUTE la page par « Impossible de charger cette page ».
+const REPONSE_PERDUE = "Réponse perdue. Rechargez la page, puis relancez le diagnostic.";
+const lireDiagnostic = (routerId: string): ReturnType<typeof runRouterAudit> =>
+  runRouterAudit(routerId).catch(() => ({ error: REPONSE_PERDUE }));
 
 const SEV: Record<
   AuditSeverity,
@@ -107,7 +113,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
       setError(null);
       setFixMsg(null);
       setPortFix(null);
-      const res = await runRouterAudit(routerId);
+      const res = await lireDiagnostic(routerId);
       if (res?.error) {
         setError(res.error);
         if (res.apiPortFix?.kind === "mismatch") {
@@ -125,7 +131,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
     setFixingId(finding.id);
     startFix(async () => {
       setFixMsg(null);
-      const res = await applyRouterFix(routerId, kind, admin);
+      const res = await applyRouterFix(routerId, kind, admin).catch((): RouterFixResult => ({ error: REPONSE_PERDUE }));
       setFixingId(null);
       if (res?.error) {
         setFixMsg({ id: finding.id, ok: false, text: res.error });
@@ -144,7 +150,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
       // Ré-analyse auto pour refléter l'état corrigé — sauf la migration MikHmon,
       // longue et lancée en arrière-plan : l'utilisateur ré-analyse après ~2 min.
       if (finding.fix !== "mikhmon") {
-        const fresh = await runRouterAudit(routerId);
+        const fresh = await lireDiagnostic(routerId);
         if (fresh?.audit) setAudit(fresh.audit);
       }
     });
@@ -162,7 +168,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
     });
     startFix(async () => {
       const fail = (text: string) => setFixMsg({ id, ok: false, text, reboot: true });
-      const job = await startRouterUpdateJob(routerId, { routeros: false });
+      const job = await startRouterUpdateJob(routerId, { routeros: false }).catch(() => ({ error: REPONSE_PERDUE }));
       if (!job || "error" in job) return fail(job?.error ?? tr("Redémarrage impossible à lancer."));
       const outcome = await followAutoSetupJob<{ error?: string; changes?: string[] }>(job.jobId, {
         isCancelled: () => closed.current,
@@ -179,7 +185,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
         ok: true,
         text: changes.length ? tr("Routeur redémarré et vérifié : {0}.", [changes.join(", ")]) : tr("Le firmware était déjà à jour."),
       });
-      const fresh = await runRouterAudit(routerId);
+      const fresh = await lireDiagnostic(routerId);
       if (fresh?.audit) setAudit(fresh.audit);
     });
   }
@@ -216,7 +222,7 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                 disabled={isFixing}
                 onClick={() =>
                   startFix(async () => {
-                    const res = await fixRouterApiPort(routerId);
+                    const res = await fixRouterApiPort(routerId).catch(() => ({ error: REPONSE_PERDUE }));
                     if (res?.error) return setError(res.error);
                     setPortFix(null);
                     setError(null);
