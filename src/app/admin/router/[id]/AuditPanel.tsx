@@ -342,7 +342,8 @@ export default function AuditPanel({ routerId }: { routerId: string }) {
                     </p>
                     <p className="mt-1 text-sm font-semibold text-ink">{tr(f.title)}</p>
                     <p className="mt-0.5 text-sm leading-6 text-ink-soft">{tr(f.detail)}</p>
-                    {!f.fix && (
+                    {/* Un contrôle non fait se relance : rien à traiter sur place. */}
+                    {!f.fix && !["walled-garden", "analyse-incomplete", "scripts-non-verifies"].includes(f.id) && (
                       <p className="mt-1.5 text-xs text-ink-soft">
                         {tr("À traiter sur place : câble, appareil, ou relance de l'auto-setup.")}
                       </p>

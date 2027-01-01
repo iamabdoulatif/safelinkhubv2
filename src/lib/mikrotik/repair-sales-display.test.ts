@@ -84,3 +84,8 @@ test("compte lui-même sans « policy » : pas de faux succès", async () => {
   const { client } = sweepClient("ftp,read,write,test,sensitive", false);
   assert.equal(await ensureOwnerSweep(client), "present");
 });
+
+test("tâche des revenus : ne démarre pas si une copie tourne déjà, accolades équilibrées", () => {
+  assert.match(OWNER_SWEEP_SCRIPT, /^:if \(\[:len \[\/system script job find where trace~"slh-mikhmon-owner"\]\] < 2\) do=\{/);
+  assert.equal(OWNER_SWEEP_SCRIPT.split("{").length, OWNER_SWEEP_SCRIPT.split("}").length);
+});
