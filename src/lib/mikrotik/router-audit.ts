@@ -4,6 +4,8 @@ import { superfluousServicesToDisable } from "./router-audit-fixes";
 import { inspectBrokenOnLogin } from "./hotspot-accounting-repair";
 import { inspectProfileOnLogin, inspectSweepSchedulers } from "./expiry-sweep-script";
 import { readWifiState } from "./wifi-compat";
+import { CLOCK_TOLERANCE_MS, clockDrift, readNatState, sameOffset } from "./router-settings";
+import { routerOsWifiCountry, routerTimeZone } from "@/lib/intl/router-regions";
 import { readRouterboardFirmware, missingApiGroupPolicies, API_GROUP_NAME } from "./router-audit-fixes";
 import { inspectApiService, MIKHMON_EXPECTED_API_PORT } from "./api-service-access";
 import { inspectPortalTls, portalTlsBroken, portalTlsDetail } from "./portal-tls";
@@ -49,6 +51,9 @@ export type AuditFixKind =
   | "portal-tls"
   | "walled-garden"
   | "menage"
+  | "nat"
+  | "heure"
+  | "pays-wifi"
   | null;
 
 export type AuditFinding = {
@@ -94,6 +99,8 @@ export async function auditRouter(
     /** Temps total accordé à la lecture des scripts. */
     scriptsMs?: number;
     mikhmonConfigured?: boolean;
+    /** Pays (ISO2) du propriétaire : fuseau et domaine Wi-Fi attendus. */
+    pays?: string;
     /** Hôtes que le portail doit pouvoir joindre AVANT connexion. Absent =
      *  contrôle sauté (l'appelant seul connaît l'org et ses hôtes décochés). */
     walledGarden?: { l7: string[]; ip: string[]; appHost: string; addresses?: string[] };
@@ -278,10 +285,20 @@ export async function auditRouter(
     add("error", "Réseau", "no-default-route", "Aucune route par défaut active", "Le routeur n'a pas de sortie Internet (WAN down, câble débranché ou DHCP WAN non obtenu).");
   else add("ok", "Réseau", "default-route", "Sortie Internet OK", "Route par défaut active présente.");
 
-  const nat = await client.talk(["/ip/firewall/nat/print"], t).catch(() => []);
-  const hasMasq = nat.some((n) => n.action === "masquerade" && n.disabled !== "true");
-  if (!hasMasq)
-    add("error", "Réseau", "no-nat", "Pas de NAT (masquerade)", "Aucune règle masquerade active — les clients du réseau local n'ont pas d'accès Internet.");
+  const sortie = await readNatState(client, t).catch(() => null);
+  if (sortie?.missing.length)
+    add("error", "Réseau", "no-nat", "Pas de NAT (masquerade)", `Aucune règle NAT active sur la sortie internet ${sortie.missing.join(", ")} : les clients sont connectés mais n'ont pas internet par là.`, "nat");
+  else if (sortie?.wans.length) add("ok", "Réseau", "nat", "NAT en place", "Les clients sortent bien sur internet.");
+
+  // ── Système : heure. Les expirations des tickets en dépendent. ──────────
+  const horloge = (await client.talk(["/system/clock/print"], t).catch(() => []))[0];
+  const ecart = clockDrift(horloge);
+  const fuseau = routerTimeZone(opts.pays);
+  if (ecart !== null && Math.abs(ecart) > CLOCK_TOLERANCE_MS)
+    add("warn", "Système", "heure-fausse", "Routeur pas à l'heure", `Son horloge indique ${horloge.date} ${horloge.time}. Les tickets expirent alors au mauvais moment.`, "heure");
+  else if (ecart !== null && fuseau && !sameOffset(horloge, fuseau))
+    add("info", "Système", "fuseau", "Fuseau horaire d'un autre pays", `Le routeur suit le fuseau ${horloge["time-zone-name"]}, pas ${fuseau} : il n'affiche pas l'heure locale.`, "heure");
+  else if (ecart !== null) add("ok", "Système", "heure", "Routeur à l'heure", "L'horloge est juste : les tickets expirent au bon moment.");
 
   // ── Réseau : conflit d'adressage (sous-réseaux qui se chevauchent) ──────
   // Deux interfaces dont les plages IPv4 se recouvrent = routage ambigu :
@@ -378,6 +395,10 @@ export async function auditRouter(
           "Une radio 5 GHz n'a pas de pays réglementaire (Country) configuré. La réglementation par défaut ne propose alors souvent que des canaux DFS, sur lesquels la radio reste bloquée en « channel availability check » (~1 min, relancé à chaque détection radar) : le WiFi ne se diffuse pas, ou par intermittence (cas constaté sur HSPT-ROXY). Correction depuis le SaaS : le bouton « Corriger le canal WiFi (DFS) » pose un pays et force un canal non-DFS (skip-dfs). Correction sur site (Winbox → WiFi → onglet Channel/Configuration) : définir le pays et fixer un canal non-DFS (ex. 5180 ou 5745) ou activer « Skip DFS Channels ».",
           "wifi-dfs",
         );
+
+      const pays = routerOsWifiCountry(opts.pays);
+      if (pays && wifi.api === "wifi" && wifi.radios.some((r) => r.country && r.country.toLowerCase() !== pays.toLowerCase()))
+        add("info", "WiFi", "wifi-pays", "Wi-Fi réglé sur un autre pays", `Les radios suivent les règles d'un autre pays que celui du propriétaire (${pays}). Le correctif les règle ; le Wi-Fi se coupe jusqu'à une minute.`, "pays-wifi");
 
       if (wifi.radios.every((r) => r.disabled)) {
         add("warn", "WiFi", "wifi-off", "Toutes les radios WiFi désactivées", "Aucun réseau WiFi n'est diffusé.");

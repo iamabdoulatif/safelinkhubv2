@@ -27,6 +27,9 @@ export const ROUTER_FIXES: Record<RouterFixKind, { label: string; effet: string 
   "tickets-mac": { label: "Délier les tickets", effet: "Sans coupure ; chaque code pourra changer de téléphone." },
   "tickets-expires": { label: "Supprimer les tickets expirés", effet: "Un client dont le ticket est encore valable n'est pas coupé. Tickets en stock et historique des ventes conservés." },
   menage: { label: "Installer le ménage de nuit", effet: "Sans coupure. Tickets en stock, en cours et historique des ventes conservés." },
+  nat: { label: "Réparer le NAT", effet: "Sans coupure. Redonne internet aux clients et retire les règles en double." },
+  heure: { label: "Mettre le routeur à l’heure", effet: "Sans coupure. Si l’heure était fausse, les tickets en cours peuvent finir plus tôt ou plus tard." },
+  "pays-wifi": { label: "Régler le pays du Wi-Fi", effet: "Le Wi-Fi se coupe jusqu’à une minute." },
   redemarrage: { label: "Redémarrer le routeur", effet: "Wi-Fi coupé 2 à 5 minutes pour tous les clients. Libère la mémoire." },
 };
 

@@ -10,7 +10,7 @@ import { denyRouterForSession } from "@/lib/org/member-sites";
 import { readMikhmonSales } from "@/lib/sales/zone-revenue";
 import { connectToRouter } from "./router-sync";
 import { applyTicketRepair, inspectBrokenOnLogin, readRepairPlan, salesReportSummary, soldTickets, type HotspotSighting, type RepairReport } from "./hotspot-accounting-repair";
-import { rewriteIsoSalesRecords } from "./mikhmon-sales";
+import { rewriteIsoSalesRecords, SALES_READ_MS } from "./mikhmon-sales";
 import { repairOwnerSweep } from "./router-audit-fixes";
 import { captureRouterBackup, decodeSnapshot } from "./router-backup";
 
@@ -115,7 +115,8 @@ async function startJob(router: RouterRow, work: () => Promise<JobResult>): Prom
     try {
       result = await work();
     } catch (err) {
-      error = err instanceof Error ? err.message : "Réparation interrompue.";
+      const message = err instanceof Error ? err.message : "Réparation interrompue.";
+      error = /timed out/i.test(message) ? "Le routeur met trop de temps à répondre. Attendez quelques minutes, puis relancez : ce qui est déjà fait est gardé." : message;
     } finally {
       clearInterval(heartbeat);
     }
@@ -171,14 +172,14 @@ export async function startSalesReportRepair(routerId: string): Promise<{ error:
     let fixed = 0;
     let failed = 0;
     try {
-      const profiles = await client.talk(["/ip/hotspot/user/profile/print", "=.proplist=.id,name,on-login"], 30_000);
+      const profiles = await client.talk(["/ip/hotspot/user/profile/print", "=.proplist=.id,name,on-login"], SALES_READ_MS);
       refused = (await inspectBrokenOnLogin(client, profiles).catch(() => [])).length;
       await repairOwnerSweep(client);
       ({ total, rewritten: fixed, failed } = await rewriteIsoSalesRecords(client));
     } finally {
       client.close();
     }
-    await readMikhmonSales(router);
+    await readMikhmonSales(router, SALES_READ_MS);
     return { summary: salesReportSummary({ refused, total, fixed, failed }) };
   });
 }

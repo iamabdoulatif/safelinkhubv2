@@ -10,7 +10,7 @@ import { getAutoSetupGateStatus } from "@/lib/billing/auto-setup-authorization-a
 import { provisionHotspotStack, type HotspotStackOptions } from "./container-setup";
 import { getOrgDial } from "@/lib/portal/org-dial";
 import { getOrgDevicesPerVoucher } from "@/lib/org/devices-per-voucher";
-import { routerOsWifiCountry } from "./wifi-compat";
+import { routerOsWifiCountry, routerTimeZone } from "@/lib/intl/router-regions";
 import { internetProvider } from "./internet-providers";
 
 /**
@@ -137,11 +137,12 @@ async function enqueue(
   // Le réglage reste tolérant côté moteur (repli « United States » si RouterOS
   // refuse le nom), donc un ISO2 non mappé ne régresse rien.
   let effectiveOpts = opts;
-  if (!opts.wifiCountry) {
-    const { iso2 } = await getOrgDial(orgId);
-    const wifiCountry = routerOsWifiCountry(iso2);
-    if (wifiCountry) effectiveOpts = { ...opts, wifiCountry };
-  }
+  const { iso2 } = await getOrgDial(orgId);
+  effectiveOpts = {
+    ...opts,
+    wifiCountry: opts.wifiCountry || routerOsWifiCountry(iso2),
+    timeZone: routerTimeZone(iso2),
+  };
   // « Appareils par code » : toujours relu depuis l'org (pas depuis un snapshot
   // d'auto-setup figé) pour qu'une réinstallation applique la valeur ACTUELLE
   // aux profils vendables. 1 par défaut (anti-partage).
