@@ -19,6 +19,7 @@ import LiveSync from "../LiveSync";
 import { linkTypeLabel } from "@/lib/mikrotik/link-usage";
 import { internetProvider } from "@/lib/mikrotik/internet-providers";
 import RouterDetailTabs from "./RouterDetailTabs";
+import { getOrgDial } from "@/lib/portal/org-dial";
 import RouterLocationCard from "@/components/mikrotik/RouterLocationCard";
 import { isTunnelMethod, tunnelLabel } from "@/lib/mikrotik/tunnel-methods";
 import { getTr } from "@/lib/i18n/phrases/server";
@@ -323,6 +324,7 @@ export default async function RouterDetailPage({
         routerId={router.id}
         routerName={router.name}
         online={online}
+        pays={(await getOrgDial(router.orgId)).iso2}
         overview={overview}
         initialTab={tab}
       />

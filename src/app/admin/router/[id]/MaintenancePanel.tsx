@@ -8,8 +8,10 @@ import {
   CalendarX,
   ChartNoAxesColumn,
   ChevronDown,
+  Clock,
   Gauge,
   Globe,
+  Network,
   KeyRound,
   LayoutTemplate,
   Loader2,
@@ -37,7 +39,9 @@ import {
 import { reinstallMikhmonContainer } from "@/lib/mikrotik/container-setup";
 import { reposerPortailRouteur } from "@/lib/captive-templates/actions";
 import { startSalesReportRepair } from "@/lib/mikrotik/accounting-repair-actions";
+import { repairRouterClock, repairRouterNat } from "@/lib/mikrotik/router-settings-actions";
 import { followJob } from "./follow-job";
+import WifiCountryDialog from "./WifiCountryDialog";
 import AccountingRepairDialog from "./AccountingRepairDialog";
 import ExpiredTicketsDialog from "./ExpiredTicketsDialog";
 import RouterDangerDialog from "../RouterDangerDialog";
@@ -61,18 +65,21 @@ export default function MaintenancePanel({
   routerId,
   routerName,
   online,
+  pays,
 }: {
   routerId: string;
   routerName: string;
   /** Hors ligne, seul le retrait du parc reste possible : le reste parle au routeur. */
   online: boolean;
+  /** Pays (ISO2) du propriétaire : présélection du pays Wi-Fi. */
+  pays: string;
 }) {
   const tr = useTr();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [running, setRunning] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, Result>>({});
-  const [dialog, setDialog] = useState<"update" | "downgrade" | "reset" | "reboot" | "reinstall" | "delete" | "mikhmon" | "expires" | "compta" | null>(null);
+  const [dialog, setDialog] = useState<"update" | "downgrade" | "reset" | "reboot" | "reinstall" | "delete" | "mikhmon" | "expires" | "compta" | "pays" | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   /** Le routeur a une clé non ext4 : le prochain clic vaut accord pour l'effacer. */
   const [effacerCle, setEffacerCle] = useState(false);
@@ -179,6 +186,28 @@ export default function MaintenancePanel({
           label: tr("Optimiser le débit"),
           hint: tr("Active Fasttrack, sans toucher au filtrage."),
           onClick: () => run("tune", () => optimizeRouterThroughput(routerId), tr("Débit optimisé.")),
+        },
+        {
+          key: "nat",
+          icon: Network,
+          label: tr("Réparer le NAT"),
+          hint: tr("Quand les clients sont connectés mais sans internet. Sans coupure."),
+          onClick: () => run("nat", () => repairRouterNat(routerId), tr("NAT vérifié.")),
+        },
+        {
+          key: "heure",
+          icon: Clock,
+          label: tr("Mettre le routeur à l’heure"),
+          hint: tr("Règle le fuseau du pays et la mise à l’heure par internet (NTP)."),
+          onClick: () => run("heure", () => repairRouterClock(routerId), tr("Heure vérifiée.")),
+        },
+        {
+          key: "pays",
+          icon: Globe,
+          label: tr("Pays du Wi-Fi"),
+          hint: tr("Règle les canaux Wi-Fi autorisés selon le pays."),
+          cta: tr("Choisir"),
+          onClick: () => setDialog("pays"),
         },
         {
           key: "update",
@@ -414,6 +443,20 @@ export default function MaintenancePanel({
             setDialog(null);
             const at = new Date().toLocaleTimeString(tr.locale, { hour: "2-digit", minute: "2-digit" });
             setResults((prev) => ({ ...prev, expires: { ok: true, text, at } }));
+            router.refresh();
+          }}
+        />
+      )}
+      {dialog === "pays" && (
+        <WifiCountryDialog
+          routerId={routerId}
+          routerName={routerName}
+          pays={pays}
+          onClose={() => setDialog(null)}
+          onDone={(text) => {
+            setDialog(null);
+            const at = new Date().toLocaleTimeString(tr.locale, { hour: "2-digit", minute: "2-digit" });
+            setResults((prev) => ({ ...prev, pays: { ok: true, text, at } }));
             router.refresh();
           }}
         />

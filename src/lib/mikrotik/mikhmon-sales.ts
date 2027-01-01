@@ -101,10 +101,14 @@ export const OWNER_SWEEP_NAME = "slh-mikhmon-owner";
  * que l'intervalle : les copies s'empilaient (6 relevées sur un hAP ax³) et
  * bloquaient toute lecture de script — diagnostic, tickets, profils. Le passage
  * en cours se compte lui-même, d'où « < 2 ». Vérifié sur CHR 7.24.4 et 7.25.3.
+ *
+ * Seules les ventes déjà au format « oct/13/2026 » sont parcourues : les autres
+ * ne sont pas corrigeables ici (rewriteIsoSalesRecords s'en charge), et 4 000
+ * d'entre elles relues à chaque passage occupaient le routeur plus de 3 min.
  */
 export const OWNER_SWEEP_SCRIPT =
   `:if ([:len [/system script job find where trace~"${OWNER_SWEEP_NAME}"]] < 2) do={` +
-  ':foreach i in=[/system script find where comment="mikhmon" and owner="*sys"] do={' +
+  ':foreach i in=[/system script find where comment="mikhmon" and owner="*sys" and name~"^[a-z]+/"] do={' +
   ':local n [/system script get $i name];' +
   ':if ([:pick $n 3 4] = "/") do={/system script set $i owner=([:pick $n 0 3] . [:pick $n 7 11])}}}';
 
@@ -135,6 +139,9 @@ export async function ensureOwnerSweep(client: RouterOSClient, timeoutMs = 30000
     return canChangeOwner((await read())[0]) ? "repaired" : "present";
   }
   for (const r of rows) if (r[".id"]) await client.talk(["/system/scheduler/remove", `=.id=${r[".id"]}`], timeoutMs);
+  // L'ancienne version peut être en plein passage : elle bloquerait les lectures qui suivent.
+  const jobs = rows.length ? await client.talk(["/system/script/job/print", "=.proplist=.id,trace"], timeoutMs) : [];
+  for (const j of jobs) if (j[".id"] && j.trace?.endsWith(OWNER_SWEEP_NAME)) await client.talk(["/system/script/job/remove", `=.id=${j[".id"]}`], timeoutMs).catch(() => {});
   await client.talk(["/system/scheduler/add", `=name=${OWNER_SWEEP_NAME}`, "=interval=10m", `=on-event=${OWNER_SWEEP_SCRIPT}`, "=comment=SafeLinkHub : revenus MikHmon (owner des ventes, RouterOS 7.24+)"], timeoutMs);
   return "added";
 }
@@ -147,20 +154,41 @@ export async function countUnreadableSales(client: RouterOSClient, timeoutMs = 6
   return { total: rows.length, found: rows.filter((r) => legacySaleRecord(r)).length };
 }
 
-/** Réécrit nom, owner et source des ventes illisibles. Ne supprime aucune vente. */
+/** Un long journal (4 100 ventes) met jusqu'à 50 s à sortir d'un hAP ax³ chargé. */
+export const SALES_READ_MS = 180_000;
+const SALES_BATCH = 25;
+
+/**
+ * Réécrit nom, owner et source des ventes illisibles. Ne perd aucune vente.
+ *
+ * Une vente inscrite par le `on-login` porte `romon`, droit que le compte de
+ * service n'a pas : RouterOS refuse alors d'éditer le script (« does not allow
+ * to edit this script »). Elle est recréée au bon format, et l'ancienne n'est
+ * retirée qu'une fois la nouvelle en place. Coupé entre les deux, un second
+ * passage retrouve la copie (« already exists ») et finit le travail.
+ * Vérifié sur CHR 7.24.4 et 7.25.3.
+ */
 export async function rewriteIsoSalesRecords(client: RouterOSClient, timeoutMs = 60000): Promise<SalesRepairResult> {
-  const rows = await client.talk(["/system/script/print", "?comment=mikhmon", "=.proplist=.id,name,owner,source"], timeoutMs) as Record<string, string>[];
-  let found = 0, rewritten = 0, failed = 0;
-  for (const row of rows) {
+  const rows = await client.talk(["/system/script/print", "?comment=mikhmon", "=.proplist=.id,name,owner,source"], Math.max(timeoutMs, SALES_READ_MS)) as Record<string, string>[];
+  const todo = rows.flatMap((row) => {
     const fixed = legacySaleRecord(row);
-    if (!fixed || !row[".id"]) continue;
-    found++;
-    try {
-      await client.talk(["/system/script/set", `=.id=${row[".id"]}`, `=name=${fixed.name}`, `=owner=${fixed.owner}`, `=source=${fixed.source}`], timeoutMs);
-      rewritten++;
-    } catch {
-      failed++;
-    }
+    return fixed && row[".id"] ? [{ id: row[".id"], renamed: fixed.name !== row.name, words: [`=name=${fixed.name}`, `=owner=${fixed.owner}`, `=source=${fixed.source}`], owner: fixed.owner }] : [];
+  });
+  const refusal = (r: PromiseSettledResult<unknown>) => (r.status === "rejected" ? String(r.reason) : "");
+  let rewritten = 0;
+  for (let i = 0; i < todo.length; i += SALES_BATCH) {
+    const batch = todo.slice(i, i + SALES_BATCH);
+    const edits = await client.talkBatch(batch.map((s) => ["/system/script/set", `=.id=${s.id}`, ...s.words]), timeoutMs);
+    rewritten += edits.filter((r) => r.status === "fulfilled").length;
+    const locked = batch.filter((_, k) => /does not allow to edit/i.test(refusal(edits[k])));
+    // Nom déjà bon : changer le seul `owner` reste permis.
+    const owners = await client.talkBatch(locked.filter((s) => !s.renamed).map((s) => ["/system/script/set", `=.id=${s.id}`, `=owner=${s.owner}`]), timeoutMs);
+    rewritten += owners.filter((r) => r.status === "fulfilled").length;
+    const recreated = locked.filter((s) => s.renamed);
+    const adds = await client.talkBatch(recreated.map((s) => ["/system/script/add", ...s.words, "=comment=mikhmon", "=policy=read,write,test"]), timeoutMs);
+    const replaced = recreated.filter((_, k) => adds[k].status === "fulfilled" || /already exists/i.test(refusal(adds[k])));
+    const removed = await client.talkBatch(replaced.map((s) => ["/system/script/remove", `=.id=${s.id}`]), timeoutMs);
+    rewritten += removed.filter((r) => r.status === "fulfilled").length;
   }
-  return { total: rows.length, found, rewritten, failed };
+  return { total: rows.length, found: todo.length, rewritten, failed: todo.length - rewritten };
 }

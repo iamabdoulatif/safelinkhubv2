@@ -47,11 +47,14 @@ export default function RouterDetailTabs({
   online,
   overview,
   routerName,
+  pays,
   initialTab = "overview",
 }: {
   routerId: string;
   routerName: string;
   online: boolean;
+  /** Pays (ISO2) du propriétaire du routeur. */
+  pays: string;
   overview: React.ReactNode;
   /* Onglet d'arrivée, porté par ?tab= : le parc envoie « Diagnostiquer » sur
      un routeur muet, et le lien doit ouvrir le diagnostic — pas la vue
@@ -142,7 +145,7 @@ export default function RouterDetailTabs({
                     {tr("Le routeur ne répond pas : l'analyse et l'entretien reviennent dès qu'il est en ligne.")}
                   </p>
                 )}
-                <MaintenancePanel routerId={routerId} routerName={routerName} online={online} />
+                <MaintenancePanel routerId={routerId} routerName={routerName} online={online} pays={pays} />
               </div>
             ) : !online ? (
               <p className="rounded-2xl border border-line bg-paper px-5 py-8 text-center text-sm text-ink-soft">
