@@ -158,7 +158,16 @@ export const WALLED_GARDEN_CATALOG: WalledGardenGroup[] = [
       "www.momo.africa",
       "*.momo.africa",
       "mtnmymomo.onelink.me",
+      // Lien « l'application MoMo » de la page Paystack : redirige vers la
+      // fiche de l'app (App Store / Play Store). Bloqué = page blanche (02/01/2027).
+      "mymtnapp2.mtn.co.ug",
     ],
+  },
+  {
+    group: "App Store (iPhone)",
+    description:
+      "Fiche App Store des apps MoMo et Moov Money : sur iPhone, c'est elle qui propose « Ouvrir ». Play Store non listé : ses adresses sont celles de Google, l'autoriser ouvrirait d'autres sites sans code.",
+    hosts: ["apps.apple.com"],
   },
   // NB : PAS de Wassoya ici. Wassoya est la passerelle SMS appelée CÔTÉ SERVEUR
   // (safelinkhub.io → api.wassoya.com) pour envoyer les codes ; le navigateur du
@@ -278,6 +287,8 @@ const PINNED_PAYMENT_HOSTS: Record<string, string[]> = {
   // (pay.saspay.me n'existe pas en DNS au 06/12/2026.)
   "*.saspay.me": ["app.saspay.me", "checkout.saspay.me", "api.saspay.me"],
   "saspay.me": ["saspay.me"],
+  // Serveur dédié MTN (212.88.125.200).
+  "mymtnapp2.mtn.co.ug": ["mymtnapp2.mtn.co.ug"],
 };
 
 /** Adresses IPv4 des hôtes épinglés non décochés (échecs de résolution ignorés). */
