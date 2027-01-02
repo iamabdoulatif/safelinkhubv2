@@ -36,8 +36,10 @@ export const V4_PORTAL_METHODS = new Set(["orange_money", "mtn_money", "moov_mon
  *  Relevé le 08/12/2026 (10 h) : PawaPay répond 403 REJECTED à TOUT (MTN,
  *  Orange, numéros tests), PAL 400 — à faire activer chez GeniusPay. */
 export const V4_PORTAL_PROVIDERS: Record<string, string[]> = {
-  mtn_money: ["pawapay", "pal", "paiementpro"],
-  moov_money: ["pal", "paiementpro"],
+  // Pas "paiementpro" ici : la v4 ne donne que sa PAGE à remplir (numéro à
+  // retaper, 02/01/2027). Notre serveur l'a déjà essayé sans page avant la v4.
+  mtn_money: ["pawapay", "pal"],
+  moov_money: ["pal"],
   // Orange : PAS de prestataire forcé. `provider: "orange_money"` laisse le
   // rail VIDE côté GeniusPay → le client est débité mais la transaction reste
   // « initiated » puis expire (« pool credit failed: rail … required »), relevé

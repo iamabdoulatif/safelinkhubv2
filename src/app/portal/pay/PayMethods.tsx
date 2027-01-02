@@ -1097,6 +1097,23 @@ export default function PayMethods({
                       >
                         Ouvrir {app.app}
                       </a>
+                    ) : ios && !captive && app ? (
+                      // iPhone : ni MTN ni Moov ne déclarent de lien d'app. Leur fiche
+                      // App Store porte « Ouvrir » quand l'app est installée.
+                      <>
+                        <a
+                          className={styles.primaryButton}
+                          href={storeHref(app, true)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ display: "block", textAlign: "center", marginBottom: 6 }}
+                        >
+                          Ouvrir {app.app}
+                        </a>
+                        <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                          Puis touchez <b>Ouvrir</b> sur la page qui s’affiche.
+                        </p>
+                      </>
                     ) : null}
                     {app?.ussd ? (
                       // Sans app (ou sans internet) : le menu USSD de l'opérateur.
