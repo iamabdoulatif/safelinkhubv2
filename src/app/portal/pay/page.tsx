@@ -152,7 +152,7 @@ export default async function PortalPayPage({
               : prefetch
         }
         djamo={hasV4 || gateway === "feexpay" || gateway === "paydunya"}
-        menuOpen={params.menu === "1"}
+        menuOpen
         card={(gateway !== "saspay" && gateway !== "sebpay" && gateway !== "feexpay") || available.has("genius_pay")}
         operatorsV4={Boolean(
           order.orgId &&
