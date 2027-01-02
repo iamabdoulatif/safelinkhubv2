@@ -180,7 +180,7 @@ export default async function PortalPayPage({
         prefetch={prefetch}
         djamo={hasV4 || gateway === "feexpay" || gateway === "paydunya"}
         card={card}
-        menuOpen={params.menu === "1"}
+        menuOpen
       />
     </Shell>
   );

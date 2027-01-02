@@ -148,10 +148,12 @@ test("PawaPay (MTN) → push même avec une page d'attente : le portail ouvre l'
 test("PAL (Moov) → push aussi ; jamais Paystack dans les prestataires forcés", () => {
   assert.deepEqual(parseV4Initiate({ transaction_id: "tx-7", provider: "pal", checkout_url: "https://pal.example/x" })?.action, { kind: "push" });
   assert.deepEqual(V4_PORTAL_PROVIDERS, {
-    mtn_money: ["pawapay", "pal", "paiementpro"],
-    moov_money: ["pal", "paiementpro"],
+    mtn_money: ["pawapay", "pal"],
+    moov_money: ["pal"],
   });
   assert.ok(!Object.values(V4_PORTAL_PROVIDERS).flat().includes("paystack"));
+  // Jamais la page PaiementPro à remplir : notre serveur envoie la demande.
+  assert.ok(!Object.values(V4_PORTAL_PROVIDERS).flat().includes("paiementpro"));
 });
 
 test("Orange : jamais de prestataire forcé (rail vide → débité sans confirmation) ; Paystack auto refusé", () => {

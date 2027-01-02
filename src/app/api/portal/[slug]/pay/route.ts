@@ -612,7 +612,8 @@ export async function POST(
     ),
   };
   let payment: Awaited<ReturnType<typeof createOrgPayment>> =
-    methodRaw === "mtn_money" && paiementProError
+    // MTN/Moov : un message clair plutôt qu'une page web à remplir.
+    (methodRaw === "mtn_money" || methodRaw === "moov_money") && paiementProError
       ? { ok: false, error: paiementProError }
       : await createOrgPayment(creds, paymentInput);
   // Passerelle forcée refusée → repli sur le checkout HÉBERGÉ GeniusPay (le
