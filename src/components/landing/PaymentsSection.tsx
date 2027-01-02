@@ -38,22 +38,22 @@ export default function PaymentsSection({ dict }: { dict: Dictionary }) {
   return (
     <section id="paiements" aria-label={t.aria} className="border-b border-line py-16 sm:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <SectionIntro eyebrow={t.eyebrow} title={t.title} marker={t.marker} lead={t.lead} />
+        <SectionIntro title={t.title} marker={t.marker} lead={t.lead} />
         <div className="stagger mt-12 grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div className="reveal lift slate-card bg-paper p-6 sm:p-8">
-            <h3 className="flex items-center gap-2 font-display text-xl font-bold text-ink">
+            <h3 className="flex items-center gap-2 lp-h3 text-ink">
               <ShieldCheck aria-hidden="true" className="h-5 w-5 text-brand-deep" />
               {t.collectTitle}
             </h3>
-            <p className="mt-2 text-sm leading-6 text-ink-soft">{t.collectNote}</p>
+            <p className="mt-2 lp-text text-ink-soft">{t.collectNote}</p>
             <Logos items={COLLECT} />
           </div>
           <div className="reveal lift slate-card bg-paper p-6 sm:p-8">
-            <h3 className="flex items-center gap-2 font-display text-xl font-bold text-ink">
+            <h3 className="flex items-center gap-2 lp-h3 text-ink">
               <ArrowDownToLine aria-hidden="true" className="h-5 w-5 text-brand-deep" />
               {t.payoutTitle}
             </h3>
-            <p className="mt-2 text-sm leading-6 text-ink-soft">{t.payoutNote}</p>
+            <p className="mt-2 lp-text text-ink-soft">{t.payoutNote}</p>
             <Logos items={PAYOUT} />
           </div>
         </div>

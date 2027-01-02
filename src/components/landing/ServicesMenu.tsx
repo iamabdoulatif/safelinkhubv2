@@ -93,7 +93,7 @@ export default function ServicesMenu({
           id={panneauId}
           className="absolute left-1/2 top-full z-50 w-[34rem] -translate-x-1/2 pt-3"
         >
-          <div className="slate-card overflow-hidden bg-paper p-2 shadow-[0_18px_48px_-12px_rgba(20,20,20,0.28)]">
+          <div data-panneau className="slate-card overflow-hidden bg-paper p-2 shadow-[0_18px_48px_-12px_rgba(20,20,20,0.28)]">
             <ul role="list" className="grid grid-cols-2 gap-1">
               {services.map(({ href, icon: Icon, titre, texte }) => (
                 <li key={href}>

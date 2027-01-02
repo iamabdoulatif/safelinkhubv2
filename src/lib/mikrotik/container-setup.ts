@@ -951,6 +951,7 @@ export type HotspotStackOptions = {
   ssid?: string;
   // RouterOS won't transmit on a WiFi radio until a regulatory country is
   // set — without it, disabled=no can silently leave the radio inactive.
+  timeZone?: string; // fuseau du pays de l'opérateur ; défaut Africa/Abidjan
   wifiCountry?: string; // default "United States" — widest-permissive regulatory domain
   // Captive-portal HTML directory name (RouterOS /hotspot/<dir>/, applied to
   // both html-directory and html-directory-override). Default "hotspot"
@@ -2314,7 +2315,8 @@ export async function provisionHotspotStack(
       await ensureSshTunnelAccess(client, log, router.username ?? undefined);
     }
 
-    await run(["/system/clock/set", "=time-zone-name=Africa/Abidjan"], "timezone Africa/Abidjan");
+    const timeZone = opts.timeZone ?? "Africa/Abidjan";
+    await run(["/system/clock/set", `=time-zone-name=${timeZone}`], `timezone ${timeZone}`);
     await run(["/ip/cloud/set", "=ddns-enabled=yes", "=update-time=yes"], "MikroTik Cloud DDNS/time enabled");
 
     const identityName =

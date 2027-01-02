@@ -21,7 +21,7 @@ export const DEPANNAGE = `### Liaison et routeur hors ligne
 - Tous les ports et le Wi-Fi éteints d'un coup, routeur « Verrouillé » dans la liste : verrouillage posé par l'équipe SafeLinkHub ; transmettre. Superadmin : menu ⋮ du routeur, dans la liste.
 - RouterOS 6 qui ne se relie pas : le fournisseur bloque souvent le port du tunnel ; créer un tunnel par le port 443 dans /admin/remote-access, ou passer en RouterOS 7.
 - « Ça coupe coupe », la liaison tombe et revient : etat_routeurs, puis interfaces et journal ; beaucoup de coupures du port 1 : câble, prise ou box. Le courant qui saute se voit à une durée de marche courte : multiprise ou onduleur.
-- « Aucune route par défaut », « pas de sortie Internet » : rien n'arrive de la box ; câble du port 1, box, abonnement. « Pas de NAT » : clients connectés sans internet ; relancer l'auto-setup, ou transmettre.
+- « Aucune route par défaut », « pas de sortie Internet » : rien n'arrive de la box ; câble du port 1, box, abonnement. « Pas de NAT » : clients connectés sans internet ; [nat].
 - « Conflit d'adressage » : la box donne la même plage d'adresses que le hotspot ; changer celle de la box, sur place. Sinon transmettre.
 ### Installation
 - MikroTik neuf, « device-mode » ou « not allowed by device-mode » : la commande demande UNE coupure de courant ; débrancher puis rebrancher dans les 10 minutes, l'installation reprend seule.
@@ -59,7 +59,7 @@ export const DEPANNAGE = `### Liaison et routeur hors ligne
 - Le décompte d'un ticket démarre à la première connexion, pas à l'impression.
 - « Mon nouveau code ne sert à rien » : l'appareil est reconnecté avec son ancien code ; se déconnecter (page de statut du portail) puis saisir le nouveau.
 - Plus d'adresse IP pour les nouveaux clients : réserve d'adresses pleine ; attendre la libération des baux, agrandir la plage, ou transmettre.
-- Heure fausse sur le routeur : les expirations deviennent fausses ; vérifier l'heure (System > Clock, NTP Client).
+- Heure fausse sur le routeur : les expirations deviennent fausses ; [heure].
 ### Paiement
 - Payé sans code : ventes_portail dit si la commande est payée. Payée : le code part dès que le routeur revient en ligne, et la page de paiement l'affiche. Sinon : transmettre avec l'heure, le montant et l'opérateur.
 - « pending » : le client n'a pas validé ; aucun argent reçu.

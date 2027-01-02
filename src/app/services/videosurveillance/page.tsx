@@ -5,7 +5,7 @@ import type { Locale } from "@/lib/i18n/config";
 
 export const metadata: Metadata = {
   title: "Caméra de surveillance | SafeLinkHub",
-  description: "Offre en préparation — décrivez-nous votre besoin.",
+  description: "Installation de caméras de sécurité : enregistreur NVR, DVR ou caméra Wi-Fi, sur votre réseau.",
 };
 
 export async function CameraPageContent({ locale }: { locale: Locale }) {
@@ -21,12 +21,20 @@ export async function CameraPageContent({ locale }: { locale: Locale }) {
       ctaLabel={t.cta}
       ctaHref="/contact"
     >
-      {/* Pas de liste de fonctionnalités : elles n'existent pas encore.
-          Annoncer des capacités inexistantes se paierait au premier client
-          venu les réclamer. */}
-      <p className="mt-8 border-l-2 border-brand bg-clay px-5 py-4 text-sm leading-6 text-ink">
-        {t.soon}
-      </p>
+      {/* Une prestation d'installation : la console n'affiche pas les images,
+          et la note le dit. */}
+      <dl className="mt-10 divide-y divide-line border-y border-line">
+        {dict.controlRoom.cameras.kinds.map((kind) => (
+          <div key={kind.name} className="py-5">
+            <dt className="text-lg font-semibold text-ink">{kind.name}</dt>
+            <dd className="mt-1 text-[15px] leading-7 text-ink-soft">
+              {kind.text} {kind.fit}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-6 text-base leading-7 text-ink">{t.soon}</p>
+      <p className="mt-3 text-sm leading-6 text-ink-soft">{dict.controlRoom.cameras.note}</p>
     </ServicePageShell>
   );
 }

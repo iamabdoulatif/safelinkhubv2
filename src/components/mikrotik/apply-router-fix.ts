@@ -20,6 +20,7 @@ import {
   startMikhmonContainer,
   upgradeRouterFirmware,
 } from "@/lib/mikrotik/actions";
+import { repairRouterClock, repairRouterNat, setRouterWifiCountry } from "@/lib/mikrotik/router-settings-actions";
 import { noterCorrectif } from "@/lib/ai/veille-actions";
 import { repairTicketPortal } from "@/lib/mikrotik/serial-transfer-actions";
 import type { RouterFixKind } from "@/lib/mikrotik/router-fixes";
@@ -50,6 +51,9 @@ const ACTIONS: Record<
   "tickets-mac": (id) => fixRouterMacBoundTickets(id),
   "tickets-expires": (id) => purgeRouterExpiredTickets(id),
   menage: (id) => installRouterMenage(id),
+  nat: (id) => repairRouterNat(id),
+  heure: (id) => repairRouterClock(id),
+  "pays-wifi": (id) => setRouterWifiCountry(id),
   redemarrage: (id, admin) => rebootRouterNow(id, admin),
 };
 

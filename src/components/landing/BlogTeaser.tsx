@@ -65,7 +65,7 @@ export default async function BlogTeaser({
   return (
     <section aria-label={t.aria} className="border-b border-line bg-clay py-16 sm:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <SectionIntro eyebrow={t.eyebrow} title={t.title} marker={t.marker} />
+        <SectionIntro title={t.title} marker={t.marker} />
 
         <div className="stagger mt-12 grid grid-cols-1 gap-5 lg:grid-cols-12">
           <article className="reveal lift slate-card overflow-hidden bg-paper lg:col-span-7">
@@ -74,15 +74,15 @@ export default async function BlogTeaser({
               {lead.category ? (
                 <span className="slate-eyebrow">{lead.category}</span>
               ) : null}
-              <h3 className="mt-4 font-display text-xl font-bold leading-snug text-ink sm:text-2xl">
+              <h3 className="mt-4 lp-h3 leading-snug text-ink sm:text-2xl">
                 <Link href={localeHref(`/blog/${lead.slug}`, locale)} className="hover:underline">
                   {lead.title}
                 </Link>
               </h3>
               {lead.excerpt ? (
-                <p className="mt-2 text-sm leading-6 text-ink-soft">{lead.excerpt}</p>
+                <p className="mt-2 lp-text text-ink-soft">{lead.excerpt}</p>
               ) : null}
-              <p className="mt-4 font-mono text-xs text-ink-soft">
+              <p className="mt-4 text-[13px] text-ink-soft">
                 {dateFmt.format(lead.publishedAt ?? lead.createdAt)}
               </p>
             </div>
@@ -93,12 +93,12 @@ export default async function BlogTeaser({
               <article key={p.id} className="reveal lift slate-card flex gap-4 overflow-hidden bg-paper p-4">
                 <Cover src={p.coverImageUrl} className="h-24 w-24 shrink-0 rounded-xl object-cover" />
                 <div className="min-w-0">
-                  <h3 className="font-display text-base font-bold leading-snug text-ink">
+                  <h3 className="text-base font-semibold leading-6 leading-snug text-ink">
                     <Link href={localeHref(`/blog/${p.slug}`, locale)} className="hover:underline">
                       {p.title}
                     </Link>
                   </h3>
-                  <p className="mt-1.5 font-mono text-xs text-ink-soft">
+                  <p className="mt-1.5 text-[13px] text-ink-soft">
                     {dateFmt.format(p.publishedAt ?? p.createdAt)}
                   </p>
                 </div>

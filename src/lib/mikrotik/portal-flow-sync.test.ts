@@ -46,6 +46,16 @@ describe("self-heal du flux de paiement du portail", () => {
     assert.doesNotMatch(src, /^import .*\.\/router-sync/m);
   });
 
+  it("sans modèle à reposer : ajoute la bulle, jamais « à jour » sans rien poser", async () => {
+    const src = await lire("./portal-flow-sync.ts");
+    const bloc = src.slice(src.indexOf("if (!verdict.ok) {"), src.indexOf("installTemplateForOrg(routerId"));
+    assert.ok(bloc.indexOf("await graverBulle(") > 0);
+    assert.ok(bloc.indexOf("await stamp(BULLE_SEULE)") > bloc.indexOf("await graverBulle("));
+    // Le plafond par fenêtre s'applique aussi à ce chemin, et Noura coupée reste coupée.
+    assert.ok(src.indexOf("recentHeals.push(now)") < src.indexOf("if (!verdict.ok) {"));
+    assert.match(src, /if \(!verdict\.ok && !router\.noura\) return/);
+  });
+
   it("est branché dans la synchro, en non-fatal", async () => {
     const sync = await lire("./router-sync.ts");
     assert.match(sync, /import \{ reconcilePortalFlowOnce \} from "\.\/portal-flow-sync"/);

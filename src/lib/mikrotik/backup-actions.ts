@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { routerBackups, routerRestoreJobs, routers } from "@/lib/db/schema";
-import { getSession, requireCapability } from "@/lib/auth/session";
+import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { backupScope } from "@/lib/mikrotik/backup-scope";
 import { scopeRoutersClause } from "@/lib/org/member-sites";
 import { installTemplateOnRouter } from "@/lib/captive-templates/actions";
@@ -456,9 +456,18 @@ export async function getRestoreJob(jobId: string) {
       updatedAt: routerRestoreJobs.updatedAt,
     })
     .from(routerRestoreJobs)
-    .where(and(eq(routerRestoreJobs.id, jobId), eq(routerRestoreJobs.orgId, session.orgId), await backupScope(session, routerRestoreJobs.targetRouterId)))
+    .where(
+      and(
+        eq(routerRestoreJobs.id, jobId),
+        // Le superadmin répare les routeurs de tous les comptes : il doit pouvoir
+        // suivre ce qu'il vient de lancer (sinon « introuvable » sur une réussite).
+        ...(isSuperAdmin(session.role)
+          ? []
+          : [eq(routerRestoreJobs.orgId, session.orgId), await backupScope(session, routerRestoreJobs.targetRouterId)]),
+      ),
+    )
     .limit(1);
-  if (!job) return { error: "Job de restauration introuvable." };
+  if (!job) return { error: "Suivi de l'opération introuvable." };
 
   const stale =
     job.status === "running" && Date.now() - job.updatedAt.getTime() > RESTORE_JOB_STALE_MS;

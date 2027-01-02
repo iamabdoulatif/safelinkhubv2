@@ -30,6 +30,12 @@ export async function routeurAvecNoura(slug: string, routerId: string, serial: s
       .limit(1);
     if (verrou?.id) ligne = await trouver(verrou.id);
   }
+  if (!ligne) {
+    // Lien périmé et pas de série (les boutons n'en envoient pas) : un compte à un
+    // seul routeur ne laisse aucun doute.
+    const siens = await db.select({ id: routers.id }).from(routers).innerJoin(organizations, eq(organizations.id, routers.orgId)).where(eq(organizations.slug, slug)).limit(2);
+    if (siens.length === 1) ligne = await trouver(siens[0].id);
+  }
   return ligne?.router.portalNoura ? ligne : null;
 }
 

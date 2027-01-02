@@ -16,11 +16,11 @@ const STUBS: Record<string, string> = {
   "@/lib/sms/send": "export const isOrgSmsEnabled = async () => globalThis.__p.smsOn; export const sendOrgSms = async (m) => { globalThis.__p.sms.push(m); return { ok: true }; };",
   "@/lib/auth/session": "export const isSuperAdmin = () => false;",
   "@/lib/mikrotik/router-sync": `
-export const connectToRouter = async () => ({ close() {}, async talk([cmd, ...mots]) {
+export const connectToRouter = async () => ({ close() {}, async talkBatch(l) { return Promise.all(l.map(async (m) => ({ status: "fulfilled", value: await this.talk(m) }))); }, async talk([cmd, ...mots]) {
   const p = globalThis.__p;
   p.envoyes.push([cmd, ...mots]);
   if (!cmd.endsWith("/print")) return [];
-  const f = mots.filter((m) => /^\\?[a-z-]+=/.test(m) && !m.startsWith("?source=")).map((m) => m.slice(1).split(/=(.*)/));
+  const f = mots.filter((m) => /^\\?[a-z-]+=/.test(m)).map((m) => m.slice(1).split(/=(.*)/));
   return (p.menus[cmd.slice(0, -6)] ?? []).filter((l) => f.every(([k, v]) => l[k] === v));
 } });`,
   "@/lib/db": `
@@ -30,7 +30,7 @@ const p = () => globalThis.__p;
 const params = (w) => new PgDialect().sqlToQuery(w).params;
 const suite = (v) => { const q = Promise.resolve(v); for (const m of ["limit", "orderBy", "innerJoin"]) q[m] = () => q; q.where = (w) => {
   const x = params(w);
-  return suite(v.filter((l) => (l.phone === undefined || x.includes(l.phone)) && (l.mac === undefined || x.includes(l.mac))));
+  return suite(v.filter((l) => (l.phone === undefined || x.includes(l.phone)) && (l.mac === undefined || x.includes(l.mac) || x.includes(l.code))));
 }; return q; };
 export const getDb = () => ({
   select: () => ({ from: (t) => suite(nom(t) === "ticket_protections" ? p().protections : nom(t) === "ticket_devices" ? p().fiches : []) }),
@@ -63,7 +63,6 @@ const poser = (menus: Record<string, Row[]> = {}, reste: Partial<Etat> = {}) => 
   g.__p = { envoyes: [], protections: [], fiches: [], sms: [], smsOn: false, compteurs: {}, plafonds: { portal_secret: 5, portal_liberer: 2 }, ...reste,
     menus: { "/system/clock": [{ date, time }], "/ip/hotspot/host": [{ "mac-address": MOI }], "/ip/hotspot/user": [{ ".id": "*1", name: "1sab12", comment: "vc-1" }], ...menus } };
 };
-const vente = (mac: string) => [{ name: `${new Date().toISOString().slice(0, 10)}-|-08:00:00-|-1sab12-|-500-|-10.0.0.9-|-${mac}-|-7d-|-01-SEMAINE-|-vc-1` }];
 const demande = { mac: MOI, code: "1SAB12", phone: TEL, secret: "7391" };
 
 test("protéger puis retrouver depuis un autre téléphone, sans un seul SMS", async () => {
@@ -86,7 +85,7 @@ test("protéger puis retrouver depuis un autre téléphone, sans un seul SMS", a
 
 test("on ne protège pas le ticket d'un autre", async () => {
   const { protegerTicket } = await mod;
-  poser({ "/system/script": vente(AUTRE), "/ip/hotspot/host": [{ "mac-address": MOI }, { "mac-address": AUTRE, "idle-time": "2s" }] });
+  poser({ "/ip/hotspot/host": [{ "mac-address": MOI }, { "mac-address": AUTRE, "idle-time": "2s" }] }, { fiches: [{ code: "1sab12", mac: AUTRE, name: null, lastSeenAt: new Date() }] });
   assert.equal((await protegerTicket(zone, demande)).ok, false);
   assert.deepEqual(g.__p.protections, []);
   // Déjà lié à un autre numéro : il le reste.

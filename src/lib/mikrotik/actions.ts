@@ -9,6 +9,7 @@ import { getDb } from "@/lib/db";
 import { routers, organizations } from "@/lib/db/schema";
 import { getSession, isSuperAdmin, requireCapability } from "@/lib/auth/session";
 import { denyRouterForSession, scopeRoutersClause } from "@/lib/org/member-sites";
+import { getOrgDial } from "@/lib/portal/org-dial";
 import { getAppUrl } from "@/lib/net/app-url";
 import { RouterOSClient } from "./client";
 import { encryptSecret } from "./crypto";
@@ -1781,6 +1782,7 @@ export async function runRouterAudit(routerId: string) {
     const attendus = walledGardenHosts(appHost, desactives);
     const audit = await auditRouter(client, {
       mikhmonConfigured: Boolean(router.mikhmonSessionAt?.getTime()),
+      pays: (await getOrgDial(router.orgId).catch(() => null))?.iso2,
       walledGarden: {
         l7: attendus,
         // Les motifs (regex) ne sont pas résolvables : pas d'entrée L3 possible.

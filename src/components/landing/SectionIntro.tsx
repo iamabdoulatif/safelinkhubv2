@@ -1,9 +1,9 @@
-/* En-tête de section, motif Slate : petite pilule d'étiquette, gros titre à
- * un mot surligné, sous-titre optionnel.
- *
- * Remplace l'ancien SectionHeading (motif Bitume : titre à gauche, index
- * encadré à droite), supprimé — plus aucune page ne l'utilisait une fois la
- * landing refondue. */
+import Words from "./Words";
+
+/* En-tête de section : gros titre dont les mots arrivent un à un, passage
+ * surligné, chapeau. L'étiquette au-dessus du titre est facultative : sur la
+ * landing elle répétait le titre (« FAQ » / « Questions fréquentes »), et la
+ * section porte déjà son nom en aria-label. */
 export default function SectionIntro({
   eyebrow,
   title,
@@ -12,44 +12,24 @@ export default function SectionIntro({
   align = "center",
   dark = false,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
-  /** Mot du titre à passer au surligneur lime */
+  /** Passage du titre à surligner. */
   marker?: string;
   lead?: string;
   align?: "center" | "left";
   dark?: boolean;
 }) {
-  const parts = marker ? title.split(marker) : [title];
-  const centered = align === "center";
   return (
-    <div className={`reveal ${centered ? "mx-auto max-w-2xl text-center" : "max-w-2xl"}`}>
-      <span
-        className={`slate-eyebrow ${dark ? "border-slate-deep-line bg-transparent text-slate-deep-soft" : ""}`}
-      >
-        {eyebrow}
-      </span>
-      <h2
-        className={`mt-5 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl md:text-[2.75rem] ${
-          dark ? "text-white" : "text-ink"
-        }`}
-      >
-        {marker ? (
-          <>
-            {parts[0]}
-            <span className={dark ? "text-brand" : "text-brand-deep"}>{marker}</span>
-            {parts[1]}
-          </>
-        ) : (
-          title
-        )}
+    <div className={`reveal mots ${align === "center" ? "mx-auto max-w-3xl text-center" : "max-w-3xl"}`}>
+      {eyebrow ? (
+        <span className={`slate-eyebrow mb-5 ${dark ? "border-slate-deep-line bg-transparent text-slate-deep-soft" : ""}`}>{eyebrow}</span>
+      ) : null}
+      <h2 className={`lp-h2 ${dark ? "text-white" : "text-ink"}`}>
+        <Words text={title} marker={dark ? undefined : marker} />
       </h2>
       {lead ? (
-        <p
-          className={`mt-4 text-base leading-7 ${dark ? "text-slate-deep-soft" : "text-ink-soft"}`}
-        >
-          {lead}
-        </p>
+        <p className={`suite lp-lead mt-5 ${align === "center" ? "mx-auto" : ""} max-w-[58ch] ${dark ? "text-slate-deep-soft" : "text-ink-soft"}`}>{lead}</p>
       ) : null}
     </div>
   );

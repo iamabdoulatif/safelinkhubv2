@@ -140,10 +140,11 @@ export function portalRoute(
   if (via === "paydunya") return { via, experience: method === "card" ? "card" : "web" };
   const exp: Record<string, PortalExperience> = {
     wave: "app",
-    orange_money: hasGeniusV4 ? "app" : "web",
-    // v4 : PawaPay (MTN) / PAL (Moov) poussent la demande, le portail ouvre l'app.
-    mtn_money: hasGeniusV4 ? "push" : "web",
-    moov_money: hasGeniusV4 ? "push" : "web",
+    // PaiementPro (compte geniuspay.ci) : page Orange qui ouvre Max it ;
+    // MTN/Moov = demande poussée au téléphone, le portail ouvre l'app.
+    orange_money: "app",
+    mtn_money: "push",
+    moov_money: "push",
     djamo: hasGeniusV4 ? "app" : "none",
     card: "card",
   };

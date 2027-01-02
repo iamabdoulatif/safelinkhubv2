@@ -24,7 +24,7 @@ export default function TestimonialForm({
     return (
       <div className="slate-card mx-auto max-w-xl bg-paper p-6 text-center">
         <CheckCircle2 aria-hidden="true" className="mx-auto h-8 w-8 text-ok" />
-        <p className="mt-3 font-display text-lg font-semibold text-ink">{t.thanksTitle}</p>
+        <p className="mt-3 text-lg font-semibold text-ink">{t.thanksTitle}</p>
         <p className="mt-1 text-sm text-ink-soft">{t.thanksText}</p>
       </div>
     );
@@ -32,7 +32,7 @@ export default function TestimonialForm({
 
   return (
     <form action={formAction} className="slate-card mx-auto max-w-xl bg-paper p-6 sm:p-7">
-      <h3 className="font-display text-xl font-bold text-ink">{t.title}</h3>
+      <h3 className="lp-h3 text-ink">{t.title}</h3>
       <p className="mt-1 text-sm text-ink-soft">{t.lead}</p>
 
       {state?.error && (
@@ -62,7 +62,7 @@ export default function TestimonialForm({
             name="name" autoComplete="name"
             required
             maxLength={120}
-            className="w-full rounded-lg border border-line px-3 py-2 text-sm focus:border-slate-deep focus:outline-none focus:ring-2 focus:ring-brand"
+            className="w-full rounded-lg border border-ink-soft bg-transparent px-3 py-2 text-sm focus:border-slate-deep focus:outline-none focus:ring-2 focus:ring-brand"
           />
         </label>
         <label className="block">
@@ -71,7 +71,7 @@ export default function TestimonialForm({
             name="role"
             maxLength={120}
             placeholder={t.rolePlaceholder}
-            className="w-full rounded-lg border border-line px-3 py-2 text-sm placeholder:text-ink-soft focus:border-slate-deep focus:outline-none focus:ring-2 focus:ring-brand"
+            className="w-full rounded-lg border border-ink-soft bg-transparent px-3 py-2 text-sm placeholder:text-ink-soft focus:border-slate-deep focus:outline-none focus:ring-2 focus:ring-brand"
           />
         </label>
       </div>
@@ -81,7 +81,7 @@ export default function TestimonialForm({
         <input
           name="company" autoComplete="organization"
           maxLength={160}
-          className="w-full rounded-lg border border-line px-3 py-2 text-sm focus:border-slate-deep focus:outline-none focus:ring-2 focus:ring-brand"
+          className="w-full rounded-lg border border-ink-soft bg-transparent px-3 py-2 text-sm focus:border-slate-deep focus:outline-none focus:ring-2 focus:ring-brand"
         />
       </label>
 
@@ -102,7 +102,7 @@ export default function TestimonialForm({
                 className="-m-1 rounded-full p-2.5 hover:bg-clay"
               >
                 <Star
-                  className={`h-6 w-6 ${value <= rating ? "fill-brand-deep text-brand-deep" : "text-line"}`}
+                  className={`h-6 w-6 ${value <= rating ? "fill-brand-deep text-brand-deep" : "text-ink-soft/50"}`}
                 />
               </button>
             );
@@ -117,7 +117,7 @@ export default function TestimonialForm({
           required
           maxLength={600}
           rows={4}
-          className="w-full resize-y rounded-lg border border-line px-3 py-2 text-sm focus:border-slate-deep focus:outline-none focus:ring-2 focus:ring-brand"
+          className="w-full resize-y rounded-lg border border-ink-soft bg-transparent px-3 py-2 text-sm focus:border-slate-deep focus:outline-none focus:ring-2 focus:ring-brand"
         />
       </label>
 

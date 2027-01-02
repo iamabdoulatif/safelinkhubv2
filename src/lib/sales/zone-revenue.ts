@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { mikhmonDailySales, packages, portalOrders, routers, vouchers } from "@/lib/db/schema";
 import { dailySales, profileSellingPrice } from "@/lib/mikrotik/mikhmon-sales";
 import { connectToRouter } from "@/lib/mikrotik/router-sync";
+import { noterConnexions } from "@/lib/portal/carnet-appareils";
 import { PAID_ORDER_STATUSES } from "./paid-orders";
 
 type RouterRow = typeof routers.$inferSelect;
@@ -15,11 +16,14 @@ export async function readMikhmonSales(router: RouterRow, timeoutMs = 90_000): P
   let rows: Record<string, string>[];
   let profiles: Record<string, string>[];
   try {
-    profiles = await client.talk(["/ip/hotspot/user/profile/print", "=.proplist=name,on-login"], 15_000);
+    // Les scripts MikHmon des forfaits : jusqu'à 22 s sur une grosse zone (31/12/2026). À 15 s, tout le relevé échouait.
+    profiles = await client.talk(["/ip/hotspot/user/profile/print", "=.proplist=name,on-login"], timeoutMs);
     rows = await client.talk(["/system/script/print", "=.proplist=name", "?comment=mikhmon"], timeoutMs);
   } finally {
     client.close();
   }
+  // Quel téléphone a ouvert quel ticket : Noura s'en sert au portail (lib/portal/carnet-appareils).
+  await noterConnexions(router.id, rows.map((r) => r.name)).catch((e) => console.warn("[carnet] %s : %s", router.name, e instanceof Error ? e.message : e));
   // Codes payés en ligne, de TOUTE l'organisation : un ticket s'achète dans une zone et sert dans une autre.
   const online = await db
     .select({ code: vouchers.username })

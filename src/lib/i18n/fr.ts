@@ -19,7 +19,7 @@ export const fr = {
       hotspotTitle: "Hotspot",
       hotspotText: "Portail captif, tickets et encaissement mobile money.",
       cameraTitle: "Caméra de surveillance",
-      cameraText: "Vidéosurveillance raccordée au même réseau.",
+      cameraText: "Installation de NVR, DVR et caméras Wi‑Fi.",
       firewallTitle: "FireWall",
       firewallText: "Filtrage, segmentation et protection du réseau.",
       all: "Voir tous les services",
@@ -54,21 +54,31 @@ export const fr = {
     eyebrow: "SafeLinkHub / Control layer",
     titleA: "Votre réseau. ",
     titleMark: "Sous contrôle.",
-    lead: "Supervisez vos équipements, automatisez vos accès et encaissez vos forfaits depuis un seul cockpit.",
+    lead: "Installez vos MikroTik, vendez vos tickets Wi‑Fi et encaissez en mobile money, depuis une seule console.",
     emailLabel: "Adresse e-mail professionnelle",
     emailPlaceholder: "vous@votre-reseau.ci",
-    submit: "Voir votre réseau",
+    submit: "Créer mon compte",
     microcopy: (days: number) =>
       `Plan gratuit · ${days} jours d'accès distant offerts · rien à payer à l'inscription`,
     watch: "Voir le tableau de bord en 60 secondes",
     routerAlt: "Routeur MikroTik hAP ax³ supervisé par SafeLinkHub",
     // Phrases qui défilent sur le film du hero, au rythme du scroll.
     film: [
-      { title: "Chaque port. Chaque client.", text: "L'activité de vos routeurs, lue en direct." },
-      { title: "Tous vos sites. Un seul réseau.", text: "Hotspots, zones et points d'accès réunis dans la même couche de contrôle." },
-      { title: "Sous contrôle.", text: "Disponibilité, accès et encaissements : rien ne vous échappe." },
+      { title: "Tout part du MikroTik.", text: "SafeLinkHub l'installe, puis le pilote : portail Wi‑Fi, forfaits et tickets.", parts: ["Capot", "Carte mère", "Boîtier", "Antennes Wi‑Fi", "Ports réseau"] },
+      { title: "Votre passerelle garde sa place.", text: "Le reste de votre matériel ne change pas. SafeLinkHub s'occupe du MikroTik." },
+      { title: "Deux connexions, un seul réseau.", text: "Le partage de charge répartit vos clients entre deux accès Internet." },
+      { title: "Un port pour chaque usage.", text: "Caisse, bureaux, caméras, points d'accès : chaque câble a sa place." },
+      { title: "Toute la baie, pièce par pièce.", text: "Tout ce que vos clients ne voient jamais, et qui les garde en ligne.", parts: ["Routeurs", "Brassage", "Stockage", "Onduleur"] },
+      { title: "Et tout se remonte.", text: "Sauvegardez la configuration du routeur, et restaurez-la en cas de panne." },
+      { title: "Chaque bureau connecté.", text: "Un lien par poste, et le hotspot sur une branche à part." },
+      { title: "Un ticket, et la cour est en ligne.", text: "Le client paie en mobile money, son code arrive sur son téléphone." },
+      { title: "Du premier port au dernier village.", text: "Une seule console pour tout votre parc." },
     ],
     scroll: "Faites défiler",
+    filmUi: {
+      skip: "Passer l'animation",
+      steps: "Étapes du film",
+    },
     cards: {
       routers: "Routeurs supervisés",
       routersSub: "parc total sur la plateforme",
@@ -80,11 +90,12 @@ export const fr = {
       mobileMoney: "Moyens de paiement",
     },
     console: {
-      title: "Parc de routeurs",
+      title: "Mon parc SafeLinkHub",
+      now: "3 zones en service, 142 clients connectés",
       action: "Ajouter un routeur",
       online: "En ligne",
       setup: "Configuration",
-      caption: "Aperçu de l'interface — noms de zones fictifs.",
+      caption: "Aperçu de la console, données fictives.",
     },
     compatible: "Compatible avec",
   },
@@ -93,7 +104,7 @@ export const fr = {
       aria: "Un réseau, un cockpit",
       eyebrow: "Un réseau, un cockpit",
       title: "Tout votre matériel derrière une seule couche de contrôle.",
-      lead: "Le MikroTik tient le réseau ; SafeLinkHub le pilote. Les points d'accès branchés derrière lui passent par le même portail, les mêmes forfaits, la même supervision.",
+      lead: "Le MikroTik tient le réseau ; SafeLinkHub le pilote. Les points d'accès branchés derrière lui passent par le même portail, les mêmes forfaits, la même supervision.",
       vendors: [
         { name: "MikroTik RouterOS", role: "Le cœur du réseau", points: ["Provisionnement automatique", "Hotspot, PPPoE et tickets", "Accès distant sécurisé"] },
         { name: "Ruijie Reyee", role: "Points d'accès et switches", points: ["Clients servis par le portail", "Mêmes forfaits, même encaissement", "Sessions suivies depuis le cockpit"] },
@@ -105,9 +116,9 @@ export const fr = {
       eyebrow: "Les opérations qui avancent seules",
       title: "Ce que vous faisiez à la main tourne tout seul.",
       items: [
-        { title: "Provisionnement", text: "Hotspot, PPPoE, profils de forfaits et portail captif posés en une passe, sans écrire une ligne de RouterOS." },
-        { title: "Tickets Wi-Fi", text: "Des lots de codes générés, imprimés et posés sur chaque zone, ou vendus directement depuis le portail." },
-        { title: "Mobile money", text: "Wave, Orange Money, MTN MoMo et Moov : le client paie, son code arrive, la vente est enregistrée." },
+        { title: "Installation guidée", text: "Hotspot, PPPoE, forfaits et portail captif posés en une passe, depuis un ordinateur ou un téléphone." },
+        { title: "Tickets Wi-Fi", text: "Des lots de codes générés et imprimés, vendus par vos agents ou directement sur le portail." },
+        { title: "Mobile money", text: "Wave, Orange Money, MTN MoMo et Moov : le client paie, son code arrive, la vente est enregistrée." },
         { title: "Expiration automatique", text: "Chaque ticket se coupe à l'heure prévue. Plus de compte à fermer, plus d'accès qui traîne." },
       ],
     },
@@ -115,8 +126,62 @@ export const fr = {
       aria: "Chaque site vous répond",
       eyebrow: "Chaque site vous répond",
       title: "Chaque routeur, chaque zone, en un coup d'œil.",
-      lead: "Disponibilité, charge, clients connectés : le parc se lit d'un regard, et un site en panne se voit avant que vos clients ne vous appellent.",
-      metrics: ["Disponibilité", "Processeur", "Mémoire", "Utilisateurs actifs", "Accès distant sécurisé"],
+      lead: "Disponibilité, charge, clients connectés : le parc se lit d'un regard, et un site en panne se voit avant que vos clients ne vous appellent.",
+      metrics: ["Disponibilité", "Processeur", "Mémoire", "Utilisateurs actifs", "Sauvegardes", "Accès distant sécurisé"],
+    },
+    console: {
+      aria: "Ce que contient la console",
+      title: "Tout se passe dans la même console.",
+      marker: "même console",
+      lead: "Ce sont les menus que vous retrouvez en vous connectant, rangés comme dans SafeLinkHub.",
+      groups: [
+        { name: "Réseau", items: [
+          { name: "Routeurs", text: "État, charge et clients connectés de chaque MikroTik." },
+          { name: "Atelier", text: "Un assistant en huit étapes compare avant et après, puis attend votre accord." },
+          { name: "Sauvegardes", text: "Copier un routeur et le remettre sur un autre." },
+          { name: "Accès distant", text: "WinBox, WebFig, SSH et MikHmon, sans vous déplacer." },
+          { name: "Supervision", text: "Clients connectés et consommation, zone par zone." },
+        ] },
+        { name: "Vente", items: [
+          { name: "Forfaits", text: "Durée, données, débit et prix de ce que vous vendez." },
+          { name: "Tickets", text: "Générer, imprimer et suivre les codes d'accès." },
+          { name: "Agents", text: "Ils vendent en espèces, la vente s'inscrit toute seule." },
+          { name: "Roaming", text: "Un même ticket valable dans plusieurs zones." },
+          { name: "MikHmon Online", text: "Votre MikHmon en ligne, relié par le tunnel." },
+        ] },
+        { name: "Finances", items: [
+          { name: "Ventes", text: "Le total de chaque zone, en ligne et MikHmon réunis." },
+          { name: "Transactions", text: "Chaque paiement, son moyen et son état." },
+          { name: "Mes gains", text: "Vos soldes et le retrait vers votre mobile money." },
+          { name: "Dépenses", text: "Ce que coûte le réseau, à côté de ce qu'il rapporte." },
+        ] },
+        { name: "Organisation", items: [
+          { name: "Sites & agences", text: "Chaque routeur rangé dans son agence." },
+          { name: "Membres", text: "Quatre rôles, et un accès limité aux bons sites." },
+        ] },
+      ],
+    },
+    noura: {
+      aria: "Noura, l'assistante de SafeLinkHub",
+      title: "Noura répond à vos clients. Et à vous.",
+      lead: "L'assistante de SafeLinkHub écrit, parle et regarde les photos. Elle est sur le portail Wi‑Fi et dans votre console.",
+      sides: [
+        { name: "Sur le portail Wi-Fi", points: ["Retrouve un ticket perdu et dit s'il est encore valable", "Lit la photo d'un ticket ou d'un message d'erreur", "Vous transmet ce qu'elle ne peut pas régler", "Ne donne jamais internet sans code"] },
+        { name: "Dans votre console", points: ["Cherche la panne avec vous, par écrit ou à la voix", "Lit vos photos et vos documents", "Propose la correction et n'agit qu'avec votre accord"] },
+      ],
+    },
+    cameras: {
+      aria: "Installation de caméras de sécurité",
+      title: "Vos caméras, sur le même réseau.",
+      lead: "Nous installons votre vidéosurveillance : choix du matériel, câblage, enregistreur et réglages. Trois montages, selon le lieu.",
+      choose: "Choisir un montage",
+      kinds: [
+        { name: "NVR, caméras IP", text: "Chaque caméra passe par le réseau. Avec un switch PoE, un seul câble porte l'image et le courant.", fit: "Pour un site neuf ou un réseau déjà câblé." },
+        { name: "DVR, caméras analogiques", text: "Chaque caméra arrive à l'enregistreur par son propre câble coaxial.", fit: "Pour garder un câblage coaxial déjà en place." },
+        { name: "Caméra Wi‑Fi", text: "Une caméra seule, sans enregistreur : une prise, le Wi‑Fi, et l'image arrive sur votre téléphone.", fit: "Pour une boutique, une entrée ou une maison." },
+      ],
+      note: "Les images restent sur votre enregistreur ou dans l'application de la caméra : elles ne passent pas par la console SafeLinkHub.",
+      cta: "Demander une installation",
     },
   },
   trust: {
@@ -155,11 +220,11 @@ export const fr = {
     eyebrow: "Paiements",
     title: "Vos clients paient comme ils veulent.",
     marker: "comme ils veulent",
-    lead: "Au portail Wi-Fi, le client choisit son moyen de paiement : l'app de son opérateur s'ouvre, il valide, son ticket s'active tout seul.",
+    lead: "Au portail Wi‑Fi, le client choisit son moyen de paiement : l'app de son opérateur s'ouvre, il valide, son ticket s'active tout seul.",
     collectTitle: "Encaissement au portail",
-    collectNote: "Mobile money, Djamo ou carte bancaire Visa / Mastercard (page sécurisée 3-D Secure).",
+    collectNote: "Mobile money, Djamo ou carte bancaire Visa / Mastercard (page sécurisée 3‑D Secure).",
     payoutTitle: "Retraits des organisateurs",
-    payoutNote: "Retirez vos gains quand vous voulez, vers votre mobile money ou votre carte Djamo (Visa).",
+    payoutNote: "Demandez le retrait depuis la console, vers votre mobile money ou votre carte Djamo. Les frais s'affichent avant de valider.",
     card: "Carte bancaire",
   },
   process: {
@@ -201,14 +266,14 @@ export const fr = {
     eyebrow: "La plateforme",
     title: "Une plateforme complète pour un contrôle total.",
     mark: "contrôle total",
-    lead: "Facturation, portail captif, agents, analytique : les briques d'un FAI, sans en assembler aucune.",
+    lead: "Facturation, portail captif, agents, analytique : les briques d'un FAI, sans en assembler aucune.",
   },
   hardware: {
     aria: "Compatibilité matérielle",
     titleA: "Pilotage natif MikroTik. ",
     titleMark: "Le reste",
     titleB: " de votre réseau suit.",
-    lead: "SafeLinkHub pilote directement vos routeurs MikroTik. Vos points d'accès et switches d'autres marques restent en place derrière eux : leurs clients passent par le hotspot du MikroTik, donc par le même portail, les mêmes forfaits et la même supervision.",
+    lead: "SafeLinkHub pilote directement vos routeurs MikroTik. Vos points d'accès et switches d'autres marques restent en place derrière eux : leurs clients passent par le hotspot du MikroTik, donc par le même portail, les mêmes forfaits et la même supervision.",
     native: "Intégration native",
   },
   reseller: {
@@ -352,7 +417,7 @@ export const fr = {
       },
       {
         title: "Paiement encaissé",
-        description: "Mobile money, carte ou virement : chaque forfait vendu est facturé et réconcilié en temps réel.",
+        description: "Mobile money ou carte bancaire : chaque forfait vendu est encaissé et inscrit dans vos ventes.",
       },
       {
         title: "Suivi en temps réel",
@@ -362,7 +427,7 @@ export const fr = {
     platformFeatures: [
       {
         title: "Facturation automatisée complète",
-        description: "Du Mobile Money (MTN, Airtel) aux paiements par carte et virements bancaires, automatisez tout votre cycle de revenus.",
+        description: "Wave, Orange Money, MTN MoMo, Moov, Djamo ou carte bancaire : le client paie au portail et son ticket s'active tout seul.",
       },
       {
         title: "Gestion avancée PPPoE et Hotspot",
@@ -410,7 +475,7 @@ export const fr = {
       },
       {
         q: "Comment fonctionne le système de facturation de SafeLinkHub ?",
-        a: "SafeLinkHub automatise votre cycle de revenus : les clients paient par mobile money, carte ou virement bancaire, et les forfaits sont provisionnés et expirés automatiquement.",
+        a: "Vous fixez vos forfaits et vos prix. Le client paie sur le portail Wi-Fi par mobile money, Djamo ou carte bancaire, son ticket s'active, puis il se coupe à l'heure prévue. Les ventes en espèces de vos agents s'ajoutent au même tableau.",
       },
       {
         q: "Puis-je intégrer SafeLinkHub à mon réseau existant ?",
@@ -418,7 +483,7 @@ export const fr = {
       },
       {
         q: "Qu'est-ce qui est inclus dans le plan gratuit ?",
-        a: "Le plan gratuit inclut la facturation hotspot de base, la génération de vouchers et la surveillance basique des routeurs pour tester SafeLinkHub avant de passer à un plan supérieur.",
+        a: "Le compte est gratuit, sans paiement à l'inscription : forfaits, tickets, portail de paiement et suivi des routeurs. L'installation automatique et l'accès distant sont payants, avec un premier routeur installé gratuitement et une période d'accès distant offerte.",
       },
       {
         q: "Qu'est-ce que le Safecoin ?",
@@ -426,11 +491,19 @@ export const fr = {
       },
       {
         q: "Comment fonctionne la surveillance réseau ?",
-        a: "SafeLinkHub interroge continuellement vos routeurs pour le temps de fonctionnement, les utilisateurs actifs, la charge CPU et l'utilisation mémoire, et affiche tout en temps réel.",
+        a: "SafeLinkHub relève régulièrement chaque routeur : disponibilité, clients connectés, processeur et mémoire. Quand un routeur tombe hors ligne, vous recevez un e-mail ; le SMS et WhatsApp s'activent dans les réglages.",
       },
       {
         q: "Mes données réseau sont-elles sécurisées ?",
-        a: "Tous les accès distants passent par un tunnel de gestion chiffré, et vos données sont isolées par organisation.",
+        a: "Tous les accès distants passent par un tunnel de gestion chiffré, et vos données sont isolées par organisation. Chaque membre de votre équipe a son rôle, limité aux sites que vous choisissez.",
+      },
+      {
+        q: "Un client a perdu son ticket, que faire ?",
+        a: "Il touche le visage de Noura sur la page de connexion du Wi-Fi. Elle retrouve le ticket déjà utilisé sur son téléphone et dit s'il est encore valable. Sinon, elle vous transmet la demande. Elle ne donne jamais internet sans code.",
+      },
+      {
+        q: "Comment retirer l'argent de mes ventes ?",
+        a: "Depuis « Mes gains », dans la console : vous choisissez le montant et le compte de réception, les frais s'affichent, puis la demande est vérifiée avant l'envoi. Vous suivez chaque étape jusqu'à l'arrivée de l'argent.",
       },
     ],
   },
@@ -740,12 +813,10 @@ export const fr = {
     camera: {
       eyebrow: "Service",
       heading: "Caméra de surveillance",
-      lead: "Raccorder la vidéosurveillance au réseau que vous exploitez déjà.",
-      /* Aucune promesse de fonctionnalité : cette offre n'est pas encore
-         construite dans le produit. Annoncer des capacités inexistantes se
-         paierait au premier client qui les demanderait. */
-      soon: "Cette offre est en préparation. Le réseau, les tunnels et la supervision existent déjà ; la partie vidéo, elle, reste à bâtir. Si vous avez un site à équiper, décrivez-nous le besoin : cela orientera ce que nous construisons d'abord.",
-      cta: "Décrire mon besoin",
+      lead: "Nous installons votre vidéosurveillance sur le réseau que vous exploitez déjà.",
+      // La console n'affiche ni ne pilote les caméras : le dire, sans promettre.
+      soon: "Décrivez-nous le lieu, le nombre de caméras et le câblage déjà en place : nous revenons vers vous avec un montage et un devis.",
+      cta: "Demander une installation",
     },
     firewall: {
       eyebrow: "Service",

@@ -16,7 +16,7 @@ import { getOrgSaspayCreds, createSaspayCharge, saspayNetwork, saspayOtpRequirem
 import { SEBPAY_OTP, createSebpayCharge, getOrgSebpayCreds, sebpayOperator } from "@/lib/payment-gateways/sebpay";
 import { type FeexpayChargeResult, createFeexpayCharge, getOrgFeexpayCreds } from "@/lib/payment-gateways/feexpay";
 import { createPaydunyaCharge, getOrgPaydunyaCreds } from "@/lib/payment-gateways/paydunya";
-import { preselectPaiementPro } from "@/lib/payment-gateways/paiementpro";
+import { preselectPaiementPro, pushPaiementPro, watchPaiementPro } from "@/lib/payment-gateways/paiementpro";
 import { availablePortalGateways, operatorGoesToGenius, resolvePortalGateway } from "@/lib/portal/router-gateway";
 import {
   V4_PORTAL_METHODS,
@@ -32,6 +32,7 @@ import { countryForIntlPhone } from "@/lib/intl/countries";
 import { prewarmPortalVoucherProfile } from "@/lib/portal/fulfill";
 import { enforcePublicSubmissionRateLimit } from "@/lib/public-rate-limit";
 import { appendPortalTheme, portalThemeFromUnknown } from "@/lib/portal/theme";
+import { isAppPayPage } from "@/lib/portal/operator-apps";
 import { openPaymentLaneForOrder } from "@/lib/portal/payment-lane-open";
 
 // Routage des rails sur GeniusPay (geniuspay.ci) :
@@ -360,6 +361,96 @@ export async function POST(
     });
   }
 
+  // ── Chemin PaiementPro (Orange / MTN / Moov de Côte d'Ivoire) ──────────────
+  // Gateway « Préféré » du compte geniuspay.ci. Il se force avec
+  // payment_method="paiementpro" : `gateway` = "paiementpro" est refusé (422
+  // « validation.in », 02/01/2027). Orange = page mpayment (ouvre Max it) ;
+  // MTN/Moov = demande envoyée au téléphone, le portail ouvre l'app.
+  // Refus → v4 puis SasPay, comme avant.
+  let paiementProError: string | null = null;
+  const ppCreds =
+    PAIEMENTPRO_METHODS.has(methodRaw) &&
+    (countryForIntlPhone(order.phone.replace(/[^0-9]/g, ""))?.iso2 ?? (await getOrgDial(org.id)).iso2) === "CI"
+      ? await getOrgGeniusCreds(org.id)
+      : null;
+  if (ppCreds) {
+    const [claim] = await db
+      .update(portalOrders)
+      .set({ status: "payment_initiating", claimedAt: new Date(), failureReason: null })
+      .where(
+        and(
+          eq(portalOrders.id, order.id),
+          eq(portalOrders.orgId, org.id),
+          eq(portalOrders.status, "pending"),
+          isNull(portalOrders.paymentReference),
+        ),
+      )
+      .returning({ id: portalOrders.id });
+    if (!claim) {
+      return corsJson({ error: "Cette commande est déjà en cours de paiement." }, { status: 409 });
+    }
+    void prewarmPortalVoucherProfile(order.id);
+    const amountFcfa = order.priceCents ?? 0;
+    const paid = `${appUrl()}/portal/paid?orderId=${order.id}&slug=${encodeURIComponent(slug)}`;
+    const created = await createOrgPayment(ppCreds, {
+      amountFcfa,
+      description: `Forfait ${order.packageName ?? "WiFi"} — WiFi`,
+      // Nom + e-mail EXIGÉS : sans eux GeniusPay renvoie sa propre page
+      // (customer_details_required) au lieu du lien PaiementPro.
+      customer: { name: "Client WiFi", email: "wifi@safelinkhub.io", phone: order.phone, country: "CI" },
+      paymentMethod: "paiementpro",
+      metadata: { orderId: order.id, slug, kind: "portal" },
+      successUrl: appendPortalTheme(paid, theme),
+      errorUrl: appendPortalTheme(`${paid}&status=error`, theme),
+    });
+    let checkoutUrl: string | null = null;
+    let maybeSent = false;
+    let badNumber = false;
+    if (!created.ok) {
+      paiementProError = created.error;
+    } else if (methodRaw === "orange_money") {
+      checkoutUrl = await preselectPaiementPro(created.paymentUrl, methodRaw, "CI");
+      // Pas la page Orange (qui ouvre Max it) : autant passer à la v4.
+      if (!isAppPayPage(methodRaw, checkoutUrl)) paiementProError = "Page Orange Money indisponible.";
+    } else {
+      const method = methodRaw as "mtn_money" | "moov_money";
+      const push = await pushPaiementPro({
+        paymentUrl: created.paymentUrl,
+        method,
+        reference: created.reference,
+        amountFcfa,
+        phone: order.phone,
+      });
+      if (push.ok) {
+        void watchPaiementPro(push, { method, amountFcfa });
+      } else {
+        paiementProError = push.error;
+        maybeSent = push.maybeSent;
+        badNumber = push.badNumber === true;
+      }
+    }
+    // maybeSent : on garde la référence pour honorer un paiement quand même validé.
+    if (created.ok && (!paiementProError || maybeSent)) {
+      const [updated] = await db
+        .update(portalOrders)
+        .set({ provider: "genius_pay", paymentReference: created.reference, status: "pending", claimedAt: null, failureReason: null })
+        .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")))
+        .returning({ id: portalOrders.id });
+      if (!updated) {
+        return corsJson({ error: "Paiement créé mais commande non mise à jour." }, { status: 500 });
+      }
+      return corsJson({ checkoutUrl, action: checkoutUrl ? null : { kind: "push" }, lane: false, smsSent: false });
+    }
+    console.error(
+      JSON.stringify({ level: "warn", msg: "portal paiementpro refused, falling back", orderId: order.id, method: methodRaw, error: paiementProError }),
+    );
+    await db
+      .update(portalOrders)
+      .set({ status: "pending", claimedAt: null, failureReason: paiementProError })
+      .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")));
+    if (badNumber) return corsJson({ error: paiementProError }, { status: 422 });
+  }
+
   // ── Chemin GeniusPay v4 (Orange / MTN / Moov) ──────────────────────────────
   // Avec la clé v4 de l'org, la v4 renvoie l'action client : deep_link (ouvre
   // l'app de l'opérateur, comme Wave), OTP (Orange *144*82#) ou push (code PIN
@@ -476,7 +567,8 @@ export async function POST(
   // portail qui sonde /portal/paid (fix v130), pas par une redirection GeniusPay.
   let paymentMethod: string | undefined;
   if (methodRaw === "wave") paymentMethod = "wave";
-  else if (PAIEMENTPRO_METHODS.has(methodRaw)) paymentMethod = "paiementpro";
+  // Déjà refusé plus haut → checkout hébergé.
+  else if (PAIEMENTPRO_METHODS.has(methodRaw) && !paiementProError) paymentMethod = "paiementpro";
 
   const [claim] = await db
     .update(portalOrders)
@@ -519,7 +611,10 @@ export async function POST(
       theme,
     ),
   };
-  let payment = await createOrgPayment(creds, paymentInput);
+  let payment: Awaited<ReturnType<typeof createOrgPayment>> =
+    methodRaw === "mtn_money" && paiementProError
+      ? { ok: false, error: paiementProError }
+      : await createOrgPayment(creds, paymentInput);
   // Passerelle forcée refusée → repli sur le checkout HÉBERGÉ GeniusPay (le
   // client y choisit son opérateur). Wave reste en direct : son repli hébergé
   // part sur Paystack, cassé.
