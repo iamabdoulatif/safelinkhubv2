@@ -17,7 +17,7 @@ const now = new Date(2026, 8, 12, 12);
 const range = resolveRange({ from: "2026-09-01", to: "2026-09-12" }, now);
 const picker = { from: range.fromParam, to: range.toParam, activePreset: range.activePreset };
 const sales = Array.from({ length: 107 }, (_, i) => ({
-  id: String(i), username: `code-${i}`, phone: "001", gateway: i % 2 ? "SasPay" : "Genius Pay", paymentReference: null,
+  id: String(i), username: `code-${i}`, phone: "001", customerName: null, customerEmail: null, gateway: i % 2 ? "SasPay" : "Genius Pay", paymentReference: null,
   routerId: i === 106 ? null : i % 2 ? "b" : "a", routerName: i === 106 ? null : "Nord",
   packageName: "Jour", status: "paid", createdAt: now, priceCents: i % 2 ? 200 : 300, commissionCents: 10,
 }));

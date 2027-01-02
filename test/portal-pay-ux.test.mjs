@@ -14,7 +14,7 @@ test("paiement : préparation au chargement, sans push ni panneau non demandés"
   assert.match(src, /Préparation des paiements…/);
   const page = await read("src/app/portal/pay/page.tsx");
   // v4 : Orange seulement (page Max it) — jamais MTN/Moov (push d'avance).
-  assert.match(page, /const prefetch = hasV4\s*\? \["orange_money", "djamo"\]\s*:/);
+  assert.match(page, /const prefetchBase = hasV4\s*\? \["orange_money", "djamo"\]\s*:/);
 });
 
 // Échec : le motif de l'opérateur remonte jusqu'au client.
@@ -100,7 +100,7 @@ test("pas de saisie du numéro ; tuile Orange = lien d'app Max it direct", async
   const route = await read("src/app/api/portal/[slug]/pay/route.ts");
   assert.doesNotMatch(route, /phoneMismatch/);
   const page = await read("src/app/portal/pay/page.tsx");
-  assert.match(page, /const prefetch = hasV4\s*\? \["orange_money", "djamo"\]/);
+  assert.match(page, /const prefetchBase = hasV4\s*\? \["orange_money", "djamo"\]/);
 });
 
 // 08/12/2026 (10 h) : bascule automatique entre agrégateurs (prestataires

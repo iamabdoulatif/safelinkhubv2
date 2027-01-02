@@ -347,7 +347,18 @@ export default function SalesView({
                   { label: t.package, cell: (v) => v.packageName },
                   { label: t.when, cell: (v) => v.when },
                   { label: t.zone, cell: (v) => v.routerName ?? t.unknownZone },
-                  { label: t.customer, cell: (v) => v.phone },
+                  // Fiche client (nom/email) saisie à la 1re commande : affichée
+                  // au-dessus du numéro quand elle existe.
+                  { label: t.customer, cell: (v) => (
+                    v.customerName || v.customerEmail ? (
+                      <>
+                        <span className="block">{v.customerName || v.customerEmail}</span>
+                        <span className="block text-xs text-ink-soft">{v.phone}</span>
+                      </>
+                    ) : (
+                      v.phone
+                    )
+                  ) },
                   { label: t.code, cell: (v) => v.username === v.phone ? "—" : v.username },
                   { label: t.gateway, cell: (v) => (
                     <>
