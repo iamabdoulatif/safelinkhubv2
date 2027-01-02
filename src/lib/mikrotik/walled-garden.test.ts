@@ -105,3 +105,15 @@ test("walled-garden : table illisible → rien n'est écrit", async () => {
   await assert.rejects(ensureWalledGarden(sourd, APP), /timed out/);
   assert.equal(r.ecritures(), 0);
 });
+
+test("fiches MoMo et Moov : ouvertes avant connexion, sans ouvrir Google ni la sonde Apple", () => {
+  const hosts = walledGardenHosts("safelinkhub.io");
+  const dns = addressListDnsEntries().map((e) => e.name);
+  for (const h of ["mymtnapp2.mtn.co.ug", "apps.apple.com"]) {
+    assert.ok(hosts.includes(h), h);
+    assert.ok(dns.includes(h), `${h} : aussi dans la voie de paiement`);
+  }
+  for (const h of ["play.google.com", "captive.apple.com", "www.apple.com", "*.apple.com"]) {
+    assert.ok(!hosts.includes(h), h);
+  }
+});
