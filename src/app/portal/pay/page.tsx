@@ -181,6 +181,10 @@ export default async function PortalPayPage({
         djamo={hasV4 || gateway === "feexpay" || gateway === "paydunya"}
         card={card}
         menuOpen
+        // MTN = page Paystack (clé v4) : la page s'ouvre au toucher, pas l'app.
+        mtnPage={
+          hasV4 && (gateway === "genius_pay" || operatorGoesToGenius(gateway, "mtn_money", available))
+        }
       />
     </Shell>
   );

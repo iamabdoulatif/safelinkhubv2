@@ -22,6 +22,7 @@ export default function PayGate({
   djamo = false,
   card = true,
   menuOpen = false,
+  mtnPage = false,
 }: {
   needsCustomer: boolean;
   phone: string;
@@ -33,10 +34,11 @@ export default function PayGate({
   djamo?: boolean;
   card?: boolean;
   menuOpen?: boolean;
+  mtnPage?: boolean;
 }) {
   const [collected, setCollected] = useState(!needsCustomer);
   if (!collected) {
     return <CustomerForm slug={slug} orderId={orderId} phone={phone} onDone={() => setCollected(true)} />;
   }
-  return <PayMethods slug={slug} orderId={orderId} theme={theme} phone={phone} operatorsV4={operatorsV4} prefetch={prefetch} djamo={djamo} card={card} menuOpen={menuOpen} />;
+  return <PayMethods slug={slug} orderId={orderId} theme={theme} phone={phone} operatorsV4={operatorsV4} prefetch={prefetch} djamo={djamo} card={card} menuOpen={menuOpen} mtnPage={mtnPage} />;
 }
