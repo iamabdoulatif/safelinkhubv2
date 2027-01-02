@@ -124,6 +124,7 @@ export default function PayMethods({
   djamo = false,
   card = true,
   menuOpen: menuOpenAtLoad = false,
+  mtnPage = false,
 }: {
   slug: string;
   orderId: string;
@@ -142,6 +143,8 @@ export default function PayMethods({
   card?: boolean;
   /** Menu déjà ouvert au rendu serveur (rechargement de la voie Wave en cours de choix). */
   menuOpen?: boolean;
+  /** MTN se paie sur une page web (Paystack) et non par une demande directe. */
+  mtnPage?: boolean;
 }) {
   const methods = METHODS.filter((m) => (m.id !== "djamo" || djamo) && (m.id !== "card" || card));
   const [busy, setBusy] = useState<string | null>(null);
@@ -622,6 +625,50 @@ export default function PayMethods({
     }
   }
 
+  // MTN par Paystack : UN toucher ouvre la page de paiement. Navigateur normal :
+  // dans un nouvel onglet, pendant que celui-ci suit le paiement (/portal/paid
+  // affiche le code et connecte l'appareil, même si Paystack ne ramène pas le
+  // client). Fenêtre Wi-Fi : même fenêtre (window.open y casse la page).
+  // Commande COPIÉE : l'originale reste payable autrement.
+  async function payOnPage(method: string) {
+    setBusy(method);
+    setError("");
+    tapped();
+    const win = captive ? null : window.open("", "_blank");
+    try {
+      const res = await fetch(`/api/portal/${encodeURIComponent(slug)}/wave-prepare`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, method, theme, captive: false, android: androidCaptive }),
+      });
+      const d = (await res.json().catch(() => ({}))) as {
+        orderId?: string;
+        checkoutUrl?: string | null;
+        action?: V4Action | null;
+        error?: string;
+      };
+      const url = d.checkoutUrl ? checkoutHref(d.checkoutUrl) : null;
+      if (!res.ok || !d.orderId || (!url && !d.action)) throw new Error(d.error || "Paiement impossible. Réessayez.");
+      if (!url) {
+        // Paystack indisponible : la demande est partie sur le téléphone.
+        win?.close();
+        setBusy(null);
+        setMenuOpen(false);
+        setPanel({ orderId: d.orderId, method, action: d.action! });
+      } else if (win && !win.closed) {
+        win.location.href = url;
+        window.location.assign(paidUrlFor(d.orderId));
+      } else {
+        setBusy(null); // retour arrière : le menu doit resservir
+        window.location.assign(url);
+      }
+    } catch (e) {
+      win?.close();
+      setBusy(null);
+      setError(e instanceof Error ? e.message : "Erreur réseau. Réessayez.");
+    }
+  }
+
   async function copyLink() {
     const url = pageUrl || window.location.href;
     try {
@@ -878,7 +925,10 @@ export default function PayMethods({
                       type="button"
                       disabled={preparing}
                       className={`${styles.selectOption} ${preparing ? styles.selectOptionWait : ""}`}
-                      onClick={() => { if (!preparing) void prepareOperator(m.id); }}
+                      onClick={() => {
+                        if (preparing) return;
+                        void (m.id === "mtn_money" && mtnPage ? payOnPage(m.id) : prepareOperator(m.id));
+                      }}
                     >
                       {optionContent(m, m.label, {
                         state: preparing ? "wait" : operatorsV4 || !prefetch.includes(m.id) ? "ready" : "retry",
@@ -894,7 +944,7 @@ export default function PayMethods({
                     className={styles.selectOption}
                     onClick={() => {
                       setMenuOpen(false);
-                      void pay(m.id);
+                      void (m.id === "mtn_money" && mtnPage ? payOnPage(m.id) : pay(m.id));
                     }}
                   >
                     {optionContent(m, m.label, { badge: m.id === "wave" })}

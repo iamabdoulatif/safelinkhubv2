@@ -130,6 +130,13 @@ async function postForm(path: string, form: Record<string, string>, fetchImpl: t
   return (await res.text()).trim();
 }
 
+/** Réponse brute de PaiementPro au journal (numéros masqués) : seul moyen de
+ *  savoir après coup si l'opérateur a vraiment pris la demande. */
+function logReply(step: "push" | "check", reference: string, method: string, text: string) {
+  const reply = text.replace(/\d{8,}/g, "#").slice(0, 200);
+  console.log(JSON.stringify({ level: "info", msg: `paiementpro ${step}`, reference, method, reply }));
+}
+
 /** Envoie la demande de paiement MTN ou Moov (CI) au téléphone du client. */
 export async function pushPaiementPro(
   input: { paymentUrl: string; method: "mtn_money" | "moov_money"; reference: string; amountFcfa: number; phone: string },
@@ -157,8 +164,10 @@ export async function pushPaiementPro(
             fetchImpl,
           );
   } catch {
+    logReply("push", input.reference, input.method, "(pas de réponse)");
     return { ok: false, error: "PaiementPro n'a pas répondu.", maybeSent: true };
   }
+  logReply("push", input.reference, input.method, text);
   const [code, , uuid = ""] = text.split("|").map((v) => v.trim());
   if (code === (input.method === "mtn_money" ? "1000" : "0")) {
     return { ok: true, reference: input.reference, session, uuid, phone };
@@ -186,6 +195,7 @@ export async function watchPaiementPro(
   opts: { fetchImpl?: typeof fetch; everyMs?: number; tries?: number } = {},
 ): Promise<boolean> {
   const { fetchImpl = fetch, everyMs = 6000, tries = 50 } = opts;
+  let last = "";
   for (let i = 0; i < tries; i++) {
     await new Promise((r) => setTimeout(r, everyMs));
     try {
@@ -197,6 +207,8 @@ export async function watchPaiementPro(
               { destMsisdn: push.phone, amount: String(input.amountFcfa), bill_reference_no: push.reference, merchantRefid: push.session },
               fetchImpl,
             );
+      if (text !== last) logReply("check", push.reference, input.method, text);
+      last = text;
       const code = text.split("|")[0].trim();
       if (code === (input.method === "mtn_money" ? "-1" : "47") || code === "") continue;
       if (code !== "0") return false;

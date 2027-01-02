@@ -142,8 +142,9 @@ export function portalRoute(
     wave: "app",
     // PaiementPro (compte geniuspay.ci) : page Orange qui ouvre Max it ;
     // MTN/Moov = demande poussée au téléphone, le portail ouvre l'app.
+    // MTN avec clé v4 : page Paystack.
     orange_money: "app",
-    mtn_money: "push",
+    mtn_money: hasGeniusV4 ? "web" : "push",
     moov_money: "push",
     djamo: hasGeniusV4 ? "app" : "none",
     card: "card",
