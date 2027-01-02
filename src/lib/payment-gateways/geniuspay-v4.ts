@@ -29,8 +29,9 @@ export const V4_PORTAL_METHODS = new Set(["orange_money", "mtn_money", "moov_mon
 
 /** Prestataires FORCÉS par opérateur au portail captif, essayés DANS L'ORDRE :
  *  le suivant prend le relais si le précédent refuse (bascule automatique),
- *  puis SasPay (route /pay). JAMAIS Paystack (choix auto de GeniusPay pour MTN
- *  → « unable to process transaction », 08/12/2026). PawaPay / PAL envoient la
+ *  puis SasPay (route /pay). Pas Paystack ici (MTN « unable to process
+ *  transaction », 08/12/2026) : la route /pay l'essaie AVANT cette liste, pour
+ *  MTN seulement, à la demande de l'exploitant (02/01/2027). PawaPay / PAL envoient la
  *  demande au téléphone → le portail ouvre l'app ; PaiementPro = sa page ;
  *  Orange Money Direct = page mpayment (lien d'app Max it).
  *  Relevé le 08/12/2026 (10 h) : PawaPay répond 403 REJECTED à TOUT (MTN,

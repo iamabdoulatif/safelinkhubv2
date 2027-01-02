@@ -143,3 +143,16 @@ test("MTN/Moov : bouton de l'app, code USSD replié", async () => {
   assert.match(src, /const foldUssd = appFirst \|\| \(ios && !captive\);/);
   assert.match(src, /\) : ios && !captive && app \? \(/);
 });
+
+// 02/01/2027 : MTN par la page Paystack (clé v4), à la demande de l'exploitant.
+// Moov n'y va jamais (Paystack ne le propose pas en Côte d'Ivoire) ; un refus
+// de Paystack repasse par la demande directe sur le téléphone.
+test("MTN → Paystack en un toucher, Moov jamais, repli sans boucle", async () => {
+  const route = await read("src/app/api/portal/[slug]/pay/route.ts");
+  assert.match(route, /payerInCI && methodRaw === "mtn_money" && body\.noPaystack !== true/);
+  assert.match(route, /if \(mtnPaystack\) return retry\(\{ noPaystack: true \}\);/);
+  const src = await read("src/app/portal/pay/PayMethods.tsx");
+  assert.equal(src.match(/m\.id === "mtn_money" && mtnPage \? payOnPage\(m\.id\)/g)?.length, 2);
+  // L'onglet d'origine suit le paiement : code et connexion sans retour de Paystack.
+  assert.match(src, /win\.location\.href = url;\s*window\.location\.assign\(paidUrlFor\(d\.orderId\)\);/);
+});

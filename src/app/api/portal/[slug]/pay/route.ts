@@ -368,9 +368,16 @@ export async function POST(
   // MTN/Moov = demande envoyée au téléphone, le portail ouvre l'app.
   // Refus → v4 puis SasPay, comme avant.
   let paiementProError: string | null = null;
-  const ppCreds =
+  const payerInCI =
     PAIEMENTPRO_METHODS.has(methodRaw) &&
-    (countryForIntlPhone(order.phone.replace(/[^0-9]/g, ""))?.iso2 ?? (await getOrgDial(org.id)).iso2) === "CI"
+    (countryForIntlPhone(order.phone.replace(/[^0-9]/g, ""))?.iso2 ?? (await getOrgDial(org.id)).iso2) === "CI";
+  // MTN avec clé v4 : page Paystack (chemin v4 plus bas), demandé par
+  // l'exploitant le 02/01/2027. Paystack refuse → PaiementPro (noPaystack).
+  // Moov n'y va pas : Paystack ne le propose pas en Côte d'Ivoire.
+  const mtnPaystack =
+    payerInCI && methodRaw === "mtn_money" && body.noPaystack !== true && Boolean(await getOrgGeniusV4Key(org.id));
+  const ppCreds =
+    payerInCI && !mtnPaystack
       ? await getOrgGeniusCreds(org.id)
       : null;
   if (ppCreds) {
@@ -491,8 +498,8 @@ export async function POST(
       ...((await getOrgSalesToPayout(org.id)) ? { purpose: "payout" as const } : {}),
     };
     // Prestataires forcés par opérateur (V4_PORTAL_PROVIDERS), essayés dans
-    // l'ordre jusqu'au premier qui accepte : jamais Paystack.
-    const providers: (string | undefined)[] = V4_PORTAL_PROVIDERS[methodRaw] ?? [undefined];
+    // l'ordre jusqu'au premier qui accepte. Paystack : MTN seulement.
+    const providers: (string | undefined)[] = mtnPaystack ? ["paystack"] : V4_PORTAL_PROVIDERS[methodRaw] ?? [undefined];
     let v4: Awaited<ReturnType<typeof initiateV4Payment>> = { ok: false, error: "Aucun prestataire." };
     for (const provider of providers) {
       v4 = await initiateV4Payment(v4Key, provider ? { ...v4Input, provider } : v4Input);
@@ -535,6 +542,7 @@ export async function POST(
       .update(portalOrders)
       .set({ status: "pending", claimedAt: null })
       .where(and(eq(portalOrders.id, order.id), eq(portalOrders.status, "payment_initiating")));
+    if (mtnPaystack) return retry({ noPaystack: true });
     // Genius Pay refuse → SasPay s'il est actif (push sur le téléphone, le
     // portail ouvre l'app) plutôt que le checkout v1/Paystack.
     if (!viaSaspay && !viaGenius && saspayNetwork(methodRaw) && available.has("saspay")) {
