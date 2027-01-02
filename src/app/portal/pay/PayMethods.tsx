@@ -405,13 +405,13 @@ export default function PayMethods({
       tapped();
       setError("");
     }
-    // MoMo : l'app s'ouvre DÈS le tap (Chrome Android), sans attendre la demande
+    // MoMo et Moov Money : l'app s'ouvre DÈS le tap (Chrome Android), sans attendre la demande
     // de paiement — même si l'agrégateur (SasPay, Genius Pay…) la refuse
     // ensuite. Acceptée, la demande arrive dans l'app ouverte. App absente :
-    // repli #sans-app (code *133# en principal).
-    if (!opts.auto && method === "mtn_money" && android && !androidCaptive) {
+    // repli #sans-app (code USSD en principal).
+    if (!opts.auto && (method === "mtn_money" || method === "moov_money") && android && !androidCaptive) {
       appOpenedAtTap.current = method;
-      window.location.href = appLaunchHref(OPERATOR_APPS.mtn_money, noAppUrl());
+      window.location.href = appLaunchHref(OPERATOR_APPS[method], noAppUrl());
     }
     setOpPreparing(method);
     try {
