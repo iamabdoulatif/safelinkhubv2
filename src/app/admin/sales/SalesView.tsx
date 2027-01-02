@@ -348,7 +348,7 @@ export default function SalesView({
                   { label: t.when, cell: (v) => v.when },
                   { label: t.zone, cell: (v) => v.routerName ?? t.unknownZone },
                   { label: t.customer, cell: (v) => v.phone },
-                  { label: t.code, cell: (v) => v.username === v.phone ? "—" : v.username },
+                  { label: t.code, cell: (v) => !v.username || v.username === v.phone ? "—" : v.username },
                   { label: t.gateway, cell: (v) => (
                     <>
                       {v.gateway}
