@@ -132,5 +132,14 @@ test("menu des moyens : ouverture native, sans attendre le JavaScript", async ()
   assert.doesNotMatch(src, /setMenuOpen\(\(o\) => !o\)/);
   assert.match(src, /if \(menuRef\.current\?\.open\) next\.searchParams\.set\("menu", "1"\);/);
   const page = await read("src/app/portal/pay/page.tsx");
-  assert.match(page, /menuOpen=\{params\.menu === "1"\}/);
+  // 02/01/2027 : ouvert d'office, un toucher de moins avant de payer.
+  assert.match(page, /^\s+menuOpen$/m);
+});
+
+// 02/01/2027 : MTN/Moov → l'app d'abord, jamais de code à taper au premier plan
+// quand on peut l'ouvrir ; il reste en secours, replié.
+test("MTN/Moov : bouton de l'app, code USSD replié", async () => {
+  const src = await read("src/app/portal/pay/PayMethods.tsx");
+  assert.match(src, /const foldUssd = appFirst \|\| \(ios && !captive\);/);
+  assert.match(src, /\) : ios && !captive && app \? \(/);
 });

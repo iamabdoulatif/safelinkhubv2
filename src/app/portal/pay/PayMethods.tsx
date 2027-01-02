@@ -1079,6 +1079,54 @@ export default function PayMethods({
                 // que passer le code USSD en principal.
                 const canOpenApp = Boolean(app) && android && !androidCaptive;
                 const appFirst = canOpenApp && !noApp;
+                // L'app s'ouvre : le code USSD n'est qu'un secours, replié.
+                const foldUssd = appFirst || (ios && !captive);
+                const ussdHelp = app?.ussd ? (
+                  // Sans app (ou sans internet) : le menu USSD de l'opérateur.
+                    ios ? (
+                      // iOS ignore les liens tel: avec * ou # : on copie le code.
+                      <>
+                        <button
+                          type="button"
+                          className={styles.secondaryButton}
+                          style={{ display: "block", width: "100%", textAlign: "center", marginBottom: 6 }}
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(app.ussd ?? "").then(() => setDialCopied(true)).catch(() => {});
+                          }}
+                        >
+                          {dialCopied ? "Copié ✓" : `📞 Pas de message ? Copier ${app.ussd}`}
+                        </button>
+                        {captive && wavePrep?.lane ? (
+                          // Fenêtre Wi-Fi iPhone avec ✓ (voie de paiement = en ligne) :
+                          // la fermer par ✓ GARDE le Wi-Fi ; quitter autrement le coupe.
+                          // Le serveur connecte ensuite l'appareil par sa MAC dès le
+                          // paiement confirmé (fulfill), sans revenir sur cette page.
+                          <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                            Touchez d’abord <b>✓</b> en haut à droite : le Wi-Fi reste connecté. Ouvrez
+                            l’app <b>Téléphone</b> 📞, collez <b>{app.ussd}</b>, appelez et validez le paiement
+                            en attente : vous êtes <b>connecté automatiquement</b>.
+                          </p>
+                        ) : (
+                          <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                            Ouvrez l’app <b>Téléphone</b> 📞, collez <b>{app.ussd}</b>, appelez et validez le paiement en attente.
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <a
+                          className={appFirst ? styles.secondaryButton : styles.primaryButton}
+                          href={ussdHref(app.ussd)}
+                          style={{ display: "block", textAlign: "center", marginBottom: 6 }}
+                        >
+                          📞 {canOpenApp ? "Pas d’application ? " : ""}Composer {app.ussd}
+                        </a>
+                        <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                          Appelez, puis validez le paiement en attente avec votre code secret.
+                        </p>
+                      </>
+                    )
+                ) : null;
                 return (
                   <>
                     {/* Peu de mots, des pictos : clients souvent peu lettrés. */}
@@ -1097,53 +1145,30 @@ export default function PayMethods({
                       >
                         Ouvrir {app.app}
                       </a>
+                    ) : ios && !captive && app ? (
+                      // iPhone : ni MTN ni Moov ne déclarent de lien d'app. Leur fiche
+                      // App Store porte « Ouvrir » quand l'app est installée.
+                      <>
+                        <a
+                          className={styles.primaryButton}
+                          href={storeHref(app, true)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ display: "block", textAlign: "center", marginBottom: 6 }}
+                        >
+                          Ouvrir {app.app}
+                        </a>
+                        <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
+                          Puis touchez <b>Ouvrir</b> sur la page qui s’affiche.
+                        </p>
+                      </>
                     ) : null}
-                    {app?.ussd ? (
-                      // Sans app (ou sans internet) : le menu USSD de l'opérateur.
-                      ios ? (
-                        // iOS ignore les liens tel: avec * ou # : on copie le code.
-                        <>
-                          <button
-                            type="button"
-                            className={styles.secondaryButton}
-                            style={{ display: "block", width: "100%", textAlign: "center", marginBottom: 6 }}
-                            onClick={() => {
-                              void navigator.clipboard?.writeText(app.ussd ?? "").then(() => setDialCopied(true)).catch(() => {});
-                            }}
-                          >
-                            {dialCopied ? "Copié ✓" : `📞 Pas de message ? Copier ${app.ussd}`}
-                          </button>
-                          {captive && wavePrep?.lane ? (
-                            // Fenêtre Wi-Fi iPhone avec ✓ (voie de paiement = en ligne) :
-                            // la fermer par ✓ GARDE le Wi-Fi ; quitter autrement le coupe.
-                            // Le serveur connecte ensuite l'appareil par sa MAC dès le
-                            // paiement confirmé (fulfill), sans revenir sur cette page.
-                            <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
-                              Touchez d’abord <b>✓</b> en haut à droite : le Wi-Fi reste connecté. Ouvrez
-                              l’app <b>Téléphone</b> 📞, collez <b>{app.ussd}</b>, appelez et validez le paiement
-                              en attente : vous êtes <b>connecté automatiquement</b>.
-                            </p>
-                          ) : (
-                            <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
-                              Ouvrez l’app <b>Téléphone</b> 📞, collez <b>{app.ussd}</b>, appelez et validez le paiement en attente.
-                            </p>
-                          )}
-                        </>
-                      ) : (
-                        <>
-                          <a
-                            className={appFirst ? styles.secondaryButton : styles.primaryButton}
-                            href={ussdHref(app.ussd)}
-                            style={{ display: "block", textAlign: "center", marginBottom: 6 }}
-                          >
-                            📞 {canOpenApp ? "Pas d’application ? " : ""}Composer {app.ussd}
-                          </a>
-                          <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
-                            Appelez, puis validez le paiement en attente avec votre code secret.
-                          </p>
-                        </>
-                      )
-                    ) : null}
+                    {ussdHelp && foldUssd ? (
+                      <details className={styles.fallbackDetails} style={{ margin: "4px 0 12px" }}>
+                        <summary style={{ marginBottom: 8 }}>Pas l’application ? Payer avec {app?.ussd}</summary>
+                        {ussdHelp}
+                      </details>
+                    ) : ussdHelp}
                     <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>
                       Rien ne s’affiche ? Vérifiez que le numéro est bien celui de votre compte {label}.
                       {panel.action.kind === "push" && panel.action.url ? (
