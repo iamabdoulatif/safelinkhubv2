@@ -100,3 +100,14 @@ test("watchPaiementPro : attend, confirme, puis revient chez GeniusPay seulement
   assert.equal((await run(["-2|solde insuffisant"], "")).ok, false);
   assert.equal((await run([], "")).ok, false);
 });
+
+test("réponse de PaiementPro au journal, sans numéro de téléphone", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  await pushPaiementPro(
+    { paymentUrl: PP_URL, method: "mtn_money", reference: "MTX-9", amountFcfa: 200, phone: "2250500000000" },
+    fakePP({ "setTranChannel.php": "0", "init_mtnci-payment_v2.php": "-1|refus 2250500000000|" }).impl,
+  );
+  const line = String(log.mock.calls[0].arguments[0]);
+  assert.match(line, /"paiementpro push".*"MTX-9".*-1\|refus #/);
+  assert.doesNotMatch(line, /2250500000000/);
+});
